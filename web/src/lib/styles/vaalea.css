@@ -17,13 +17,80 @@
 	--v-accent: #2c6fb5; /* tunturijärven sininen */
 	--v-fell: #5c7390;
 	--v-err: #c0392b;
+	--v-ok: #2f9e5b;
+	--v-accent-soft: rgb(44 111 181 / 0.11);
+	--v-glass: rgb(255 255 255 / 0.74);
+	--v-glass-ala: rgb(255 255 255 / 0.6);
+	--v-stroke: rgb(0 0 0 / 0.07);
+	--v-muted: rgb(118 118 128 / 0.12);
 	color-scheme: light;
 	color: var(--v-ink);
 	background: linear-gradient(180deg, #ffffff 0%, var(--v-bg) 55%, #eef1f5 100%);
 	min-height: 100dvh;
 	position: relative;
-	overflow: hidden;
+	/* clip eikä hidden: hidden tekisi tästä vierityssäiliön, jolloin käyttöönoton alapalkki ei pysyisi näkyvissä. */
+	overflow: clip;
 	font-family: var(--font-ui);
+}
+
+/* 0.3.1: hillityt valot taustalla (järven sininen, revontulien vihreä, hämärän violetti), hitaasti liikkuen.
+ * Tunturit pysyvät alareunassa niiden edessä. */
+.vaalea .vaalea-valot {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.vaalea .vaalea-valot span {
+	position: absolute;
+	border-radius: 999px;
+	filter: blur(90px);
+	animation: vaalea-valo 18s ease-in-out infinite alternate;
+}
+
+.vaalea .vaalea-valot .v1 {
+	width: 55vw;
+	height: 55vw;
+	max-width: 720px;
+	max-height: 720px;
+	top: -15%;
+	left: -10%;
+	background: rgb(44 111 181 / 0.17);
+}
+
+.vaalea .vaalea-valot .v2 {
+	width: 50vw;
+	height: 50vw;
+	max-width: 660px;
+	max-height: 660px;
+	bottom: -10%;
+	right: -8%;
+	background: rgb(110 96 220 / 0.13);
+	animation-delay: -6s;
+}
+
+.vaalea .vaalea-valot .v3 {
+	width: 38vw;
+	height: 38vw;
+	max-width: 500px;
+	max-height: 500px;
+	top: 35%;
+	left: 48%;
+	background: rgb(60 190 140 / 0.12);
+	animation-delay: -12s;
+}
+
+@keyframes vaalea-valo {
+	0% {
+		transform: translate(0, 0) scale(1);
+	}
+	50% {
+		transform: translate(3%, 4%) scale(1.05);
+	}
+	100% {
+		transform: translate(-2%, -3%) scale(0.97);
+	}
 }
 
 /* Sivun alla ei näy tummaa taustaa (iOS:n ylivieritys). */
@@ -90,7 +157,17 @@ body:has(.vaalea) {
 	color: var(--v-accent);
 	display: grid;
 	place-items: center;
-	margin-bottom: 0.2rem;
+	justify-self: center;
+	width: 4.5rem;
+	height: 4.5rem;
+	border-radius: 1.3rem;
+	background: var(--v-accent-soft);
+	margin-bottom: 0.3rem;
+}
+
+.vaalea .icon svg {
+	width: 2.3rem;
+	height: 2.3rem;
 }
 
 .vaalea h1 {
@@ -278,8 +355,53 @@ body:has(.vaalea) {
 		filter 0.12s;
 }
 
-.vaalea .cta:hover {
+.vaalea .cta:hover:not(:disabled) {
 	filter: brightness(1.06);
+	box-shadow: 0 6px 18px -4px rgb(44 111 181 / 0.42);
+}
+
+/* 0.3.1: pilleripainikkeet (käyttöönoton alapalkki). */
+.vaalea .pilleri {
+	width: auto;
+	min-height: 2.6rem;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.55rem 1.1rem;
+	border-radius: 999px;
+	border: 0;
+	font-weight: 600;
+	font-size: 0.95rem;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.vaalea .pilleri.iso {
+	min-height: 3.1rem;
+	padding: 0.75rem 1.8rem;
+	font-size: 1.02rem;
+	gap: 0.5rem;
+}
+
+.vaalea .toissij {
+	background: var(--v-muted);
+	color: var(--v-ink);
+	transition:
+		background-color 0.2s,
+		transform 0.12s;
+}
+
+.vaalea .toissij:hover {
+	background: rgb(118 118 128 / 0.2);
+}
+
+.vaalea .toissij:active {
+	transform: scale(0.97);
+}
+
+.vaalea .toissij:focus-visible {
+	outline: 2px solid var(--v-accent);
+	outline-offset: 2px;
 }
 
 .vaalea .cta:active {
@@ -326,7 +448,14 @@ body:has(.vaalea) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.vaalea .spin {
+	.vaalea .spin,
+	.vaalea .vaalea-valot span {
 		animation: none;
 	}
+}
+
+/* 0.3.1: valittu rivi ryhmitellyssä listassa (kieli). */
+.vaalea .choice button.sel {
+	background: var(--v-accent-soft);
+	font-weight: 600;
 }

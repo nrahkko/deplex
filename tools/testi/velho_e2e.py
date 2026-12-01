@@ -81,7 +81,7 @@ def main():
         page.locator("input[autocomplete=username]").fill("aino")
         page.locator("input[autocomplete=new-password]").nth(0).fill("velhosalasana-123")
         page.locator("input[autocomplete=new-password]").nth(1).fill("velhosalasana-123")
-        page.locator("form button[type=submit]").click()
+        page.locator("[data-paa]").click()  # 0.3.1: pääpainike ikkunan alapalkissa
         expect(page.get_by_role("button", name=re.compile("^(Jatka|Continue)$")).last).to_be_visible(timeout=10000)
         nxt(page)  # moottori
         expect(page.locator("select.type").first).to_be_visible(timeout=10000)
@@ -114,7 +114,7 @@ def main():
         check("http-verkkotunnuksesta varoitus", page.locator(".err").count() >= 1)
         shot(page, "3_osoite_ohje")
         osoite.fill(BASE)
-        osoite.locator("xpath=ancestor::form").locator("button[type=submit]").click()
+        page.locator("[data-paa]").click()  # 0.3.1: pääpainike ikkunan alapalkissa
 
         print("V4. Valmis ja PIN")
         expect(page.locator("a.cta")).to_be_visible(timeout=15000)

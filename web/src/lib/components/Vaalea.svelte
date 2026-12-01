@@ -19,6 +19,8 @@
 </script>
 
 <div class="vaalea">
+	<!-- Hillityt valot (0.3.1) ja tunturit: kolme siluettikerrosta, hyvin matala kontrasti. -->
+	<div class="vaalea-valot" aria-hidden="true"><span class="v1"></span><span class="v2"></span><span class="v3"></span></div>
 	<!-- Tunturit: kolme siluettikerrosta, hyvin matala kontrasti. -->
 	<svg class="vaalea-tunturit" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 		<path d="M0 320 C120 300 200 230 330 240 C430 248 470 300 560 290 C660 278 720 200 840 210 C960 220 1010 290 1120 280 C1230 270 1290 220 1440 250 L1440 420 L0 420 Z" fill="currentColor" opacity="0.05" />

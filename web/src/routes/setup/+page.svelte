@@ -232,21 +232,43 @@
 	}
 
 	const slide = (node: Element, p: { d: number }) => fly(node, { x: 48 * p.d, duration: 320, easing: cubicOut });
+
+	// 0.3.1 (ilme): ikkunan alapalkki = Takaisin · pisteet · pääpainike, kuten Applen käyttöönottoapurissa.
+	// Lomakeruuduissa pääpainike lähettää ruudun lomakkeen (form-attribuutti), muissa se on tavallinen painike.
+	// Tervehdys- ja valmisruudulla pääpainike on keskellä sisältöä, joten alapalkissa ei ole sitä.
+	type Paa = { label: string; disabled?: boolean; form?: string; action?: () => void };
+	const paa = $derived.by((): Paa | null => {
+		switch (screen) {
+			case 'token':
+				return { label: ts.setup.next, form: 'f-token', disabled: busy || token.trim().length < 8 };
+			case 'language':
+				return { label: ts.setup.next, action: () => go('name') };
+			case 'name':
+				return { label: ts.setup.next, form: 'f-name', disabled: !name.trim() };
+			case 'account':
+				return { label: ts.ob.createAccount, form: 'f-account', disabled: busy };
+			case 'engine':
+				return { label: ts.setup.next, action: () => go('libraries') };
+			case 'libraries':
+				return { label: ts.setup.next, action: saveLibraries, disabled: busy || libs.length === 0 };
+			case 'services':
+				return { label: ts.setup.next, action: () => go('address') };
+			case 'address':
+				return jarjestelma?.osoite?.locked
+					? { label: ts.setup.finish, action: () => go('done') }
+					: { label: ts.setup.finish, form: 'f-addr', disabled: busy || !osoite };
+			default:
+				return null;
+		}
+	});
+	const voiTakaisin = $derived(screen !== 'hello' && screen !== 'done' && !(adminCreated && screen === 'engine'));
 </script>
 
 <Vaalea>
 <main class="ob">
-	<header class="top">
-		{#if screen !== 'hello' && screen !== 'done' && !(adminCreated && screen === 'engine')}
-			<button class="back" type="button" onclick={back}>
-				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg><span>{ts.setup.back}</span>
-			</button>
-		{/if}
-		{#if dotIndex >= 0}
-			<ol class="dots" aria-label={ts.setup.stepOf(dotIndex + 1, DOTS.length)}>
-				{#each DOTS as d, i}<li class:on={i === dotIndex} class:past={i < dotIndex}></li>{/each}
-			</ol>
-		{/if}
+	<div class="ikkuna" class:keskitetty={screen === 'hello' || screen === 'done'}>
+	<header class="ikkuna-yla">
+		<span class="tunnus"><img src="/icon-192.png" alt="" width="22" height="22" />{ts.setup.title}</span>
 	</header>
 
 	<div class="stage">
@@ -254,24 +276,22 @@
 			<section class="screen" in:slide={{ d: dir }} out:fade={{ duration: 120 }}>
 				{#if screen === 'hello'}
 					<div class="hero">
-						<h1 class="hello" in:scale={{ start: 0.92, duration: 700, easing: cubicOut }}>{ts.ob.hello}</h1>
-						<p class="brand">{status?.appName ?? 'Deplex'}</p>
+						<img class="laatta" src="/icon-512.png" alt="" width="96" height="96" in:scale={{ start: 0.86, duration: 700, easing: cubicOut }} />
+						<p class="brand">{status?.appName ?? 'Deplex'}{status ? ` · ${status.version}` : ''}</p>
+						<h1 class="hello">{ts.ob.hello}</h1>
 						<p class="lead">{ts.ob.helloLead}</p>
 					</div>
 					<div class="actions">
-						<button class="cta" type="button" onclick={() => go('token')}>{ts.ob.start}</button>
+						<button class="cta pilleri iso" type="button" onclick={() => go('token')}>{ts.ob.start}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></button>
 					</div>
 				{:else if screen === 'token'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/><path d="M11 11v10m0-3h3m-3-3h4"/></svg></div>
 					<h1 >{ts.setup.welcome.token}</h1>
 					<p class="lead">{ts.setup.welcome.tokenHint}</p>
-					<form class="form" onsubmit={(e) => { e.preventDefault(); checkToken(); }}>
+					<form class="form" id="f-token" onsubmit={(e) => { e.preventDefault(); checkToken(); }}>
 						<input class="big" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="••••••••••••" bind:value={token} />
 						{#if error}<p class="err" role="alert">{error}</p>{/if}
 						{#if status?.httpWarning}<p class="hint">{ts.setup.welcome.httpWarning}</p>{/if}
-						<div class="actions">
-							<button class="cta" type="submit" disabled={busy || token.trim().length < 8}>{ts.setup.next}</button>
-						</div>
 					</form>
 				{:else if screen === 'language'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
@@ -286,37 +306,28 @@
 							</li>
 						{/each}
 					</ul>
-					<div class="actions">
-						<button class="cta" type="button" onclick={() => go('name')}>{ts.setup.next}</button>
-					</div>
 				{:else if screen === 'name'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
 					<h1 >{ts.ob.nameTitle}</h1>
 					<p class="lead">{ts.ob.nameLead}</p>
-					<form class="form" onsubmit={(e) => { e.preventDefault(); if (name.trim()) go('account'); }}>
+					<form class="form" id="f-name" onsubmit={(e) => { e.preventDefault(); if (name.trim()) go('account'); }}>
 						<input class="big" type="text" required maxlength="40" autocomplete="name" placeholder={ts.setup.admin.name} bind:value={name} />
 						{#if status?.oidcConfigured}
 							<p class="hint">{ts.setup.admin.oidcNote}</p>
 							<button class="link" type="button" onclick={() => login('/', false, 'oidc')}>{ts.setup.admin.oidcButton}</button>
 						{/if}
-						<div class="actions">
-							<button class="cta" type="submit" disabled={!name.trim()}>{ts.setup.next}</button>
-						</div>
 					</form>
 				{:else if screen === 'account'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
 					<h1 >{ts.ob.accountTitle}</h1>
 					<p class="lead">{ts.ob.accountLead}</p>
-					<form class="form" onsubmit={createAdmin}>
+					<form class="form" id="f-account" onsubmit={createAdmin}>
 						<label class="f"><span>{ts.setup.admin.username}</span><input class="big" type="text" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+" autocomplete="username" autocapitalize="none" spellcheck="false" bind:value={username} /></label>
 						<label class="f"><span>{ts.setup.admin.password}</span><input class="big" type="password" required minlength="10" autocomplete="new-password" bind:value={password} /></label>
 						<label class="f"><span>{ts.setup.admin.password2}</span><input class="big" type="password" required minlength="10" autocomplete="new-password" bind:value={password2} /></label>
 						<label class="f"><span>{ts.setup.admin.email}</span><input class="big" type="email" autocomplete="email" bind:value={email} /></label>
 						{#if error}<p class="err" role="alert">{error}</p>{/if}
 						<p class="hint">{ts.setup.admin.totpNote}</p>
-						<div class="actions">
-							<button class="cta" type="submit" disabled={busy}>{ts.ob.createAccount}</button>
-						</div>
 					</form>
 				{:else if screen === 'engine'}
 					<div class="hero">
@@ -332,9 +343,6 @@
 							<h1 >{ts.ob.engineWait}</h1>
 							<p class="lead">{ts.setup.engine.starting}</p>
 						{/if}
-					</div>
-					<div class="actions">
-						<button class="cta" type="button" onclick={() => go('libraries')}>{ts.setup.next}</button>
 					</div>
 				{:else if screen === 'libraries'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
@@ -362,8 +370,7 @@
 					</ul>
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
 					<p class="hint">{ts.setup.libraries.firstScan}</p>
-					<div class="actions">
-						<button class="cta" type="button" disabled={busy || libs.length === 0} onclick={saveLibraries}>{ts.setup.next}</button>
+					<div class="muut">
 						<button class="link" type="button" onclick={() => go('services')}>{ts.setup.skip}</button>
 					</div>
 				{:else if screen === 'services'}
@@ -380,10 +387,7 @@
 						<div class="spin" aria-busy="true"></div>
 					{/if}
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
-					<div class="actions">
-						<button class="cta" type="button" onclick={() => go('address')}>{ts.setup.next}</button>
-						<button class="link" type="button" onclick={() => go('address')}>{ts.setup.skip}</button>
-					</div>
+
 				{:else if screen === 'address'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
 					<h1>{ts.ob.addrTitle}</h1>
@@ -391,11 +395,8 @@
 					{#if jarjestelma?.osoite?.locked}
 						<p class="hint">{ts.ob.addrLocked}</p>
 						<p class="big-url">{jarjestelma.osoite.url}</p>
-						<div class="actions">
-							<button class="cta" type="button" onclick={() => go('done')}>{ts.setup.finish}</button>
-						</div>
 					{:else}
-						<form class="form" onsubmit={(e) => { e.preventDefault(); saveAddress(); }}>
+						<form class="form" id="f-addr" onsubmit={(e) => { e.preventDefault(); saveAddress(); }}>
 							<label class="f"><span>{ts.ob.addrLabel}</span><input class="big" type="url" required bind:value={osoite} data-osoite /></label>
 							{#if onVerkkotunnus}
 								{#if httpVerkkotunnus}<p class="err">{ts.ob.addrHttpsWarn}</p>{/if}
@@ -408,8 +409,7 @@
 								<p class="hint">{ts.ob.addrIpNote}</p>
 							{/if}
 							{#if error}<p class="err" role="alert">{error}</p>{/if}
-							<div class="actions">
-								<button class="cta" type="submit" disabled={busy || !osoite}>{ts.setup.finish}</button>
+							<div class="muut">
 								<button class="link" type="button" onclick={() => go('done')}>{ts.setup.skip}</button>
 							</div>
 						</form>
@@ -417,7 +417,7 @@
 				{:else}
 					<div class="hero">
 						{#if checks}
-							<div class="check" in:scale={{ start: 0.5, duration: 500, easing: cubicOut }}><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7" /></svg></div>
+							<svg class="piirtyva" width="80" height="80" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" fill="none" /><path d="M15 27l7 7 15-15" fill="none" /></svg>
 							<h1 >{ts.ob.doneTitle}</h1>
 							<p class="lead">{ts.setup.summary.done}</p>
 							<ul class="rows small">
@@ -433,12 +433,52 @@
 					</div>
 					{#if checks}
 						<div class="actions">
-							<a class="cta" href="/">{ts.setup.summary.open}</a>
+							<a class="cta pilleri iso" href="/">{ts.setup.summary.open}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg></a>
 						</div>
 					{/if}
 				{/if}
 			</section>
 		{/key}
+	</div>
+
+	{#if paa || voiTakaisin}
+		<footer class="ikkuna-ala">
+			<div class="ala-vasen">
+				{#if voiTakaisin}
+					<button class="pilleri toissij" type="button" onclick={back}>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg><span>{ts.setup.back}</span>
+					</button>
+				{/if}
+			</div>
+			{#if dotIndex >= 0}
+				<ol class="dots" aria-label={ts.setup.stepOf(dotIndex + 1, DOTS.length)}>
+					{#each DOTS as d, i (d)}<li class:on={i === dotIndex} class:past={i < dotIndex}></li>{/each}
+				</ol>
+			{/if}
+			<div class="ala-oikea">
+				{#if paa}
+					<!-- Oma painike joka ruudulle: muuten seuraavan ruudun lomake lähtisi samalla painalluksella. -->
+					{#key screen}
+						<button
+							class="cta pilleri"
+							type={paa.form ? 'submit' : 'button'}
+							form={paa.form}
+							disabled={paa.disabled}
+							onclick={(e) => {
+								if (paa && !paa.form) {
+									e.preventDefault();
+									paa.action?.();
+								}
+							}}
+							data-paa
+						>
+							<span>{paa.label}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>
+						</button>
+					{/key}
+				{/if}
+			</div>
+		</footer>
+	{/if}
 	</div>
 	<footer class="foot">{status ? `Deplex ${status.version}` : ''}</footer>
 </main>
@@ -449,8 +489,107 @@
 	.ob {
 		min-height: 100dvh;
 		display: grid;
+		grid-template-rows: 1fr auto;
+		justify-items: center;
+		align-items: center;
+		gap: 0.6rem;
+		padding: max(0.9rem, env(safe-area-inset-top)) clamp(0.6rem, 3vw, 2rem) max(0.6rem, env(safe-area-inset-bottom));
+	}
+	/* Lasinen käyttöönottoikkuna (0.3.1, idea: Applen käyttöönottoapuri). */
+	.ikkuna {
+		width: min(100%, 40rem);
+		min-height: min(40rem, calc(100dvh - 4.5rem));
+		display: grid;
 		grid-template-rows: auto 1fr auto;
-		padding: max(0.75rem, env(safe-area-inset-top)) var(--gutter) max(0.75rem, env(safe-area-inset-bottom));
+		border-radius: clamp(22px, 3vw, 30px);
+		background: var(--v-glass);
+		backdrop-filter: blur(36px) saturate(180%);
+		-webkit-backdrop-filter: blur(36px) saturate(180%);
+		border: 1px solid var(--v-stroke);
+		box-shadow:
+			0 24px 60px -12px rgb(0 0 0 / 0.1),
+			0 4px 16px -2px rgb(0 0 0 / 0.04),
+			inset 0 1px 0 rgb(255 255 255 / 0.9);
+		position: relative;
+		z-index: 1;
+	}
+	.ikkuna-yla {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 1.1rem 1.25rem 0;
+	}
+	.tunnus {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.8rem;
+		font-weight: 500;
+		color: var(--v-sub);
+		letter-spacing: -0.005em;
+	}
+	.tunnus img {
+		border-radius: 6px;
+	}
+	.ikkuna-ala {
+		position: sticky;
+		bottom: 0;
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.9rem clamp(0.9rem, 3vw, 1.6rem) max(0.9rem, env(safe-area-inset-bottom));
+		border-top: 1px solid var(--v-stroke);
+		background: var(--v-glass-ala);
+		backdrop-filter: blur(24px) saturate(180%);
+		-webkit-backdrop-filter: blur(24px) saturate(180%);
+		border-bottom-left-radius: inherit;
+		border-bottom-right-radius: inherit;
+	}
+	.ala-vasen {
+		justify-self: start;
+	}
+	.ala-oikea {
+		justify-self: end;
+	}
+	.muut {
+		display: grid;
+		justify-items: center;
+	}
+	.laatta {
+		width: 6rem;
+		height: 6rem;
+		border-radius: 1.6rem;
+		box-shadow: 0 16px 34px -10px rgb(20 40 80 / 0.45);
+		margin-bottom: 0.6rem;
+	}
+	.piirtyva circle {
+		stroke: var(--v-ok);
+		stroke-width: 2.8;
+		stroke-dasharray: 166;
+		stroke-dashoffset: 166;
+		animation: piirra 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	}
+	.piirtyva path {
+		stroke: var(--v-ok);
+		stroke-width: 3.2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-dasharray: 48;
+		stroke-dashoffset: 48;
+		animation: piirra 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.45s forwards;
+	}
+	@keyframes piirra {
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.piirtyva circle,
+		.piirtyva path {
+			animation: none;
+			stroke-dashoffset: 0;
+		}
 	}
 	.yhteydet {
 		display: grid;
@@ -466,28 +605,7 @@
 		font-weight: 600;
 		word-break: break-all;
 	}
-	.top {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-		height: 3rem;
-	}
-	.back {
-		grid-column: 1;
-		justify-self: start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.1rem;
-		background: none;
-		border: 0;
-		color: var(--v-accent);
-		font-weight: 500;
-		font-size: 1rem;
-		cursor: pointer;
-		padding: 0.4rem 0.3rem;
-	}
 	.dots {
-		grid-column: 2;
 		display: flex;
 		gap: 0.4rem;
 		list-style: none;
@@ -511,7 +629,10 @@
 	.stage {
 		display: grid;
 		place-items: start center;
-		padding-top: clamp(1.5rem, 8vh, 5rem);
+		padding: clamp(1rem, 5vh, 2.6rem) clamp(1.1rem, 5vw, 3rem) 1rem;
+	}
+	.keskitetty .stage {
+		place-items: center;
 	}
 	.screen {
 		grid-area: 1 / 1;
@@ -595,10 +716,7 @@
 		display: grid;
 		gap: 0.3rem;
 		justify-items: center;
-		padding: 0.9rem 0 0.4rem;
-		position: sticky;
-		bottom: 0;
-		background: linear-gradient(180deg, transparent, var(--v-bg) 35%);
+		padding: 1rem 0 0.4rem;
 	}
 	.foot {
 		text-align: center;
