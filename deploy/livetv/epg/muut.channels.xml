@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- beta.36 (päätös 2.11.2026, A): Muut kanavat -listan (livetv/muut.m3u, numerot 100-) ohjelmaoppaan lähteet
+     iptv-org:n hakijalle. xmltv_id = muut.m3u:n tvg-id, jolla Jellyfin yhdistää ohjelmat kanaviin. Ydin lisää
+     nämä rivit livetv/epg/channels.xml:ään käyttäjien valintojen perään (DEPLEX_LIVETV_OMAT_OPAS_KIINTEAT).
+     Lähteet valittu luettelosta 2.11.2026: viralliset tai suomalaiset lähteet, kun sellainen on.
+     Kokeiltu oikealla hakijalla 2.11.2026 (Mac): ruv.is-hakija on rikki (sivusto muuttunut) -> sjonvarp.is; epgshare01.online
+     ei ratkea kotiverkon DNS:ssä (0.0.0.0, estolista) -> tv.blue.ch ja web.magentatv.de; tvprofil.com vastaa 403.
+     Ilman opasta: MTV Uutiset Live (jatkuva uutisvirta ilman ohjelmistoa) ja RÚV 2 (ainoa lähde ruv.is on rikki). -->
+<channels>
+  <channel site="sjonvarp.is" lang="is" xmltv_id="muut-ruv" site_id="RUV">RÚV</channel>
+  <channel site="teliatv.ee" lang="et" xmltv_id="muut-etv" site_id="et#1">ETV</channel>
+  <channel site="teliatv.ee" lang="et" xmltv_id="muut-etv-plus" site_id="et#1252">ETV+</channel>
+  <channel site="tv.blue.ch" lang="de" xmltv_id="muut-das-erste" site_id="25">Das Erste</channel>
+  <channel site="web.magentatv.de" lang="de" xmltv_id="muut-tagesschau24" site_id="400">Tagesschau24</channel>
+  <channel site="tv.blue.ch" lang="de" xmltv_id="muut-ard-alpha" site_id="26">ARD Alpha</channel>
+  <channel site="tvheute.at" lang="de" xmltv_id="muut-orf-iii" site_id="orf_iii">ORF III</channel>
+  <channel site="allente.fi" lang="fi" xmltv_id="muut-bbc-news" site_id="50025">BBC News</channel>
+  <channel site="allente.fi" lang="fi" xmltv_id="muut-dw" site_id="50083">DW</channel>
+  <channel site="allente.fi" lang="fi" xmltv_id="muut-al-jazeera" site_id="50028">Al Jazeera English</channel>
+  <channel site="allente.fi" lang="fi" xmltv_id="muut-bloomberg" site_id="50027">Bloomberg</channel>
+  <channel site="i.mjh.nz" lang="fr" xmltv_id="muut-tv5-monde-info" site_id="SamsungTVPlus/fr#FR1800005X0">TV5 Monde Info</channel>
+</channels>

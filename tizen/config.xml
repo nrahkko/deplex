@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Media kevyt: Samsung Tizen -televisioiden (2018–, Tizen 4.0, Chromium 56) käyttöliittymä. Paketoitu sovellus:
+     käyttöliittymä on paketissa, sisältö ja rajapinta tulevat osoitteesta https://media.example.org. -->
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://media.example.org/kevyt" version="0.3.0" viewmodes="maximized">
+    <tizen:application id="DplxKevyt1.DeplexKevyt" package="DplxKevyt1" required_version="2.4"/>
+    <access origin="https://media.example.org" subdomains="true"/>
+    <content src="index.html"/>
+    <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+    <icon src="icon.png"/>
+    <name>Media</name>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:profile name="tv"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+    <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="false"/>
+</widget>

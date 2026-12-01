@@ -1,0 +1,24 @@
+# 1.11.2026: rakennustulosteet ja paikalliset tiedostot eivät kuulu versionhallintaan.
+/target/
+/dist/
+node_modules/
+.svelte-kit/
+/web/build/
+.gradle/
+build/
+__pycache__/
+*.pyc
+*.apk
+*.aab
+local.properties
+.DS_Store
+
+# Avaimet ja salaisuudet eivät koskaan tänne (allekirjoitusavain, env-tiedostot).
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+*.env

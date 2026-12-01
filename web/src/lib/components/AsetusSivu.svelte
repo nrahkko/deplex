@@ -1,0 +1,1518 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { tick } from 'svelte';
+	import { ApiError, del, get, patch, post, putBlob } from '$lib/api';
+	import { catalog } from '$lib/catalog.svelte';
+	import { dateLocale, t, timeOfDay } from '$lib/i18n';
+	import { login, session } from '$lib/session.svelte';
+	import type { Appearance, Device, Me, Profile, Theme } from '$lib/types';
+	import { KOROSTUKSET, luettavaKorostus, OLETUS } from '$lib/ilme';
+	import Avatar from '$lib/components/Avatar.svelte';
+	import AvatarUpload from '$lib/components/AvatarUpload.svelte';
+	import BugReportsAdmin from '$lib/components/BugReportsAdmin.svelte';
+	import WishesAdmin from '$lib/components/WishesAdmin.svelte';
+	import StatsAdmin from '$lib/components/StatsAdmin.svelte';
+	import TvAdmin from '$lib/components/TvAdmin.svelte';
+	import KanavalahteetAdmin from '$lib/components/KanavalahteetAdmin.svelte';
+	import NewPinDialog from '$lib/components/NewPinDialog.svelte';
+	import PinDialog from '$lib/components/PinDialog.svelte';
+	import AvainAsetukset from '$lib/components/AvainAsetukset.svelte';
+	import KieliValinta from '$lib/components/KieliValinta.svelte';
+	import SoitinAsetukset from '$lib/components/SoitinAsetukset.svelte';
+	import SuoraTvAdmin from '$lib/components/SuoraTvAdmin.svelte';
+	import LiitannaisetAdmin from '$lib/components/LiitannaisetAdmin.svelte';
+	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
+	import { livetv } from '$lib/livetv.svelte';
+	import ProfileEditor, { type ProfileInput } from '$lib/components/ProfileEditor.svelte';
+	import AlkuteemaAdmin from '$lib/components/AlkuteemaAdmin.svelte';
+	import LiitetytLaitteet from '$lib/components/LiitetytLaitteet.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import { lista as listaaAvaimet } from '$lib/avain';
+	import { soitin } from '$lib/soitin.svelte';
+	import { getQuality, type Quality } from '$lib/quality';
+	import { KIELET, locale } from '$lib/i18n';
+	import type { AdminWishList, BugReportList } from '$lib/types';
+
+	interface AdminStatus {
+		engine: { ready: boolean; version: string | null; error: string | null };
+		libraries: { id: string; name: string; type: string; paths: number | null; refreshStatus: string | null; refreshProgress: number | null }[];
+		counts: { movies: number; series: number; episodes: number; albums?: number | null; songs?: number | null } | null;
+		scan: { state: string; progress: number | null; lastResult: { status: string; endTime: string } | null } | null;
+		hwaccel: string | null;
+	}
+
+	const THEMES: Theme[] = ['yo', 'kaamos', 'ruska', 'valo', 'oma'];
+	/** beta.47: kuvateemat — Deplexin demojulisteiden paletit ja tunturimaisema (app.css, tools/teemat/maisemat.py). */
+	const KUVATEEMAT: Theme[] = ['pitkayo', 'porotie', 'lasisatama', 'juhannus', 'kupari', 'revontulet', 'yojuna', 'tundra'];
+	const POHJAT: Appearance['base'][] = ['dark', 'light', 'system'];
+	const KOOT: Appearance['textSize'][] = ['normal', 'large', 'larger'];
+	const TIHEYDET: Appearance['density'][] = ['comfortable', 'compact'];
+
+	const me = $derived(session.me);
+	const profile = $derived(me?.profile ?? null);
+	const isOwner = $derived(profile?.kind === 'owner');
+
+	let profiles = $state<Profile[]>([]);
+	let editing = $state<{ profile: Profile | null } | null>(null);
+	let pinFor = $state<Profile | null>(null);
+	let ownerPin = $state(false);
+	let pinPrompt = $state<((ok: boolean) => void) | null>(null);
+	let status = $state<AdminStatus | null>(null);
+	// beta.28: ylläpitorajapinnat (/api/admin/*) toimivat vain kotiverkossa ja meshissä (Traefikin
+	// media-sisainen). Kodin ulkopuolelta Traefik vastaa 403 ilman JSONia. 1.11.2026 kuusi samanaikaista
+	// 403:a eri ylläpitopolkuihin sai CrowdSecin estämään ylläpitäjän puhelimen osoitteen 4 tunniksi
+	// (http-admin-interface-probing: 3 eri polkua 403/404). Siksi ensin yksi koetus (/api/admin/status),
+	// ja muut ylläpitonäkymät ladataan vasta kun se onnistuu.
+	let adminReach = $state<'tuntematon' | 'ok' | 'sisaverkko'>('tuntematon');
+
+	// beta.60: puhelinsovelluksen ensiasennus (Tämä laite). Latauspainike vain Android-selaimessa; muualla ohje.
+	type Sovellus = { versionName: string; koko: number; osoite: string };
+	let sovellus = $state<Sovellus | null>(null);
+	const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+	$effect(() => {
+		if (alue !== 'asetukset' || osio !== 'laite' || me?.kind === 'laite') return;
+		get<{ sovellus: Sovellus | null }>('/api/me/mobiilisovellus').then((r) => (sovellus = r.sovellus)).catch(() => (sovellus = null));
+	});
+	const megatavut = (n: number): string => `${(n / 1048576).toLocaleString(dateLocale, { maximumFractionDigits: 1 })} MB`;
+
+	// beta.59 (päätös 10.11.2026, vaihtoehto C, claude/…asetukset-selkeyttamisehdotus): asetukset viiteen osioon
+	// (/asetukset) ja palvelimen ylläpito omaksi näkymäkseen (/yllapito). Ilman ?osio= näytetään yleiskuva:
+	// osiot nykyisine arvoineen ja haku. Tietokoneella osiot myös vasemmassa sivupalkissa.
+	let { alue = 'asetukset' }: { alue?: Alue } = $props();
+
+	type Alue = 'asetukset' | 'yllapito';
+	type AOsio = 'profiili' | 'toisto' | 'laite' | 'turvallisuus' | 'perhe';
+	type YOsio = 'tila' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
+	type Osio = AOsio | YOsio;
+	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'laite', 'turvallisuus', 'perhe'];
+	const Y_OSIOT: YOsio[] = ['tila', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
+	const IKONIT: Record<Osio, string> = {
+		profiili: 'user', toisto: 'play', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
+		tila: 'grid', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
+	};
+	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva). */
+	const VANHAT: Record<string, [Alue, Osio | null]> = {
+		yleiset: ['asetukset', null], omat: ['asetukset', null], soitin: ['asetukset', 'toisto'],
+		profiilit: ['asetukset', 'perhe'], suoratv: ['yllapito', 'sisalto'], liitannaiset: ['yllapito', 'tila'],
+		jellyfin: ['yllapito', 'tila'], palvelin: ['yllapito', 'tila'], yllapito: ['yllapito', 'tehtavat']
+	};
+	/** Ankkurit (Matrix-ilmoitusten linkit, esim. #kanavalahteet) → osio. */
+	const ANKKURIT: Record<string, [Alue, Osio]> = {
+		kanavalahteet: ['yllapito', 'sisalto'], vikailmoitukset: ['yllapito', 'tehtavat'], toiveet: ['yllapito', 'tehtavat'],
+		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'],
+		laitteet: ['asetukset', 'perhe'], profiilit: ['asetukset', 'perhe'], kieli: ['asetukset', 'laite'], sovellus: ['asetukset', 'laite'],
+		avaimet: ['asetukset', 'turvallisuus']
+	};
+	const q = $derived(page.url.searchParams.get('osio') ?? '');
+
+	function kohde(): [Alue, Osio | null] | null {
+		const h = page.url.hash.slice(1);
+		if (q) {
+			if ((A_OSIOT as string[]).includes(q)) return alue === 'asetukset' ? null : ['asetukset', q as Osio];
+			if ((Y_OSIOT as string[]).includes(q)) return alue === 'yllapito' ? null : ['yllapito', q as Osio];
+			return VANHAT[q] ?? null;
+		}
+		return h && ANKKURIT[h] ? ANKKURIT[h] : null;
+	}
+
+	$effect(() => {
+		// Vanhat osoitteet ja ankkurit uusiin. Ylläpidon osoite muulle kuin ylläpitäjälle → yleiskuva.
+		const k = kohde();
+		if (!k || !me) return;
+		const [a, o] = k;
+		const h = page.url.hash;
+		const url = a === 'yllapito' && !me.account.isAdmin ? '/asetukset' : `/${a}${o ? `?osio=${o}` : ''}${h}`;
+		goto(url, { replaceState: true, noScroll: true });
+	});
+
+	const paaYllapito = $derived(!!me?.account.isAdmin && me.kind !== 'laite' && me.profile?.kind === 'owner');
+	const yllapitoAuki = $derived(paaYllapito && adminReach === 'ok');
+	const aOsiot = $derived<AOsio[]>(
+		A_OSIOT.filter((o) => (o === 'profiili' || o === 'toisto' ? !!profile : o === 'perhe' ? isOwner || manageDevices : true))
+	);
+	const yOsiot = $derived<YOsio[]>(yllapitoAuki ? Y_OSIOT : []);
+	const osiot = $derived<Osio[]>(alue === 'asetukset' ? aOsiot : yOsiot);
+	const osio = $derived<Osio | null>(osiot.includes(q as Osio) ? (q as Osio) : null);
+	// Suora linkki ylläpitoon: odotetaan koetusta ennen kuin näytetään mitään.
+	const odotetaan = $derived(alue === 'yllapito' && !!me?.account.isAdmin && adminReach === 'tuntematon');
+	const osioNimi = (o: Osio): string =>
+		(A_OSIOT as string[]).includes(o) ? t.asetukset.osiot[o as AOsio] : t.asetukset.yOsiot[o as YOsio];
+	const osioUrl = (o: Osio): string => `/${(A_OSIOT as string[]).includes(o) ? 'asetukset' : 'yllapito'}?osio=${o}`;
+
+	$effect(() => {
+		// Ankkuri (esim. #kanavalahteet) vierittyy näkyviin, kun sen osio on piirretty.
+		const h = page.url.hash.slice(1);
+		if (!h || !osio) return;
+		tick().then(() => setTimeout(() => document.getElementById(h)?.scrollIntoView({ block: 'start' }), 300));
+	});
+
+	// ------------------------------------------------------------ yleiskuva: nykyiset arvot
+
+	let avainMaara = $state<number | null>(null);
+	let odottavat = $state<{ ilmoitukset: number; toiveet: number } | null>(null);
+
+	$effect(() => {
+		if (alue !== 'asetukset' || osio || !profile?.hasPin || me?.kind === 'laite') return;
+		listaaAvaimet(profile.id).then((a) => (avainMaara = a.length)).catch(() => (avainMaara = null));
+	});
+	$effect(() => {
+		if (alue === 'asetukset' && profile) soitin.load(profile.id);
+	});
+	$effect(() => {
+		// Ylläpidon odottavat tehtävät (vain kun ylläpitorajapinta vastaa; beta.28 CrowdSec).
+		if (alue !== 'yllapito' || !yllapitoAuki) return;
+		Promise.all([
+			get<BugReportList>('/api/admin/ilmoitukset?tila=avoimet').then((r) => r.counts?.uusi ?? 0).catch(() => 0),
+			get<AdminWishList>('/api/admin/toiveet?tila=odottaa').then((r) => r.counts?.odottaa ?? 0).catch(() => 0)
+		]).then(([ilmoitukset, toiveet]) => (odottavat = { ilmoitukset, toiveet }));
+	});
+
+	function laatuNimi(q: Quality): string {
+		if (q === 'original') return t.player.qualityOriginal;
+		if (q === '1080p') return t.player.quality1080;
+		if (q === '720p') return t.player.quality720;
+		return t.player.qualityAuto;
+	}
+
+	function arvo(o: Osio): string {
+		switch (o) {
+			case 'profiili':
+				return profile ? `${t.settings.theme}: ${t.settings.themes[profile.theme] ?? profile.theme}` : '';
+			case 'toisto':
+				return soitin.prefs ? `${t.soitin.subtitles}: ${t.soitin.modes[soitin.prefs.subtitleMode] ?? ''}` : t.asetukset.kuvaus.toisto;
+			case 'laite':
+				return `${KIELET.find((k) => k.koodi === locale)?.nimi ?? ''} · ${laatuNimi(getQuality('koti'))}`;
+			case 'turvallisuus':
+				if (!profile?.hasPin) return t.asetukset.eiPin;
+				return avainMaara ? `${t.asetukset.pinKaytossa} · ${t.asetukset.avaimia(avainMaara)}` : t.asetukset.pinKaytossa;
+			case 'perhe': {
+				const osat: string[] = [];
+				if (isOwner && profiles.length) osat.push(t.asetukset.profiileja(profiles.length));
+				if (devices) osat.push(t.asetukset.televisioita(devices.length));
+				return osat.join(' · ') || t.asetukset.kuvaus.perhe;
+			}
+			case 'tehtavat': {
+				const n = (odottavat?.ilmoitukset ?? 0) + (odottavat?.toiveet ?? 0);
+				return n ? t.asetukset.odottaa(n) : t.asetukset.yKuvaus.tehtavat;
+			}
+			default:
+				return t.asetukset.yKuvaus[o as YOsio];
+		}
+	}
+
+	// ------------------------------------------------------------ haku
+
+	type Osuma = { osio: Osio; nimi: string; sanat?: string };
+	const HAKEMISTO = $derived<Osuma[]>([
+		{ osio: 'profiili', nimi: t.settings.theme, sanat: 'teema theme väri color tumma vaalea dark light' },
+		{ osio: 'profiili', nimi: t.settings.pictureThemes, sanat: 'maisema landscape' },
+		{ osio: 'profiili', nimi: t.settings.accent, sanat: 'korostus accent' },
+		{ osio: 'profiili', nimi: t.settings.textSize, sanat: 'teksti fontti font koko size' },
+		{ osio: 'profiili', nimi: t.settings.density, sanat: 'tiheys density kortit cards' },
+		{ osio: 'profiili', nimi: t.asetukset.etusivu, sanat: 'etusivu home rivit rows' },
+		{ osio: 'toisto', nimi: t.soitin.audio, sanat: 'ääni audio kieli language dubbaus' },
+		{ osio: 'toisto', nimi: t.soitin.subtitles, sanat: 'tekstitys subtitles kieli language' },
+		{ osio: 'toisto', nimi: t.soitin.appearance, sanat: 'tekstitys subtitles koko size väri color tausta' },
+		{ osio: 'toisto', nimi: t.soitin.next, sanat: 'seuraava jakso next episode autoplay' },
+		{ osio: 'toisto', nimi: t.soitin.skipping, sanat: 'mainos ads alkutunnus intro ohita skip' },
+		{ osio: 'toisto', nimi: t.alkuteema.title, sanat: 'alkuteema intro tunnus' },
+		{ osio: 'laite', nimi: t.kieli.label, sanat: 'kieli language språk sprache' },
+		{ osio: 'laite', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti' },
+		{ osio: 'laite', nimi: t.soitin.quality, sanat: 'laatu quality 4k 1080p 720p hdr kaista' },
+		{ osio: 'turvallisuus', nimi: t.avain.title, sanat: 'face id touch id sormenjälki fingerprint biometria passkey pääsyavain' },
+		{ osio: 'turvallisuus', nimi: t.settings.changePin, sanat: 'pin koodi code' },
+		{ osio: 'turvallisuus', nimi: t.nav.logout, sanat: 'kirjaudu ulos logout sign out tili account' },
+		{ osio: 'perhe', nimi: t.settings.profiles, sanat: 'profiili profile lapsi child ikäraja' },
+		{ osio: 'perhe', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
+		{ osio: 'perhe', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
+		{ osio: 'tila', nimi: t.settings.server, sanat: 'jellyfin palvelin server skannaa scan kirjasto library' },
+		{ osio: 'tila', nimi: t.liitannaiset.title, sanat: 'palvelut services liitännäiset integrations chromecast' },
+		{ osio: 'tila', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
+		{ osio: 'tehtavat', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish' },
+		{ osio: 'sisalto', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
+		{ osio: 'sisalto', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
+		{ osio: 'laitteet', nimi: t.asetukset.yKuvaus.laitteet, sanat: 'jakelu distribution päivitys update apk puhelin phone tv' },
+		{ osio: 'tilastot', nimi: t.stats.title, sanat: 'tilastot statistics katselu views historia' }
+	]);
+	let haku = $state('');
+	const normi = (s: string) => s.toLocaleLowerCase().normalize('NFKC');
+	const osumat = $derived.by<Osuma[]>(() => {
+		const sanat = normi(haku).split(/\s+/).filter(Boolean);
+		if (!sanat.length) return [];
+		const saatavilla = new Set<Osio>([...aOsiot, ...yOsiot]);
+		return HAKEMISTO.filter((h) => saatavilla.has(h.osio)).filter((h) => {
+			const teksti = normi(`${h.nimi} ${osioNimi(h.osio)} ${h.sanat ?? ''}`);
+			return sanat.every((s) => teksti.includes(s));
+		}).slice(0, 12);
+	});
+
+	let notice = $state('');
+	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+	$effect(() => {
+		// Ilmoitus häviää itsestään; uusi ilmoitus aloittaa ajan alusta.
+		if (!notice) return;
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = ''), 3500);
+		return () => clearTimeout(noticeTimer);
+	});
+	let prefsBusy = $state(false);
+	let scanBusy = $state(false);
+
+	// ------------------------------------------------------------ omat asetukset
+
+	// beta.45: ulkoasu (oma teema, tekstin koko, tiheys). Tallentuu heti kuten teema.
+	const ilme = $derived<Appearance>(profile?.appearance ?? OLETUS);
+	const omaVari = $derived(!KOROSTUKSET.some(([, hex]) => hex === ilme.accent));
+
+	async function setPrefs(changes: { theme?: Theme; appearance?: Partial<Appearance> }): Promise<void> {
+		prefsBusy = true;
+		try {
+			session.set(await patch<Me>('/api/me/prefs', changes));
+		} finally {
+			prefsBusy = false;
+		}
+	}
+
+	// ------------------------------------------------------------ profiilit (pääprofiili)
+
+	async function loadProfiles(): Promise<void> {
+		profiles = (await get<{ profiles: Profile[] }>('/api/profiles')).profiles;
+	}
+
+	$effect(() => {
+		if (isOwner) loadProfiles();
+	});
+
+	function verifyOwner(force = false): Promise<boolean> {
+		if (session.me?.pinFresh && !force) return Promise.resolve(true);
+		return new Promise((resolve) => (pinPrompt = resolve));
+	}
+
+	function finishPrompt(ok: boolean): void {
+		pinPrompt?.(ok);
+		pinPrompt = null;
+	}
+
+	/** Suorittaa pääprofiilin tuoretta PIN-koodia vaativan toimen; kysyy PIN-koodin tarvittaessa. */
+	async function guarded(fn: () => Promise<unknown>): Promise<string | null> {
+		if (!(await verifyOwner())) return t.pin.verifyOwner;
+		for (let attempt = 0; attempt < 2; attempt++) {
+			try {
+				await fn();
+				return null;
+			} catch (e) {
+				if (e instanceof ApiError && e.code === 'pin_required' && attempt === 0) {
+					if (await verifyOwner(true)) continue;
+					return t.pin.verifyOwner;
+				}
+				if (e instanceof ApiError && typeof e.data?.message === 'string') return e.data.message;
+				return t.app.offline;
+			}
+		}
+		return t.pin.verifyOwner;
+	}
+
+	async function openEditor(p: Profile | null): Promise<void> {
+		if (await verifyOwner()) editing = { profile: p };
+	}
+
+	function saveProfile(p: Profile | null) {
+		return (input: ProfileInput) =>
+			guarded(async () => {
+				if (p) await patch(`/api/profiles/${p.id}`, input);
+				else await post('/api/profiles', input);
+				await loadProfiles();
+				if (p && p.id === profile?.id) await session.refresh();
+				notice = t.settings.saved;
+			});
+	}
+
+	/** Profiilikuvan lähetys tai poisto (null). */
+	async function sendAvatar(p: Profile, blob: Blob | null): Promise<void> {
+		if (blob) await putBlob(`/api/profiles/${p.id}/avatar`, blob);
+		else await del(`/api/profiles/${p.id}/avatar`);
+	}
+
+	/** Oma kuva: aikuinen ja pääprofiili vaihtavat omansa ilman PIN-koodia. */
+	async function uploadOwn(blob: Blob | null): Promise<string | null> {
+		const p = profile;
+		if (!p) return null;
+		try {
+			await sendAvatar(p, blob);
+			await session.refresh();
+			if (isOwner) await loadProfiles();
+			if (blob) notice = t.settings.avatarSaved;
+			return null;
+		} catch (e) {
+			if (e instanceof ApiError && typeof e.data?.message === 'string') return e.data.message;
+			return t.app.offline;
+		}
+	}
+
+	/** Toisen profiilin kuva pääprofiilista (tuore PIN). */
+	function avatarFor(p: Profile) {
+		return (blob: Blob | null) =>
+			guarded(async () => {
+				await sendAvatar(p, blob);
+				await loadProfiles();
+				if (editing?.profile?.id === p.id) editing = { profile: profiles.find((x) => x.id === p.id) ?? null };
+				if (p.id === profile?.id) await session.refresh();
+				if (blob) notice = t.settings.avatarSaved;
+			});
+	}
+
+	function removeProfile(p: Profile) {
+		return () =>
+			guarded(async () => {
+				await del(`/api/profiles/${p.id}`);
+				await loadProfiles();
+			});
+	}
+
+	function clearProfilePin(p: Profile) {
+		return () =>
+			guarded(async () => {
+				await post(`/api/profiles/${p.id}/pin`, { pin: null });
+				await loadProfiles();
+				if (editing?.profile?.id === p.id) editing = { profile: profiles.find((x) => x.id === p.id) ?? null };
+			});
+	}
+
+	async function setProfilePin(pin: string): Promise<string | null> {
+		const target = pinFor;
+		if (!target) return null;
+		const problem = await guarded(async () => {
+			await post(`/api/profiles/${target.id}/pin`, { pin });
+			await loadProfiles();
+		});
+		if (!problem && editing?.profile?.id === target.id) editing = { profile: profiles.find((x) => x.id === target.id) ?? null };
+		return problem;
+	}
+
+	async function changeOwnerPin(pin: string): Promise<string | null> {
+		return guarded(async () => {
+			session.set(await post<Me>(`/api/profiles/${session.me?.ownerId}/pin`, { pin }));
+			notice = t.pin.saved;
+		});
+	}
+
+	function describe(p: Profile): string {
+		const parts: string[] = [t.settings.kinds[p.kind]];
+		if (p.kind !== 'owner') parts.push(p.maxRating ? t.settings.ratings[p.maxRating] : t.settings.ratings.none);
+		if (p.hasPin && p.kind !== 'owner') parts.push(t.picker.withPin);
+		return parts.join(', ');
+	}
+
+	// ------------------------------------------------------------ palvelin (ylläpitäjä)
+
+	async function loadStatus(): Promise<void> {
+		try {
+			status = await get<AdminStatus>('/api/admin/status');
+			adminReach = 'ok';
+		} catch (e) {
+			status = null;
+			// Traefikin esto (ei JSONia) = ei kotiverkossa eikä meshissä. Ytimen omat virheet ovat JSONia.
+			if (e instanceof ApiError && e.status === 403 && e.data === null) adminReach = 'sisaverkko';
+		}
+	}
+
+	$effect(() => {
+		if (!me?.account.isAdmin) return;
+		loadStatus();
+		// Kodin ulkopuolella ei toisteta 15 s välein; sama polku 5 min välein riittää huomaamaan
+		// siirtymisen kotiverkkoon, eikä yksi polku täytä CrowdSecin ehtoa (eri polkuja).
+		let tick = 0;
+		const timer = setInterval(() => {
+			tick++;
+			if (adminReach !== 'sisaverkko' || tick % 20 === 0) loadStatus();
+		}, 15_000);
+		return () => clearInterval(timer);
+	});
+
+	async function scan(): Promise<void> {
+		scanBusy = true;
+		try {
+			await post('/api/admin/scan');
+			notice = t.settings.scanStarted;
+			await loadStatus();
+		} catch (e) {
+			if (e instanceof ApiError && e.code === 'reauth_required') login('/asetukset', true);
+			else notice = t.app.offline;
+		} finally {
+			scanBusy = false;
+		}
+	}
+
+	// ------------------------------------------------------------ laitteet (beta.10)
+
+	// Laitteita hallitaan aikuisen profiililla selaimessa (poisto vain vähentää pääsyä).
+	const manageDevices = $derived(!!profile && profile.kind !== 'child' && me?.kind !== 'laite');
+	let devices = $state<Device[] | null>(null);
+	let devicesBusy = $state(false);
+	// beta.52: Liitetyt laitteet päivittyy, kun oma lista muuttuu (ja päinvastoin).
+	let laitteetVersio = $state(0);
+
+	async function loadDevices(): Promise<void> {
+		try {
+			devices = (await get<{ devices: Device[] }>('/api/laitteet')).devices;
+		} catch {
+			devices = [];
+		}
+	}
+
+	$effect(() => {
+		if (manageDevices) loadDevices();
+	});
+
+	function shortDate(iso: string): string {
+		return new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'numeric', year: 'numeric' });
+	}
+
+	async function removeDevice(d: Device | null): Promise<void> {
+		if (!confirm(d ? t.devices.removeConfirm(d.name) : t.devices.removeAllConfirm)) return;
+		devicesBusy = true;
+		try {
+			await del(d ? `/api/laitteet/${d.id}` : '/api/laitteet');
+			notice = t.devices.removed;
+			await loadDevices();
+			laitteetVersio++;
+		} catch {
+			notice = t.app.offline;
+		} finally {
+			devicesBusy = false;
+		}
+	}
+
+	// beta.55: "Salli aina" -luvan peruminen (vain oman television; kysely palaa tilille).
+	async function peruLupa(d: Device, tili: string): Promise<void> {
+		devicesBusy = true;
+		try {
+			await del(`/api/laitteet/${d.id}/luvat/${tili}`);
+			await loadDevices();
+		} catch {
+			notice = t.app.offline;
+		} finally {
+			devicesBusy = false;
+		}
+	}
+
+	// beta.52: oman television kioskitila (vain pääprofiili) ja liittäminen koodilla asetuksista.
+	async function kioski(d: Device, paalla: boolean): Promise<void> {
+		if (paalla && !confirm(t.devices.kioskConfirm(d.name))) return;
+		devicesBusy = true;
+		try {
+			await post(`/api/laitteet/${d.id}/kioski`, { paalla });
+			notice = paalla ? t.devices.kioskOnDone(d.name) : t.devices.kioskOffDone(d.name);
+			await loadDevices();
+			laitteetVersio++;
+		} catch (e) {
+			notice = e instanceof ApiError && typeof e.data?.message === 'string' ? (e.data.message as string) : t.app.offline;
+		} finally {
+			devicesBusy = false;
+		}
+	}
+
+	let liitaKoodi = $state('');
+	function liitaKoodilla(e: SubmitEvent): void {
+		e.preventDefault();
+		const c = liitaKoodi.trim();
+		if (c) goto(`/liita?koodi=${encodeURIComponent(c)}`);
+	}
+
+	async function logout(): Promise<void> {
+		try {
+			const r = await post<{ redirect: string }>('/auth/logout');
+			location.href = r.redirect || '/';
+		} catch {
+			location.href = '/';
+		}
+	}
+</script>
+
+<svelte:head>
+	<title>{alue === 'yllapito' ? t.asetukset.yllapito : t.settings.title} – {session.appName}</title>
+</svelte:head>
+
+{#snippet hakukentta()}
+	<label class="haku">
+		<Icon name="search" />
+		<input type="search" placeholder={t.asetukset.haku} aria-label={t.asetukset.haku} bind:value={haku} data-asetushaku />
+	</label>
+{/snippet}
+
+<div class="page asetukset" class:auki={!!osio}>
+	<!-- beta.59: sivupalkki tietokoneella; puhelimessa yleiskuva → osio → takaisin. -->
+	<aside class="sivupalkki" aria-label={alue === 'yllapito' ? t.asetukset.yllapitoValikko : t.asetukset.valikko}>
+		<a class="otsikko title-font" href={`/${alue}`} data-sveltekit-noscroll>{alue === 'yllapito' ? t.asetukset.yllapito : t.settings.title}</a>
+		{#if alue === 'asetukset'}{@render hakukentta()}{/if}
+		<nav>
+			{#each osiot as o (o)}
+				<a href={osioUrl(o)} aria-current={osio === o ? 'page' : undefined} data-osio={o} data-sveltekit-noscroll>
+					<Icon name={IKONIT[o]} />{osioNimi(o)}
+					{#if o === 'tehtavat' && odottavat && odottavat.ilmoitukset + odottavat.toiveet > 0}
+						<span class="merkki" data-odottaa>{odottavat.ilmoitukset + odottavat.toiveet}</span>
+					{/if}
+				</a>
+			{/each}
+		</nav>
+		{#if alue === 'asetukset' && yllapitoAuki}
+			<a class="toinen" href="/yllapito" data-avaa-yllapito><Icon name="grid" />{t.asetukset.yllapito}</a>
+		{:else if alue === 'yllapito'}
+			<a class="toinen" href="/asetukset"><Icon name="settings" />{t.settings.title}</a>
+		{/if}
+	</aside>
+
+	<main class="sisalto">
+		{#if odotetaan}
+			<p class="muted">{t.app.loading}</p>
+		{:else if alue === 'yllapito' && !me?.account.isAdmin}
+			<p class="muted">{t.asetukset.yllapitoVaatii}</p>
+		{:else if alue === 'yllapito' && adminReach === 'sisaverkko'}
+			<p class="muted" data-testid="yllapito-sisaverkko">{t.settings.adminInternalOnly}</p>
+		{:else if alue === 'yllapito' && !paaYllapito}
+			<p class="muted" data-testid="yllapito-paaprofiili">{t.asetukset.yllapitoVaatii}</p>
+		{:else if !osio}
+			<!-- Yleiskuva: osiot nykyisine arvoineen; haku yläreunassa. -->
+			<h1 class="title-font">{alue === 'yllapito' ? t.asetukset.yllapito : t.settings.title}</h1>
+			{#if alue === 'asetukset'}<div class="haku-ylakulma">{@render hakukentta()}</div>{/if}
+			{#if haku.trim()}
+				<ul class="lista" data-hakutulokset>
+					{#each osumat as h (h.osio + h.nimi)}
+						<li><a href={osioUrl(h.osio)}><Icon name={IKONIT[h.osio]} /><span><strong>{h.nimi}</strong><span class="arvo">{osioNimi(h.osio)}</span></span><Icon name="chevronRight" /></a></li>
+					{:else}
+						<li class="tyhja muted">{t.asetukset.hakuEiTuloksia}</li>
+					{/each}
+				</ul>
+			{:else}
+				<ul class="lista" data-yleiskuva>
+					{#each osiot as o (o)}
+						<li><a href={osioUrl(o)} data-yleiskuva-osio={o}><Icon name={IKONIT[o]} /><span><strong>{osioNimi(o)}</strong><span class="arvo">{arvo(o)}</span></span><Icon name="chevronRight" /></a></li>
+					{/each}
+				</ul>
+				{#if alue === 'asetukset' && yllapitoAuki}
+					<ul class="lista"><li><a href="/yllapito" data-avaa-yllapito><Icon name="grid" /><span><strong>{t.asetukset.yllapito}</strong><span class="arvo">{t.asetukset.yKuvaus.tila}</span></span><Icon name="chevronRight" /></a></li></ul>
+				{/if}
+				{#if alue === 'asetukset' && me?.account.isAdmin && adminReach === 'sisaverkko'}
+					<p class="muted small" data-testid="yllapito-sisaverkko">{t.settings.adminInternalOnly}</p>
+				{/if}
+			{/if}
+		{:else}
+			<a class="takaisin" href={`/${alue}`} data-sveltekit-noscroll><Icon name="back" />{alue === 'yllapito' ? t.asetukset.yllapito : t.asetukset.takaisin}</a>
+			<header class="osio-otsikko">
+				<h1 class="title-font"><Icon name={IKONIT[osio]} />{osioNimi(osio)}</h1>
+				{#if osio === 'profiili' || osio === 'toisto' || osio === 'turvallisuus'}
+					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.profiili}</p>
+				{:else if osio === 'laite'}
+					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.laite}</p>
+				{:else}
+					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.talous}</p>
+				{/if}
+			</header>
+
+			{#if osio === 'profiili' && profile}
+			<section aria-label={t.settings.profile} data-osa="ulkoasu">
+				<div class="who">
+					<Avatar name={profile.name} color={profile.avatarColor} image={profile.avatar} size="3rem" />
+					<p><strong>{profile.name}</strong><br /><span class="muted">{t.settings.kinds[profile.kind]}</span></p>
+				</div>
+				{#if profile.kind !== 'child'}
+					<AvatarUpload image={profile.avatar} upload={uploadOwn} />
+				{/if}
+
+				<fieldset>
+					<legend>{t.settings.theme}</legend>
+					<div class="themes" role="radiogroup" aria-label={t.settings.theme}>
+						{#each THEMES as th (th)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={profile.theme === th}
+								class="theme"
+								data-preview={th}
+								style:--oma={th === 'oma' ? luettavaKorostus(ilme.accent, ilme.base === 'light') : undefined}
+								disabled={prefsBusy}
+								onclick={() => setPrefs({ theme: th })}
+							>
+								<span class="sample" aria-hidden="true"><span class="line"></span></span>
+								<span>{t.settings.themes[th]}</span>
+							</button>
+						{/each}
+					</div>
+					<p class="ryhma" id="kuvateemat-otsikko">{t.settings.pictureThemes}</p>
+					<div class="themes" role="radiogroup" aria-labelledby="kuvateemat-otsikko" data-kuvateemat>
+						{#each KUVATEEMAT as th (th)}
+							<button
+								type="button"
+								role="radio"
+								aria-checked={profile.theme === th}
+								class="theme kuva"
+								data-preview={th}
+								style:--esik-maisema={`var(--maisema-${th})`}
+								style:--esik-taivas={`var(--taivas-${th})`}
+								style:--esik-korostus={`var(--korostus-${th})`}
+								disabled={prefsBusy}
+								onclick={() => setPrefs({ theme: th })}
+							>
+								<span class="sample" aria-hidden="true"><span class="line"></span></span>
+								<span>{t.settings.themes[th]}</span>
+							</button>
+						{/each}
+					</div>
+				</fieldset>
+
+				{#if profile.theme === 'oma'}
+					<fieldset data-oma-teema>
+						<legend>{t.settings.accent}</legend>
+						<div class="accents" role="radiogroup" aria-label={t.settings.accent}>
+							{#each KOROSTUKSET as [nimi, hex] (nimi)}
+								<button
+									type="button"
+									role="radio"
+									class="accent"
+									style:--c={hex}
+									aria-checked={ilme.accent === hex}
+									aria-label={t.settings.accents[nimi]}
+									title={t.settings.accents[nimi]}
+									data-korostus={nimi}
+									disabled={prefsBusy}
+									onclick={() => setPrefs({ appearance: { accent: hex } })}
+								></button>
+							{/each}
+							<label class="accent custom" class:checked={omaVari} style:--c={ilme.accent} title={t.settings.accentCustom}>
+								<input
+									type="color"
+									value={ilme.accent}
+									aria-label={t.settings.accentCustom}
+									data-oma-vari
+									disabled={prefsBusy}
+									onchange={(e) => setPrefs({ appearance: { accent: e.currentTarget.value } })}
+								/>
+								<span aria-hidden="true">+</span>
+							</label>
+						</div>
+						<p class="muted small">{t.settings.accentHint}</p>
+					</fieldset>
+					<fieldset>
+						<legend>{t.settings.base}</legend>
+						<div class="chips" role="radiogroup" aria-label={t.settings.base}>
+							{#each POHJAT as b (b)}
+								<button type="button" role="radio" class="chip" aria-checked={ilme.base === b} data-pohja={b} disabled={prefsBusy}
+									onclick={() => setPrefs({ appearance: { base: b } })}>{t.settings.bases[b]}</button>
+							{/each}
+						</div>
+					</fieldset>
+				{/if}
+
+				<fieldset>
+					<legend>{t.settings.textSize}</legend>
+					<div class="chips" role="radiogroup" aria-label={t.settings.textSize}>
+						{#each KOOT as k (k)}
+							<button type="button" role="radio" class="chip" aria-checked={ilme.textSize === k} data-tekstikoko={k} disabled={prefsBusy}
+								onclick={() => setPrefs({ appearance: { textSize: k } })}>{t.settings.textSizes[k]}</button>
+						{/each}
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend>{t.settings.density}</legend>
+					<div class="chips" role="radiogroup" aria-label={t.settings.density}>
+						{#each TIHEYDET as d (d)}
+							<button type="button" role="radio" class="chip" aria-checked={ilme.density === d} data-tiheys-valinta={d} disabled={prefsBusy}
+								onclick={() => setPrefs({ appearance: { density: d } })}>{t.settings.densities[d]}</button>
+						{/each}
+					</div>
+				</fieldset>
+			</section>
+				<section aria-label={t.asetukset.etusivu}>
+					<a class="rivi" href="/etusivu" data-etusivu-linkki><span><strong>{t.asetukset.etusivu}</strong><span class="arvo">{t.asetukset.etusivuKuvaus}</span></span><Icon name="chevronRight" /></a>
+				</section>
+			{/if}
+
+			{#if osio === 'toisto' && profile}
+				<SoitinAsetukset osa="profiili" otsikko={false} onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'laite'}
+				<section aria-labelledby="kieli">
+					<h2 id="kieli">{t.kieli.title}</h2>
+					<KieliValinta />
+					<p class="muted small">{t.kieli.hint}</p>
+				</section>
+				<SoitinAsetukset osa="laite" otsikko={false} onnotice={(text) => (notice = text)} />
+				{#if sovellus}
+				<section aria-labelledby="sovellus" data-mobiilisovellus>
+					<h2 id="sovellus">{t.asetukset.sovellus}</h2>
+					<p class="muted">{t.asetukset.sovellusKuvaus}</p>
+					{#if android}
+						<div class="row">
+							<a class="btn" href={sovellus.osoite} download data-lataa-sovellus><Icon name="download" />{t.asetukset.sovellusLataa}</a>
+							<span class="muted small">{sovellus.versionName} · {megatavut(sovellus.koko)}</span>
+						</div>
+						<p class="muted small">{t.asetukset.sovellusOhje}</p>
+					{:else}
+						<p class="muted small" data-sovellus-muu>{t.asetukset.sovellusMuu}</p>
+					{/if}
+				</section>
+				{/if}
+			{/if}
+
+			{#if osio === 'turvallisuus'}
+				{#if profile?.hasPin && me?.kind !== 'laite'}
+					<section aria-label={t.avain.title} id="avaimet">
+						<AvainAsetukset profileId={profile.id} onnotice={(text) => (notice = text)} />
+					</section>
+				{/if}
+				{#if isOwner}
+					<section aria-label={t.settings.changePin}>
+						<h2>{t.picker.withPin}</h2>
+						<div class="row"><button class="btn" type="button" onclick={async () => (await verifyOwner()) && (ownerPin = true)} data-vaihda-pin>{t.settings.changePin}</button></div>
+					</section>
+				{/if}
+				<section aria-labelledby="tili">
+					<h2 id="tili">{t.settings.account}</h2>
+					{#if me}<p>{t.settings.signedInAs(me.account.name)}</p>{/if}
+					<!-- beta.22 (päätös: rivi Asetuksiin): kaikki näkevät, mitä ylläpitäjä näkee katselusta. -->
+					<p class="muted small" data-privacy>{t.settings.privacy}</p>
+					<p class="muted small">{t.settings.about(session.version || '0.1.0')}</p>
+				</section>
+				<section class="vaara" aria-label={t.nav.logout}>
+					<div class="row"><button class="btn danger" type="button" onclick={logout} data-kirjaudu-ulos>{t.nav.logout}</button></div>
+				</section>
+			{/if}
+
+			{#if osio === 'perhe'}
+				{#if isOwner}
+				<section aria-labelledby="profiilit">
+					<h2 id="profiilit">{t.settings.profiles}</h2>
+					<ul class="profiles">
+						{#each profiles as p (p.id)}
+							<li>
+								<Avatar name={p.name} color={p.avatarColor} image={p.avatar} size="2.6rem" />
+								<p class="pname"><strong>{p.name}</strong><br /><span class="muted">{describe(p)}</span>
+									{#if p.locked && p.pinLockedUntil}<br /><span class="locked">{t.picker.lockedUntil(timeOfDay(p.pinLockedUntil))}</span>{/if}
+								</p>
+								<button class="btn" type="button" onclick={() => openEditor(p)}>{t.settings.edit}</button>
+							</li>
+						{/each}
+					</ul>
+					<div class="row">
+						<button class="btn" type="button" onclick={() => openEditor(null)}>{t.settings.addProfile}</button>
+					</div>
+				</section>
+				{/if}
+				{#if manageDevices}
+				<section aria-labelledby="laitteet">
+					<h2 id="laitteet">{t.devices.title}</h2>
+					<p class="muted">{t.devices.intro}</p>
+					{#if devices === null}
+						<p class="muted">{t.app.loading}</p>
+					{:else if devices.length === 0}
+						<p class="muted">{t.devices.none}</p>
+					{:else}
+						<ul class="devices">
+							{#each devices as d (d.id)}
+								<li data-laite={d.id}>
+									<p class="pname">
+										<strong>{d.name}</strong>
+										{#if d.kioski}<span class="badge" data-kioski>{t.devices.kioskBadge}</span>{/if}
+										{#if d.vieras}<span class="badge" data-vieras>{t.devices.guestBadge}</span>{/if}
+										<br /><span class="muted">{t.devices.added(shortDate(d.createdAt))}, {t.devices.lastSeen(shortDate(d.lastSeenAt))}{#if d.tvVersio}, {t.devices.tvVersion(d.tvVersio)}{/if}</span>
+										{#if d.kioski && d.kioskiProfiili}<br /><span class="muted small">{t.devices.kioskProfile(d.kioskiProfiili)}</span>{/if}
+										{#if isOwner && !d.kioski && !d.vieras && !d.kioskiMahdollinen}<br /><span class="muted small">{t.devices.kioskNeedsUpdate}</span>{/if}
+										{#each d.luvat ?? [] as l (l.accountId)}
+											<br /><span class="muted small" data-lupa={l.accountId}
+												>{t.devices.allowedAlways}: {l.name}
+												<button class="btn quiet" type="button" disabled={devicesBusy} onclick={() => peruLupa(d, l.accountId)} data-peru-lupa
+													>{t.devices.revokeAllowed}</button
+												></span
+											>
+										{/each}
+									</p>
+									<span class="toiminnot">
+										{#if isOwner && d.kioski}
+											<button class="btn quiet" type="button" disabled={devicesBusy} onclick={() => kioski(d, false)} data-kioski-pois>{t.devices.kioskOff}</button>
+										{:else if isOwner && d.kioskiMahdollinen}
+											<button class="btn quiet" type="button" disabled={devicesBusy} onclick={() => kioski(d, true)} data-kioski-paalle>{t.devices.kioskOn}</button>
+										{/if}
+										<button class="btn quiet" type="button" disabled={devicesBusy} onclick={() => removeDevice(d)}>{t.devices.remove}</button>
+									</span>
+								</li>
+							{/each}
+						</ul>
+						{#if devices.length > 1}
+							<div class="row"><button class="btn danger" type="button" disabled={devicesBusy} onclick={() => removeDevice(null)}>{t.devices.removeAll}</button></div>
+						{/if}
+					{/if}
+					<form class="liita" onsubmit={liitaKoodilla} data-liita-koodilla>
+						<label for="liita-koodi">{t.devices.pairWithCode}</label>
+						<span class="row">
+							<input id="liita-koodi" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-EFGH" bind:value={liitaKoodi} />
+							<button class="btn" type="submit" disabled={!liitaKoodi.trim()}>{t.devices.find}</button>
+						</span>
+						<span class="muted small">{t.devices.pairWithCodeIntro}</span>
+					</form>
+					{#if isOwner}<p class="muted small">{t.devices.kioskIntro}</p>{/if}
+				</section>
+				{/if}
+				{#if paaYllapito}
+					<LiitetytLaitteet versio={laitteetVersio} onmuutos={loadDevices} />
+				{/if}
+			{/if}
+
+			{#if osio === 'tila'}
+			<section aria-labelledby="palvelin">
+				<h2 id="palvelin">{t.settings.server}</h2>
+				{#if status}
+					<dl class="facts">
+						<div>
+							<dt>{t.settings.engine}</dt>
+							<dd>
+								{#if status.engine.ready}Jellyfin {status.engine.version ?? ''}{:else}{status.engine.error ?? t.app.engineStarting}{/if}
+							</dd>
+						</div>
+						{#if status.counts}
+							<div>
+								<dt>{t.settings.content}</dt>
+								<dd>
+									{t.settings.counts(status.counts.movies, status.counts.series, status.counts.episodes)}
+									{#if status.counts.albums}<br />{t.settings.musicCounts(status.counts.albums, status.counts.songs ?? 0)}{/if}
+								</dd>
+							</div>
+						{/if}
+						{#if status.hwaccel}
+							<div><dt>{t.settings.hwaccel}</dt><dd>{status.hwaccel === 'none' ? '–' : status.hwaccel.toUpperCase()}</dd></div>
+						{/if}
+						{#if status.scan}
+							<div>
+								<dt>{t.settings.lastScan}</dt>
+								<dd>
+									{#if status.scan.state === 'Running'}
+										{t.settings.scanRunning(status.scan.progress ?? 0)}
+									{:else if status.scan.lastResult}
+										{new Date(status.scan.lastResult.endTime).toLocaleString(dateLocale, { dateStyle: 'short', timeStyle: 'short' })}, {t.settings.scanResult(status.scan.lastResult.status)}
+									{:else}
+										–
+									{/if}
+								</dd>
+							</div>
+						{/if}
+					</dl>
+					{#if status.libraries.length}
+						<ul class="libs">
+							{#each status.libraries as lib (lib.id)}
+								<li><span>{lib.name}</span><span class="muted">{t.settings.folders(lib.paths ?? 0)}</span></li>
+							{/each}
+						</ul>
+					{/if}
+					<button class="btn" type="button" onclick={scan} disabled={scanBusy || !status.engine.ready || status.scan?.state === 'Running'}>
+						{t.settings.scan}
+					</button>
+				{:else}
+					<p class="muted">{t.app.loading}</p>
+				{/if}
+			</section>
+				<JellyfinTehtavat />
+				<LiitannaisetAdmin />
+				<SuoraTvAdmin onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'tehtavat'}
+				<BugReportsAdmin onnotice={(text) => (notice = text)} />
+				{#if session.wishes}
+					<WishesAdmin onnotice={(text) => (notice = text)} />
+				{/if}
+			{/if}
+
+			{#if osio === 'sisalto'}
+				<AlkuteemaAdmin onnotice={(text) => (notice = text)} />
+				<KanavalahteetAdmin onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'laitteet'}
+				<TvAdmin onnotice={(text) => (notice = text)} />
+				<TvAdmin laji="mobiili" onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'tilastot'}
+				<StatsAdmin />
+			{/if}
+		{/if}
+	</main>
+</div>
+
+<p class="toast" class:shown={!!notice} role="status" aria-live="polite">{notice}</p>
+
+{#if editing}
+	<ProfileEditor
+		profile={editing.profile}
+		libraries={catalog.libraries}
+		save={saveProfile(editing.profile)}
+		setAvatar={editing.profile ? avatarFor(editing.profile) : undefined}
+		remove={editing.profile ? removeProfile(editing.profile) : undefined}
+		clearPin={editing.profile ? clearProfilePin(editing.profile) : undefined}
+		setPin={() => (pinFor = editing?.profile ?? null)}
+		onclose={() => (editing = null)}
+	/>
+{/if}
+
+{#if pinFor}
+	<NewPinDialog title={t.pin.enterFor(pinFor.name)} onsubmit={setProfilePin} onclose={() => (pinFor = null)} />
+{/if}
+
+{#if ownerPin}
+	<NewPinDialog title={t.settings.changePin} onsubmit={changeOwnerPin} onclose={() => (ownerPin = false)} />
+{/if}
+
+{#if pinPrompt}
+	<PinDialog message={t.pin.verifyOwner} ondone={() => finishPrompt(true)} oncancel={() => finishPrompt(false)} />
+{/if}
+
+<style>
+	/* beta.59 (vaihtoehto C): sivupalkki + sisältö tietokoneella, yleiskuva → osio puhelimessa. */
+	.asetukset {
+		padding-top: 6.4rem;
+		display: grid;
+		grid-template-columns: 15rem minmax(0, 48rem);
+		gap: 3.2rem;
+		align-items: start;
+	}
+
+	.sivupalkki {
+		position: sticky;
+		top: 6.4rem;
+		display: grid;
+		gap: 1rem;
+	}
+
+	.sivupalkki .otsikko {
+		font-size: var(--fs-xl);
+		color: var(--snow);
+		text-decoration: none;
+	}
+
+	.sivupalkki nav {
+		display: grid;
+		gap: 0.15rem;
+	}
+
+	.sivupalkki nav a,
+	.sivupalkki .toinen {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0.55rem 0.75rem;
+		border-radius: 10px;
+		color: var(--frost);
+		text-decoration: none;
+	}
+
+	.sivupalkki nav a:hover,
+	.sivupalkki .toinen:hover {
+		background: var(--night-2);
+		color: var(--snow);
+	}
+
+	.sivupalkki nav a[aria-current='page'] {
+		background: var(--night-2);
+		color: var(--snow);
+		box-shadow: inset 3px 0 0 var(--sun);
+	}
+
+	.sivupalkki .toinen {
+		border-top: 1px solid var(--line);
+		border-radius: 0;
+		padding-top: 1rem;
+	}
+
+	.merkki {
+		margin-left: auto;
+		min-width: 1.4rem;
+		padding: 0 0.4rem;
+		border-radius: 999px;
+		background: var(--sun);
+		color: var(--sun-ink);
+		font-size: var(--fs-s);
+		text-align: center;
+	}
+
+	.haku {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.45rem 0.75rem;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--night-1);
+		color: var(--frost);
+	}
+
+	.haku input {
+		flex: 1;
+		min-width: 0;
+		border: 0;
+		background: transparent;
+		color: var(--snow);
+		font: inherit;
+		outline: none;
+	}
+
+	.haku:focus-within {
+		border-color: var(--sun);
+	}
+
+	.haku-ylakulma {
+		display: none;
+	}
+
+	.sisalto {
+		display: grid;
+		gap: 1.6rem;
+		min-width: 0;
+	}
+
+	.sisalto > h1,
+	.osio-otsikko h1 {
+		font-size: var(--fs-2xl);
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+
+	.laajuus {
+		color: var(--frost);
+		font-size: var(--fs-s);
+		margin-top: 0.3rem;
+	}
+
+	.takaisin {
+		display: none;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--frost);
+		text-decoration: none;
+		font-size: var(--fs-s);
+	}
+
+	/* Yleiskuva ja hakutulokset: rivi = kuvake, nimi + nykyinen arvo, nuoli. */
+	.lista {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+		background: var(--night-1);
+		overflow: hidden;
+	}
+
+	.lista li + li {
+		border-top: 1px solid var(--line);
+	}
+
+	.lista a,
+	.rivi {
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 0.95rem 1.1rem;
+		color: var(--snow);
+		text-decoration: none;
+	}
+
+	.rivi {
+		grid-template-columns: 1fr auto;
+		padding: 0;
+	}
+
+	.lista a:hover {
+		background: var(--night-2);
+	}
+
+	.lista a > span,
+	.rivi > span {
+		display: grid;
+		gap: 0.15rem;
+	}
+
+	.arvo {
+		color: var(--frost);
+		font-size: var(--fs-s);
+	}
+
+	.tyhja {
+		padding: 0.95rem 1.1rem;
+	}
+
+	/* Osion sisältö korteiksi: myös alikomponenttien omat osiot (:global), jotta ilme on yhtenäinen. */
+	.sisalto :global(section) {
+		display: grid;
+		gap: 1.1rem;
+		padding: 1.3rem 1.4rem;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+		background: var(--night-1);
+	}
+
+	.sisalto :global(section section) {
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.sisalto :global(section h2) {
+		font-size: var(--fs-l);
+	}
+
+	.sisalto :global(fieldset) {
+		border: 0;
+		margin: 0;
+		padding: 0;
+		min-width: 0;
+	}
+
+	.sisalto :global(legend) {
+		color: var(--frost);
+		font-size: var(--fs-s);
+		margin-bottom: 0.6rem;
+		padding: 0;
+	}
+
+	.vaara {
+		border-color: color-mix(in srgb, var(--lingon) 45%, var(--line)) !important;
+	}
+
+	@media (max-width: 52rem) {
+		.asetukset {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 1.6rem;
+		}
+
+		.sivupalkki {
+			display: none;
+		}
+
+		.haku-ylakulma {
+			display: block;
+		}
+
+		.takaisin {
+			display: inline-flex;
+		}
+
+		.sisalto :global(section) {
+			padding: 1.1rem;
+		}
+	}
+
+	.devices {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.8rem;
+	}
+
+	.badge {
+		display: inline-block;
+		margin-left: 0.4rem;
+		padding: 0 0.45rem;
+		border: 1px solid var(--line);
+		border-radius: 0.6rem;
+		color: var(--snow);
+		font-size: var(--fs-s);
+	}
+
+	.toiminnot {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		justify-content: flex-end;
+	}
+
+	.liita {
+		display: grid;
+		gap: 0.35rem;
+		margin-top: 0.8rem;
+	}
+
+	.liita input {
+		min-width: 0;
+		max-width: 12rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+	}
+
+	.devices li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.9rem;
+	}
+
+	.who,
+	.profiles li {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+	}
+
+	.themes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.8rem;
+	}
+
+	.theme {
+		display: grid;
+		justify-items: center;
+		gap: 0.45rem;
+		min-width: 6.4rem;
+		padding: 0.7rem 0.8rem 0.6rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: transparent;
+		cursor: pointer;
+		color: var(--frost);
+	}
+
+	.theme[aria-checked='true'] {
+		border-color: var(--sun);
+		color: var(--snow);
+		box-shadow: 0 0 0 1px var(--sun);
+	}
+
+	/* Teeman näyte: yötaivas ja horisonttiviiva sen omissa väreissä. */
+	.sample {
+		position: relative;
+		width: 4.6rem;
+		height: 2.8rem;
+		border-radius: 6px;
+		overflow: hidden;
+		box-shadow: inset 0 0 0 1px rgb(127 127 127 / 0.3);
+	}
+
+	.sample .line {
+		position: absolute;
+		left: 10%;
+		right: 10%;
+		top: 64%;
+		height: 2px;
+		border-radius: 1px;
+	}
+
+	[data-preview='yo'] .sample {
+		background: linear-gradient(180deg, #070c16, #16233b);
+	}
+	[data-preview='yo'] .line {
+		background: #e0bc68;
+	}
+	[data-preview='kaamos'] .sample {
+		background: linear-gradient(180deg, #0b0814, #2b2349);
+	}
+	[data-preview='kaamos'] .line {
+		background: #f2a7c3;
+	}
+	[data-preview='ruska'] .sample {
+		background: linear-gradient(180deg, #0f0c0a, #342821);
+	}
+	[data-preview='ruska'] .line {
+		background: #f08a4b;
+	}
+	[data-preview='valo'] .sample {
+		background: linear-gradient(180deg, #ffffff, #e3e9f0);
+	}
+	[data-preview='valo'] .line {
+		background: #8a5b0a;
+	}
+	/* beta.47: kuvateema — pienoismaisema ja teeman korostus lyhyenä viivana taivaalla. */
+	.kuva .sample {
+		background:
+			var(--esik-maisema) center bottom / 100% auto no-repeat,
+			var(--esik-taivas);
+	}
+	.kuva .line {
+		top: 22%;
+		right: auto;
+		width: 34%;
+		background: var(--esik-korostus);
+	}
+	.ryhma {
+		margin: 1.1rem 0 0.6rem;
+		color: var(--mist);
+		font-size: var(--fs-s);
+	}
+	/* beta.45: Oma — puoliksi tumma ja vaalea pohja, viiva valitulla korostuksella. */
+	[data-preview='oma'] .sample {
+		background: linear-gradient(115deg, #070c16 0 50%, #eef2f6 50% 100%);
+	}
+	[data-preview='oma'] .line {
+		background: var(--oma, #e0bc68);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.chip {
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		padding: 0.45rem 0.95rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+	}
+	.chip[aria-checked='true'] {
+		background: var(--sun);
+		border-color: var(--sun);
+		color: var(--sun-ink);
+	}
+	.chip:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.accents {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		align-items: center;
+	}
+	.accent {
+		position: relative;
+		width: 2.4rem;
+		height: 2.4rem;
+		border-radius: 50%;
+		border: 2px solid var(--night-0);
+		background: var(--c);
+		box-shadow: 0 0 0 1px var(--line);
+		cursor: pointer;
+		padding: 0;
+	}
+	.accent[aria-checked='true'],
+	.accent.checked {
+		box-shadow: 0 0 0 2px var(--snow);
+	}
+	.accent:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.accent.custom {
+		display: grid;
+		place-items: center;
+		background: conic-gradient(#e05565, #f08a4b, #e0bc68, #3fc7a0, #5bb8e0, #2c6fb5, #b07cd8, #e05565);
+		color: #fff;
+		font-weight: 700;
+		text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+	}
+	.accent.custom.checked {
+		background: var(--c);
+	}
+	.accent.custom input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		width: 100%;
+		height: 100%;
+		cursor: pointer;
+		border: 0;
+		padding: 0;
+	}
+	.accent.custom:focus-within {
+		outline: var(--focus);
+		outline-offset: 3px;
+	}
+
+	.profiles {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.9rem;
+	}
+
+	.pname {
+		flex: 1;
+		min-width: 0;
+	}
+
+	.locked {
+		color: var(--lingon);
+		font-size: var(--fs-s);
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.7rem;
+	}
+
+	.facts {
+		margin: 0;
+		display: grid;
+		gap: 0.7rem;
+	}
+
+	.facts div {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 1rem;
+	}
+
+	dt {
+		color: var(--frost);
+		min-width: 12rem;
+	}
+
+	dd {
+		margin: 0;
+	}
+
+	.libs {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.4rem;
+	}
+
+	.libs li {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		max-width: 30rem;
+		padding-bottom: 0.4rem;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.small {
+		font-size: var(--fs-s);
+	}
+
+	.toast {
+		position: fixed;
+		left: 50%;
+		bottom: 2rem;
+		z-index: 30;
+		transform: translate(-50%, 1rem);
+		padding: 0.75rem 1.2rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		border-left: 3px solid var(--sun);
+		background: var(--night-2);
+		color: var(--snow);
+		box-shadow: var(--shadow);
+		opacity: 0;
+		pointer-events: none;
+		transition:
+			opacity 0.2s var(--ease),
+			transform 0.2s var(--ease);
+	}
+
+	.toast.shown {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+</style>

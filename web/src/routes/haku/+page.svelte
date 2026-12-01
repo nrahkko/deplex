@@ -1,0 +1,570 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { ApiError, get, post } from '$lib/api';
+	import { t } from '$lib/i18n';
+	import { session } from '$lib/session.svelte';
+	import { music } from '$lib/music.svelte';
+	import type { Item, Wish, WishRow } from '$lib/types';
+	import AlbumCard from '$lib/components/AlbumCard.svelte';
+	import ArtistCard from '$lib/components/ArtistCard.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import Poster from '$lib/components/Poster.svelte';
+	import Thumb from '$lib/components/Thumb.svelte';
+	import TrackList from '$lib/components/TrackList.svelte';
+
+	interface Results {
+		items: Item[];
+		albums?: Item[];
+		tracks?: Item[];
+		artists?: Item[];
+	}
+
+	let input = $state<HTMLInputElement>();
+	let term = $state(page.url.searchParams.get('q') ?? '');
+	let results = $state<Item[]>([]);
+	let albums = $state<Item[]>([]);
+	let tracks = $state<Item[]>([]);
+	let artists = $state<Item[]>([]);
+	let searched = $state('');
+	let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let seq = 0;
+
+	// beta.18: toiveet Seerriin. Haku kulkee rinnakkain kirjastohaun kanssa.
+	let wishes = $state<Wish[]>([]);
+	let wishStatus = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
+	/** Lähetetyn toiveen tila korttikohtaisesti (`movie:123`). */
+	let sent = $state<Record<string, 'sending' | 'pending' | 'approved' | 'exists' | 'failed' | 'toomany'>>({});
+	let wishSeq = 0;
+	const libraryIds = $derived(new Set(results.map((i) => i.id.replace(/-/g, ''))));
+	const wishList = $derived(
+		wishes.filter((w) => !(w.status === 'available' && w.itemId && libraryIds.has(w.itemId.replace(/-/g, '')))).slice(0, 18)
+	);
+
+	const key = (w: Wish): string => `${w.type}:${w.tmdbId}`;
+
+	// beta.19: profiilin omat toiveet tiloineen (näkyy, kun hakusana on tyhjä).
+	let own = $state<WishRow[]>([]);
+	let ownLoadedFor = '';
+
+	async function loadOwn(): Promise<void> {
+		try {
+			own = (await get<{ wishes: WishRow[] }>('/api/toiveet/omat')).wishes;
+		} catch {
+			/* lisätieto: virhe ei näy */
+		}
+	}
+
+	$effect(() => {
+		const pid = session.me?.profile?.id ?? '';
+		if (!session.wishes || !pid || ownLoadedFor === pid) return;
+		ownLoadedFor = pid;
+		loadOwn();
+	});
+
+	async function searchWishes(q: string): Promise<void> {
+		const mine = ++wishSeq;
+		if (!session.wishes || q.length < 2) {
+			wishes = [];
+			wishStatus = 'idle';
+			return;
+		}
+		wishStatus = 'loading';
+		try {
+			const r = await get<{ results: Wish[] }>(`/api/toiveet/haku?q=${encodeURIComponent(q)}`);
+			if (mine !== wishSeq) return;
+			wishes = r.results;
+			wishStatus = 'ready';
+		} catch {
+			if (mine === wishSeq) wishStatus = 'error';
+		}
+	}
+
+	async function wish(w: Wish): Promise<void> {
+		const k = key(w);
+		if (sent[k] && sent[k] !== 'failed') return;
+		sent[k] = 'sending';
+		try {
+			const r = await post<{ status: 'pending' | 'approved' | 'exists' }>('/api/toiveet', { type: w.type, tmdbId: w.tmdbId, title: w.title });
+			sent[k] = r.status;
+			loadOwn();
+		} catch (e) {
+			sent[k] = e instanceof ApiError && e.status === 429 ? 'toomany' : 'failed';
+		}
+	}
+
+	function wishState(w: Wish): string | null {
+		const s = sent[key(w)];
+		if (s === 'sending') return t.search.wishSending;
+		if (s === 'pending') return t.search.wishPending;
+		if (s === 'approved') return t.search.wishApproved;
+		if (s === 'exists') return t.search.wishExists;
+		if (w.status === 'requested') return t.search.wishRequested;
+		if (w.status === 'available') return t.search.inLibrary;
+		if (w.status === 'blocked') return t.search.blocked;
+		return null;
+	}
+
+	function canWish(w: Wish): boolean {
+		const s = sent[key(w)];
+		if (s && s !== 'failed') return false;
+		return w.status === 'none' || w.status === 'partial';
+	}
+
+	const titles = $derived(results.filter((i) => i.type !== 'episode'));
+	const episodes = $derived(results.filter((i) => i.type === 'episode'));
+	const nothing = $derived(!results.length && !albums.length && !tracks.length && !artists.length);
+
+	async function search(q: string): Promise<void> {
+		const mine = ++seq;
+		const trimmed = q.trim();
+		searchWishes(trimmed);
+		if (trimmed.length < 2) {
+			results = [];
+			albums = [];
+			tracks = [];
+			artists = [];
+			searched = '';
+			status = 'idle';
+			return;
+		}
+		status = 'loading';
+		try {
+			const r = await get<Results>(`/api/search?q=${encodeURIComponent(trimmed)}`);
+			if (mine !== seq) return;
+			results = r.items;
+			albums = r.albums ?? [];
+			tracks = r.tracks ?? [];
+			artists = r.artists ?? [];
+			searched = trimmed;
+			status = 'ready';
+		} catch {
+			if (mine === seq) status = 'error';
+		}
+	}
+
+	function onInput(): void {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			search(term);
+			const url = new URL(page.url);
+			if (term.trim()) url.searchParams.set('q', term.trim());
+			else url.searchParams.delete('q');
+			goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+		}, 280);
+	}
+
+	onMount(() => {
+		input?.focus();
+		if (term) search(term);
+		return () => clearTimeout(timer);
+	});
+</script>
+
+<svelte:head>
+	<title>{t.search.label} – {session.appName}</title>
+</svelte:head>
+
+<div class="page search">
+	<form role="search" onsubmit={(e) => e.preventDefault()}>
+		<label class="box">
+			<span class="visually-hidden">{t.search.label}</span>
+			<Icon name="search" size="1.4em" />
+			<input
+				bind:this={input}
+				bind:value={term}
+				oninput={onInput}
+				type="search"
+				enterkeyhint="search"
+				autocomplete="off"
+				spellcheck="false"
+				placeholder={t.search.placeholder}
+			/>
+		</label>
+	</form>
+
+	<div aria-live="polite">
+		{#if status === 'idle'}
+			<p class="hint">{t.search.hint}</p>
+			{#if session.wishes && own.length}
+				<section class="own" aria-labelledby="omat-toiveet" data-own-wishes>
+					<h2 id="omat-toiveet"><Icon name="wish" />{t.wishes.ownTitle}</h2>
+					<ul>
+						{#each own as w (w.id)}
+							<li class={`st-${w.status}`} data-own-wish={w.status}>
+								<div class="mini-cover">
+									{#if w.poster}<img src={w.poster} alt="" loading="lazy" />{:else}<Icon name={w.type === 'series' ? 'series' : 'film'} />{/if}
+								</div>
+								<div class="own-text">
+									<span class="own-title">{w.title}{w.year ? ` (${w.year})` : ''}</span>
+									<span class="own-status">{t.wishes.ownStatuses[w.status] ?? w.status}</span>
+									{#if w.status === 'hylatty' && w.reason}<span class="own-reason">{t.wishes.reasonLabel(w.reason)}</span>{/if}
+								</div>
+								{#if w.status === 'kirjastossa' && w.itemId}
+									<a class="btn quiet" href={`/kohde/${w.itemId}`}><Icon name="play" />{t.wishes.watch}</a>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		{:else if status === 'error'}
+			<p class="notice error">{t.app.offline}</p>
+		{:else if status === 'ready' && nothing}
+			<p class="hint">{t.search.none(searched)}</p>
+		{/if}
+	</div>
+
+	{#if titles.length}
+		<section>
+			<h2>{t.search.titles}</h2>
+			<div class="grid">
+				{#each titles as item (item.id)}
+					<Poster {item} fill width={260} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if episodes.length}
+		<section class="eps">
+			<h2>{t.item.episodes}</h2>
+			<div class="ep-grid">
+				{#each episodes as item (item.id)}
+					<Thumb {item} play={false} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if artists.length}
+		<section>
+			<h2>{t.music.artists}</h2>
+			<div class="people">
+				{#each artists as item (item.id)}
+					<ArtistCard {item} fill />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if albums.length}
+		<section>
+			<h2>{t.music.albums}</h2>
+			<div class="grid">
+				{#each albums as item (item.id)}
+					<AlbumCard {item} fill width={260} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if tracks.length}
+		<section class="songs">
+			<h2>{t.music.tracks}</h2>
+			<TrackList {tracks} showCover showAlbum onplay={(i) => music.play(tracks, i)} />
+		</section>
+	{/if}
+
+	{#if session.wishes && wishStatus !== 'idle'}
+		<section class="wishes" aria-labelledby="toiveet" data-wishes>
+			<h2 id="toiveet"><Icon name="wish" />{t.search.wishes}</h2>
+			<p class="hint">{t.search.wishHint}</p>
+			{#if wishStatus === 'loading' && !wishList.length}
+				<p class="hint" aria-live="polite">{t.search.wishLoading}</p>
+			{:else if wishStatus === 'error'}
+				<p class="hint">{t.search.wishError}</p>
+			{:else if wishStatus === 'ready' && !wishList.length}
+				<p class="hint">{t.search.wishNone}</p>
+			{/if}
+			<ul class="wish-grid">
+				{#each wishList as w (key(w))}
+					<li class="wish" data-wish={key(w)}>
+						<div class="cover">
+							{#if w.poster}
+								<img src={w.poster} alt="" loading="lazy" />
+							{:else}
+								<Icon name={w.type === 'series' ? 'series' : 'film'} size="2.4em" />
+							{/if}
+						</div>
+						<div class="info">
+							<h3>{w.title}</h3>
+							<p class="meta">
+								{w.type === 'series' ? t.search.series : t.search.movie}{w.year ? ` · ${w.year}` : ''}{w.originalTitle ? ` · ${w.originalTitle}` : ''}
+							</p>
+							{#if w.overview}<p class="overview">{w.overview}</p>{/if}
+							{#if w.status === 'partial' && !sent[key(w)]}<p class="meta">{t.search.partial}</p>{/if}
+							<div class="act" aria-live="polite">
+								{#if w.status === 'available' && w.itemId}
+									<a class="btn quiet" href={`/kohde/${w.itemId}`}>{t.search.inLibrary}</a>
+								{:else if canWish(w)}
+									<button class="btn" type="button" onclick={() => wish(w)} aria-label={t.search.wishLabel(w.title)} data-wish-button>
+										<Icon name="wish" />{t.search.wish}
+									</button>
+								{/if}
+								{#if wishState(w) && !(w.status === 'available' && w.itemId)}
+									<span class="state" data-wish-state>{wishState(w)}</span>
+								{/if}
+								{#if sent[key(w)] === 'failed'}<span class="state error">{t.search.wishFailed}</span>{/if}
+								{#if sent[key(w)] === 'toomany'}<span class="state error">{t.search.wishTooMany}</span>{/if}
+							</div>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+</div>
+
+<style>
+	.search {
+		padding-top: 6.4rem;
+		display: grid;
+		gap: 2rem;
+		align-content: start;
+	}
+
+	.box {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		max-width: 46rem;
+		padding: 0 1.1rem;
+		border-radius: 12px;
+		border: 1px solid var(--line);
+		background: var(--night-1);
+		color: var(--frost);
+	}
+
+	.box:focus-within {
+		border-color: var(--sun);
+		box-shadow: 0 0 0 3px var(--sun-soft);
+	}
+
+	input {
+		flex: 1;
+		min-width: 0;
+		min-height: 3.6rem;
+		border: 0;
+		background: transparent;
+		color: var(--snow);
+		font-size: var(--fs-l);
+	}
+
+	input:focus-visible {
+		outline: none;
+	}
+
+	input::placeholder {
+		color: var(--mist);
+	}
+
+	.hint {
+		color: var(--frost);
+	}
+
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(var(--poster-w), 1fr));
+		gap: 2rem clamp(0.9rem, 1.6vw, 1.6rem);
+	}
+
+	section h2 {
+		font-size: var(--fs-l);
+		margin-bottom: 0.9rem;
+	}
+
+	.people {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(clamp(6.6rem, 5rem + 5vw, 10.5rem), 1fr));
+		gap: 1.6rem clamp(0.9rem, 1.6vw, 1.6rem);
+	}
+
+	.songs {
+		max-width: 64rem;
+	}
+
+	.ep-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(var(--thumb-w), 1fr));
+		gap: 1.6rem clamp(0.9rem, 1.6vw, 1.6rem);
+	}
+
+	.ep-grid :global(.thumb) {
+		width: auto;
+	}
+
+	/* beta.19: omat toiveet */
+	.own {
+		display: grid;
+		gap: 0.8rem;
+		margin-top: 1.6rem;
+		max-width: 52rem;
+	}
+
+	.own h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: var(--fs-l);
+	}
+
+	.own ul {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.own li {
+		display: flex;
+		align-items: center;
+		gap: 0.9rem;
+		padding: 0.5rem 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: var(--night-1);
+		border-left: 3px solid var(--sun);
+	}
+
+	.own li.st-hylatty {
+		border-left-color: var(--lingon);
+	}
+
+	.own li.st-kirjastossa {
+		border-left-color: var(--lichen);
+	}
+
+	.mini-cover {
+		width: 2.6rem;
+		aspect-ratio: 2 / 3;
+		border-radius: 4px;
+		overflow: hidden;
+		background: var(--night-2);
+		display: grid;
+		place-items: center;
+		color: var(--mist);
+		flex: none;
+	}
+
+	.mini-cover img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.own-text {
+		flex: 1;
+		display: grid;
+		min-width: 0;
+	}
+
+	.own-title {
+		font-weight: 600;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.own-status,
+	.own-reason {
+		font-size: var(--fs-s);
+		color: var(--frost);
+	}
+
+	/* beta.18: toiveet */
+	.wishes h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.wishes > .hint {
+		max-width: 52rem;
+		margin-bottom: 1rem;
+	}
+
+	.wish-grid {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+		gap: 1.1rem;
+	}
+
+	.wish {
+		display: grid;
+		grid-template-columns: 6.4rem 1fr;
+		gap: 1rem;
+		padding: 0.8rem;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--night-1);
+	}
+
+	.cover {
+		aspect-ratio: 2 / 3;
+		border-radius: 8px;
+		overflow: hidden;
+		background: var(--night-2);
+		display: grid;
+		place-items: center;
+		color: var(--mist);
+	}
+
+	.cover img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	.info {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+
+	.info h3 {
+		font-size: var(--fs-m);
+		line-height: 1.25;
+	}
+
+	.meta {
+		color: var(--frost);
+		font-size: var(--fs-s);
+	}
+
+	.overview {
+		color: var(--frost);
+		font-size: var(--fs-s);
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+
+	.act {
+		margin-top: auto;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
+		padding-top: 0.4rem;
+	}
+
+	.state {
+		color: var(--frost);
+		font-size: var(--fs-s);
+	}
+
+	.state.error {
+		color: var(--lingon);
+	}
+</style>

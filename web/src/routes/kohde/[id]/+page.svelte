@@ -1,0 +1,948 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { ApiError, del, get, post, sized } from '$lib/api';
+	import { blurhashUrl } from '$lib/blurhash';
+	import { bytes, clock, episodeCode, language, runtime, ticksToSeconds } from '$lib/format';
+	import { t } from '$lib/i18n';
+	import { lataaTiedostona } from '$lib/lataus';
+	import { isResumable, pickEpisode } from '$lib/nextup';
+	import { session } from '$lib/session.svelte';
+	import { loadTekstitysTila, openTekstitys, type TekstitysTila } from '$lib/tekstitys.svelte';
+	import type { Item, ItemDetail, Trailer, UserData } from '$lib/types';
+	import { versionLabel } from '$lib/versions';
+	import CastButton from '$lib/components/CastButton.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import Poster from '$lib/components/Poster.svelte';
+	import RatingBadge from '$lib/components/RatingBadge.svelte';
+	import Row from '$lib/components/Row.svelte';
+	import TrailerDialog from '$lib/components/TrailerDialog.svelte';
+	import TallenneTunnistus from '$lib/components/TallenneTunnistus.svelte';
+
+	const id = $derived(page.params.id ?? '');
+
+	let item = $state<ItemDetail | null>(null);
+	let seasons = $state<Item[]>([]);
+	let episodes = $state<Item[]>([]);
+	let status = $state<'loading' | 'ready' | 'missing' | 'error'>('loading');
+	let busy = $state(false);
+	let loaded = $state(false);
+	/** beta.18: traileri (ei lapsiprofiileille; palvelin päättää). */
+	let trailer = $state<Trailer | null>(null);
+	let trailerDialog = $state<TrailerDialog>();
+	/** beta.61: TV-tallenteen tunnistuksen korjaus. */
+	let tunnistusDialog = $state<TallenneTunnistus>();
+
+	/** beta.39: tekstitysten haku (aikuisprofiilit; palvelin päättää). */
+	let subTila = $state<TekstitysTila | null>(null);
+
+	$effect(() => {
+		const it = item;
+		if (it && (it.type === 'movie' || it.type === 'episode')) {
+			loadTekstitysTila(it.id).then((s) => {
+				if (item?.id === it.id) subTila = s;
+			});
+		} else {
+			subTila = null;
+		}
+	});
+
+	/** Tekstitysikkunan jälkeen päivitetään vain tekniset tiedot (sivu ei välky). */
+	async function refreshMedia(): Promise<void> {
+		const itemId = id;
+		try {
+			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
+			if (item && detail.id === item.id) item = { ...item, media: detail.media };
+		} catch {
+			/* sivu pysyy ennallaan */
+		}
+	}
+
+	/** beta.50: Lataa tiedostona (aikuisprofiilit; palvelin päättää). */
+	const canDownload = $derived(session.me?.profile?.kind !== 'child');
+	let dlBusy = $state(false);
+	let dlMsg = $state<{ ok: boolean; text: string } | null>(null);
+	async function download(itemId: string): Promise<void> {
+		if (dlBusy) return;
+		dlBusy = true;
+		dlMsg = null;
+		try {
+			await lataaTiedostona(itemId);
+			dlMsg = { ok: true, text: t.item.downloadStarted };
+		} catch {
+			dlMsg = { ok: false, text: t.item.downloadFailed };
+		} finally {
+			dlBusy = false;
+		}
+	}
+
+	const isSeries = $derived(item?.type === 'series');
+	const seasonParam = $derived(page.url.searchParams.get('kausi'));
+	const seasonId = $derived(seasonParam ?? pickEpisode(episodes)?.seasonId ?? seasons[0]?.id ?? null);
+	const seasonEpisodes = $derived(episodes.filter((e) => e.seasonId === seasonId));
+	const target = $derived(isSeries ? pickEpisode(episodes) : (item ?? undefined));
+	const resume = $derived(isResumable(target));
+	const backdrop = $derived(item ? sized(item.images.backdrop, 1920) : undefined);
+	const placeholder = $derived(item ? blurhashUrl(item.images.backdropHash, 32, 18) : undefined);
+	const directors = $derived(item?.people?.filter((p) => p.type === 'Director').map((p) => p.name) ?? []);
+	const writers = $derived(item?.people?.filter((p) => p.type === 'Writer').map((p) => p.name) ?? []);
+	const cast = $derived(item?.people?.filter((p) => p.type === 'Actor' || p.type === 'GuestStar').slice(0, 12) ?? []);
+
+	async function load(itemId: string): Promise<void> {
+		// Saman elokuvan toinen versio: sivu pysyy näkyvissä, kunnes uuden tiedot tulevat.
+		// untrack: load() ajetaan efektissä, eikä sen kuulu riippua omasta tilastaan.
+		const sibling = untrack(() => status === 'ready' && !!item?.versions?.some((v) => v.id === itemId));
+		if (!sibling) {
+			status = 'loading';
+			loaded = false;
+		}
+		seasons = [];
+		episodes = [];
+		if (!sibling) trailer = null;
+		try {
+			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
+			if (itemId !== id) return;
+			// Musiikilla on omat näkymänsä.
+			const musicPath =
+				detail.type === 'album' ? `/albumi/${detail.id}` : detail.type === 'artist' ? `/esittaja/${detail.id}` : detail.type === 'track' && detail.albumId ? `/albumi/${detail.albumId}` : null;
+			if (musicPath) {
+				goto(musicPath, { replaceState: true });
+				return;
+			}
+			item = detail;
+			if ((detail.type === 'movie' || detail.type === 'series') && session.me?.profile?.kind !== 'child') {
+				loadTrailer(itemId);
+			}
+			if (detail.type === 'series') {
+				const [s, e] = await Promise.all([
+					get<{ items: Item[] }>(`/api/shows/${itemId}/seasons`),
+					get<{ items: Item[] }>(`/api/shows/${itemId}/episodes`)
+				]);
+				if (itemId !== id) return;
+				seasons = s.items;
+				episodes = e.items;
+			}
+			status = 'ready';
+		} catch (e) {
+			status = e instanceof ApiError && (e.status === 404 || e.status === 400) ? 'missing' : 'error';
+		}
+	}
+
+	async function loadTrailer(itemId: string): Promise<void> {
+		try {
+			const r = await get<{ trailer: Trailer | null }>(`/api/items/${itemId}/trailer`);
+			if (itemId === id) trailer = r.trailer;
+		} catch {
+			/* traileri on lisä: virhe ei näy käyttäjälle */
+		}
+	}
+
+	$effect(() => {
+		void session.me?.profile?.id;
+		load(id);
+	});
+
+	function chooseSeason(sid: string): void {
+		const url = new URL(page.url);
+		url.searchParams.set('kausi', sid);
+		goto(url, { replaceState: true, keepFocus: true, noScroll: true });
+	}
+
+	/** beta.17: Oma lista (profiilin Jellyfin-suosikki). */
+	async function toggleFavorite(): Promise<void> {
+		if (!item) return;
+		busy = true;
+		try {
+			const on = item.userData?.favorite;
+			const r = on ? await del<{ userData: UserData }>(`/api/items/${item.id}/favorite`) : await post<{ userData: UserData }>(`/api/items/${item.id}/favorite`);
+			item.userData = { ...(item.userData ?? r.userData), favorite: r.userData.favorite };
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function togglePlayed(): Promise<void> {
+		if (!item) return;
+		busy = true;
+		try {
+			const played = item.userData?.played;
+			const r = played ? await del<{ userData: UserData }>(`/api/items/${item.id}/played`) : await post<{ userData: UserData }>(`/api/items/${item.id}/played`);
+			item.userData = r.userData;
+			if (isSeries) {
+				const e = await get<{ items: Item[] }>(`/api/shows/${item.id}/episodes`);
+				episodes = e.items;
+			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	function watchLabel(): string {
+		if (!target) return t.item.watch;
+		const code = target.type === 'episode' && isSeries ? episodeCode(target.seasonNumber, target.indexNumber) : null;
+		if (resume) return t.item.resume(clock(ticksToSeconds(target.userData?.positionTicks)));
+		return code ? `${t.item.watch} ${code}` : t.item.watch;
+	}
+
+	function channels(n: number | null): string {
+		if (!n) return '';
+		return n === 6 ? '5.1' : n === 8 ? '7.1' : n === 2 ? 'stereo' : n === 1 ? 'mono' : `${n} kan.`;
+	}
+
+	function resolution(w: number, h: number): string {
+		if (w >= 3800) return '4K';
+		if (w >= 1900) return '1080p';
+		if (w >= 1260) return '720p';
+		return `${w}×${h}`;
+	}
+</script>
+
+<svelte:head>
+	<title>{item ? `${item.name} – ${session.appName}` : session.appName}</title>
+</svelte:head>
+
+{#if status === 'missing'}
+	<div class="page top">
+		<p class="notice">{t.item.notFound}</p>
+		<a class="btn" href="/">{t.nav.home}</a>
+	</div>
+{:else if status === 'error'}
+	<div class="page top">
+		<p class="notice error" role="alert">{t.app.offline}</p>
+		<button class="btn" type="button" onclick={() => load(id)}>{t.app.retry}</button>
+	</div>
+{:else if item && status === 'ready'}
+	<section class="head" aria-labelledby="otsikko">
+		<div class="sky" style:background-image={placeholder ? `url(${placeholder})` : undefined}>
+			{#if backdrop}
+				<img src={backdrop} alt="" class:loaded onload={() => (loaded = true)} />
+			{/if}
+		</div>
+		<div class="content">
+			{#if item.type === 'episode' && item.seriesId}
+				<a class="series-link" href={`/kohde/${item.seriesId}`}>{item.seriesName}</a>
+			{/if}
+			{#if item.images.logo && item.type !== 'episode'}
+				<h1 id="otsikko" class="logo"><img src={sized(item.images.logo, 560)} alt={item.name} /></h1>
+			{:else}
+				<h1 id="otsikko" class="title-font">
+					{#if item.type === 'episode'}<span class="code">{episodeCode(item.seasonNumber, item.indexNumber)}</span>{/if}
+					{item.name}
+				</h1>
+			{/if}
+			{#if item.originalTitle && item.originalTitle !== item.name}
+				<p class="original">{item.originalTitle}</p>
+			{/if}
+			<p class="meta">
+				{#if item.year}<span>{item.year}{#if isSeries && item.endDate && new Date(item.endDate).getFullYear() !== item.year}–{new Date(item.endDate).getFullYear()}{/if}</span>{/if}
+				<RatingBadge rating={item.officialRating} />
+				{#if !isSeries && runtime(item.runtimeTicks)}<span>{runtime(item.runtimeTicks)}</span>{/if}
+				{#if isSeries && seasons.length}<span>{seasons.filter((s) => s.indexNumber !== 0).length} {seasons.length === 1 ? 'kausi' : 'kautta'}</span>{/if}
+				{#if item.genres?.length}<span>{item.genres.slice(0, 3).join(', ')}</span>{/if}
+			</p>
+			{#if item.tallenne}
+				<p class="tallenne" data-tallenne={item.tallenne.tila}>
+					<span class="merkki">{t.tallenne.merkinta}</span>
+					{#if item.tallenne.alkuperainen !== item.name}<span class="muted">{t.tallenne.alkuperainen(item.tallenne.alkuperainen)}</span>{/if}
+					{#if item.tallenne.voiKorjata}
+						<button class="linkki" type="button" onclick={() => tunnistusDialog?.show()} data-tunnistus-avaa>
+							{item.tallenne.tila === 'auto' || item.tallenne.tila === 'kasin' ? t.tallenne.vaihda : t.tallenne.tunnista}
+						</button>
+					{/if}
+				</p>
+			{/if}
+			{#if item.tagline}<p class="tagline title-font">{item.tagline}</p>{/if}
+			{#if item.overview}<p class="overview">{item.overview}</p>{/if}
+
+			{#if item.versions && item.versions.length > 1}
+				<nav class="versions" aria-label={t.item.versions}>
+					<span class="vtitle">{t.item.versions}</span>
+					<ul>
+						{#each item.versions as v (v.id)}
+							<li>
+								<a
+									class="vchip"
+									class:on={v.current}
+									href={`/kohde/${v.id}`}
+									aria-current={v.current ? 'true' : undefined}
+									data-sveltekit-replacestate
+									data-sveltekit-noscroll
+									title={v.hint ?? undefined}
+								>
+									<span class="vl">{versionLabel(v)}</span>
+									{#if v.hint}<span class="vh">{v.hint}</span>{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				</nav>
+			{/if}
+
+			<div class="actions">
+				{#if target}
+					<a class="btn primary" href={`/katso/${target.id}`} data-autofocus>
+						<Icon name="play" />{watchLabel()}
+					</a>
+					{#if resume}
+						<a class="btn" href={`/katso/${target.id}?alusta=1`}>{t.item.fromStart}</a>
+					{/if}
+					<CastButton
+						variant="button"
+						body={() => ({ itemId: target!.id, startTicks: resume ? (target!.userData?.positionTicks ?? 0) : 0 })}
+					/>
+				{/if}
+				{#if trailer}
+					<button class="btn quiet" type="button" onclick={() => trailerDialog?.show()} data-trailer>
+						<Icon name="trailer" />{t.item.trailer}
+					</button>
+				{/if}
+				<button
+					class="btn quiet fav"
+					type="button"
+					onclick={toggleFavorite}
+					disabled={busy}
+					aria-pressed={!!item.userData?.favorite}
+					aria-label={item.userData?.favorite ? t.item.removeFavoriteLabel : t.item.addFavorite}
+					data-favorite
+				>
+					<Icon name="heart" />{item.userData?.favorite ? t.item.removeFavorite : t.item.addFavorite}
+				</button>
+				<button class="btn quiet" type="button" onclick={togglePlayed} disabled={busy} aria-pressed={!!item.userData?.played}>
+					<Icon name="check" />{item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
+				</button>
+				{#if canDownload && (item.type === 'movie' || item.type === 'episode')}
+					<button class="btn quiet" type="button" onclick={() => download(item!.id)} disabled={dlBusy} data-lataa>
+						<Icon name="download" />{t.item.download}
+					</button>
+				{/if}
+			</div>
+			{#if dlMsg}
+				<p class="dl-msg" class:err={!dlMsg.ok} role="status" data-lataus-viesti>{dlMsg.text}</p>
+			{/if}
+		</div>
+		<div class="horizon" aria-hidden="true"></div>
+	</section>
+
+	{#if isSeries}
+		<section class="page episodes" aria-labelledby="jaksot">
+			<h2 id="jaksot" class="visually-hidden">{t.item.episodes}</h2>
+			{#if seasons.length > 1}
+				<div class="seasons" role="tablist" aria-label={t.item.seasons}>
+					{#each seasons as s (s.id)}
+						<button
+							type="button"
+							role="tab"
+							aria-selected={s.id === seasonId}
+							class:active={s.id === seasonId}
+							onclick={() => chooseSeason(s.id)}
+						>
+							{s.indexNumber != null ? t.item.season(s.indexNumber) : s.name}
+						</button>
+					{/each}
+				</div>
+			{/if}
+			<ol class="eps">
+				{#each seasonEpisodes as ep (ep.id)}
+					{@const still = sized(ep.images.still ?? ep.images.thumb, 360)}
+					{@const progress = ep.userData?.progress ?? 0}
+					<li>
+						<a class="ep" href={`/katso/${ep.id}`}>
+							<span class="still">
+								{#if still}<img src={still} alt="" loading="lazy" />{/if}
+								<span class="play"><Icon name="play" size="1.2em" /></span>
+								{#if progress > 0.01 && !ep.userData?.played}<span class="bar" style:--p={progress}></span>{/if}
+							</span>
+							<span class="ep-text">
+								<span class="ep-title">
+									<span class="num">{ep.indexNumber ?? ''}</span>
+									<span class="name">{ep.name}</span>
+									{#if ep.userData?.played}<span class="seen" role="img" aria-label={t.item.played}><Icon name="check" size="1em" /></span>{/if}
+								</span>
+								{#if ep.overview}<span class="ep-overview">{ep.overview}</span>{/if}
+								{#if runtime(ep.runtimeTicks)}<span class="ep-meta">{runtime(ep.runtimeTicks)}</span>{/if}
+							</span>
+						</a>
+						{#if canDownload}
+							<button
+								class="ep-dl"
+								type="button"
+								onclick={() => download(ep.id)}
+								disabled={dlBusy}
+								aria-label={`${t.item.download}: ${ep.name}`}
+								title={t.item.download}
+								data-lataa-jakso
+							>
+								<Icon name="download" size="1.1em" />
+							</button>
+						{/if}
+					</li>
+				{/each}
+			</ol>
+		</section>
+	{/if}
+
+	{#if directors.length || writers.length || cast.length || item.media}
+		<section class="page facts">
+			{#if directors.length || writers.length || cast.length || item.studios?.length}
+				<dl>
+					{#if directors.length}<div><dt>{t.item.director}</dt><dd>{directors.join(', ')}</dd></div>{/if}
+					{#if writers.length}<div><dt>{t.item.writer}</dt><dd>{writers.join(', ')}</dd></div>{/if}
+					{#if cast.length}
+						<div class="cast">
+							<dt>{t.item.cast}</dt>
+							<dd>
+								<ul>
+									{#each cast as p (p.name + (p.role ?? ''))}
+										<li><span class="person">{p.name}</span>{#if p.role}<span class="role">{p.role}</span>{/if}</li>
+									{/each}
+								</ul>
+							</dd>
+						</div>
+					{/if}
+					{#if item.studios?.length}<div><dt>{t.item.studios}</dt><dd>{item.studios.join(', ')}</dd></div>{/if}
+				</dl>
+			{/if}
+			{#if item.media && !isSeries}
+				<dl class="tech" aria-label={t.item.technical}>
+					{#if item.media.video}
+						<div>
+							<dt>{t.item.video}</dt>
+							<dd>
+								{resolution(item.media.video.width, item.media.video.height)}, {item.media.video.codec.toUpperCase()}{#if item.media.video.range && item.media.video.range !== 'SDR'}, {item.media.video.range}{/if}
+							</dd>
+						</div>
+					{/if}
+					{#if item.media.audio.length}
+						<div>
+							<dt>{t.item.audio}</dt>
+							<dd>
+								{#each item.media.audio as a, i (i)}
+									<span class="track" data-laji={a.kind ?? 'main'}>{[(language(a.language) ?? a.title ?? '–') + (a.kind === 'descriptive' ? ` – ${t.player.audioDescriptive}` : a.kind === 'commentary' ? ` – ${t.player.audioCommentary}` : ''), [a.codec?.toUpperCase(), channels(a.channels)].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</span>
+								{/each}
+							</dd>
+						</div>
+					{/if}
+					{#if item.media.subtitles.length || subTila?.canAdd}
+						<div>
+							<dt>{t.item.subtitles}</dt>
+							<dd>
+								{#each item.media.subtitles as s, i (i)}
+									<span class="track">{language(s.language) ?? s.title ?? '–'}{#if s.forced} (pakotettu){/if}</span>
+								{/each}
+								{#if subTila?.canAdd}
+									<button
+										type="button"
+										class="sub-add"
+										data-testid="tekstitys-nappi"
+										onclick={() => openTekstitys(item!.id, item!.name, 'fin', () => refreshMedia())}>{t.tekstitys.button}</button
+									>
+								{/if}
+							</dd>
+						</div>
+					{/if}
+					{#if item.media.container}
+						<div>
+							<dt>{t.item.file}</dt>
+							<dd>{item.media.container.toUpperCase()}{#if bytes(item.media.size)}, {bytes(item.media.size)}{/if}</dd>
+						</div>
+					{/if}
+				</dl>
+			{/if}
+		</section>
+	{/if}
+
+	{#if item.collection?.length}
+		<Row title={t.item.collection}>
+			{#each item.collection as s (s.id)}
+				<Poster item={s} />
+			{/each}
+		</Row>
+	{/if}
+
+	{#if item.similar.length}
+		<Row title={t.item.similar}>
+			{#each item.similar as s (s.id)}
+				<Poster item={s} />
+			{/each}
+		</Row>
+	{/if}
+	<div class="end"></div>
+	{#if trailer}
+		<TrailerDialog bind:this={trailerDialog} {trailer} title={item.name} />
+	{/if}
+	{#if item.tallenne?.voiKorjata}
+		<TallenneTunnistus bind:this={tunnistusDialog} itemId={item.id} nykyinen={item.tallenne.tmdbId} tila={item.tallenne.tila} onvalmis={() => load(id)} />
+	{/if}
+{/if}
+
+<style>
+	.tallenne {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.8rem;
+		margin: 0;
+		font-size: 0.9rem;
+	}
+	.tallenne .merkki {
+		padding: 0.1rem 0.5rem;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+	}
+	.tallenne .linkki {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--sun);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+
+	.top {
+		padding-top: 6rem;
+		display: grid;
+		gap: 1rem;
+		justify-items: start;
+	}
+
+	.head {
+		position: relative;
+		min-height: min(68vh, 46rem);
+		display: grid;
+		align-items: end;
+		padding: 7rem var(--gutter) 2.6rem;
+		isolation: isolate;
+	}
+
+	.sky {
+		position: absolute;
+		inset: 0;
+		z-index: -2;
+		background-color: var(--night-1);
+		background-size: cover;
+		background-position: center;
+		overflow: hidden;
+		mask-image: linear-gradient(180deg, #000 50%, transparent 100%);
+	}
+
+	.sky img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center 25%;
+		opacity: 0;
+		transition: opacity 0.9s var(--ease);
+	}
+
+	.sky img.loaded {
+		opacity: 1;
+	}
+
+	.sky::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background:
+			linear-gradient(90deg, var(--night-0) 0%, color-mix(in oklab, var(--night-0) 78%, transparent) 38%, transparent 75%),
+			linear-gradient(0deg, var(--night-0) 0%, transparent 50%);
+	}
+
+	.content {
+		max-width: 44rem;
+		display: grid;
+		gap: 0.8rem;
+	}
+
+	.series-link {
+		color: var(--frost);
+		font-weight: 600;
+		justify-self: start;
+		border-radius: 4px;
+	}
+
+	.series-link:hover {
+		color: var(--sun);
+	}
+
+	h1 {
+		font-size: var(--fs-3xl);
+		line-height: 1.04;
+		text-wrap: balance;
+	}
+
+	h1 .code {
+		display: block;
+		font-family: var(--font-ui);
+		font-size: var(--fs-m);
+		font-weight: 600;
+		color: var(--frost);
+		margin-bottom: 0.3rem;
+		letter-spacing: 0;
+	}
+
+	.logo img {
+		max-width: min(26rem, 80vw);
+		max-height: 9rem;
+		object-fit: contain;
+		object-position: left bottom;
+	}
+
+	.original {
+		color: var(--frost);
+		font-style: italic;
+	}
+
+	.meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 1rem;
+		color: var(--frost);
+		font-weight: 550;
+	}
+
+	.tagline {
+		font-size: var(--fs-l);
+		font-style: italic;
+		color: var(--snow);
+	}
+
+	.overview {
+		max-width: 38rem;
+		color: color-mix(in oklab, var(--snow) 86%, var(--frost));
+		line-height: 1.6;
+	}
+
+	.versions {
+		display: grid;
+		gap: 0.45rem;
+		margin-top: 0.2rem;
+	}
+
+	.vtitle {
+		color: var(--frost);
+		font-size: var(--fs-xs);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+
+	.versions ul {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.vchip {
+		display: grid;
+		gap: 0.1rem;
+		max-width: min(22rem, 100%);
+		padding: 0.45rem 0.85rem;
+		border-radius: 999px;
+		border: 1px solid color-mix(in oklab, var(--snow) 22%, transparent);
+		background: color-mix(in oklab, var(--night-0) 55%, transparent);
+		color: var(--snow);
+		font-size: var(--fs-s);
+		text-decoration: none;
+		line-height: 1.25;
+	}
+
+	.vchip:hover,
+	.vchip:focus-visible {
+		border-color: var(--sun);
+	}
+
+	.vchip.on {
+		background: color-mix(in oklab, var(--sun) 22%, var(--night-0));
+		border-color: var(--sun);
+	}
+
+	.vh {
+		color: var(--frost);
+		font-size: var(--fs-xs);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.vchip:has(.vh) {
+		border-radius: 0.9rem;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.7rem;
+		margin-top: 0.5rem;
+	}
+
+	.horizon {
+		position: absolute;
+		left: var(--gutter);
+		right: var(--gutter);
+		bottom: 0;
+		height: 1px;
+		background: linear-gradient(90deg, var(--sun), color-mix(in oklab, var(--sun) 30%, transparent) 55%, transparent);
+		box-shadow: 0 0 18px 1px var(--sun-soft);
+	}
+
+	/* Jaksot */
+	.episodes {
+		margin-top: 2.2rem;
+	}
+
+	.seasons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-bottom: 1.4rem;
+	}
+
+	.seasons button {
+		border: 1px solid var(--line);
+		background: transparent;
+		border-radius: 999px;
+		padding: 0.45rem 1.05rem;
+		cursor: pointer;
+		color: var(--frost);
+		font-weight: 600;
+	}
+
+	.seasons button:hover {
+		color: var(--snow);
+		border-color: var(--frost);
+	}
+
+	.seasons button.active {
+		color: var(--sun-ink);
+		background: var(--sun);
+		border-color: var(--sun);
+	}
+
+	.eps {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.4rem;
+		max-width: 64rem;
+	}
+
+	.ep {
+		display: grid;
+		grid-template-columns: clamp(9rem, 6rem + 9vw, 15rem) 1fr;
+		gap: 1.2rem;
+		align-items: start;
+		padding: 0.7rem;
+		border-radius: 10px;
+	}
+
+	.ep:hover {
+		background: var(--night-1);
+	}
+
+	.still {
+		position: relative;
+		aspect-ratio: 16 / 9;
+		border-radius: var(--radius);
+		overflow: hidden;
+		background: var(--night-2);
+	}
+
+	.still img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+
+	.play {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		color: #fff;
+		background: rgb(0 0 0 / 0.35);
+		opacity: 0;
+		transition: opacity 0.15s var(--ease);
+	}
+
+	.ep:hover .play,
+	.ep:focus-visible .play {
+		opacity: 1;
+	}
+
+	.bar {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 4px;
+		background: rgb(0 0 0 / 0.5);
+	}
+
+	.bar::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		right: calc((1 - var(--p)) * 100%);
+		background: var(--sun);
+	}
+
+	.ep-text {
+		display: grid;
+		gap: 0.3rem;
+		min-width: 0;
+	}
+
+	.ep-title {
+		display: flex;
+		align-items: baseline;
+		gap: 0.7rem;
+		font-weight: 650;
+		font-size: var(--fs-l);
+	}
+
+	.num {
+		color: var(--sun);
+		font-variant-numeric: tabular-nums;
+		min-width: 1.4ch;
+	}
+
+	.seen {
+		color: var(--lichen);
+		align-self: center;
+	}
+
+	.ep-overview {
+		color: var(--frost);
+		display: -webkit-box;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+		max-width: 46rem;
+	}
+
+	.ep-meta {
+		color: var(--mist);
+		font-size: var(--fs-s);
+	}
+
+	/* Tiedot */
+	.facts {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		gap: 2rem 4rem;
+		margin-top: 2.6rem;
+		max-width: 80rem;
+	}
+
+	dl {
+		margin: 0;
+		display: grid;
+		gap: 1rem;
+		align-content: start;
+	}
+
+	dt {
+		color: var(--mist);
+		font-size: var(--fs-s);
+		font-weight: 600;
+		margin-bottom: 0.2rem;
+	}
+
+	dd {
+		margin: 0;
+	}
+
+	.cast ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+		gap: 0.45rem 1.4rem;
+	}
+
+	.cast li {
+		display: grid;
+	}
+
+	.role {
+		color: var(--frost);
+		font-size: var(--fs-s);
+	}
+
+	.track {
+		display: block;
+	}
+
+	.end {
+		height: 4rem;
+	}
+
+	@media (max-width: 640px) {
+		.ep {
+			grid-template-columns: 1fr;
+			gap: 0.6rem;
+		}
+	}
+
+	/* beta.17: Oma lista – täytetty sydän, kun kohde on listalla. */
+	.fav[aria-pressed='true'] {
+		color: var(--sun);
+	}
+	.fav[aria-pressed='true'] :global(svg path) {
+		fill: currentColor;
+	}
+
+	.sub-add {
+		margin-left: 0.4rem;
+		padding: 0.15rem 0.7rem;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--sun);
+		font: inherit;
+		font-size: 0.9rem;
+		cursor: pointer;
+	}
+
+	.sub-add:hover,
+	.sub-add:focus-visible {
+		border-color: var(--sun);
+	}
+
+	.dl-msg {
+		margin: 0.6rem 0 0;
+		font-size: 0.9rem;
+		opacity: 0.85;
+	}
+	.dl-msg.err {
+		color: var(--puolukka, #e07a7a);
+	}
+	.eps li {
+		position: relative;
+	}
+	.ep-dl {
+		position: absolute;
+		top: 0.4rem;
+		right: 0.4rem;
+		display: grid;
+		place-items: center;
+		min-width: 2.5rem;
+		min-height: 2.5rem;
+		border: 0;
+		border-radius: 999px;
+		background: rgb(0 0 0 / 0.45);
+		color: inherit;
+		cursor: pointer;
+	}
+	.ep-dl:disabled {
+		opacity: 0.5;
+	}
+</style>

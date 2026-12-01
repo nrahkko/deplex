@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Soittimen ohjainrivin ötökkä (vikailmoitus, beta.13). -->
+    <item name="vika_nappi" type="id" />
+    <!-- TV beta.43: ääniraitapainike -->
+    <item name="aani_nappi" type="id" />
+</resources>

@@ -1,0 +1,2310 @@
+<script lang="ts">
+	import { takaisin } from '$lib/nav';
+	import { KATKOKANAVA } from '$lib/katko';
+	import { onMount, tick, untrack } from 'svelte';
+	import type HlsType from 'hls.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, ApiError, get, post, sized } from '$lib/api';
+	import { bugReport } from '$lib/bugreport.svelte';
+	import { detectCaps, type Caps } from '$lib/caps';
+	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
+	import { clock, episodeCode, language, TICKS } from '$lib/format';
+	import { t } from '$lib/i18n';
+	import { music } from '$lib/music.svelte';
+	import { getQuality, QUALITIES, setQuality, type Quality } from '$lib/quality';
+	import { soitin } from '$lib/soitin.svelte';
+	import { kiinnitaTekstitys } from '$lib/tekstityksenKorkeus';
+	import { isResumable, pickEpisode } from '$lib/nextup';
+	import { session } from '$lib/session.svelte';
+	import { moveFocus } from '$lib/spatial';
+	import { loadTekstitysTila, openTekstitys, tekstitys, type Muutos, type TekstitysTila } from '$lib/tekstitys.svelte';
+	import type { Esikatselu, Item, ItemDetail, PlaybackStart, SubtitleTrack, Track, AudioTrack } from '$lib/types';
+	import AikajanaKurkistus from '$lib/components/AikajanaKurkistus.svelte';
+	import CastButton from '$lib/components/CastButton.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+
+	type Dir = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
+	type Selection = { audioIndex?: number | null; subtitleIndex?: number | null };
+
+	const id = $derived(page.params.id ?? '');
+	const fromStart = $derived(page.url.searchParams.get('alusta') === '1');
+	/** beta.17: montako jaksoa on peräkkäin alkanut itsestään (laskuri loppui ilman painallusta). */
+	const chain = $derived(Number.parseInt(page.url.searchParams.get('jatko') ?? '0', 10) || 0);
+	/** Jakso loppui: laskuri seuraavaan jaksoon (päätös 29.10.2026, vikailmoitus 209e8bff). beta.33:
+	 *  pituus ja automaattisuus profiilin soitinasetuksista (oletus 15 s, päällä). */
+	/** Kolmen itsestään alkaneen jakson jälkeen kysytään "Katsotko vielä?" (päätös 31.10.2026). */
+	const STILL_WATCHING_AFTER = 3;
+
+	let shell = $state<HTMLDivElement>();
+	let video = $state<HTMLVideoElement>();
+	let controlsEl = $state<HTMLDivElement>();
+	let menuEl = $state<HTMLDivElement>();
+	let playButton = $state<HTMLButtonElement>();
+
+	let item = $state<ItemDetail | null>(null);
+	let pb = $state<PlaybackStart | null>(null);
+	let phase = $state<'loading' | 'ready' | 'error'>('loading');
+	let failure = $state('');
+	let paused = $state(true);
+	let waiting = $state(true);
+	let time = $state(0);
+	let duration = $state(0);
+	let bufferedEnd = $state(0);
+	let volume = $state(1);
+	let muted = $state(false);
+	let fullscreen = $state(false);
+	let visible = $state(true);
+	let menu = $state<null | 'subs' | 'audio' | 'quality'>(null);
+	/** beta.14: laatuvalinta tälle laitteelle (automaattinen = ydin päättää sijainnin mukaan).
+	 *  beta.33: oletus erikseen kotona ja kodin ulkopuolella; tämä on vain soittimessa valittu. */
+	let quality = $state<Quality | null>(null);
+	let audioIndex = $state<number | null>(null);
+	let subIndex = $state(-1);
+	let burned = $state<number | null>(null);
+	let scrub = $state<number | null>(null);
+	let next = $state<Item | null>(null);
+	let nextDismissed = $state(false);
+	let ending = $state<null | 'countdown' | 'ask' | 'manual'>(null);
+	let countdown = $state(soitin.countdown);
+	let countdownTimer: ReturnType<typeof setInterval> | undefined;
+	let continueButton = $state<HTMLButtonElement>();
+	let menuButton = $state<HTMLButtonElement>();
+
+	let hls: HlsType | null = null;
+	let hideTimer: ReturnType<typeof setTimeout> | undefined;
+	let pendingSeek = 0;
+	let reportedStart = false;
+	/** Puskurointikatkot tämän kohteen toistossa (vikailmoitukseen, beta.13). */
+	let stalls = new StallMeter();
+	let reportedStop = false;
+	let triedFallback = false;
+	let generation = 0;
+	let wakeLock: WakeLockSentinel | null = null;
+	let pointerType = '';
+	let hiddenAtPointer = false;
+	/** beta.38: selaimen etätoisto (Remote Playback API). `remoteOn` = selain tukee rajapintaa;
+	 *  `remoteState` seuraa yhteyttä. Yhdistettynä selain lähettää videon osoitteen laitteelle,
+	 *  joka hakee sen itse, ja tämä sivu toimii kaukosäätimenä (tauko, kelaus, tekstitys). */
+	let remoteOn = $state(false);
+	let remoteState = $state<'disconnected' | 'connecting' | 'connected'>('disconnected');
+	let remoteDetach: (() => void) | null = null;
+	/** beta.46: segmentit (mainoskatkot tallenteissa, alkutunnukset, lopputekstit) ja ohitus profiilin asetuksen mukaan. */
+	type Segmentti = { kind: 'mainos' | 'alkutunnus' | 'lopputekstit' | 'kertaus'; start: number; end: number };
+	let segmentit = $state<Segmentti[]>([]);
+	let ohitetut = new Set<number>();
+	let peruttava = $state<{ paluu: number; kind: Segmentti['kind'] } | null>(null);
+	let peruttavaTimer: ReturnType<typeof setTimeout> | undefined;
+	/** beta.48: alkuteema (Media-tunnus tai oma video) ja ylläpitäjän tiedotekortti ennen kohdetta. Pääkohde
+	 *  latautuu taustalla; se käynnistyy, kun alkuteema loppuu tai ohitetaan. */
+	type AlkuVideo = { id: string; nimi: string; url: string; kesto: number };
+	type AlkuKortti = { id: string; otsikko: string; teksti: string; kesto: number };
+	type Alkuteema = { video: AlkuVideo | null; kortti: AlkuKortti | null };
+	let alku = $state<{ vaihe: 'video' | 'kortti'; data: Alkuteema } | null>(null);
+	let alkuVideo = $state<HTMLVideoElement>();
+	let alkuOhita = $state<HTMLButtonElement>();
+	let alkuKorttiTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Pääkohteen metatiedot latautuivat alkuteeman aikana: toisto alkaa vasta sen jälkeen. */
+	let paaOdottaa = false;
+	/** beta.49 (P-TRICKPLAY A): aikajanan esikatselukuvat toistettavalle versiolle (Jellyfin tekee ne öisin; null =
+	 *  pelkkä aika). `kurkistus` = näytettävä kohta: hiiri aikajanan päällä, sormen veto tai kelaus näppäimillä. */
+	let esikatselu = $state<Esikatselu | null>(null);
+	let esikatseluLahde = '';
+	let kurkistus = $state<{ aika: number; osuus: number } | null>(null);
+	let kurkistusTimer: ReturnType<typeof setTimeout> | undefined;
+	let aikajanaLeveys = $state(0);
+
+	const title = $derived(item ? (item.type === 'episode' ? (item.seriesName ?? item.name) : item.name) : '');
+	const subtitleLine = $derived(
+		item?.type === 'episode' ? [episodeCode(item.seasonNumber, item.indexNumber), item.name].filter(Boolean).join(' ') : ''
+	);
+	const textSubs = $derived((pb?.subtitles ?? []).filter((s): s is SubtitleTrack & { url: string } => s.kind === 'text' && !!s.url));
+	const shownTime = $derived(scrub ?? time);
+	const remainingSec = $derived(duration > 0 ? Math.max(0, duration - time) : Infinity);
+	const showNext = $derived(!!next && !nextDismissed && !ending && phase === 'ready' && duration > 120 && remainingSec <= 30);
+	const chromeVisible = $derived(visible || paused || phase !== 'ready' || menu !== null);
+	const nykyinenSegmentti = $derived(phase === 'ready' ? (segmentit.find((s) => time >= s.start && time < s.end - 1) ?? null) : null);
+	const ohitustapa = (s: Segmentti) => (s.kind === 'mainos' ? soitin.skipAds : soitin.skipIntros);
+	/** Ohita-painike: mainoskatkon ajan; alkutunnuksissa 8 ensimmäistä sekuntia tai kun ohjaimet ovat näkyvissä. */
+	const ohitaNappi = $derived(
+		nykyinenSegmentti && ohitustapa(nykyinenSegmentti) === 'ask' && remoteState === 'disconnected' && !ending &&
+			(nykyinenSegmentti.kind === 'mainos' || time - nykyinenSegmentti.start < 8 || chromeVisible)
+			? nykyinenSegmentti
+			: null
+	);
+
+	// ------------------------------------------------------------------ käynnistys
+
+	function minimalCaps(c: Caps): Caps {
+		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative };
+	}
+
+	async function begin(itemId: string): Promise<void> {
+		const gen = ++generation;
+		// Musiikki jää tauolle; jono säilyy, ja pienoissoitin palaa videon jälkeen.
+		music.pause();
+		teardown();
+		phase = 'loading';
+		failure = '';
+		next = null;
+		nextDismissed = false;
+		triedFallback = false;
+		time = 0;
+		stalls = new StallMeter();
+		mykistysTarkistettu = false;
+		mykistysVihje = null;
+		duration = 0;
+		segmentit = [];
+		ohitetut = new Set();
+		peruttava = null;
+		esikatselu = null;
+		esikatseluLahde = '';
+		lopetaKurkistus();
+		try {
+			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
+			if (gen !== generation) return;
+			if (detail.type === 'series' || detail.type === 'season') {
+				// Sarjan tai kauden "Katso": seuraava katsottava jakso.
+				const seriesId = detail.type === 'series' ? detail.id : detail.seriesId;
+				const q = detail.type === 'season' ? `?seasonId=${detail.id}` : '';
+				const eps = await get<{ items: Item[] }>(`/api/shows/${seriesId}/episodes${q}`);
+				const ep = pickEpisode(eps.items);
+				if (gen !== generation) return;
+				if (!ep) throw new Error('ei jaksoja');
+				goto(`/katso/${ep.id}`, { replaceState: true });
+				return;
+			}
+			item = detail;
+			setMediaSession(detail);
+			// beta.46: segmentit taustalla; puuttuminen tai virhe ei estä toistoa.
+			get<{ segments: Segmentti[] }>(`/api/items/${detail.id}/segmentit`)
+				.then((r) => {
+					if (gen === generation) segmentit = r.segments ?? [];
+				})
+				.catch(() => {});
+			const progress = detail.userData?.progress ?? 0;
+			const at = !fromStart && isResumable(detail) && progress < 0.95 ? (detail.userData?.positionTicks ?? 0) / TICKS : 0;
+			// beta.48 (P-TOISTO A): alkuteema vain alusta alkavalle elokuvalle tai jaksolle, ei jatkettaessa eikä
+			// itsestään alkaneen seuraavan jakson eteen. Ydin päättää muun (asetukset, katselukerta, kohderyhmä).
+			if (at === 0 && chain === 0 && (detail.type === 'movie' || detail.type === 'episode')) {
+				const a = await haeAlkuteema(detail);
+				if (gen !== generation) return;
+				if (a && (a.video || a.kortti)) aloitaAlku(a);
+			}
+			await start({}, at, gen);
+			if (detail.type === 'episode') {
+				get<{ next: Item | null }>(`/api/items/${detail.id}/next`)
+					.then((r) => {
+						if (gen === generation) next = r.next;
+					})
+					.catch(() => {});
+			}
+		} catch (e) {
+			if (gen === generation) fail(e);
+		}
+	}
+
+	async function start(sel: Selection, at: number, gen = generation, fallback = false): Promise<void> {
+		if (!item) return;
+		const caps = fallback ? minimalCaps(detectCaps()) : detectCaps();
+		const body: Record<string, unknown> = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
+		if (quality) body.quality = quality;
+		if (sel.audioIndex != null) body.audioIndex = sel.audioIndex;
+		if (sel.subtitleIndex != null) body.subtitleIndex = sel.subtitleIndex;
+		const r = await post<PlaybackStart>(`/api/playback/${item.id}`, body);
+		if (gen !== generation) return;
+		pb = r;
+		if (r.mediaSourceId && r.mediaSourceId !== esikatseluLahde) haeEsikatselu(item.id, r.mediaSourceId);
+		audioIndex = sel.audioIndex ?? r.defaultAudioIndex;
+		// beta.43.4: ilmoitus vain ytimen omasta valinnasta (ei käyttäjän valitsemasta raidasta eikä laadun vaihdosta).
+		if (sel.audioIndex == null && r.audioNotice) naytaAaniIlmoitus(r.audioNotice);
+		const chosen = sel.subtitleIndex !== undefined ? (sel.subtitleIndex ?? -1) : (r.defaultSubtitleIndex ?? -1);
+		subIndex = chosen;
+		burned = r.kind !== 'direct' && r.subtitles.some((s) => s.index === chosen && s.kind === 'burn') ? chosen : null;
+		if (r.durationTicks) duration = r.durationTicks / TICKS;
+		reportedStart = false;
+		reportedStop = false;
+		await attach(r, at, gen);
+		if (gen === generation) phase = 'ready';
+	}
+
+	async function attach(r: PlaybackStart, at: number, gen: number): Promise<void> {
+		const el = video;
+		if (!el) return;
+		destroyHls();
+		waiting = true;
+		pendingSeek = 0;
+		if (r.kind === 'hls') {
+			const Hls = (await import('hls.js/light')).default;
+			if (gen !== generation) return;
+			if (Hls.isSupported()) {
+				let networkRetries = 0;
+				let mediaRetries = 0;
+				const h = new Hls({ startPosition: at, maxBufferLength: 30, maxMaxBufferLength: 90, backBufferLength: 30 });
+				hls = h;
+				h.on(Hls.Events.ERROR, (_ev, data) => {
+					if (!data.fatal) return;
+					note('soitin', `hls ${data.type} ${data.details}`);
+					if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries++ < 3) {
+						setTimeout(() => h.startLoad(), 1500);
+						return;
+					}
+					const codecError = /codec/i.test(String(data.details));
+					if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !codecError && mediaRetries++ < 1) {
+						h.recoverMediaError();
+						return;
+					}
+					if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !triedFallback) {
+						// beta.14: HEVC kulkee nyt muuntamatta fMP4-paloina. Jos selain ei
+						// sittenkään osaa sitä, pyydetään muunnos H.264:ksi samasta kohdasta.
+						triedFallback = true;
+						const at = el.currentTime || 0;
+						const g = ++generation;
+						reportStop();
+						start({ audioIndex, subtitleIndex: subIndex }, at, g, true).catch((e) => g === generation && fail(e));
+						return;
+					}
+					fail(new Error(data.details));
+				});
+				h.loadSource(r.url);
+				h.attachMedia(el);
+				return;
+			}
+		}
+		// Suora toisto ja selaimen oma HLS (Safari): aloituskohta asetetaan metatietojen jälkeen.
+		pendingSeek = at;
+		el.src = r.url;
+		el.load();
+	}
+
+	function destroyHls(): void {
+		if (hls) {
+			hls.destroy();
+			hls = null;
+		}
+	}
+
+	function teardown(): void {
+		clearTimeout(alkuKorttiTimer);
+		pysaytaAlkuVideo();
+		alku = null;
+		paaOdottaa = false;
+		stopCountdown();
+		ending = null;
+		reportStop();
+		destroyHls();
+		if (video) {
+			video.pause();
+			video.removeAttribute('src');
+			video.load();
+		}
+		pb = null;
+		releaseWakeLock();
+	}
+
+	function fail(e: unknown): void {
+		const code = e instanceof ApiError ? e.code : '';
+		note('soitin', `toisto epäonnistui: ${e instanceof ApiError ? `${e.status} ${e.code}` : e instanceof Error ? e.message : String(e)}`);
+		failure = code === 'engine_unavailable' ? t.app.engineDown : t.player.failedHint;
+		phase = 'error';
+		waiting = false;
+		reportStop(true);
+		destroyHls();
+	}
+
+	async function restart(sel: Selection): Promise<void> {
+		const at = video?.currentTime ?? 0;
+		const gen = ++generation;
+		reportStop();
+		phase = 'loading';
+		try {
+			await start(sel, at, gen);
+		} catch (e) {
+			if (gen === generation) fail(e);
+		}
+	}
+
+	function retry(): void {
+		if (item && phase === 'error') {
+			triedFallback = false;
+			restart({ audioIndex, subtitleIndex: subIndex });
+		} else {
+			begin(id);
+		}
+	}
+
+	// ------------------------------------------------------------------ alkuteema (beta.48)
+
+	async function haeAlkuteema(d: ItemDetail): Promise<Alkuteema | null> {
+		const q = new URLSearchParams({ laji: d.type });
+		if (d.type === 'episode' && d.seriesId) q.set('sarja', d.seriesId);
+		const aikaraja = new Promise<null>((ok) => setTimeout(() => ok(null), 1500));
+		try {
+			return await Promise.race([get<Alkuteema>(`/api/items/${d.id}/alkuteema?${q}`), aikaraja]);
+		} catch {
+			return null;
+		}
+	}
+
+	function aloitaAlku(a: Alkuteema): void {
+		paaOdottaa = false;
+		if (a.video) {
+			alku = { vaihe: 'video', data: a };
+			tick().then(() => {
+				const el = alkuVideo;
+				if (!el || alku?.vaihe !== 'video') return;
+				if (video) {
+					el.volume = video.volume;
+					el.muted = video.muted;
+				}
+				el.src = a.video!.url;
+				el.play().catch(() => seuraavaAlku());
+				alkuOhita?.focus();
+			});
+		} else if (a.kortti) {
+			naytaKortti(a);
+		}
+	}
+
+	function naytaKortti(a: Alkuteema): void {
+		alku = { vaihe: 'kortti', data: a };
+		clearTimeout(alkuKorttiTimer);
+		alkuKorttiTimer = setTimeout(() => lopetaAlku(), Math.max(3, a.kortti?.kesto ?? 6) * 1000);
+		tick().then(() => alkuOhita?.focus());
+	}
+
+	/** Video loppui tai ohitettiin: kortti, jos on, muuten pääkohde. */
+	function seuraavaAlku(): void {
+		if (!alku) return;
+		if (alku.vaihe === 'video' && alku.data.kortti) {
+			pysaytaAlkuVideo();
+			naytaKortti(alku.data);
+		} else {
+			lopetaAlku();
+		}
+	}
+
+	function pysaytaAlkuVideo(): void {
+		if (alkuVideo) {
+			alkuVideo.pause();
+			alkuVideo.removeAttribute('src');
+			alkuVideo.load();
+		}
+	}
+
+	function lopetaAlku(): void {
+		clearTimeout(alkuKorttiTimer);
+		if (!alku) return;
+		pysaytaAlkuVideo();
+		alku = null;
+		if (video && (paaOdottaa || video.readyState >= 1)) {
+			paaOdottaa = false;
+			video.play().catch(() => {
+				paused = true;
+				waiting = false;
+			});
+		}
+		poke();
+		tick().then(() => playButton?.focus());
+	}
+
+	// ------------------------------------------------------------------ videon tapahtumat
+
+	function onLoadedMetadata(): void {
+		if (!video) return;
+		if (pendingSeek > 0) {
+			video.currentTime = pendingSeek;
+			pendingSeek = 0;
+		}
+		if (Number.isFinite(video.duration) && video.duration > 0) duration = video.duration;
+		applyTracks();
+		if (alku) {
+			// beta.48: alkuteema on kesken; pääkohde odottaa valmiina.
+			paaOdottaa = true;
+			waiting = false;
+			return;
+		}
+		video.play().catch(() => {
+			// Selain esti automaattisen toiston: käyttäjä painaa Toista.
+			paused = true;
+			waiting = false;
+		});
+	}
+
+	function onPlaying(): void {
+		stalls.playing();
+		tarkistaMykistys();
+		waiting = false;
+		paused = false;
+		if (!reportedStart) {
+			reportedStart = true;
+			report('start');
+		}
+		acquireWakeLock();
+		poke();
+	}
+
+	function onPause(): void {
+		paused = true;
+		visible = true;
+		if (reportedStart && !reportedStop) report('progress');
+		releaseWakeLock();
+	}
+
+	function onTimeUpdate(): void {
+		if (!video) return;
+		time = video.currentTime;
+		// beta.46: automaattinen ohitus kerran segmenttiä kohden (Peru palaa alkuun, eikä samaa ohiteta uudelleen).
+		const s = nykyinenSegmentti;
+		if (s && ohitustapa(s) === 'skip' && remoteState === 'disconnected' && !ohitetut.has(s.start)) {
+			ohitetut.add(s.start);
+			ohitaSegmentti(s, true);
+		}
+	}
+
+	function ohitaSegmentti(s: Segmentti, automaattinen = false): void {
+		ohitetut.add(s.start);
+		const paluu = video?.currentTime ?? s.start;
+		note('soitin', `${automaattinen ? 'ohitettiin itsestään' : 'ohitettiin'} ${s.kind} ${Math.round(s.start)}–${Math.round(s.end)} s`);
+		seekTo(s.end);
+		if (automaattinen) {
+			peruttava = { paluu, kind: s.kind };
+			clearTimeout(peruttavaTimer);
+			peruttavaTimer = setTimeout(() => (peruttava = null), 7000);
+		}
+		poke();
+	}
+
+	function peruOhitus(): void {
+		if (!peruttava) return;
+		seekTo(peruttava.paluu);
+		peruttava = null;
+		clearTimeout(peruttavaTimer);
+		poke();
+	}
+
+	function ohitusTeksti(kind: Segmentti['kind']): string {
+		if (kind === 'mainos') return t.player.skipAd;
+		if (kind === 'alkutunnus') return t.player.skipIntro;
+		if (kind === 'lopputekstit') return t.player.skipOutro;
+		return t.player.skipRecap;
+	}
+
+	function onDurationChange(): void {
+		if (video && Number.isFinite(video.duration) && video.duration > 0) duration = video.duration;
+	}
+
+	function onProgress(): void {
+		if (!video || !video.buffered.length) return;
+		const t0 = video.currentTime;
+		for (let i = 0; i < video.buffered.length; i++) {
+			if (video.buffered.start(i) <= t0 + 0.5 && video.buffered.end(i) >= t0) {
+				bufferedEnd = video.buffered.end(i);
+				return;
+			}
+		}
+	}
+
+	function onVolumeChange(): void {
+		if (!video) return;
+		volume = video.volume;
+		muted = video.muted;
+		if (mykistysVihje && !muted && volume >= HILJAINEN) mykistysVihje = null;
+		try {
+			localStorage.setItem('media.aani', JSON.stringify({ volume, muted }));
+		} catch {
+			/* ei tallennusta */
+		}
+	}
+
+	function onEnded(): void {
+		reportStop();
+		releaseWakeLock();
+		if (next && !nextDismissed) showEnding();
+		else {
+			paused = true;
+			visible = true;
+		}
+	}
+
+	/** Jakso loppui: Seuraavaksi-ruutu laskurilla, tai kolmen itsestään alkaneen jälkeen kysymys. */
+	function showEnding(): void {
+		stopCountdown();
+		countdown = soitin.countdown;
+		ending = chain >= STILL_WATCHING_AFTER ? 'ask' : soitin.autoplay ? 'countdown' : 'manual';
+		if (ending === 'countdown') {
+			countdownTimer = setInterval(() => {
+				countdown -= 1;
+				if (countdown <= 0) {
+					stopCountdown();
+					goNext(true);
+				}
+			}, 1000);
+		}
+		tick().then(() => continueButton?.focus());
+	}
+
+	function stopCountdown(): void {
+		clearInterval(countdownTimer);
+		countdownTimer = undefined;
+	}
+
+	function backToMenu(): void {
+		stopCountdown();
+		ending = null;
+		goto('/');
+	}
+
+	function onVideoError(): void {
+		if (video?.error) note('soitin', `video-elementin virhe ${video.error.code}${video.error.message ? `: ${video.error.message}` : ''}`);
+		if (!pb || hls || phase === 'error') return;
+		if (!triedFallback) {
+			// Selain ei osannutkaan toistaa tiedostoa: pyydetään muunnos lennossa.
+			triedFallback = true;
+			const at = video?.currentTime || pendingSeek || 0;
+			const gen = ++generation;
+			reportStop();
+			start({ audioIndex, subtitleIndex: subIndex }, at, gen, true).catch((e) => gen === generation && fail(e));
+			return;
+		}
+		fail(new Error('media'));
+	}
+
+	// ------------------------------------------------------------------ vikailmoitus (beta.12)
+
+	/** Soittimen tila ilmoitushetkellä: mitä toistettiin, missä kohdassa ja millä tavalla. */
+	function snapshot(wasPlaying: boolean): Record<string, unknown> {
+		return {
+			kohde: item ? { id: item.id, tyyppi: item.type, nimi: title, jakso: subtitleLine || undefined } : { id },
+			vaihe: phase,
+			virhe: phase === 'error' ? failure : undefined,
+			toistossa: wasPlaying,
+			kohta_s: Math.round(video?.currentTime ?? time),
+			kesto_s: Math.round(duration),
+			puskuri_s: Math.max(0, Math.round(bufferedEnd - time)),
+			tapa: pb?.playMethod,
+			muoto: pb?.kind,
+			sailio: pb?.container ?? undefined,
+			muunnoksen_syyt: pb?.transcodeReasons ?? undefined,
+			hlsjs: !!hls,
+			varapolku: triedFallback,
+			kuva: video && video.videoWidth ? `${video.videoWidth}×${video.videoHeight}` : undefined,
+			videoVirhe: video?.error ? { koodi: video.error.code, viesti: video.error.message || undefined } : undefined,
+			valmiustila: video?.readyState,
+			tekstitys: subIndex >= 0 ? subIndex : undefined,
+			poltettu: burned ?? undefined,
+			aani: audioIndex ?? undefined,
+			kokoruutu: fullscreen,
+			...stalls.summary(),
+			...playbackQuality(video, hls)
+		};
+	}
+
+	function reportBug(): void {
+		const wasPlaying = !!video && !video.paused;
+		const snap = snapshot(wasPlaying);
+		video?.pause();
+		menu = null;
+		// Lomake avautuu sivun päälle: kokoruututila suljetaan, jotta se näkyy kaikissa selaimissa.
+		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+		bugReport.open('elokuva', { itemId: item?.id ?? (id || null), snapshot: snap });
+	}
+
+	// ------------------------------------------------------------------ raportointi
+
+	function report(event: 'start' | 'progress' | 'stop', keepalive = false, failed = false): void {
+		if (!pb || !item) return;
+		api(
+			'POST',
+			'/api/playback/report',
+			{
+				event,
+				itemId: item.id,
+				mediaSourceId: pb.mediaSourceId,
+				playSessionId: pb.playSessionId,
+				positionTicks: Math.round((video?.currentTime ?? 0) * TICKS),
+				isPaused: video?.paused ?? true,
+				audioIndex: audioIndex ?? undefined,
+				subtitleIndex: subIndex >= 0 ? subIndex : undefined,
+				playMethod: pb.playMethod,
+				failed: failed || undefined,
+				etalaite: remoteState === 'connected' ? remoteKind() : undefined
+			},
+			{ keepalive }
+		).catch(() => {});
+	}
+
+	function reportStop(failed = false): void {
+		if (!pb || reportedStop) return;
+		reportedStop = true;
+		report('stop', true, failed);
+	}
+
+	// ------------------------------------------------------------------ ohjaimet
+
+	function poke(): void {
+		visible = true;
+		clearTimeout(hideTimer);
+		hideTimer = setTimeout(() => {
+			if (!paused && menu === null && scrub === null) visible = false;
+		}, 3500);
+	}
+
+	function onVideoPointerDown(e: PointerEvent): void {
+		pointerType = e.pointerType;
+		hiddenAtPointer = !chromeVisible;
+	}
+
+	/** Kuvan napautus: valikko kiinni; kosketuksella ensin näytetään ohjaimet. */
+	function onVideoClick(): void {
+		if (menu) {
+			closeMenu();
+			return;
+		}
+		if (pointerType === 'touch' && hiddenAtPointer) {
+			poke();
+			return;
+		}
+		toggle();
+	}
+
+	function toggle(): void {
+		if (!video || phase !== 'ready') return;
+		if (video.paused) video.play().catch(() => {});
+		else video.pause();
+	}
+
+	function seekTo(s: number): void {
+		if (!video) return;
+		const d = duration || video.duration || 0;
+		video.currentTime = Math.max(0, d ? Math.min(s, d - 0.5) : s);
+		time = video.currentTime;
+		if (reportedStart) report('progress');
+	}
+
+	function seekBy(delta: number): void {
+		seekTo((video?.currentTime ?? 0) + delta);
+		poke();
+		if (video) kurkistaHetkeksi(video.currentTime);
+	}
+
+	// ------------------------------------------------------------------ esikatselu (beta.49)
+
+	/** Esikatselukuvat taustalla; puuttuminen tai virhe ei estä toistoa (näkyy pelkkä aika). */
+	function haeEsikatselu(id: string, lahde: string): void {
+		esikatseluLahde = lahde;
+		esikatselu = null;
+		get<{ trickplay: Esikatselu | null }>(`/api/items/${id}/trickplay?lahde=${encodeURIComponent(lahde)}`)
+			.then((r) => {
+				if (item?.id === id && esikatseluLahde === lahde) esikatselu = r.trickplay ?? null;
+			})
+			.catch(() => {});
+	}
+
+	/** Hiiren kohta aikajanalla → aika. Nupin keskikohta kulkee 7 px reunoista (nuppi 14 px), kuten selaimen arvo. */
+	function kurkistaKohdasta(e: PointerEvent): void {
+		if (!duration || phase !== 'ready' || e.pointerType === 'touch') return;
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const osuus = Math.min(1, Math.max(0, (e.clientX - r.left - 7) / Math.max(1, r.width - 14)));
+		clearTimeout(kurkistusTimer);
+		kurkistus = { aika: osuus * duration, osuus };
+	}
+
+	/** Näppäinkelaus ja kelauspainikkeet: kohta näkyy hetken. */
+	function kurkistaHetkeksi(aika: number, ms = 1200): void {
+		if (!duration || phase !== 'ready') return;
+		clearTimeout(kurkistusTimer);
+		kurkistus = { aika, osuus: Math.min(1, Math.max(0, aika / duration)) };
+		kurkistusTimer = setTimeout(() => (kurkistus = null), ms);
+	}
+
+	function lopetaKurkistus(): void {
+		clearTimeout(kurkistusTimer);
+		kurkistus = null;
+	}
+
+	function toggleMute(): void {
+		if (video) video.muted = !video.muted;
+	}
+
+	function setVolume(v: number): void {
+		if (!video) return;
+		video.volume = v;
+		video.muted = v === 0;
+	}
+
+	function toggleFullscreen(): void {
+		if (document.fullscreenElement) {
+			document.exitFullscreen().catch(() => {});
+		} else if (shell?.requestFullscreen) {
+			shell.requestFullscreen().catch(() => {});
+		} else {
+			(video as HTMLVideoElement & { webkitEnterFullscreen?: () => void })?.webkitEnterFullscreen?.();
+		}
+	}
+
+	function applyTracks(): void {
+		if (!video) return;
+		for (const tt of Array.from(video.textTracks)) {
+			tt.mode = tt.id === `t${subIndex}` ? 'showing' : 'disabled';
+		}
+	}
+
+	async function chooseSubtitle(index: number): Promise<void> {
+		closeMenu();
+		if (index === subIndex) return;
+		const target = pb?.subtitles.find((s) => s.index === index);
+		if (target?.kind === 'burn' || burned !== null) {
+			// Kuvatekstitys poltetaan kuvaan palvelimella: toisto alkaa uudelleen samasta kohdasta.
+			await restart({ audioIndex, subtitleIndex: index });
+			return;
+		}
+		subIndex = index;
+		await tick();
+		applyTracks();
+	}
+
+	/** beta.39: tekstitysten haku soittimesta. Kokoruudusta poistutaan ja toisto pysäytetään, koska ikkuna on sivun päällä. */
+	let subTila = $state<TekstitysTila | null>(null);
+
+	$effect(() => {
+		const itemId = id;
+		if (!item) return;
+		loadTekstitysTila(itemId).then((s) => {
+			if (itemId === id) subTila = s;
+		});
+	});
+
+	async function openSubSearch(): Promise<void> {
+		closeMenu();
+		if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+		video?.pause();
+		openTekstitys(id, title, 'fin', afterSubs);
+	}
+
+	async function afterSubs(changes: Muutos[]): Promise<void> {
+		// Raitalista haetaan uudelleen samasta kohdasta; juuri lisätty tekstitys valitaan.
+		await restart({ audioIndex, subtitleIndex: subIndex });
+		const lang = changes.filter((c) => c.action === 'added').map((c) => c.language).pop();
+		if (!lang || !pb) return;
+		const fresh = pb.subtitles.filter((s) => s.kind === 'text' && s.language === lang).pop();
+		if (fresh) await chooseSubtitle(fresh.index);
+	}
+
+	async function chooseAudio(index: number): Promise<void> {
+		closeMenu();
+		if (index === audioIndex) return;
+		await restart({ audioIndex: index, subtitleIndex: subIndex });
+	}
+
+	async function chooseQuality(q: Quality): Promise<void> {
+		closeMenu();
+		if (q === (quality ?? pb?.quality?.setting)) return;
+		quality = q;
+		setQuality(q, pb?.quality?.remote ? 'ulkona' : 'koti');
+		await restart({ audioIndex, subtitleIndex: subIndex });
+	}
+
+	function qualityLabel(q: Quality): string {
+		if (q === 'original') return t.player.qualityOriginal;
+		if (q === '1080p') return t.player.quality1080;
+		if (q === '720p') return t.player.quality720;
+		return `${t.player.qualityAuto} (${t.player.qualityAutoHint(!!pb?.quality?.remote)})`;
+	}
+
+	async function openMenu(which: 'subs' | 'audio' | 'quality'): Promise<void> {
+		menu = menu === which ? null : which;
+		poke();
+		await tick();
+		const current = menuEl?.querySelector<HTMLButtonElement>('[aria-checked="true"]') ?? menuEl?.querySelector<HTMLButtonElement>('button');
+		current?.focus();
+	}
+
+	function closeMenu(): void {
+		const which = menu;
+		menu = null;
+		if (which) controlsEl?.querySelector<HTMLButtonElement>(`[data-menu="${which}"]`)?.focus();
+	}
+
+	/** `auto`: laskuri loppui ilman painallusta → ketju kasvaa; painallus nollaa ketjun. */
+	function goNext(auto = false): void {
+		if (!next) return;
+		stopCountdown();
+		reportStop();
+		goto(`/katso/${next.id}${auto ? `?jatko=${chain + 1}` : ''}`, { replaceState: true });
+	}
+
+	/** Televisioon siirrettäessä toisto jatkuu samasta kohdasta, samoilla raidoilla. */
+	function castBody(): Record<string, unknown> {
+		return {
+			itemId: item?.id,
+			startTicks: Math.round((video?.currentTime ?? 0) * TICKS),
+			audioIndex: audioIndex ?? undefined,
+			subtitleIndex: subIndex >= 0 ? subIndex : undefined
+		};
+	}
+
+	/** Lähetyskohteen laji tilastoihin: WebKit (Safari, iOS) = AirPlay, muut = Google Cast. */
+	function remoteKind(): 'Cast' | 'AirPlay' {
+		return video && 'webkitShowPlaybackTargetPicker' in video ? 'AirPlay' : 'Cast';
+	}
+
+	function watchRemote(el: HTMLVideoElement): void {
+		remoteDetach?.();
+		const r = el.remote;
+		if (!r) return;
+		const onState = () => {
+			remoteState = r.state;
+			note('soitin', `etätoisto: ${r.state}`);
+			if (r.state === 'connected') {
+				// Laite aloitti: väliraportti kertoo tilastoille uuden laitteen heti.
+				if (reportedStart && !reportedStop) report('progress');
+				poke();
+			}
+		};
+		r.addEventListener('connecting', onState);
+		r.addEventListener('connect', onState);
+		r.addEventListener('disconnect', onState);
+		remoteDetach = () => {
+			r.removeEventListener('connecting', onState);
+			r.removeEventListener('connect', onState);
+			r.removeEventListener('disconnect', onState);
+			remoteDetach = null;
+		};
+	}
+
+	/**
+	 * beta.38: "Muu laite tässä verkossa". Selain näyttää oman laitevalikkonsa (Chrome: Cast,
+	 * Safari: AirPlay). Lähetys vaatii, että videon lähde on osoite: hls.js:n MSE-lähde ei kelpaa,
+	 * joten HLS vaihdetaan ensin selaimen omaan HLS-toistoon (Android-Chrome ja Safari osaavat).
+	 * Jos valinta peruutetaan tai epäonnistuu, palataan hls.js:ään samasta kohdasta.
+	 * Kutsu on käyttäjän painalluksesta: `prompt()` vaatii sen, eikä ennen sitä saa odottaa.
+	 */
+	async function remoteCast(): Promise<boolean | 'cancel'> {
+		const el = video;
+		const r = el?.remote;
+		if (!el || !r || !pb) return false;
+		const at = el.currentTime || 0;
+		const switched = !!hls;
+		if (switched) {
+			if (!el.canPlayType('application/vnd.apple.mpegurl')) {
+				note('soitin', 'etätoisto: selain ei toista HLS:ää ilman hls.js:ää');
+				return false;
+			}
+			destroyHls();
+			// beta.55: iPhonen Safarissa hls.js käyttää ManagedMediaSourcea ja asettaa siksi
+			// `disableRemotePlayback = true` (hls.js 1.7 buffer-controller) eikä palauta sitä.
+			// Silloin `prompt()` hylätään heti InvalidStateErrorilla (Hannun ilmoitus d1451857).
+			// Osoitelähteelle etätoisto sallitaan uudelleen; hls.js asettaa sen takaisin, jos
+			// valinta perutaan ja palataan hls.js:ään.
+			el.disableRemotePlayback = false;
+			el.removeAttribute('disableremoteplayback');
+			for (const s of Array.from(el.querySelectorAll('source'))) s.remove();
+			pendingSeek = at;
+			el.src = pb.url;
+			el.load();
+		} else if (el.disableRemotePlayback) {
+			el.disableRemotePlayback = false;
+		}
+		try {
+			await r.prompt();
+			note('soitin', `etätoisto: laite valittu (${remoteKind()})`);
+			return true;
+		} catch (e) {
+			const name = e instanceof DOMException ? e.name : String(e);
+			note('soitin', `etätoisto: ${name}`);
+			if (switched && pb) {
+				const gen = generation;
+				await attach(pb, at, gen);
+			}
+			// NotAllowedError: valikko suljettiin valitsematta (Chrome); AbortError: peruutus.
+			return name === 'AbortError' || name === 'NotAllowedError' ? 'cancel' : false;
+		}
+	}
+
+	/** Oma toisto pysähtyy ja kohta tallentuu ennen kuin televisio aloittaa. */
+	function handOver(): void {
+		video?.pause();
+		reportStop();
+	}
+
+	/** beta.63: avattu mainoskatkon ajaksi; suora lähetys ilmoittaa toisesta välilehdestä, kun ohjelma jatkuu. */
+	const katkolta = $derived(page.url.searchParams.get('katko') === '1');
+	let ohjelmaJatkuu = $state(false);
+	$effect(() => {
+		if (!katkolta || typeof BroadcastChannel === 'undefined') return;
+		const k = new BroadcastChannel(KATKOKANAVA);
+		k.onmessage = (e) => {
+			if (e.data?.t !== 'jatkuu') return;
+			ohjelmaJatkuu = true;
+			video?.pause();
+		};
+		return () => k.close();
+	});
+
+	function takaisinLahetykseen(): void {
+		reportStop();
+		// Välilehti avattiin katkonäkymästä: suljetaan se, jolloin suora lähetys tulee esiin. Jos selain ei salli
+		// sulkemista, palataan tavalliseen tapaan.
+		window.close();
+		setTimeout(exit, 400);
+	}
+
+	function exit(): void {
+		reportStop();
+		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+		takaisin(item ? `/kohde/${item.seriesId ?? item.id}` : '/');
+	}
+
+	function subLabel(s: SubtitleTrack): string {
+		const base = language(s.language) ?? s.title ?? '–';
+		const forced = s.isForced ? ' (pakotettu)' : '';
+		return s.kind === 'burn' ? `${base}${forced}, ${t.player.burnIn}` : `${base}${forced}`;
+	}
+
+	function audioLabel(a: AudioTrack): string {
+		const base = language(a.language) ?? a.title ?? '–';
+		// beta.43.3: kuvailutulkkaus (näkövammaisille) ja kommenttiraita erottuvat tavallisesta raidasta.
+		const laji = a.kind === 'descriptive' ? ` – ${t.player.audioDescriptive}` : a.kind === 'commentary' ? ` – ${t.player.audioCommentary}` : '';
+		const ch = a.channels === 6 ? ' 5.1' : a.channels === 8 ? ' 7.1' : a.channels === 2 ? ' stereo' : '';
+		return `${base}${laji}${a.codec ? `, ${a.codec.toUpperCase()}` : ''}${ch}`;
+	}
+
+	/** beta.43.4 (päätös 7.11.2026, B1): ääni ei ole suomeksi eikä englanniksi → ilmoitus ja tekstityshaku painikkeesta. */
+	let aaniIlmoitus = $state<{ language: string | null; wanted: string[] } | null>(null);
+	let aaniTimer: ReturnType<typeof setTimeout> | undefined;
+	const tekstitysKieli = $derived(soitin.prefs?.subtitleLanguage ?? 'fin');
+	const sama = (a: string | null | undefined, b: string) => !!a && (a.toLowerCase() === b || a.toLowerCase().slice(0, 2) === b.slice(0, 2));
+	const tekstitysPuuttuu = $derived(!!pb && !pb.subtitles.some((s) => sama(s.language, tekstitysKieli)));
+
+	function naytaAaniIlmoitus(n: { language: string | null; wanted: string[] }): void {
+		aaniIlmoitus = n;
+		clearTimeout(aaniTimer);
+		aaniTimer = setTimeout(() => (aaniIlmoitus = null), 15_000);
+	}
+
+	function aaniIlmoitusTeksti(n: { language: string | null; wanted: string[] }): string {
+		const nimi = (c: string | null) => (c ? (t.item.languages[c]?.toLowerCase() ?? language(c)) : null);
+		return t.player.audioNotice(nimi(n.language) ?? t.player.audioUnknownLanguage, n.wanted.map((w) => nimi(w) ?? w));
+	}
+
+	async function haeTekstitysIlmoituksesta(): Promise<void> {
+		aaniIlmoitus = null;
+		closeMenu();
+		if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+		video?.pause();
+		openTekstitys(id, title, tekstitysKieli, afterSubs);
+	}
+
+	/**
+	 * beta.43.5 (vikailmoitus "Sound missing" 7.11.2026): mykistys säilyy selaimessa (media.aani) seuraaviin
+	 * jaksoihin. Kun toisto alkaa mykistettynä tai lähes nollavoimakkuudella, näytetään kerran per kohde vihje.
+	 * Käyttäjän itse toiston aikana tekemä mykistys ei näytä vihjettä.
+	 */
+	const HILJAINEN = 0.05;
+	let mykistysVihje = $state<'muted' | 'low' | null>(null);
+	let mykistysTarkistettu = false;
+	let mykistysTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function tarkistaMykistys(): void {
+		if (mykistysTarkistettu || !video) return;
+		mykistysTarkistettu = true;
+		if (!video.muted && video.volume >= HILJAINEN) return;
+		mykistysVihje = video.muted ? 'muted' : 'low';
+		note('soitin', `toisto alkoi ${video.muted ? 'mykistettynä' : 'lähes äänettömänä'} (voimakkuus ${Math.round(video.volume * 100)} %)`);
+		clearTimeout(mykistysTimer);
+		mykistysTimer = setTimeout(() => (mykistysVihje = null), 12_000);
+	}
+
+	function palautaAani(): void {
+		if (video) {
+			if (video.volume < HILJAINEN) video.volume = 0.8;
+			video.muted = false;
+			// beta.48: tallennus heti (volumechange tulee vasta myöhemmin; testin satunnainen virhe E5).
+			try {
+				localStorage.setItem('media.aani', JSON.stringify({ volume: video.volume, muted: false }));
+			} catch {
+				/* ei tallennusta */
+			}
+		}
+		mykistysVihje = null;
+		poke();
+	}
+
+	/** beta.43.3: soiko nyt kuvailutulkattu raita (valittu tai tiedoston ainoa). */
+	const kuvailu = $derived(!!pb && pb.audioTracks.some((a) => a.index === audioIndex && a.kind === 'descriptive'));
+
+	// ------------------------------------------------------------------ näppäimet
+
+	function onKey(e: KeyboardEvent): void {
+		// Vikailmoituksen lomake on auki: näppäimet kuuluvat sille, ei soittimelle. Tarkistus
+		// ikkunasta eikä tilasta: tila nollautuu vasta close-tapahtumassa, ja sitä ennen painettu
+		// Escape katosi (beta.15, testin satunnainen virhe).
+		// Sama tekstityshaun ikkunalle (beta.39): Escape sulkee ikkunan, ei poistu soittimesta.
+		if ((bugReport.isOpen || tekstitys.isOpen) && document.querySelector('dialog[open]')) return;
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
+		const k = e.key;
+		if (alku) {
+			// beta.48: alkuteeman aikana Enter, välilyönti ja OK ohittavat, Takaisin poistuu soittimesta.
+			e.preventDefault();
+			e.stopPropagation();
+			if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') exit();
+			else if (k === 'Enter' || k === ' ' || k === 'MediaPlayPause' || k === 'MediaFastForward' || k === 'MediaTrackNext') seuraavaAlku();
+			else alkuOhita?.focus();
+			return;
+		}
+		if (ending) {
+			// Seuraavaksi-ruutu: kaksi painiketta, Takaisin = päävalikkoon. Enter ja välilyönti
+			// kuuluvat painikkeelle, eivät soittimelle.
+			if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') {
+				e.preventDefault();
+				e.stopPropagation();
+				backToMenu();
+			} else if (k.startsWith('Arrow')) {
+				e.preventDefault();
+				e.stopPropagation();
+				(document.activeElement === continueButton ? menuButton : continueButton)?.focus();
+			}
+			return;
+		}
+		const active = document.activeElement as HTMLElement | null;
+		const inControls = !!active && (controlsEl?.contains(active) || menuEl?.contains(active));
+		const wasHidden = !chromeVisible;
+		const take = () => {
+			e.preventDefault();
+			e.stopPropagation();
+		};
+
+		if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') {
+			take();
+			if (menu) closeMenu();
+			else exit();
+			return;
+		}
+		if (k === ' ' || k === 'k' || k === 'MediaPlayPause') {
+			take();
+			toggle();
+			poke();
+			return;
+		}
+		if (k === 'MediaPlay' || k === 'MediaPause') {
+			take();
+			if (k === 'MediaPlay') video?.play().catch(() => {});
+			else video?.pause();
+			return;
+		}
+		if (k === 'MediaFastForward' || k === 'l') {
+			take();
+			seekBy(k === 'l' ? 10 : 30);
+			return;
+		}
+		if (k === 'MediaRewind' || k === 'j') {
+			take();
+			seekBy(-10);
+			return;
+		}
+		if (k === 'MediaTrackNext' && next) {
+			take();
+			goNext();
+			return;
+		}
+		if (k === 'f') {
+			take();
+			toggleFullscreen();
+			return;
+		}
+		if (k === 'm') {
+			take();
+			toggleMute();
+			return;
+		}
+		if (k === 'Enter' && (wasHidden || !inControls)) {
+			take();
+			toggle();
+			poke();
+			return;
+		}
+		if (k.startsWith('Arrow')) {
+			take();
+			poke();
+			const seekKey = k === 'ArrowLeft' || k === 'ArrowRight';
+			const onSlider = active?.classList.contains('seek');
+			if (seekKey && (wasHidden || !inControls || onSlider)) {
+				seekBy(k === 'ArrowLeft' ? -10 : 10);
+				return;
+			}
+			if (wasHidden || !inControls) {
+				playButton?.focus();
+				return;
+			}
+			moveFocus(k as Dir, menu && menuEl ? menuEl : controlsEl);
+			return;
+		}
+		poke();
+	}
+
+	// ------------------------------------------------------------------ järjestelmä
+
+	function setMediaSession(d: ItemDetail): void {
+		if (!('mediaSession' in navigator)) return;
+		try {
+			const art = sized(d.images.poster ?? d.images.still, 512);
+			navigator.mediaSession.metadata = new MediaMetadata({
+				title: d.type === 'episode' ? d.name : d.name,
+				artist: d.type === 'episode' ? (d.seriesName ?? '') : (d.year ? String(d.year) : ''),
+				artwork: art ? [{ src: new URL(art, location.origin).href, sizes: '512x768' }] : []
+			});
+			navigator.mediaSession.setActionHandler('play', () => video?.play());
+			navigator.mediaSession.setActionHandler('pause', () => video?.pause());
+			navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
+			navigator.mediaSession.setActionHandler('seekforward', () => seekBy(30));
+		} catch {
+			/* ei tuettu */
+		}
+	}
+
+	async function acquireWakeLock(): Promise<void> {
+		try {
+			if (!wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+				wakeLock = await navigator.wakeLock.request('screen');
+				wakeLock.addEventListener('release', () => (wakeLock = null));
+			}
+		} catch {
+			wakeLock = null;
+		}
+	}
+
+	function releaseWakeLock(): void {
+		wakeLock?.release().catch(() => {});
+		wakeLock = null;
+	}
+
+	$effect(() => {
+		const itemId = id;
+		untrack(() => begin(itemId));
+	});
+
+	// beta.42: tekstityksen nosto profiilin asetuksesta. Raidat ladataan vasta kun ne valitaan, joten rivit sovitetaan
+	// myös raidan latautuessa ja jokaisen rivinvaihdon yhteydessä (`kiinnitaTekstitys`).
+	let tekstitysKiinnitys: ReturnType<typeof kiinnitaTekstitys> | undefined;
+	$effect(() => {
+		if (!video) return;
+		const k = kiinnitaTekstitys(video, () => soitin.lift);
+		tekstitysKiinnitys = k;
+		return () => {
+			k.poista();
+			tekstitysKiinnitys = undefined;
+		};
+	});
+	$effect(() => {
+		void soitin.lift;
+		tekstitysKiinnitys?.paivita();
+	});
+
+	onMount(() => {
+		try {
+			const saved = JSON.parse(localStorage.getItem('media.aani') ?? 'null');
+			if (saved && video) {
+				video.volume = Math.min(1, Math.max(0, Number(saved.volume) || 1));
+				video.muted = !!saved.muted;
+			}
+		} catch {
+			/* oletukset */
+		}
+		// beta.38: etätoisto, jos selaimella on rajapinta (Chrome Android ja työpöytä, Safari; ei Firefox).
+		if (video && 'remote' in video && video.remote) {
+			remoteOn = true;
+			watchRemote(video);
+		}
+		const progressTimer = setInterval(() => {
+			if (video && !video.paused && reportedStart && !reportedStop) report('progress');
+		}, 10_000);
+		const onFs = () => (fullscreen = !!document.fullscreenElement);
+		const onHide = () => reportStop();
+		const onVisible = () => {
+			if (document.visibilityState === 'visible' && video && !video.paused) acquireWakeLock();
+		};
+		window.addEventListener('keydown', onKey, { capture: true });
+		document.addEventListener('fullscreenchange', onFs);
+		window.addEventListener('pagehide', onHide);
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			generation++;
+			remoteDetach?.();
+			clearInterval(progressTimer);
+			clearTimeout(hideTimer);
+			clearTimeout(kurkistusTimer);
+			window.removeEventListener('keydown', onKey, { capture: true });
+			document.removeEventListener('fullscreenchange', onFs);
+			window.removeEventListener('pagehide', onHide);
+			document.removeEventListener('visibilitychange', onVisible);
+			teardown();
+			if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+		};
+	});
+</script>
+
+<svelte:head>
+	<title>{title ? `${title} – ${session.appName}` : session.appName}</title>
+</svelte:head>
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	class="player"
+	class:idle={!chromeVisible}
+	bind:this={shell}
+	onmousemove={poke}
+	ontouchstart={poke}
+	data-keys="oma"
+>
+	<!-- svelte-ignore a11y_media_has_caption -->
+	<video
+		bind:this={video}
+		playsinline
+		preload="auto"
+		poster={item ? sized(item.images.backdrop ?? item.images.still, 1280) : undefined}
+		onpointerdown={onVideoPointerDown}
+		onclick={onVideoClick}
+		ondblclick={toggleFullscreen}
+		onloadedmetadata={onLoadedMetadata}
+		onplaying={onPlaying}
+		onplay={() => (paused = false)}
+		onpause={onPause}
+		onwaiting={() => {
+			waiting = true;
+			stalls.waiting();
+		}}
+		oncanplay={() => {
+			waiting = false;
+			stalls.resumed();
+		}}
+		ontimeupdate={onTimeUpdate}
+		ondurationchange={onDurationChange}
+		onprogress={onProgress}
+		onvolumechange={onVolumeChange}
+		onended={onEnded}
+		onerror={onVideoError}
+	>
+		{#each textSubs as s (s.index)}
+			<track id={`t${s.index}`} kind="subtitles" src={s.url} srclang={s.language ?? 'und'} label={subLabel(s)} onload={() => tekstitysKiinnitys?.paivita()} />
+		{/each}
+	</video>
+
+	{#if waiting && phase !== 'error' && !alku}
+		<div class="spinner" role="status" aria-label={t.app.loading}></div>
+	{/if}
+
+	{#if alku && phase !== 'error'}
+		<!-- beta.48: alkuteema ja tiedotekortti; Ohita näkyy koko ajan. -->
+		<div class="alkuteema" data-alkuteema={alku.vaihe} data-alkuteema-id={alku.vaihe === 'video' ? alku.data.video?.id : alku.data.kortti?.id}>
+			{#if alku.vaihe === 'video'}
+				<!-- svelte-ignore a11y_media_has_caption -->
+				<video bind:this={alkuVideo} playsinline preload="auto" onended={seuraavaAlku} onerror={seuraavaAlku}></video>
+			{:else if alku.data.kortti}
+				<div class="kortti" role="status">
+					<p class="kortti-laji">{t.alkuteema.noticeLabel}</p>
+					<h1 class="title-font">{alku.data.kortti.otsikko}</h1>
+					{#if alku.data.kortti.teksti}<p class="kortti-teksti">{alku.data.kortti.teksti}</p>{/if}
+					<div class="kortti-aika" style:--kesto={`${alku.data.kortti.kesto}s`} aria-hidden="true"><span></span></div>
+				</div>
+			{/if}
+			<button type="button" class="ohita alku-ohita" bind:this={alkuOhita} data-alku-ohita onclick={seuraavaAlku}>
+				{t.alkuteema.skip}<Icon name="next" size="1.1em" />
+			</button>
+		</div>
+	{/if}
+
+	{#if phase === 'error'}
+		<div class="failure" role="alert">
+			<h1 class="title-font">{t.player.failed}</h1>
+			<p class="muted">{failure}</p>
+			<div class="row">
+				<button class="btn primary" type="button" onclick={retry} data-autofocus>{t.player.retry}</button>
+				<button class="btn" type="button" onclick={exit}>{t.player.back}</button>
+				<button class="btn quiet" type="button" onclick={reportBug}><Icon name="bug" />{t.bug.button}</button>
+			</div>
+		</div>
+	{/if}
+
+	{#if (aaniIlmoitus || mykistysVihje) && phase !== 'error'}
+		<div class="ilmoitukset">
+			{#if mykistysVihje}
+				<div class="aani-ilmoitus" role="status" data-mykistys-vihje={mykistysVihje}>
+					<Icon name="volumeMute" size="1.2em" />
+					<p>{mykistysVihje === 'muted' ? t.player.mutedHint : t.player.lowVolumeHint}</p>
+					<button type="button" class="btn" data-palauta-aani onclick={palautaAani}>{t.player.unmuteNow}</button>
+					<button type="button" class="icon" aria-label={t.player.audioNoticeClose} onclick={() => (mykistysVihje = null)}><Icon name="close" size="1.1em" /></button>
+				</div>
+			{/if}
+			{#if aaniIlmoitus}
+				<div class="aani-ilmoitus" role="status" data-aani-ilmoitus>
+					<p>{aaniIlmoitusTeksti(aaniIlmoitus)}</p>
+					{#if tekstitysPuuttuu && subTila?.canAdd}
+						<button type="button" class="btn" data-hae-tekstitys onclick={haeTekstitysIlmoituksesta}>{t.player.audioNoticeSearch(t.item.languages[tekstitysKieli]?.toLowerCase() ?? tekstitysKieli)}</button>
+					{/if}
+					<button type="button" class="icon" aria-label={t.player.audioNoticeClose} onclick={() => (aaniIlmoitus = null)}><Icon name="close" size="1.1em" /></button>
+				</div>
+			{/if}
+		</div>
+	{/if}
+	{#if ohitaNappi}
+		<button type="button" class="ohita" class:nostettu={chromeVisible} data-ohita={ohitaNappi.kind} onclick={() => ohitaNappi && ohitaSegmentti(ohitaNappi)}>
+			{ohitusTeksti(ohitaNappi.kind)}<Icon name="next" size="1.1em" />
+		</button>
+	{/if}
+	{#if peruttava}
+		<div class="ohitettu" role="status" data-ohitettu={peruttava.kind}>
+			<p>{peruttava.kind === 'mainos' ? t.player.skipped : t.player.skippedIntro}</p>
+			<button type="button" class="btn" data-peru-ohitus onclick={peruOhitus}>{t.player.undo}</button>
+		</div>
+	{/if}
+	<div class="chrome" class:shown={chromeVisible}>
+		<div class="top">
+			<button class="icon" type="button" onclick={exit} aria-label={t.player.back}><Icon name="back" size="1.5em" /></button>
+			{#if katkolta}
+				<!-- beta.62–63: avattu mainoskatkon ajaksi suorasta lähetyksestä (omaan välilehteensä). -->
+				<button class="btn" class:primary={ohjelmaJatkuu} type="button" onclick={takaisinLahetykseen} data-katko-takaisin>
+					<Icon name="tv" />{ohjelmaJatkuu ? t.katko.jatkuuPalaa : t.katko.takaisinLahetykseen}
+				</button>
+			{/if}
+			<div class="titles">
+				<p class="title">{title}</p>
+				{#if subtitleLine}<p class="sub">{subtitleLine}</p>{/if}
+			</div>
+			{#if remoteState !== 'disconnected'}
+				<p class="method" data-remote-state={remoteState}>
+					<Icon name="cast" size="1em" />{remoteState === 'connected' ? t.cast.remoteOn : t.cast.starting}{subIndex >= 0 && burned === null ? ` · ${t.cast.remoteNoSubs}` : ''}
+				</p>
+			{/if}
+			{#if pb && (kuvailu || pb.onlyDescriptive)}
+				<p class="method" data-kuvailu title={pb.onlyDescriptive ? t.player.onlyDescriptiveHint : ''}>
+					<Icon name="audio" size="1em" />{pb.onlyDescriptive ? t.player.onlyDescriptive : t.player.audioDescriptive}
+				</p>
+			{/if}
+			{#if pb && session.me?.account.isAdmin}
+				<p class="method" title={pb.transcodeReasons?.join(', ') ?? ''}>
+					{pb.playMethod === 'DirectPlay' ? t.player.direct : pb.playMethod === 'DirectStream' ? t.player.remux : t.player.transcode}
+				</p>
+			{/if}
+			{#if item}
+				<span class="cast" class:right={!(pb && session.me?.account.isAdmin)}>
+					<CastButton body={castBody} onbefore={handOver} onstarted={exit} remote={remoteOn ? remoteCast : undefined} />
+				</span>
+			{/if}
+		</div>
+
+		<div class="bottom" bind:this={controlsEl}>
+			<div class="timeline" bind:clientWidth={aikajanaLeveys}>
+				{#if kurkistus && duration > 0}
+					<AikajanaKurkistus tiedot={esikatselu} aika={kurkistus.aika} osuus={kurkistus.osuus} leveys={aikajanaLeveys} />
+				{/if}
+				{#if duration > 0 && segmentit.length}
+					<div class="segmentit" aria-hidden="true">
+						{#each segmentit as s (s.start)}
+							<span class={`seg-${s.kind}`} style:left={`${(s.start / duration) * 100}%`} style:width={`${(Math.max(0, Math.min(s.end, duration) - s.start) / duration) * 100}%`}></span>
+						{/each}
+					</div>
+				{/if}
+				<input
+					class="seek"
+					type="range"
+					min="0"
+					max={Math.max(1, Math.floor(duration))}
+					step="1"
+					value={Math.floor(shownTime)}
+					disabled={phase !== 'ready'}
+					style:--p={duration ? shownTime / duration : 0}
+					style:--b={duration ? Math.min(1, bufferedEnd / duration) : 0}
+					aria-label={t.player.seek}
+					aria-valuetext={`${clock(shownTime)} / ${clock(duration)}`}
+					oninput={(e) => {
+						scrub = Number(e.currentTarget.value);
+						poke();
+						// Sormen veto ja nuolinäppäimet aikajanalla: kohta näkyy vedon ajan.
+						clearTimeout(kurkistusTimer);
+						kurkistus = { aika: scrub, osuus: duration ? Math.min(1, scrub / duration) : 0 };
+					}}
+					onchange={(e) => {
+						seekTo(Number(e.currentTarget.value));
+						scrub = null;
+						kurkistaHetkeksi(Number(e.currentTarget.value), 700);
+					}}
+					onpointermove={kurkistaKohdasta}
+					onpointerenter={kurkistaKohdasta}
+					onpointerup={() => {
+						// Veto, joka päättyy samaan arvoon, ei anna change-tapahtumaa: ei jätetä kurkistusta ruutuun.
+						if (scrub !== null) {
+							scrub = null;
+							lopetaKurkistus();
+						}
+					}}
+					onpointercancel={() => {
+						scrub = null;
+						lopetaKurkistus();
+					}}
+					onpointerleave={(e) => {
+						// Kosketuksella leave tulee heti noston jälkeen: annetaan jälkikurkistuksen (700 ms) näkyä.
+						if (scrub === null && e.pointerType !== 'touch') lopetaKurkistus();
+					}}
+				/>
+				<p class="times">
+					<span>{clock(shownTime)}</span>
+					<span>{duration ? `−${clock(Math.max(0, duration - shownTime))}` : ''}</span>
+				</p>
+			</div>
+			<div class="buttons">
+				<button class="icon" type="button" onclick={() => seekBy(-10)} aria-label={t.player.rewind} disabled={phase !== 'ready'}>
+					<Icon name="rewind" size="1.6em" />
+				</button>
+				<button
+					class="icon big"
+					type="button"
+					bind:this={playButton}
+					onclick={toggle}
+					aria-label={paused ? t.player.play : t.player.pause}
+					disabled={phase !== 'ready'}
+				>
+					<Icon name={paused ? 'play' : 'pause'} size="1.7em" />
+				</button>
+				<button class="icon" type="button" onclick={() => seekBy(30)} aria-label={t.player.forward} disabled={phase !== 'ready'}>
+					<Icon name="forward" size="1.6em" />
+				</button>
+				<div class="volume">
+					<button class="icon" type="button" onclick={toggleMute} aria-label={muted ? t.player.unmute : t.player.mute}>
+						<Icon name={muted || volume === 0 ? 'volumeMute' : 'volume'} size="1.5em" />
+					</button>
+					<input
+						class="vol"
+						type="range"
+						min="0"
+						max="1"
+						step="0.05"
+						value={muted ? 0 : volume}
+						style:--p={muted ? 0 : volume}
+						aria-label={t.player.volume}
+						oninput={(e) => setVolume(Number(e.currentTarget.value))}
+					/>
+				</div>
+				<span class="spacer"></span>
+				<button class="icon tipped" type="button" onclick={reportBug} aria-label={t.bug.button} data-tip={t.bug.button}>
+					<Icon name="bug" size="1.45em" />
+				</button>
+				{#if pb && (pb.subtitles.length || subTila?.canAdd)}
+					<button
+						class="icon"
+						type="button"
+						data-menu="subs"
+						class:on={subIndex >= 0}
+						aria-haspopup="menu"
+						aria-expanded={menu === 'subs'}
+						aria-label={t.player.subtitles}
+						onclick={() => openMenu('subs')}
+					>
+						<Icon name="subtitles" size="1.5em" />
+					</button>
+				{/if}
+				{#if pb && pb.audioTracks.length > 1}
+					<button
+						class="icon"
+						type="button"
+						data-menu="audio"
+						aria-haspopup="menu"
+						aria-expanded={menu === 'audio'}
+						aria-label={t.player.audio}
+						onclick={() => openMenu('audio')}
+					>
+						<Icon name="audio" size="1.5em" />
+					</button>
+				{/if}
+				{#if pb && pb.quality}
+					<button
+						class="icon quality-btn"
+						type="button"
+						data-menu="quality"
+						aria-haspopup="menu"
+						aria-expanded={menu === 'quality'}
+						aria-label={`${t.player.quality}: ${pb.quality.applied === 'original' ? t.player.qualityOriginal : pb.quality.applied}`}
+						onclick={() => openMenu('quality')}
+					>
+						<span class="quality-mark" aria-hidden="true">{pb.quality.applied === 'original' ? 'HD' : pb.quality.applied.replace('p', '')}</span>
+					</button>
+				{/if}
+				{#if next}
+					<button class="icon" type="button" onclick={() => goNext()} aria-label={`${t.player.watchNow}: ${next.name}`}>
+						<Icon name="next" size="1.4em" />
+					</button>
+				{/if}
+				<button class="icon" type="button" onclick={toggleFullscreen} aria-label={fullscreen ? t.player.exitFullscreen : t.player.fullscreen}>
+					<Icon name={fullscreen ? 'fullscreenExit' : 'fullscreen'} size="1.5em" />
+				</button>
+			</div>
+		</div>
+	</div>
+
+	{#if menu && pb}
+		<div class="menu" role="menu" aria-label={menu === 'subs' ? t.player.subtitles : menu === 'quality' ? t.player.quality : t.player.audio} bind:this={menuEl}>
+			<p class="menu-title">{menu === 'subs' ? t.player.subtitles : menu === 'quality' ? t.player.quality : t.player.audio}</p>
+			{#if menu === 'quality'}
+				{#each QUALITIES as q (q)}
+					<button type="button" role="menuitemradio" aria-checked={(quality ?? pb.quality?.setting) === q} onclick={() => chooseQuality(q)}>
+						<span class="mark">{#if (quality ?? pb.quality?.setting) === q}<Icon name="check" />{/if}</span>{qualityLabel(q)}
+					</button>
+				{/each}
+				{#if pb.quality?.remote}<p class="menu-note">{t.player.qualityRemoteNote}</p>{/if}
+			{:else if menu === 'subs'}
+				<button type="button" role="menuitemradio" aria-checked={subIndex < 0} onclick={() => chooseSubtitle(-1)}>
+					<span class="mark">{#if subIndex < 0}<Icon name="check" />{/if}</span>{t.player.noSubtitles}
+				</button>
+				{#each pb.subtitles as s (s.index)}
+					<button type="button" role="menuitemradio" aria-checked={subIndex === s.index} onclick={() => chooseSubtitle(s.index)}>
+						<span class="mark">{#if subIndex === s.index}<Icon name="check" />{/if}</span>{subLabel(s)}
+					</button>
+				{/each}
+				{#if subTila?.canAdd}
+					<button type="button" role="menuitem" data-testid="tekstitys-valikko" onclick={openSubSearch}>
+						<span class="mark"></span>{t.tekstitys.menuMore}
+					</button>
+				{/if}
+			{:else}
+				{#each pb.audioTracks as a (a.index)}
+					<button type="button" role="menuitemradio" aria-checked={audioIndex === a.index} onclick={() => chooseAudio(a.index)}>
+						<span class="mark">{#if audioIndex === a.index}<Icon name="check" />{/if}</span>{audioLabel(a)}
+					</button>
+				{/each}
+			{/if}
+		</div>
+	{/if}
+
+	{#if showNext && next}
+		<div class="next" role="status">
+			<p class="next-in">{t.player.nextIn(Math.ceil(remainingSec))}</p>
+			<p class="next-name">
+				{episodeCode(next.seasonNumber, next.indexNumber)}
+				{next.name}
+			</p>
+			<div class="row">
+				<button class="btn primary" type="button" onclick={() => goNext()}><Icon name="play" />{t.player.watchNow}</button>
+				<button class="btn quiet" type="button" onclick={() => (nextDismissed = true)}>{t.player.cancel}</button>
+			</div>
+		</div>
+	{/if}
+
+	{#if ending && next}
+		{@const pic = next.images.still ?? next.images.thumb ?? next.images.backdrop}
+		<div class="ending" role="dialog" aria-modal="true" aria-labelledby="ending-title" data-ending={ending}>
+			<div class="ending-card">
+				{#if pic}
+					<img class="ending-img" src={sized(pic, 560)} alt="" />
+				{/if}
+				<div class="ending-text">
+					<p class="ending-kicker" id="ending-title">{ending === 'ask' ? t.player.stillWatching : t.player.upNext}</p>
+					<p class="ending-name">{[episodeCode(next.seasonNumber, next.indexNumber), next.name].filter(Boolean).join(' ')}</p>
+					{#if next.overview}<p class="ending-overview">{next.overview}</p>{/if}
+					{#if ending === 'countdown'}
+						<p class="ending-in" aria-live="polite" data-countdown={countdown}>{t.player.startsIn(countdown)}</p>
+					{/if}
+					<div class="row">
+						<button bind:this={continueButton} class="btn primary" type="button" onclick={() => goNext()} data-ending-action="jatka">
+							<Icon name="play" />{ending === 'ask' ? t.player.keepWatching : ending === 'manual' ? t.player.watchNow : t.player.continueNow}
+						</button>
+						<button bind:this={menuButton} class="btn quiet" type="button" onclick={backToMenu} data-ending-action="paluu">
+							{t.player.backToMenu}
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	{/if}
+</div>
+
+<style>
+	.player {
+		position: fixed;
+		inset: 0;
+		z-index: 50;
+		background: #000;
+		color: #f4f6f8;
+		overflow: hidden;
+	}
+
+	.player.idle {
+		cursor: none;
+	}
+
+	video {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		background: #000;
+	}
+
+	/* Ohjaimet: tummat liukumat ylä- ja alareunassa, muuten kuva saa tilan. */
+	.chrome {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		grid-template-rows: auto 1fr auto;
+		/* beta.49: sarake on ruudun levyinen. Ilman tätä ohjainrivin vähimmäisleveys venytti aikajanan kapealla
+		   puhelimella ruudun yli (390 px: aikajana 413 px, loppuaika ja koko näyttö -painike piilossa). */
+		grid-template-columns: minmax(0, 1fr);
+		pointer-events: none;
+		opacity: 0;
+		transition: opacity 0.3s var(--ease);
+	}
+
+	.chrome.shown {
+		opacity: 1;
+	}
+
+	.chrome.shown .top,
+	.chrome.shown .bottom {
+		pointer-events: auto;
+	}
+
+	.top {
+		grid-row: 1;
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		padding: 1.2rem var(--gutter) 3.5rem;
+		background: linear-gradient(180deg, rgb(0 0 0 / 0.72), transparent);
+	}
+
+	.titles {
+		min-width: 0;
+	}
+
+	.title {
+		font-family: var(--font-title);
+		font-size: var(--fs-xl);
+		font-weight: 520;
+		line-height: 1.15;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.sub {
+		color: rgb(255 255 255 / 0.75);
+	}
+
+	.cast.right {
+		margin-left: auto;
+	}
+
+	.cast :global(.icon) {
+		color: #f4f6f8;
+	}
+
+	.ilmoitukset {
+		position: absolute;
+		z-index: 5;
+		top: 4.5rem;
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.5rem;
+		width: min(46rem, calc(100% - 2rem));
+	}
+
+	.aani-ilmoitus {
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		max-width: 100%;
+		padding: 0.7rem 0.8rem 0.7rem 1.1rem;
+		border-radius: var(--radius, 12px);
+		background: rgb(20 20 20 / 0.88);
+		border: 1px solid rgb(255 255 255 / 0.18);
+		color: #fff;
+		font-size: var(--fs-s);
+	}
+
+	.aani-ilmoitus p {
+		margin: 0;
+	}
+
+	.method {
+		margin-left: auto;
+		font-size: var(--fs-xs);
+		color: rgb(255 255 255 / 0.7);
+		border: 1px solid rgb(255 255 255 / 0.25);
+		border-radius: 999px;
+		padding: 0.2rem 0.7rem;
+		white-space: nowrap;
+	}
+
+	.bottom {
+		grid-row: 3;
+		padding: 4rem var(--gutter) 1.4rem;
+		background: linear-gradient(0deg, rgb(0 0 0 / 0.8), transparent);
+	}
+
+	.timeline {
+		position: relative;
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	/* beta.46: segmentit aikajanan yläpuolella (mainokset himmeinä, alkutunnukset ohuina). */
+	.segmentit {
+		position: relative;
+		height: 4px;
+		margin-bottom: -2px;
+		pointer-events: none;
+	}
+	.segmentit span {
+		position: absolute;
+		top: 0;
+		height: 100%;
+		border-radius: 2px;
+		background: rgb(255 255 255 / 0.45);
+	}
+	.segmentit .seg-mainos {
+		background: color-mix(in oklab, var(--sun) 70%, transparent);
+	}
+
+	.ohita {
+		position: absolute;
+		z-index: 6;
+		right: var(--gutter, 2rem);
+		bottom: 2.5rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.75rem 1.2rem;
+		border-radius: 999px;
+		border: 1px solid rgb(255 255 255 / 0.6);
+		background: rgb(15 15 15 / 0.82);
+		color: #fff;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+		transition: bottom 0.2s var(--ease);
+	}
+	.ohita.nostettu {
+		bottom: 9.5rem;
+	}
+
+	/* beta.48: alkuteema peittää pääkohteen, kunnes se loppuu tai ohitetaan. */
+	.alkuteema {
+		position: absolute;
+		inset: 0;
+		z-index: 8;
+		background: #000;
+		display: grid;
+		place-items: center;
+	}
+	.alkuteema video {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		background: #000;
+	}
+	.alku-ohita {
+		z-index: 9;
+		bottom: 2.5rem;
+	}
+	.kortti {
+		max-width: min(46rem, 88vw);
+		padding: 2.4rem 2.6rem 2rem;
+		border-radius: 18px;
+		background: linear-gradient(180deg, rgb(20 32 54 / 0.96), rgb(10 16 28 / 0.96));
+		border: 1px solid rgb(224 188 104 / 0.35);
+		box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.8);
+		text-align: center;
+		display: grid;
+		gap: 0.9rem;
+	}
+	.kortti-laji {
+		margin: 0;
+		color: #e0bc68;
+		font-size: var(--fs-s);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.kortti h1 {
+		margin: 0;
+		font-size: clamp(1.8rem, 1.2rem + 2.4vw, 3.2rem);
+		line-height: 1.15;
+	}
+	.kortti-teksti {
+		margin: 0;
+		font-size: var(--fs-l);
+		color: #d6dde6;
+		white-space: pre-line;
+	}
+	.kortti-aika {
+		height: 3px;
+		border-radius: 2px;
+		background: rgb(255 255 255 / 0.15);
+		overflow: hidden;
+		margin-top: 0.6rem;
+	}
+	.kortti-aika span {
+		display: block;
+		height: 100%;
+		background: #e0bc68;
+		transform-origin: left;
+		animation: kortti-aika var(--kesto) linear forwards;
+	}
+	@keyframes kortti-aika {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(1);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.kortti-aika span {
+			animation: none;
+			transform: scaleX(1);
+		}
+	}
+	.ohita:hover,
+	.ohita:focus-visible {
+		background: #fff;
+		color: #111;
+		outline: none;
+	}
+
+	.ohitettu {
+		position: absolute;
+		z-index: 6;
+		right: var(--gutter, 2rem);
+		bottom: 9.5rem;
+		display: flex;
+		align-items: center;
+		gap: 0.8rem;
+		padding: 0.6rem 0.7rem 0.6rem 1.1rem;
+		border-radius: var(--radius, 12px);
+		background: rgb(20 20 20 / 0.88);
+		border: 1px solid rgb(255 255 255 / 0.18);
+		color: #fff;
+	}
+	.ohitettu p {
+		margin: 0;
+	}
+
+	.times {
+		display: flex;
+		justify-content: space-between;
+		font-variant-numeric: tabular-nums;
+		font-size: var(--fs-s);
+		color: rgb(255 255 255 / 0.8);
+	}
+
+	/* Aikajana on horisonttiviiva: kulta katsottu, himmeä puskuroitu. */
+	input[type='range'] {
+		-webkit-appearance: none;
+		appearance: none;
+		width: 100%;
+		height: 1.6rem;
+		background: transparent;
+		cursor: pointer;
+		margin: 0;
+	}
+
+	input[type='range']:focus-visible {
+		outline: none;
+	}
+
+	input[type='range']::-webkit-slider-runnable-track {
+		height: 4px;
+		border-radius: 2px;
+		background: linear-gradient(
+			90deg,
+			var(--sun) calc(var(--p) * 100%),
+			rgb(255 255 255 / 0.42) calc(var(--p) * 100%),
+			rgb(255 255 255 / 0.42) calc(var(--b, 0) * 100%),
+			rgb(255 255 255 / 0.18) calc(var(--b, 0) * 100%)
+		);
+	}
+
+	input[type='range']::-moz-range-track {
+		height: 4px;
+		border-radius: 2px;
+		background: linear-gradient(
+			90deg,
+			var(--sun) calc(var(--p) * 100%),
+			rgb(255 255 255 / 0.42) calc(var(--p) * 100%),
+			rgb(255 255 255 / 0.42) calc(var(--b, 0) * 100%),
+			rgb(255 255 255 / 0.18) calc(var(--b, 0) * 100%)
+		);
+	}
+
+	input[type='range']::-webkit-slider-thumb {
+		-webkit-appearance: none;
+		width: 14px;
+		height: 14px;
+		margin-top: -5px;
+		border-radius: 50%;
+		background: var(--sun);
+		border: 0;
+		box-shadow: 0 0 0 0 var(--sun-soft);
+		transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease);
+	}
+
+	input[type='range']::-moz-range-thumb {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		background: var(--sun);
+		border: 0;
+	}
+
+	input[type='range']:hover::-webkit-slider-thumb,
+	input[type='range']:focus-visible::-webkit-slider-thumb {
+		transform: scale(1.35);
+		box-shadow: 0 0 0 6px var(--sun-soft);
+	}
+
+	input[type='range']:focus-visible::-moz-range-thumb {
+		box-shadow: 0 0 0 6px var(--sun-soft);
+	}
+
+	.buttons {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+		margin-top: 0.3rem;
+	}
+
+	.spacer {
+		flex: 1;
+	}
+
+	.icon {
+		display: grid;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		border: 0;
+		border-radius: 50%;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		flex: none;
+	}
+
+	.icon.big {
+		width: 3.6rem;
+		height: 3.6rem;
+	}
+
+	.icon:hover {
+		background: rgb(255 255 255 / 0.12);
+	}
+
+	.icon:focus-visible {
+		outline: var(--focus);
+		outline-offset: 1px;
+		border-radius: 50%;
+	}
+
+	.icon:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.icon.on {
+		color: var(--sun);
+	}
+
+	/* Vikailmoituksen painike: nimi näkyy heti, kun hiiri tai valinta on painikkeen päällä. */
+	.icon.tipped {
+		position: relative;
+	}
+
+	.icon.tipped::after {
+		content: attr(data-tip);
+		position: absolute;
+		bottom: calc(100% + 0.45rem);
+		left: 50%;
+		transform: translate(-50%, 4px);
+		padding: 0.35rem 0.65rem;
+		border-radius: 6px;
+		background: rgb(16 20 26 / 0.94);
+		box-shadow: 0 2px 10px rgb(0 0 0 / 0.4);
+		color: #f4f6f8;
+		font-size: 0.85rem;
+		font-weight: 550;
+		white-space: nowrap;
+		pointer-events: none;
+		opacity: 0;
+		transition:
+			opacity 0.15s var(--ease),
+			transform 0.15s var(--ease);
+	}
+
+	.icon.tipped:hover::after,
+	.icon.tipped:focus-visible::after {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+
+	.volume {
+		display: flex;
+		align-items: center;
+		margin-left: 0.4rem;
+	}
+
+	.vol {
+		width: 6.5rem;
+	}
+
+	.vol::-webkit-slider-runnable-track {
+		background: linear-gradient(90deg, #f4f6f8 calc(var(--p) * 100%), rgb(255 255 255 / 0.25) calc(var(--p) * 100%)) !important;
+	}
+
+	.vol::-moz-range-track {
+		background: linear-gradient(90deg, #f4f6f8 calc(var(--p) * 100%), rgb(255 255 255 / 0.25) calc(var(--p) * 100%)) !important;
+	}
+
+	.menu {
+		position: absolute;
+		right: var(--gutter);
+		bottom: 7.4rem;
+		z-index: 3;
+		min-width: 17rem;
+		max-height: 55vh;
+		overflow-y: auto;
+		display: grid;
+		padding: 0.4rem;
+		border-radius: 12px;
+		background: rgb(13 22 40 / 0.94);
+		border: 1px solid rgb(255 255 255 / 0.14);
+		backdrop-filter: blur(10px);
+		box-shadow: var(--shadow);
+	}
+
+	.menu-title {
+		padding: 0.55rem 0.8rem 0.4rem;
+		font-size: var(--fs-s);
+		color: rgb(255 255 255 / 0.65);
+	}
+
+	.menu-note {
+		max-width: 17rem;
+		padding: 0.35rem 0.8rem 0.6rem;
+		font-size: var(--fs-s);
+		line-height: 1.35;
+		color: rgb(255 255 255 / 0.6);
+	}
+
+	.quality-mark {
+		display: inline-grid;
+		place-items: center;
+		min-width: 2.1em;
+		padding: 0.12em 0.3em;
+		border: 1.5px solid currentColor;
+		border-radius: 0.3em;
+		font-size: 0.78em;
+		font-weight: 700;
+		letter-spacing: 0.02em;
+		line-height: 1.1;
+	}
+
+	.menu button {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.65rem 0.8rem;
+		border: 0;
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.menu button:hover {
+		background: rgb(255 255 255 / 0.1);
+	}
+
+	.menu button[aria-checked='true'] {
+		color: var(--sun);
+	}
+
+	.mark {
+		width: 1.3em;
+		display: inline-grid;
+	}
+
+	.spinner {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		width: 3.2rem;
+		height: 3.2rem;
+		margin: -1.6rem 0 0 -1.6rem;
+		border-radius: 50%;
+		border: 3px solid rgb(255 255 255 / 0.18);
+		border-top-color: var(--sun);
+		animation: kierto 0.9s linear infinite;
+		pointer-events: none;
+	}
+
+	@keyframes kierto {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	.failure {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 1rem;
+		padding: 2rem var(--gutter);
+		text-align: center;
+		background: rgb(0 0 0 / 0.75);
+	}
+
+	.failure h1 {
+		font-size: var(--fs-2xl);
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.7rem;
+		justify-content: center;
+	}
+
+	.next {
+		position: absolute;
+		right: var(--gutter);
+		bottom: 8rem;
+		z-index: 2;
+		display: grid;
+		gap: 0.5rem;
+		max-width: 24rem;
+		padding: 1.1rem 1.2rem;
+		border-radius: 12px;
+		background: rgb(13 22 40 / 0.92);
+		border: 1px solid rgb(255 255 255 / 0.14);
+		border-top: 2px solid var(--sun);
+		box-shadow: var(--shadow);
+	}
+
+	.next-in {
+		color: rgb(255 255 255 / 0.75);
+		font-size: var(--fs-s);
+	}
+
+	.next-name {
+		font-weight: 650;
+		font-size: var(--fs-l);
+	}
+
+	.next .row {
+		justify-content: flex-start;
+		margin-top: 0.3rem;
+	}
+
+	@media (max-width: 640px) {
+		.volume .vol {
+			display: none;
+		}
+		.icon {
+			width: 2.6rem;
+			height: 2.6rem;
+		}
+		.menu {
+			left: var(--gutter);
+			right: var(--gutter);
+		}
+	}
+
+	/* beta.49: kapea puhelin: ohjainrivi mahtuu ruutuun (liukusäädin on jo piilossa ≤ 640 px; mykistys jää näkyviin
+	   mykistysvihjettä varten). */
+	@media (max-width: 420px) {
+		.buttons {
+			gap: 0.1rem;
+		}
+		.icon {
+			width: 2.3rem;
+			height: 2.3rem;
+		}
+		.icon.big {
+			width: 3rem;
+			height: 3rem;
+		}
+		.volume {
+			margin-left: 0;
+		}
+	}
+
+	/* beta.17: Seuraavaksi-ruutu jakson lopussa. */
+	.ending {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		display: grid;
+		place-items: center;
+		padding: var(--gutter);
+		background: rgb(6 10 20 / 0.82);
+	}
+	.ending-card {
+		display: grid;
+		grid-template-columns: minmax(0, 22rem) minmax(0, 26rem);
+		gap: 1.5rem;
+		align-items: center;
+		max-width: 52rem;
+		padding: 1.5rem;
+		border-radius: 14px;
+		background: rgb(13 22 40 / 0.95);
+		border: 1px solid rgb(255 255 255 / 0.14);
+		border-top: 2px solid var(--sun);
+		box-shadow: var(--shadow);
+	}
+	.ending-img {
+		width: 100%;
+		aspect-ratio: 16 / 9;
+		object-fit: cover;
+		border-radius: 10px;
+	}
+	.ending-text {
+		display: grid;
+		gap: 0.55rem;
+	}
+	.ending-kicker {
+		color: var(--sun);
+		font-weight: 650;
+		font-size: var(--fs-m);
+	}
+	.ending-name {
+		font-weight: 650;
+		font-size: var(--fs-l);
+	}
+	.ending-overview {
+		color: rgb(255 255 255 / 0.8);
+		display: -webkit-box;
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.ending-in {
+		color: rgb(255 255 255 / 0.75);
+		font-size: var(--fs-s);
+	}
+	.ending .row {
+		justify-content: flex-start;
+		margin-top: 0.4rem;
+	}
+	@media (max-width: 720px) {
+		.ending-card {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

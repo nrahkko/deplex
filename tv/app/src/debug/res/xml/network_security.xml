@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV beta.44: VAIN debug-rakennus (emulaattorikokeilu jäljitelmäydintä vasten, Macin 127.0.0.1 = emulaattorin 10.0.2.2).
+     Julkaisuversio käyttää src/main/res/xml/network_security.xml:ää (vain HTTPS). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

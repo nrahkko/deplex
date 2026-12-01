@@ -1,0 +1,12 @@
+[package]
+name = "deplex-teksti"
+description = "Suoran TV:n tekstittäjä: piirtää DVB-tekstityksen kuvaan ffmpegillä ja tarjoaa lähetyksen Jellyfinille"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deplex-teksti"
+path = "src/main.rs"
+
+[dependencies]

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- beta.36: testin kiinteät opaskanavat (Muut kanavat). Toinen rivi: tuntematon sivusto, ohitetaan. -->
+<channels>
+  <channel site="nhl.com" lang="en" xmltv_id="muut-testi" site_id="network">Muut: NHL Network</channel>
+  <channel site="tuntematon.example" lang="en" xmltv_id="muut-tuntematon" site_id="1">Ohitettava</channel>
+</channels>
