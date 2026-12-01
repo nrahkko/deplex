@@ -23,14 +23,133 @@
 	--v-glass-ala: rgb(255 255 255 / 0.6);
 	--v-stroke: rgb(0 0 0 / 0.07);
 	--v-muted: rgb(118 118 128 / 0.12);
+	--v-dot: #d1d1d6;
+	--v-dot-past: #aeaeb2;
+	--v-highlight: rgb(255 255 255 / 0.9);
+	--v-shadow: rgb(0 0 0 / 0.1);
+	--v-placeholder: #b0b0b5;
+	--v-chev: #c4c4c8;
 	color-scheme: light;
 	color: var(--v-ink);
 	background: linear-gradient(180deg, #ffffff 0%, var(--v-bg) 55%, #eef1f5 100%);
 	min-height: 100dvh;
+	transition: background 0.4s, color 0.3s;
 	position: relative;
 	/* clip eikä hidden: hidden tekisi tästä vierityssäiliön, jolloin käyttöönoton alapalkki ei pysyisi näkyvissä. */
 	overflow: clip;
 	font-family: var(--font-ui);
+}
+
+/* 0.3.0 (päätös 1.12.2026): tumma ilme samoilla rakenteilla. Valitaan Vaalea.svelten kytkimellä
+ * (automaattinen = laitteen asetus). */
+.vaalea.tumma {
+	--v-bg: #05070b;
+	--v-card: #1c1c1e;
+	--v-ink: #f5f5f7;
+	--v-sub: #a1a1a6;
+	--v-hint: #8e8e93;
+	--v-line: rgb(255 255 255 / 0.1);
+	--v-press: #2c2c2e;
+	--v-accent: #5aa5ee;
+	--v-accent-btn: #2f7bd0;
+	--v-fell: #8ea4c2;
+	--v-err: #ff6b5b;
+	--v-ok: #30d158;
+	--v-accent-soft: rgb(77 155 230 / 0.18);
+	--v-glass: rgb(28 28 30 / 0.74);
+	--v-glass-ala: rgb(28 28 30 / 0.62);
+	--v-stroke: rgb(255 255 255 / 0.1);
+	--v-muted: rgb(118 118 128 / 0.26);
+	--v-dot: rgb(255 255 255 / 0.22);
+	--v-dot-past: rgb(255 255 255 / 0.45);
+	--v-highlight: rgb(255 255 255 / 0.08);
+	--v-shadow: rgb(0 0 0 / 0.6);
+	--v-placeholder: #6b6b70;
+	--v-chev: #5a5a5f;
+	color-scheme: dark;
+	background: linear-gradient(180deg, #000000 0%, var(--v-bg) 55%, #0b1019 100%);
+}
+
+.vaalea.tumma .vaalea-valot .v1 {
+	background: rgb(10 132 255 / 0.2);
+}
+
+.vaalea.tumma .vaalea-valot .v2 {
+	background: rgb(110 96 230 / 0.17);
+}
+
+.vaalea.tumma .vaalea-valot .v3 {
+	background: rgb(48 209 140 / 0.12);
+}
+
+html:has(.vaalea.tumma),
+body:has(.vaalea.tumma) {
+	background: #05070b;
+	color-scheme: dark;
+}
+
+/* Ulkoasun ja kielen valinnat sivun yläreunassa. */
+.vaalea .vaalea-yla {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 0.6rem;
+	min-height: 3.25rem;
+	padding: max(0.6rem, env(safe-area-inset-top)) var(--gutter) 0;
+}
+
+.vaalea .ulkoasu {
+	display: inline-flex;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--v-muted);
+	border: 1px solid var(--v-stroke);
+}
+
+.vaalea .ulkoasu button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.32rem 0.7rem;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--v-sub);
+	font-size: 0.78rem;
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color 0.25s,
+		color 0.25s,
+		box-shadow 0.25s;
+}
+
+.vaalea .ulkoasu button[aria-pressed='true'] {
+	background: var(--v-card);
+	color: var(--v-ink);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+}
+
+.vaalea .ulkoasu button:focus-visible {
+	outline: 2px solid var(--v-accent);
+	outline-offset: 1px;
+}
+
+/* Puhelimessa vain kuvakkeet; nimi jää ruudunlukijalle. */
+@media (max-width: 34rem) {
+	.vaalea .ulkoasu span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.vaalea .ulkoasu button {
+		padding: 0.4rem 0.55rem;
+	}
 }
 
 /* 0.3.1: hillityt valot taustalla (järven sininen, revontulien vihreä, hämärän violetti), hitaasti liikkuen.
@@ -113,14 +232,11 @@ body:has(.vaalea) {
 
 .vaalea .vaalea-sisalto {
 	position: relative;
-	min-height: 100dvh;
+	min-height: calc(100dvh - 3.25rem);
 }
 
 .vaalea .vaalea-kieli {
-	position: absolute;
-	top: max(0.9rem, env(safe-area-inset-top));
-	right: var(--gutter);
-	z-index: 2;
+	display: flex;
 }
 
 .vaalea .kieli {
@@ -139,10 +255,10 @@ body:has(.vaalea) {
 
 /* Yksinkertainen keskitetty sivu (kirjautuminen, kutsu). */
 .vaalea .sivu {
-	min-height: 100dvh;
+	min-height: calc(100dvh - 3.25rem);
 	display: grid;
 	place-items: start center;
-	padding: clamp(4rem, 14vh, 8rem) var(--gutter) max(2rem, env(safe-area-inset-bottom));
+	padding: clamp(1.5rem, 10vh, 6rem) var(--gutter) max(2rem, env(safe-area-inset-bottom));
 }
 
 .vaalea .pino {
@@ -231,7 +347,7 @@ body:has(.vaalea) {
 }
 
 .vaalea .big::placeholder {
-	color: #b0b0b5;
+	color: var(--v-placeholder);
 }
 
 .vaalea .big:focus-visible {
@@ -291,7 +407,7 @@ body:has(.vaalea) {
 }
 
 .vaalea .choice .chev {
-	color: #c4c4c8;
+	color: var(--v-chev);
 	flex: none;
 }
 
@@ -342,7 +458,7 @@ body:has(.vaalea) {
 	min-height: 3.1rem;
 	border-radius: 12px;
 	border: 0;
-	background: var(--v-accent);
+	background: var(--v-accent-btn, var(--v-accent));
 	color: #fff;
 	font-weight: 600;
 	font-size: 1.05rem;
@@ -458,4 +574,9 @@ body:has(.vaalea) {
 .vaalea .choice button.sel {
 	background: var(--v-accent-soft);
 	font-weight: 600;
+}
+
+.vaalea.tumma .ulkoasu button[aria-pressed='true'] {
+	background: rgb(255 255 255 / 0.16);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }

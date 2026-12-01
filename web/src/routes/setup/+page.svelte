@@ -487,18 +487,18 @@
 <style>
 	/* Yhteiset vaalean ilmeen säännöt: lib/styles/vaalea.css (Vaalea.svelte). Tässä vain käyttöönoton omat. */
 	.ob {
-		min-height: 100dvh;
+		min-height: calc(100dvh - 3.25rem);
 		display: grid;
 		grid-template-rows: 1fr auto;
 		justify-items: center;
 		align-items: center;
 		gap: 0.6rem;
-		padding: max(0.9rem, env(safe-area-inset-top)) clamp(0.6rem, 3vw, 2rem) max(0.6rem, env(safe-area-inset-bottom));
+		padding: 0.4rem clamp(0.6rem, 3vw, 2rem) max(0.6rem, env(safe-area-inset-bottom));
 	}
 	/* Lasinen käyttöönottoikkuna (0.3.1, idea: Applen käyttöönottoapuri). */
 	.ikkuna {
 		width: min(100%, 40rem);
-		min-height: min(40rem, calc(100dvh - 4.5rem));
+		min-height: min(40rem, calc(100dvh - 7.5rem));
 		display: grid;
 		grid-template-rows: auto 1fr auto;
 		border-radius: clamp(22px, 3vw, 30px);
@@ -507,9 +507,9 @@
 		-webkit-backdrop-filter: blur(36px) saturate(180%);
 		border: 1px solid var(--v-stroke);
 		box-shadow:
-			0 24px 60px -12px rgb(0 0 0 / 0.1),
+			0 24px 60px -12px var(--v-shadow),
 			0 4px 16px -2px rgb(0 0 0 / 0.04),
-			inset 0 1px 0 rgb(255 255 255 / 0.9);
+			inset 0 1px 0 var(--v-highlight);
 		position: relative;
 		z-index: 1;
 	}
@@ -616,11 +616,11 @@
 		width: 0.4rem;
 		height: 0.4rem;
 		border-radius: 999px;
-		background: #d1d1d6;
+		background: var(--v-dot);
 		transition: all 0.3s ease;
 	}
 	.dots li.past {
-		background: #aeaeb2;
+		background: var(--v-dot-past);
 	}
 	.dots li.on {
 		width: 1.2rem;
