@@ -86,11 +86,11 @@ def main():
         check("otsikko Televisiot", sec.get_by_role("heading", name="Televisiot").is_visible())
         # Ylläpidon tiedot haetaan sivun avauduttua asynkronisesti: odota ne, älä kysy näkyvyyttä heti (kisa).
         try:
-            expect(sec.get_by_text("Saatavilla: Media TV 0.1.0-beta.23")).to_be_visible(timeout=10000)
+            expect(sec.get_by_text("Saatavilla: Deplex TV 0.1.0-beta.23")).to_be_visible(timeout=10000)
             expect(sec.locator(f"[data-tv-laite='{dev}']")).to_be_visible(timeout=10000)
         except AssertionError:
             pass
-        check("paketti", sec.get_by_text("Saatavilla: Media TV 0.1.0-beta.23").is_visible())
+        check("paketti", sec.get_by_text("Saatavilla: Deplex TV 0.1.0-beta.23").is_visible())
         check("vain testitelevisioille", sec.get_by_text("Jaossa vain testitelevisioille.").is_visible())
         row = sec.locator(f"[data-tv-laite='{dev}']")
         check("televisio listalla", row.get_by_text("Olohuoneen TV").is_visible())

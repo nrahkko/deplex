@@ -39,6 +39,7 @@ An M3U line can carry `tvg-id` (matches the guide), `tvg-chno` (channel number) 
 | `DEPLEX_LIVETV_GUIDE` *stack* | XMLTV guide: `/livetv/guide.xml` or a URL. Channels are matched by `tvg-id`. |
 | `DEPLEX_RECORDINGS_PATH` *stack* | Host folder for recordings. Recording is on whenever tuners are set; default storage is the `deplex-recordings` volume. |
 | `DEPLEX_LIVETV_PASSTHROUGH` | Advanced: comma-separated host names whose HLS streams the core passes to the browser as they are (all qualities, audio tracks and subtitles), instead of Jellyfin re-encoding them. Only https sources on these hosts. |
+| `DEPLEX_LIVETV_FALLBACK` | Advanced: backup channels, `channel=backup, …` by channel number, e.g. `1=901, 2=902`. If channel 1 (say, a web stream) does not start, the viewer gets channel 901 (the same channel from the antenna) instead, still labelled as channel 1. Backup channels are hidden from the channel list and the guide. |
 
 Recording: open a programme in the guide → **Record** or **Record series**. The **Recordings** tab lists recordings,
 scheduled recordings and series rules. Adult profiles manage recordings; kids' profiles can only watch them.

@@ -1,7 +1,7 @@
 {
-	"name": "Media",
-	"short_name": "Media",
-	"lang": "fi",
+	"name": "Deplex",
+	"short_name": "Deplex",
+	"lang": "en",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

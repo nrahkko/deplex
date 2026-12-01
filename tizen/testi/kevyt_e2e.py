@@ -330,7 +330,7 @@ def main():
         odota("document.querySelectorAll('.valikko .rivi').length >= 7")
         sivu.evaluate("(function(){var l=document.querySelectorAll('.valikko .rivi');l[l.length-1]._valitse()})()")
         odota("document.querySelector('.sisalto .nappi')")
-        sivu.evaluate("(function(){var l=document.querySelectorAll('.nappi');for(var i=0;i<l.length;i++)if(l[i].textContent==='Poista televisio Mediasta')l[i]._valitse()})()")
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.nappi');for(var i=0;i<l.length;i++)if(l[i].textContent==='Poista televisio Deplexistä')l[i]._valitse()})()")
         odota("document.querySelector('.koodi')", 15000)
         check("poiston jälkeen palataan liittämiseen", nakyma() == "liitos" and not sivu.evaluate("localStorage.getItem('media.token')"), nakyma())
         _, laitteet, _ = b.api("GET", "/api/laitteet")

@@ -60,7 +60,8 @@ top of `demo_core.sh`) and the built core and web UI. The setup token is printed
 - **Unit tests:** `cargo test` (core) and `npm run check` (types in the web UI). CI runs both.
 - **Integration tests:** `sh tools/testi/aja_testit.sh` runs the API and browser tests (Playwright) against the
   stand-in servers, each group on a fresh database. It expects a local PostgreSQL with a `media` role (password
-  `kehitys`) and Chromium for Playwright. The stand-ins reproduce behaviour measured from real Jellyfin, Chromecast
+  `kehitys`), Chromium for Playwright and both binaries built first (`cargo build -p core-api -p deplex-teksti`;
+  the web UI with `npm run build` in `web/`). The stand-ins reproduce behaviour measured from real Jellyfin, Chromecast
   and provider responses, but they do not replace a first real playback test.
 
 ## Translations

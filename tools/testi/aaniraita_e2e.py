@@ -100,6 +100,9 @@ def main():
         check("Palauta ääni: mykistys pois, voimakkuus ennallaan, tallennettu", tila["m"] is False and abs(tila["vol"] - 0.7) < 0.01 and tila["tallennus"]["muted"] is False, tila)
 
         print("E6. Lähes nollavoimakkuus")
+        # J7: soitin tallentaa äänenvoimakkuuden poistuessaan; ensin pois soittimesta, sitten asetus (muuten kilpatilanne).
+        page.goto(BASE + "/asetukset")
+        page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.setItem('media.aani', JSON.stringify({ volume: 0.01, muted: false }))")
         page.goto(BASE + f"/katso/{mid}")
         expect(vihje).to_be_visible(timeout=20000)
@@ -110,6 +113,9 @@ def main():
         check("Palauta ääni nostaa voimakkuuden 80 %:iin", abs(vol - 0.8) < 0.01, vol)
 
         print("E7. Tavallinen voimakkuus ja oma mykistys toiston aikana: ei vihjettä")
+        # J7: soitin tallentaa äänenvoimakkuuden poistuessaan; ensin pois soittimesta, sitten asetus (muuten kilpatilanne).
+        page.goto(BASE + "/asetukset")
+        page.wait_for_load_state("networkidle")
         page.evaluate("localStorage.setItem('media.aani', JSON.stringify({ volume: 0.8, muted: false }))")
         page.goto(BASE + f"/katso/{mid}")
         page.wait_for_function(toistuu, timeout=20000)

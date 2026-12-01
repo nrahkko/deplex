@@ -102,7 +102,7 @@ class Cast {
 	async refresh(probe = false): Promise<void> {
 		try {
 			// Osoitepalvelulle vain, kun tilillä on Media-televisio tai lista avataan: muut eivät
-			// ota yhteyttä gáiddukseen lainkaan.
+			// ota yhteyttä mesh-palvelimeen lainkaan.
 			const headers = probe || this.tvHint ? await osoiteOtsake() : {};
 			const r = await api<{ devices: CastDeviceStatus[]; tvHint?: boolean }>('GET', `/api/cast/devices${probe ? '?probe=true' : ''}`, undefined, {
 				headers

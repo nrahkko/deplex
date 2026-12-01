@@ -141,7 +141,7 @@ fun KotiRuutu() {
     val rivit = k.optJSONArray("rows")?.objects().orEmpty()
         .filter { it.optString("kind") == "services" || (it.optJSONArray("items")?.length() ?: 0) > 0 }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-        item { Text("Media", style = MaterialTheme.typography.headlineMedium, color = Vari.aurinko, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) }
+        item { Text("Deplex", style = MaterialTheme.typography.headlineMedium, color = Vari.aurinko, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)) }
         item { ToiveIlmoitukset { nav.mene(Ruutu.Kohde(it)) } }
         items(rivit, key = { it.optString("id") }) { r ->
             if (r.optString("kind") == "services") {

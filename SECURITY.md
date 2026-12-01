@@ -37,12 +37,11 @@ cosign verify ghcr.io/nrahkko/deplex:latest \
 
 ## Known limitations
 
-- **Client address.** The core takes the client's address from the `X-Real-Ip` header and trusts it. Behind a
-  reverse proxy that overwrites the header (Traefik, nginx, Caddy as in [docs/install.md](docs/install.md)) this is
-  correct. If port 8080 is reachable directly, a client can set the header itself: it can then look like a
-  home-network device (home-only link cards, quality limits) and spread its sign-in attempts so that the per-address
-  rate limit does not apply. **Do not publish port 8080 to the internet**; keep it inside your home network or behind a
-  proxy. A setting for trusted proxies is planned before 1.0.
+- **Client address.** The core uses the `X-Real-Ip` header only from the reverse proxy named in
+  `DEPLEX_PROXY_HOST` (the overlay `compose.traefik.yaml` sets it to `traefik`); from any other address the header is
+  replaced with the connection's own address. Without the setting no proxy is trusted, so home-network features
+  (home-only link cards, quality limits) see the proxy's address. **Do not publish port 8080 to the internet**; put
+  Deplex behind a reverse proxy with https.
 - **Plain http** is for home networks only: cookies are then not `Secure`, and passwords travel unencrypted.
 - **Logs** are mostly in Finnish for now. They do not contain passwords or session tokens; the one-time setup token
   is printed on purpose. Watch statistics store shortened client addresses (`198.51.x.x`) for 90 days.
@@ -51,6 +50,7 @@ cosign verify ghcr.io/nrahkko/deplex:latest \
 
 ## Scope
 
-In scope: the core, the web UI, the Android TV app, the container images and the compose files in this repository.
+In scope: the core, the web UI, the Android TV and phone apps, the Samsung (Tizen) app, the container images and the
+compose files in this repository.
 Out of scope: Jellyfin, PostgreSQL, your reverse proxy and identity provider (report those upstream), and findings
 that need a compromised host or administrator account.

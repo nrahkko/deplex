@@ -92,7 +92,7 @@ def main():
         picker = h.locator("dialog.picker[open]")
         row = picker.locator("li", has_text="Olohuoneen TV")
         expect(row).to_be_visible(timeout=8000)
-        check("Ainon Media-televisio Hannun listalla", "Media-sovellus televisiossa" in row.inner_text(), row.inner_text())
+        check("Ainon Media-televisio Hannun listalla", "Deplex-sovellus televisiossa" in row.inner_text(), row.inner_text())
 
         print("P2. Hylkää")
         row.get_by_role("button", name="Aloita toisto").click()

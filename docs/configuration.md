@@ -44,7 +44,7 @@ names the variable (`docker logs deplex`).
 |---|---|---|
 | `COMPOSE_FILE` | `compose.yaml` | Compose CLI only: the base file and overlays, `:`-separated (`compose.yaml:compose.nvidia.yaml`). Portainer uses *Additional paths* instead. |
 | `DEPLEX_HWACCEL` *stack* | `none`, or the overlay's | Jellyfin transcoding: `none`, `nvenc`, `qsv`, `vaapi`. The GPU overlays set `nvenc` or `qsv`; set `vaapi` for AMD. |
-| `DEPLEX_VERSION` *stack* | `latest` | Image tag for `deplex`, `deplex-epg` and `deplex-epg-fi`: a release (`0.2.0`), `latest` or `main`. |
+| `DEPLEX_VERSION` *stack* | `latest` | Image tag for every Deplex image (`deplex`, `deplex-epg`, `deplex-epg-fi`, `deplex-arr-bridge`, `deplex-adbreaks`, `deplex-teksti`): a release (`0.3.0`), `latest` or `main`. |
 | `DEPLEX_IMAGE_BASE` *stack* | `ghcr.io/nrahkko` | Registry and owner of the images (for forks and local builds). |
 | `JELLYFIN_VERSION` *stack* | pinned in compose | Jellyfin image tag. Deplex is tested with the pinned version. |
 | `POSTGRES_VERSION` *stack* | `17-alpine` | PostgreSQL image tag. Do not change the major version of an existing database without a dump and restore. |
@@ -258,7 +258,17 @@ Changing the PIN pepper invalidates every profile PIN; changing the session key 
 
 Set by the compose file; change only for a custom setup: `DEPLEX_DB_HOST`, `DEPLEX_DB_PORT`, `DEPLEX_DB_NAME`,
 `DEPLEX_DB_USER`, `DEPLEX_DB_PASSWORD`, `DEPLEX_JELLYFIN_URL`, `DEPLEX_JELLYFIN_ADMIN_USER`, `DEPLEX_DATA_DIR`
-(`/data`), `DEPLEX_LISTEN` (`0.0.0.0:8080`), `DEPLEX_STATIC_DIR` (`/app/web`).
+(`/data`), `DEPLEX_LISTEN` (`0.0.0.0:8080`), `DEPLEX_STATIC_DIR` (`/app/web`), `DEPLEX_JELLYFIN_LIBRARIES`,
+`DEPLEX_JELLYFIN_HWACCEL`, `DEPLEX_JELLYFIN_METADATA_PATH`, `DEPLEX_LIVETV_RECORDINGS`, `DEPLEX_LIVETV_OMAT_OPAS_KANAVAT`
+and, from the overlays, `DEPLEX_MAINOKSET`.
+
+**Development and tests only** (shorter timers and test servers; leave unset in production): `DEPLEX_DEV`,
+`DEPLEX_OPENSUBTITLES_URL`, `DEPLEX_TV_PRESENT_S`, `DEPLEX_TV_LUPA_S`, `DEPLEX_ALKUTEEMA_IKKUNA_S`,
+`DEPLEX_STATS_CLEANUP_DELAY_S`, `DEPLEX_SUBTITLES_AUTO_PACE_MS`, `DEPLEX_SUBTITLES_AUTO_RESERVE`,
+`DEPLEX_WISH_FIRST_SYNC_S`, `DEPLEX_WISH_RECHECK_S`, `DEPLEX_LIVETV_OMAT_OPAS_HAKEMISTO`,
+`DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN`, `DEPLEX_LIVETV_OMAT_OPAS_KIINTEAT`, `DEPLEX_LIVETV_OMAT_OPAS_VIIVE`.
+`DEPLEX_OSOITEPALVELU` and `DEPLEX_OSOITE_AVAIN` belong to an external address service that is not part of Deplex;
+leave them unset.
 
 **Older names.** Variables from the project's pre-release, `MEDIA_*`, are still accepted for `DEPLEX_*` and log a
 warning once. They will be removed in a later major version.

@@ -1928,7 +1928,7 @@ mod tests {
             ("https://[2a00::1]/x.m3u8", "IP"),
             ("https://example.com:8080/x", "portit"),
             ("https://localhost/x", "sisäverkon"),
-            ("https://qnap/x", "sisäverkon"),
+            ("https://nas/x", "sisäverkon"),
             ("https://nas.local/x", "sisäverkon"),
             ("https://router.home.arpa/x", "sisäverkon"),
             ("https://media.example.org/x", "kodin"),
@@ -1949,7 +1949,7 @@ mod tests {
             #EXTINF:-1 tvg-id=\"DasErste.de\" tvg-logo=\"https://x/l.png\" group-title=\"Saksa\",Das Erste, HD\n\
             https://daserste.example/hls/int/master.m3u8\n\
             #EXTINF:-1 group-title=\"Uutiset\",DW\n#EXTVLCOPT:http-user-agent=Mozilla\nhttps://dw.example/dw.m3u8\n\
-            #EXTINF:-1,Paljas\nhttp://45.14.84.37/live/1.m3u8\n\
+            #EXTINF:-1,Paljas\nhttp://192.0.2.37/live/1.m3u8\n\
             #EXTINF:-1,Putki\nhttps://x.example/a.m3u8|User-Agent=foo\n\
             #EXTINF:-1,RTMP\nrtmp://x.example/live\n\
             #EXTINF:-1,Sama\nhttps://daserste.example/hls/int/master.m3u8\n\

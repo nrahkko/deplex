@@ -9,7 +9,7 @@ engine. Deplex is what the family sees: accounts, profiles, PIN codes, age limit
 
 The name says what it is for: *de-Plex* your home. Deplex is not affiliated with Plex Inc.
 
-> **Status:** 0.2 pre-release. The code has run a real family's media server since October 2026, but the public
+> **Status:** 0.3 pre-release. The code has run a real family's media server since October 2026, but the public
 > packaging is new. Expect rough edges; read [SECURITY.md](SECURITY.md) before exposing it to the internet.
 
 ## What you get
