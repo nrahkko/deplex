@@ -35,6 +35,8 @@ BACKCHANNEL = os.environ.get("OIDC_BACKCHANNEL", "http://localhost:8080/auth/bac
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 KID = "testiavain-1"
+# Väärennöstesti: toinen avain samalla kid:llä. Luodaan kerran, ettei RSA-generointi venytä pyyntöä.
+FORGE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
 STATE = {
     "user": {"sub": "testi-sub-aino", "name": "Aino Testi", "email": "aino@example.test", "groups": ["role-admin"]},
@@ -211,8 +213,7 @@ class H(BaseHTTPRequestHandler):
             if data.get("sub"):
                 claims["sub"] = STATE["user"]["sub"]
             if data.get("forge"):
-                other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-                token = jwt.encode(claims, other, algorithm="RS256", headers={"kid": KID})
+                token = jwt.encode(claims, FORGE_KEY, algorithm="RS256", headers={"kid": KID})
             else:
                 token = sign(claims)
             req = urllib.request.Request(
@@ -224,6 +225,8 @@ class H(BaseHTTPRequestHandler):
                     status = r.status
             except urllib.error.HTTPError as e:
                 status = e.code
+            except Exception as e:  # aikakatkaisu tai katkennut yhteys: kerro testille, älä kaada pyyntöä
+                return self.send_json({"status": None, "error": repr(e)})
             return self.send_json({"status": status})
         self.send_json({"error": "not_found"}, 404)
 

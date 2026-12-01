@@ -13,7 +13,10 @@ Deplex is the open-source release of a family media server that has run privatel
 - **Local accounts:** username or email with a password (Argon2id), optional TOTP two-factor sign-in, password
   change, sign-in rate limit. OpenID Connect is now optional.
 - **Setup wizard** (`/setup`): one-time setup token from the log, language, administrator account, engine check,
-  library folders. Light, phone-first design shared with the sign-in and invite pages.
+  library folders. A glass window with a fixed footer (Back · progress dots · primary button), phone-first and
+  shared with the sign-in and invite pages.
+- **Light and dark appearance** for the setup, sign-in and invite pages: an *Automatic / Light / Dark* switch at the
+  top. Automatic (the default) follows the device setting; the choice is remembered in the browser.
 - **Family invites:** single-use links valid for 7 days; each invitee gets an account and a main profile.
 - **Configuration for everyone:** `DEPLEX_*` variables, libraries from the wizard or `DEPLEX_LIBRARIES`, generated
   keys in `/data/secrets`, English as the default language (seven languages in total).
