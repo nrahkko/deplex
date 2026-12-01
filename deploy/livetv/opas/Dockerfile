@@ -2,7 +2,7 @@
 #
 # Perl-kirjastot Debian 13:n paketista xmltv-util 1.4.0-1. Itse hakija (tv_grab_fi) on
 # XMLTV:n päähaarasta, koska paketin telkku-lähde käyttää vanhentunutta rajapintaa:
-# ks. tv_grab_fi/LAHDE.md. Rakennetaan palvelimella: deploy/livetv/asenna_qnap.sh, joka
+# ks. tv_grab_fi/LAHDE.md. Rakennetaan palvelimella: deploy/livetv/asenna.sh, joka
 # kiinnittää pohjakuvan tiivisteellä (POHJA).
 ARG POHJA=debian:13-slim
 FROM ${POHJA}

@@ -9,7 +9,7 @@ plugins {
 // Allekirjoitus: sama avain kuin TV-sovelluksessa (<kehityskone>).
 // Avain ei ole tässä hakemistossa eikä paketissa. Salasana Vaultwardenissa.
 val signing = Properties().apply {
-    val f = File(System.getProperty("user.home"), "ceavzil/media-tv-avain/allekirjoitus.properties")
+    val f = File(System.getProperty("user.home"), ".deplex/allekirjoitus.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 

@@ -125,7 +125,7 @@ object Paivitys {
                     }
                     if (!tarkistaPaketti(c, kohde, koodi)) {
                         kohde.delete()
-                        throw IllegalStateException("paketti ei ole Media $koodi")
+                        throw IllegalStateException("paketti ei ole Deplex $koodi")
                     }
                     valmis = Valmis(kohde, koodi, nimi)
                     Diagnostiikka.kirjaa("päivitys", "ladattu $nimi ($koodi)")

@@ -11,7 +11,7 @@ set -eu
 TASSA=$(cd "$(dirname "$0")" && pwd)
 TIZEN=${TIZEN:-$HOME/tizen-studio/tools/ide/bin/tizen}
 PROFIILI=${PROFIILI:-MediaTV}
-TYO=${TYO:-$HOME/ceavzil/tizen/paketti}
+TYO=${TYO:-$TASSA/paketti}
 mkdir -p "$TYO"
 for f in "$TYO"/*.wgt; do [ -e "$f" ] && mv "$f" "$TYO/edellinen.wgt.vanha"; done
 mkdir -p "$TYO/sis/js" "$TYO/sis/css"

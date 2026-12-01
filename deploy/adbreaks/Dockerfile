@@ -1,6 +1,6 @@
 # deplex-adbreaks: mainoskatkojen tunnistus tallenteista (beta.46, päätös 7.11.2026, P-MAINOS A).
 # Debianin virallinen comskip-paketti + kääre mainos.sh. Ei verkkoa ajon aikana (network_mode: none).
-# Rakennetaan palvelimella: deploy/mainos/asenna_qnap.sh kiinnittää pohjakuvan tiivisteellä (POHJA).
+# Rakennetaan palvelimella: deploy/mainos/asenna.sh kiinnittää pohjakuvan tiivisteellä (POHJA).
 ARG POHJA=debian:bookworm-slim
 FROM ${POHJA}
 RUN apt-get update \

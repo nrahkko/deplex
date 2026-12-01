@@ -1,7 +1,7 @@
 # media-epg: omien kanavien ohjelmaopas (beta.35, päätös 2.11.2026: A). Virallinen iptv-org/epg-kuva
 # (Node 22 Alpine, hakija ja sen sivustomääritykset) + kääre epg.sh, joka korvaa kuvan pm2-ajastimen
 # (muutoksen tunnistus minuutin sisällä, kiinteät hakutunnit, vajaa haku ei korvaa toimivaa opasta).
-# Rakennetaan palvelimella: deploy/livetv/epg/asenna_qnap.sh kiinnittää pohjakuvan tiivisteellä (POHJA).
+# Rakennetaan palvelimella: deploy/livetv/epg/asenna.sh kiinnittää pohjakuvan tiivisteellä (POHJA).
 ARG POHJA=ghcr.io/iptv-org/epg:master
 FROM ${POHJA}
 

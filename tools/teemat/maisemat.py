@@ -172,7 +172,7 @@ def tunturi(r: random.Random, kerros: int) -> str:
 
 def svg(nimi: str) -> str:
     v = maiseman_varit(nimi)
-    r = random.Random(f"ceavzil-{nimi}")
+    r = random.Random(f"deplex-{nimi}")
     sx = r.uniform(0.22, 0.78) * LEVEYS
     sy = KORKEUS * r.uniform(0.40, 0.52)
     sr = KORKEUS * 0.42

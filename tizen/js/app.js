@@ -286,7 +286,7 @@
   }
   function virheteksti(v) {
     if (!v) return 'Tuntematon virhe.';
-    if (v.status === 0) return 'Yhteys Mediaan ei toimi. Tarkista television verkko.';
+    if (v.status === 0) return 'Yhteys Deplexiin ei toimi. Tarkista television verkko.';
     if (v.koodi === 'profile_required') return 'Valitse profiili.';
     return 'Jokin meni vikaan (' + v.koodi + ').';
   }
@@ -299,7 +299,7 @@
     var ohje = el('div', 'himmea', '');
     var tilaEl = el('div', 'himmea', 'Haetaan koodia…');
     var uusi = valittava(el('div', 'nappi', 'Hae uusi koodi'), function () { uusittu = 0; hae(); }, 'Hae uusi koodi');
-    lisaa(n.el, el('h1', null, 'Liitä televisio Mediaan'), el('div', null, 'Avaa puhelimella tai tietokoneella'), ohje, koodi, tilaEl, uusi);
+    lisaa(n.el, el('h1', null, 'Liitä televisio Deplexiin'), el('div', null, 'Avaa puhelimella tai tietokoneella'), ohje, koodi, tilaEl, uusi);
     var ajastin = null, voimassa = true, uusittu = 0;
     function hae() {
       clearTimeout(ajastin);
@@ -368,7 +368,7 @@
       }, function (v) {
         if (v.koodi === 'pin_required') nayta(Pin(p, function (koodi) { valitse(p, koodi); }));
         else if (v.koodi === 'wrong_pin') ilmoita('Väärä PIN-koodi.' + (v.data && v.data.remaining ? ' Yrityksiä jäljellä ' + v.data.remaining + '.' : ''));
-        else if (v.koodi === 'reauth_required') ilmoita('Aseta tälle profiilille ensin PIN-koodi Median asetuksista puhelimella tai tietokoneella.', 8000);
+        else if (v.koodi === 'reauth_required') ilmoita('Aseta tälle profiilille ensin PIN-koodi Deplexin asetuksista puhelimella tai tietokoneella.', 8000);
         else if (v.koodi === 'pin_locked') ilmoita('PIN-koodi on lukittu hetkeksi liian monen yrityksen takia.', 6000);
         else ilmoita(virheteksti(v));
       });
@@ -420,7 +420,7 @@
     var valikko = el('div', 'valikko');
     var sisalto = el('div', 'sisalto');
     lisaa(n.el, valikko, sisalto);
-    lisaa(valikko, el('div', 'logo', 'Media'));
+    lisaa(valikko, el('div', 'logo', 'Deplex'));
     var rivit = [], nykyinen = null, kanavaAjastin = null;
 
     function osio(nimi, avaa) {
@@ -557,13 +557,13 @@
             el('div', 'knimi', it.channelName || ''), el('div', 'aika', aika));
           v.appendChild(k);
         });
-        if (!lista.length) v.appendChild(el('div', 'himmea', 'Ei tallenteita. Tallennus ajastetaan Mediassa puhelimella tai tietokoneella.'));
+        if (!lista.length) v.appendChild(el('div', 'himmea', 'Ei tallenteita. Tallennus ajastetaan Deplexissä puhelimella tai tietokoneella.'));
       }, function (e) { tyhjenna(v); v.appendChild(el('div', 'himmea', virheteksti(e))); });
     }
 
     function asetukset(v) {
       var prof = me && me.profile ? me.profile.name : '';
-      lisaa(v, el('h2', null, 'Asetukset'), el('div', 'himmea', 'Profiili: ' + prof + ' · Media kevyt ' + VERSIO + ' · ' + (LAHDE.indexOf('palvelin') === 0 ? 'päivittyy itsestään' : 'versio: ' + LAHDE)));
+      lisaa(v, el('h2', null, 'Asetukset'), el('div', 'himmea', 'Profiili: ' + prof + ' · Deplex kevyt ' + VERSIO + ' · ' + (LAHDE.indexOf('palvelin') === 0 ? 'päivittyy itsestään' : 'versio: ' + LAHDE)));
       var napit = el('div', null);
       napit.style.marginTop = '30px';
       var teksti = muisti('tvteksti') === '0' ? 'Suoran TV:n tekstitys: pois' : 'Suoran TV:n tekstitys: päällä';
@@ -585,11 +585,11 @@
           kutsu('DELETE', '/api/session/profile').then(function () { me = null; nayta(Profiilit(), true); }, function () { nayta(Profiilit(), true); });
         }, 'Vaihda profiilia'),
         valittava(el('div', 'nappi', 'Tietoja laitteesta'), function () { nayta(Tiedot()); }, 'Tietoja laitteesta'), el('br'),
-        valittava(el('div', 'nappi', 'Poista televisio Mediasta'), function () {
+        valittava(el('div', 'nappi', 'Poista televisio Deplexistä'), function () {
           var id = muisti('laite');
           var loppu = function () { token = null; me = null; muisti('token', null); muisti('laite', null); aloita(); };
           if (id) kutsu('DELETE', '/api/laitteet/' + encodeURIComponent(id)).then(loppu, loppu); else loppu();
-        }, 'Poista televisio Mediasta'));
+        }, 'Poista televisio Deplexistä'));
       v.appendChild(napit);
       v.appendChild(el('div', 'himmea', 'Kokeilut: televisio toistaa äänen (AC-3) tai kuvan (HEVC) sellaisenaan ilman palvelimen muunnosta. Jos ääni tai kuva puuttuu, kytke kokeilu pois.'));
     }
@@ -1128,7 +1128,7 @@
       if (v.status === 401) return; // kutsu() ohjasi jo liittämiseen
       var n = { nimi: 'virhe', el: el('div', 'keski') };
       var uudelleen = valittava(el('div', 'nappi', 'Yritä uudelleen'), aloita, 'Yritä uudelleen');
-      lisaa(n.el, el('h1', null, 'Media ei vastaa'), el('div', 'himmea', virheteksti(v)), uudelleen);
+      lisaa(n.el, el('h1', null, 'Deplex ei vastaa'), el('div', 'himmea', virheteksti(v)), uudelleen);
       n.avattu = function () { kohdista(uudelleen); };
       nayta(n, true);
     });

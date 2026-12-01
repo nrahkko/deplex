@@ -1,7 +1,7 @@
 -- Omat kanavat (beta.27, päätös 1.11.2026: A, kaikki tilit, pääprofiili). Tilin pääprofiili lisää
 -- M3U-listan ja valitsee siitä kanavat. Ne näkyvät vain saman tilin aikuisten profiileille, eivät
--- koskaan lapsen profiilille. Lähetys kulkee ytimen läpiviennillä eli QNAP:n ja kodin yhteyden
--- kautta, joten uuden lähetyspalvelimen hyväksyy ylläpitäjä (QNAP välittää vain tarkistettuja
+-- koskaan lapsen profiilille. Lähetys kulkee ytimen läpiviennillä eli palvelimen ja kodin yhteyden
+-- kautta, joten uuden lähetyspalvelimen hyväksyy ylläpitäjä (palvelin välittää vain tarkistettuja
 -- lähteitä; linja 9.10., 20.10. ja 1.11.2026).
 
 -- Käyttäjän lisäämä lista. `lista` = jäsennetyt kanavat [{n, u, g, t}] (nimi, osoite, ryhmä,
