@@ -1,0 +1,310 @@
+#!/bin/sh
+# Ajaa rajapinta- ja selaintestit puhtaalta pöydältä: uusi tietokanta, testipalvelimet, ydin.
+# Vain kehityskoneelle (paikallinen Postgres, käyttäjä media / kehitys).
+# Käyttö: sh tools/testi/aja_testit.sh [kuvakaappausten hakemisto]
+set -e
+cd "$(dirname "$0")/../.."
+KUVAT=${1:-/tmp/media-kuvat}
+
+uusi_kanta() {
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  sh tools/testi/kaynnista.sh
+}
+
+
+echo "== Rajapintatestit"
+uusi_kanta
+python3 tools/testi/api_testi.py
+
+echo "== Laitteet (pariliitos, beta.10)"
+uusi_kanta
+python3 tools/testi/laite_testi.py
+
+echo "== Vikailmoitukset (beta.12–13)"
+uusi_kanta
+python3 tools/testi/ilmoitus_testi.py
+
+echo "== Etätoisto, laatu, HEVC, sarjat ja sävykartoitus (beta.14)"
+uusi_kanta
+python3 tools/testi/toisto_testi.py
+
+echo "== Elokuvien versiot, karuselli ja oppaan luokat (beta.15)"
+uusi_kanta
+python3 tools/testi/versiot_testi.py
+
+echo "== Oma lista, jatko-osat ja seuraava jakso (beta.17)"
+uusi_kanta
+python3 tools/testi/lista_testi.py
+
+echo "== Toiveet (Seerr) ja trailerit (beta.18)"
+uusi_kanta
+python3 tools/testi/toive_testi.py
+
+echo "== Toiveiden hallinta (beta.19)"
+uusi_kanta
+python3 tools/testi/toive_hallinta_testi.py
+
+echo "== Matrix-ilmoitukset (beta.21)"
+uusi_kanta
+python3 tools/testi/matrix_testi.py
+
+echo "== Tilastot (beta.22)"
+uusi_kanta
+python3 tools/testi/tilasto_testi.py
+
+echo "== Omat kanavat (beta.27)"
+uusi_kanta
+python3 tools/testi/omat_testi.py
+echo "== Läpivienti toisille palvelimille (beta.34)"
+uusi_kanta
+python3 tools/testi/lapivienti_testi.py
+
+echo "== Yksityiset omat kanavat (beta.31)"
+uusi_kanta
+python3 tools/testi/yksityiset_testi.py
+
+echo "== Omien kanavien ohjelmaopas (beta.35) ja kiinteät opaskanavat (beta.36)"
+(export DEPLEX_LIVETV_OMAT_OPAS_KIINTEAT=$PWD/tools/testi/kiinteat_testi.channels.xml DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml; uusi_kanta)
+python3 tools/testi/omat_opas_testi.py
+
+echo "== Jaetut omat kanavat (beta.37)"
+uusi_kanta
+python3 tools/testi/omat_jako_testi.py
+
+echo "== Asetukset: soitin ja ylläpidon tilat (beta.33)"
+uusi_kanta
+python3 tools/testi/asetukset_testi.py
+
+echo "== Etusivun rivit profiileittain (beta.43)"
+uusi_kanta
+python3 tools/testi/etusivu_testi.py
+
+echo "== Järjestelmäasetukset velhosta ja ylläpidosta (Deplex 0.3)"
+(export TESTI_VAPAA=1; uusi_kanta)
+python3 tools/testi/jarjestelma_testi.py
+
+echo "== Paikallisten tilien turvatarkistukset (Deplex J6)"
+(export TESTI_VAPAA=1; uusi_kanta)
+python3 tools/testi/tili_testi.py
+
+echo "== Liitännäiset API-avaimilla ja palvelinriippumaton OIDC (Deplex 0.3)"
+uusi_kanta
+python3 tools/testi/liitannaiset_testi.py
+
+echo "== Lataa tiedostona (beta.50)"
+uusi_kanta
+python3 tools/testi/lataus_testi.py
+
+echo "== Pelivirta: pelirivit RomM:stä ja lapsen pelitila (beta.44)"
+uusi_kanta
+python3 tools/testi/pelit_testi.py
+
+echo "== Profiilin ulkoasu: oma teema, tekstin koko, tiheys (beta.45)"
+uusi_kanta
+python3 tools/testi/ilme_testi.py
+
+echo "== Alkuteema: Deplex-tunnus, omat videot, tiedotekortit, katselukerta (beta.48)"
+(export DEPLEX_ALKUTEEMA_IKKUNA_S=3; uusi_kanta)
+DEPLEX_ALKUTEEMA_IKKUNA_S=3 python3 tools/testi/alkuteema_testi.py
+
+echo "== Alkuteema televisiolle (beta.53)"
+uusi_kanta
+python3 tools/testi/alkuteema_laite_testi.py
+
+echo "== Aikajanan esikatselukuvat: Jellyfinin asetukset, muoto, arkit, oikeudet, yöajo (beta.49)"
+uusi_kanta
+python3 tools/testi/trickplay_testi.py
+
+echo "== Kioskitila: rajaus, antennikanavien raja, vierasistunto, Liitetyt laitteet (beta.52)"
+uusi_kanta
+python3 tools/testi/kioski_testi.py
+
+echo "== Kioskikoodin hyväksyntä samasta verkosta ja puhelimesta (beta.57)"
+uusi_kanta
+python3 tools/testi/kioski_helpotus_testi.py
+uusi_kanta
+python3 tools/testi/kioski_e2e.py
+
+echo "== Maisemateemat (beta.47)"
+uusi_kanta
+python3 tools/teemat/maisemat.py --vertaa web/src/lib/styles/app.css | tail -1
+python3 tools/testi/teemat_testi.py
+
+echo "== deplex-adbreaks: logokatkot.awk ja mainos.sh (beta.46)"
+python3 tools/testi/mainos_testi.py
+
+echo "== Mainoskatkot ja alkutunnukset: segmentit ja ohitusasetukset (beta.46)"
+uusi_kanta
+python3 tools/testi/segmentit_testi.py
+
+echo "== Kanavalogon tunnistus mainoskatkon loppuun (beta.63)"
+node --experimental-strip-types tools/testi/logo_testi.mjs 2>&1 | grep -v "ExperimentalWarning\|trace-warnings"
+
+echo "== Suoran TV:n tekstitys antennikanavilla (beta.64)"
+uusi_kanta
+python3 tools/testi/tvteksti_testi.py
+python3 tools/testi/teksti_testi.py
+
+echo "== Tallenteiden tunnistus elokuviksi ja korjaus (beta.61)"
+uusi_kanta
+python3 tools/testi/tallenne_testi.py
+
+echo "== Ääniraitojen lajit, kielijärjestys ja oletusvalinta (beta.43.3–43.4)"
+uusi_kanta
+python3 tools/testi/aaniraita_testi.py
+
+echo "== Tekstitysten haku ja lisäys (beta.39)"
+uusi_kanta
+python3 tools/testi/tekstitys_testi.py
+
+echo "== Tekstitysten hash-täsmäys ja automaattinen täyttö (beta.40)"
+uusi_kanta
+python3 tools/testi/tekstitys_hash_testi.py
+
+echo "== Kirjastoon tulo ennen Jellyfinin skannausta (beta.22.1)"
+(export DEPLEX_WISH_FIRST_SYNC_S=1 DEPLEX_WISH_RECHECK_S=2; uusi_kanta)
+python3 tools/testi/saapuminen_testi.py
+
+echo "== Etätoisto Media TV -sovellukseen (beta.23, cast vaihe 1)"
+(export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
+python3 tools/testi/etatoisto_testi.py
+
+echo "== Etätoiston lupakysely ja kioskitelevisio (media beta.55)"
+(export DEPLEX_TV_PRESENT_S=3 DEPLEX_TV_LUPA_S=2; uusi_kanta)
+python3 tools/testi/lupa_testi.py
+(export DEPLEX_TV_PRESENT_S=3 DEPLEX_TV_LUPA_S=2; uusi_kanta)
+python3 tools/testi/lupa_e2e.py "$KUVAT"
+
+echo "== Toista telkkarissa puhelinsovelluksesta (media beta.56)"
+(export DEPLEX_TV_PRESENT_S=3 DEPLEX_TV_LUPA_S=2; uusi_kanta)
+python3 tools/testi/mobiili_cast_testi.py
+
+echo "== Profiilin avaus pääsyavaimella (media beta.58)"
+uusi_kanta
+python3 tools/testi/avain_testi.py
+
+echo "== TV-sovelluksen automaattinen päivitys (beta.25)"
+(export DEPLEX_TV_JAKELU=/tmp/media-testi/tv-jakelu; mkdir -p "$DEPLEX_TV_JAKELU"; uusi_kanta)
+TESTI_TV_JAKELU=/tmp/media-testi/tv-jakelu python3 tools/testi/paivitys_testi.py
+
+echo "== Puhelinsovelluksen päivitys ja App Links (media beta.57)"
+(export DEPLEX_TV_JAKELU=/tmp/media-testi/tv-jakelu; rm -rf "$DEPLEX_TV_JAKELU"; mkdir -p "$DEPLEX_TV_JAKELU"; uusi_kanta)
+TESTI_TV_JAKELU=/tmp/media-testi/tv-jakelu python3 tools/testi/mobiili_paivitys_testi.py
+
+echo "== Profiilin vaihto kesken Jellyfin-pyynnön (B15, beta.43.6)"
+uusi_kanta
+python3 tools/testi/b15_testi.py
+
+echo "== Kirjastojen yhdistäminen"
+su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+python3 tools/testi/kirjastot_testi.py
+
+if python3 -c "import playwright" 2>/dev/null; then
+  echo "== Selaintestit"
+  uusi_kanta
+  python3 tools/testi/e2e_testi.py "$KUVAT"
+  echo "== Hyväksyntäsivu /liita (beta.10)"
+  uusi_kanta
+  python3 tools/testi/liita_e2e.py "$KUVAT"
+  echo "== Vikailmoitukset selaimessa (beta.12–13)"
+  uusi_kanta
+  python3 tools/testi/ilmoitus_e2e.py "$KUVAT"
+  echo "== Laatuvalinta selaimessa (beta.14)"
+  uusi_kanta
+  python3 tools/testi/laatu_e2e.py "$KUVAT"
+  echo "== Karuselli, versiovalinta ja oppaan luokat selaimessa (beta.15)"
+  uusi_kanta
+  python3 tools/testi/versiot_e2e.py "$KUVAT"
+  echo "== Oma lista ja seuraavan jakson laskuri selaimessa (beta.17)"
+  uusi_kanta
+  python3 tools/testi/jatko_e2e.py "$KUVAT"
+  echo "== Trailerit ja toiveet selaimessa (beta.18)"
+  uusi_kanta
+  python3 tools/testi/toive_e2e.py "$KUVAT"
+  echo "== Toiveiden hallinta selaimessa (beta.19)"
+  uusi_kanta
+  python3 tools/testi/toive_hallinta_e2e.py "$KUVAT"
+  echo "== Tilastot selaimessa (beta.22)"
+  uusi_kanta
+  python3 tools/testi/tilasto_e2e.py "$KUVAT"
+  echo "== Etätoisto selaimessa (beta.23)"
+  (export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
+  python3 tools/testi/etatoisto_e2e.py "$KUVAT"
+  echo "== Televisiot ja TV-sovelluksen jakelu selaimessa (beta.25)"
+  (export DEPLEX_TV_JAKELU=/tmp/media-testi/tv-jakelu; rm -rf "$DEPLEX_TV_JAKELU"; mkdir -p "$DEPLEX_TV_JAKELU"; uusi_kanta)
+  TESTI_TV_JAKELU=/tmp/media-testi/tv-jakelu python3 tools/testi/paivitys_e2e.py "$KUVAT"
+  echo "== Omat kanavat selaimessa (beta.27)"
+  uusi_kanta
+  python3 tools/testi/omat_e2e.py "$KUVAT"
+  echo "== Ylläpito kodin ulkopuolelta selaimessa (beta.28, CrowdSec-esto 1.11.2026)"
+  uusi_kanta
+  python3 tools/testi/yllapito_e2e.py "$KUVAT"
+  echo "== Profiilin avaus pääsyavaimella selaimessa (beta.58)"
+  uusi_kanta
+  python3 tools/testi/avain_e2e.py "$KUVAT"
+  echo "== Kielivalinta selaimessa (beta.29)"
+  uusi_kanta
+  python3 tools/testi/kieli_e2e.py "$KUVAT"
+  echo "== Yksityiset omat kanavat selaimessa (beta.31)"
+  uusi_kanta
+  python3 tools/testi/yksityiset_e2e.py "$KUVAT"
+  echo "== Asetukset-sivu selaimessa (beta.33)"
+  uusi_kanta
+  python3 tools/testi/asetukset_e2e.py "$KUVAT"
+  echo "== Omien kanavien ohjelmaopas selaimessa (beta.35)"
+  uusi_kanta
+  python3 tools/testi/omat_opas_e2e.py "$KUVAT"
+  echo "== Jaetut omat kanavat selaimessa (beta.37)"
+  uusi_kanta
+  python3 tools/testi/omat_jako_e2e.py "$KUVAT"
+  echo "== Selaimen etätoisto (beta.38)"
+  uusi_kanta
+  python3 tools/testi/etalaite_e2e.py "$KUVAT"
+  echo "== Tekstitysten haku ja lisäys selaimessa (beta.39)"
+  uusi_kanta
+  python3 tools/testi/tekstitys_e2e.py "$KUVAT"
+  echo "== Tekstityksen korkeus selaimessa (beta.42)"
+  uusi_kanta
+  python3 tools/testi/tekstitys_korkeus_e2e.py "$KUVAT"
+  echo "== Asennusvelho selaimessa (Deplex 0.3)"
+  (export TESTI_VAPAA=1; uusi_kanta)
+  python3 tools/testi/velho_e2e.py "$KUVAT"
+  echo "== Kortin kuva ja nimi erikseen selaimessa (beta.51)"
+  uusi_kanta
+  python3 tools/testi/kortti_e2e.py "$KUVAT"
+  echo "== Etusivun rivit selaimessa (beta.43)"
+  uusi_kanta
+  python3 tools/testi/etusivu_e2e.py "$KUVAT"
+  echo "== Ääniraidat selaimessa (beta.43.3)"
+  uusi_kanta
+  python3 tools/testi/aaniraita_e2e.py "$KUVAT"
+  echo "== Pelirivit selaimessa (beta.44)"
+  uusi_kanta
+  python3 tools/testi/pelit_e2e.py "$KUVAT"
+  echo "== Profiilin ulkoasu selaimessa (beta.45)"
+  uusi_kanta
+  python3 tools/testi/ilme_e2e.py "$KUVAT"
+  echo "== Alkuteema selaimessa (beta.48)"
+  (export DEPLEX_ALKUTEEMA_IKKUNA_S=3; uusi_kanta)
+  DEPLEX_ALKUTEEMA_IKKUNA_S=3 python3 tools/testi/alkuteema_e2e.py "$KUVAT"
+  echo "== Aikajanan esikatselukuvat selaimessa (beta.49)"
+  uusi_kanta
+  python3 tools/testi/trickplay_e2e.py "$KUVAT"
+  echo "== Maisemateemat selaimessa (beta.47)"
+  uusi_kanta
+  python3 tools/testi/teemat_e2e.py "$KUVAT"
+  echo "== Tallenteiden tunnistus selaimessa (beta.61)"
+  uusi_kanta
+  python3 tools/testi/tallenne_e2e.py "$KUVAT"
+  echo "== Antennikanavan tekstitysvalinta selaimessa (beta.64)"
+  uusi_kanta
+  python3 tools/testi/tvteksti_e2e.py "$KUVAT"
+  echo "== Mainoskatkon näkymä suorassa lähetyksessä (beta.62)"
+  uusi_kanta
+  python3 tools/testi/katko_e2e.py "$KUVAT"
+  echo "== Mainosten ja alkutunnusten ohitus soittimessa (beta.46)"
+  uusi_kanta
+  python3 tools/testi/segmentit_e2e.py "$KUVAT"
+else
+  echo "Playwright puuttuu: selaintestit ohitettu."
+fi

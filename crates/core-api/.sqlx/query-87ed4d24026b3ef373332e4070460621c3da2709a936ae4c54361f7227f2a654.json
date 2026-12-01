@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update profile set theme = $2, subtitle_size = $3, updated_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "87ed4d24026b3ef373332e4070460621c3da2709a936ae4c54361f7227f2a654"
+}

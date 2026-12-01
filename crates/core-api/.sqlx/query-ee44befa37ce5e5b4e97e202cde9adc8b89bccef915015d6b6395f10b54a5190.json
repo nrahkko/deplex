@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from profile where id = $1 and account_id = $2 and kind <> 'owner'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ee44befa37ce5e5b4e97e202cde9adc8b89bccef915015d6b6395f10b54a5190"
+}

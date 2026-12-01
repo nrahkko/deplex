@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from session where id = $1 and account_id = $2 and kind = 'laite' returning id, jf_token, jf_device_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "jf_token",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "jf_device_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "f9e828bc0586cfa9c3ecd1f36162c16b0722689e056d631652d940fd75828360"
+}

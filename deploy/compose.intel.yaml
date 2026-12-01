@@ -1,0 +1,15 @@
+# Optional overlay: Intel (Quick Sync) or AMD (VA-API) hardware transcoding for Jellyfin through /dev/dri.
+# Use together with compose.yaml: docker compose -f compose.yaml -f compose.intel.yaml up -d
+# Portainer: Stacks → Repository → "Additional paths" → deploy/compose.intel.yaml.
+# DEPLEX_HWACCEL: qsv (Intel, default) or vaapi (AMD, older Intel). DEPLEX_RENDER_GID: the host's render group id
+# if "video" is not enough (getent group render).
+services:
+  deplex-jellyfin:
+    cpus: ${DEPLEX_JELLYFIN_CPUS:-2.0}
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${DEPLEX_RENDER_GID:-video}"
+  deplex:
+    environment:
+      DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-qsv}

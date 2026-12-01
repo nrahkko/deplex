@@ -1,0 +1,118 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into profile (account_id, name, kind, avatar_color, max_rating, allowed_libraries, live_tv)\n           values ($1, $2, $3, $4, $5, $6, $7)\n           returning id, account_id, name, kind, avatar_color, pin_hash, failed_pin_attempts,\n                     pin_locked_until, lockout_count, max_rating, allowed_libraries, theme, subtitle_size, live_tv,\n                     jf_user_id, jf_secret",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "avatar_color",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "pin_hash",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "failed_pin_attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "pin_locked_until",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "lockout_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "max_rating",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "allowed_libraries",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 11,
+        "name": "theme",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "subtitle_size",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 13,
+        "name": "live_tv",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 14,
+        "name": "jf_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 15,
+        "name": "jf_secret",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "943595f999165e4cfe0d7d6b5cb95185678a4a004502db1d8c1f560a937870bb"
+}

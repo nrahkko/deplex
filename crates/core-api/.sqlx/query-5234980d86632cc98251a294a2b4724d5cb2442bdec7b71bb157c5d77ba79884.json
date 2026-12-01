@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update account set password_hash = $2 where id = $1 and auth_kind = 'local'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5234980d86632cc98251a294a2b4724d5cb2442bdec7b71bb157c5d77ba79884"
+}

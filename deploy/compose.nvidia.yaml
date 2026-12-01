@@ -1,0 +1,16 @@
+# Optional overlay: NVIDIA hardware transcoding for Jellyfin (needs the NVIDIA Container Toolkit on the host).
+# Use together with compose.yaml: docker compose -f compose.yaml -f compose.nvidia.yaml up -d
+# Portainer: Stacks → Repository → "Additional paths" → deploy/compose.nvidia.yaml.
+services:
+  deplex-jellyfin:
+    cpus: ${DEPLEX_JELLYFIN_CPUS:-2.0}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, video, utility]
+  deplex:
+    environment:
+      DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-nvenc}

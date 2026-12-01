@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) filter (where client_ip is not distinct from $1) as \"from_ip!\",\n                  count(*) as \"total!\"\n           from device_pairing\n           where expires_at > now() and fetched_at is null and rejected_at is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_ip!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "total!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "572015671a8ab99bd2058c8b9942e5ebf43994239f0c550b292bb6ec98fc2e29"
+}

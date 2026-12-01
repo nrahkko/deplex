@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into session (token_hash, account_id, csrf_token, auth_time, via_reauth, oidc_sid, user_agent, expires_at,\n                                kind, device_name)\n           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n           returning id, account_id, active_profile_id, csrf_token, pin_verified_at, auth_time, via_reauth, oidc_sid,\n                     last_seen_at, expires_at, jf_token, jf_device_id, kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "active_profile_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "csrf_token",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "pin_verified_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "auth_time",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "via_reauth",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 7,
+        "name": "oidc_sid",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "jf_token",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 11,
+        "name": "jf_device_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "kind",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "f8f17f09a92626a636b36277538c46f06a8b86a65bc908b4cada11ab68afe7c1"
+}

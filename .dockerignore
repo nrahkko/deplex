@@ -1,0 +1,13 @@
+.git
+.github
+target
+dist
+**/node_modules
+web/build
+web/.svelte-kit
+tv
+tools/testi
+deploy
+*.tar.gz
+*.apk
+.env

@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from session where id = $1 returning id, jf_token, jf_device_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "jf_token",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "jf_device_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "a92bdc2047e5af833757dc33139b05dfc3df183f0b1eaeb4dfca08ec11a848b3"
+}

@@ -1,0 +1,16 @@
+target/
+node_modules/
+web/.svelte-kit/
+web/build/
+tv/.gradle/
+tv/app/build/
+tv/local.properties
+dist/
+*.tar.gz
+*.apk
+*.dump
+.env
+.DS_Store
+secrets/
+__pycache__/
+*.pyc

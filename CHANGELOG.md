@@ -1,0 +1,141 @@
+# Changelog
+
+All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
+
+## [Unreleased] — 0.2.0, the first public release
+
+Deplex is the open-source release of a family media server that has run privately since October 2026 as
+"media-alusta" 0.1.0-beta.1 … beta.42. 0.2.0 makes it installable by anyone.
+
+### Added
+
+- **Local accounts:** username or email with a password (Argon2id), optional TOTP two-factor sign-in, password
+  change, sign-in rate limit. OpenID Connect is now optional.
+- **Setup wizard** (`/setup`): one-time setup token from the log, language, administrator account, engine check,
+  library folders. Light, phone-first design shared with the sign-in and invite pages.
+- **Family invites:** single-use links valid for 7 days; each invitee gets an account and a main profile.
+- **Configuration for everyone:** `DEPLEX_*` variables, libraries from the wizard or `DEPLEX_LIBRARIES`, generated
+  keys in `/data/secrets`, English as the default language (seven languages in total).
+- **Deployment:** `deploy/compose.yaml` that runs as is (CPU transcoding), overlay files for NVIDIA and Intel/AMD
+  transcoding, the live TV guide containers and Traefik, a Portainer App Template and `.env.example`. Optional integrations
+  (Seerr, OpenSubtitles, Matrix) and host folders for live TV can be set as stack variables.
+- **Images and CI:** `ghcr.io/nrahkko/deplex`, `deplex-epg`, `deplex-epg-fi`, built by GitHub Actions, signed with
+  cosign, with SBOM and provenance; distroless core image running as uid 10001 with a read-only root. CI also builds
+  the Android TV app.
+- **Android TV app:** generic application id `io.github.nrahkko.deplex.tv`; the public build asks for the server
+  address. Own builds set the id, address, name, language and signing key in a properties file.
+- **Documentation:** README, installation, configuration, live TV, TV app, development and security guides.
+
+### Added in 0.3.0-pre.4 (synced with media-alusta beta.68, 21 November 2026)
+
+- **Phone and tablet app** (`mobile/`, Android 8+): home, libraries, search, live TV, music in the background,
+  downloads, skipping, requests and *To TV*. The public build asks for the server address; own builds set the id,
+  address, App Links host and signing key ([docs/mobile-app.md](docs/mobile-app.md)). CI builds an unsigned APK.
+  `DEPLEX_ANDROID_CERT_SHA256` / `DEPLEX_ANDROID_APP_ID` publish `/.well-known/assetlinks.json`.
+- **Lightweight app for older Samsung TVs** (`tizen/`, Tizen 4.0+): updates itself from `/kevyt/` on the server.
+- **Kiosk mode for shared TVs:** live TV only with one profile's limits, guest sign-in with a code, a limit on antenna
+  channels (`DEPLEX_KIOSKI_VIRITTIMET`, `DEPLEX_KIOSKI_VIERAS_IDLE_MINUTES`).
+- **Permission prompt on the TV** when another account casts to it (*Allow once / Always allow / Decline*);
+  *Always allow* can be withdrawn under Devices.
+- **Passkeys** (Face ID, fingerprint) for opening a profile, in the browser and the phone app.
+- **Recordings recognised as films** through Seerr/TMDB, with a manual correction dialog; an empty series folder is
+  removed after its last recording is deleted, and deleting a recording deletes the file.
+- **Commercial-break view during live TV:** blur and mute until the channel logo returns; optional automatic start
+  on measured channels (`DEPLEX_LIVETV_AUTOKATKO`).
+- **Subtitles for antenna channels** and a fix for mislabelled HE-AAC audio: `compose.livetv-teksti.yaml` with the
+  new `deplex-teksti` image; `DEPLEX_LIVETV_TEKSTITYS`. Subtitles on antenna channels also in the apps (the profile's
+  subtitle setting is used when no choice is made).
+- **Settings reorganised:** five sections (Profile and appearance, Playback, This device, Sign-in and security,
+  Family) with an overview and search; server administration on its own page (`/yllapito`). Old links redirect.
+- **Intro for TVs** (the TV app shows the intro before films and first episodes), phone app download in Settings.
+- **TV app 0.1.0-beta.48:** kiosk, permission prompt, intro, new settings layout; remote play also from the profile
+  picker.
+
+### Changed in 0.3.0-pre.4
+
+- **Deplex's own database migrations are numbered from 1001**, so that media-alusta's numbers (0027–0030) stay the
+  same. 0.3.0-pre.3's `0027_jarjestelma` is renumbered to 1001 automatically at start (content unchanged).
+
+### Added in 0.3.0-pre.3 (9 November 2026)
+
+- **Settings in the browser** (stored in the database; API keys and passwords encrypted with the core's key; take
+  effect immediately): address, Sonarr, Radarr, Seerr, OpenSubtitles, live TV tuners, hardware transcoding, OpenID
+  Connect and feature switches. Settings given as environment variables are shown locked and always win.
+- **Setup wizard:** media folders are listed through the media engine (they were not visible to the core before),
+  then optional Sonarr/Radarr/Seerr, then the server address with a short guide to domains, Let's Encrypt
+  certificates, reverse proxies (Traefik, Caddy, Nginx Proxy Manager), CrowdSec and port forwarding.
+- `DEPLEX_PUBLIC_URL` is optional. Without an address, same-origin requests are accepted by host.
+- **Hardware transcoding:** the media engine reports which GPU devices it sees; the mode can be chosen in Settings.
+- **Feature switches:** casting (Chromecast and the TV app), download as file, Android TV and mobile app links.
+- Seerr users are listed so that family requests go to a request-only user.
+- Restart button for settings that need one (tuners).
+
+### Added in 0.3.0-pre.2 (synced with media-alusta beta.51, 9 November 2026)
+
+- **Download as file** on film and episode pages (adult profiles in a browser): a signed link to the original file,
+  for watching offline in another player. Kids' profiles, TVs and devices get 403.
+- **Wide cards:** the picture starts playback, the title opens the details page.
+- Timeline previews: `If-None-Match`/304 for sprite sheets, negative answers cached, `DEPLEX_TRICKPLAY=0` also
+  removes the nightly schedule; the Jellyfin task list explains when the engine is not ready yet.
+- `deplex-arr-bridge` answers the configuration request that Sonarr 4.0.20's *Test* button makes (tested with
+  Sonarr 4.0.20.3014).
+
+### Added in 0.3.0-pre.1 (synced with media-alusta beta.49.1, 8 November 2026)
+
+- **Plugins with API keys:** `DEPLEX_MODULES` entries can carry an API key (`DEPLEX_MODULE_KEY_<ID>`, its `_FILE`
+  form or `avain_file=`). The health check is sent with the key in the service's own format (`X-Api-Key` for
+  Sonarr/Radarr/*arr and Immich, `Bearer` for RomM, Nextcloud and AI services); a rejected key is shown in
+  **Settings → Integrations**. New kinds `sonarr`, `radarr`, `arr`; icons by kind.
+- **Sonarr and Radarr:** `compose.arr.yaml` with the `deplex-arr-bridge` image, and Jellyfin API keys created from
+  **Settings → Integrations** (Jellyfin has no exposed interface).
+- **Games rows from RomM:** *Latest games* and *Favourite games* on the home page, age-rating filter for kids'
+  profiles; `DEPLEX_ROMM_URL`, `DEPLEX_ROMM_PUBLIC_URL`, `DEPLEX_ROMM_TOKEN`.
+- **OpenID Connect for any provider:** `DEPLEX_OIDC_GROUPS_CLAIM` (nested claims such as `realm_access.roles`),
+  `DEPLEX_ALLOWED_GROUPS=*` for providers without groups, RSA-PSS/ECDSA/EdDSA ID tokens, `client_secret_post`,
+  ID tokens without `kid` when the provider has one key.
+- **Home rows per profile**, Live TV row, hidden-row explanations.
+- **Audio:** audio-language order per profile, audio description tracks recognised, language notice with a subtitle
+  search shortcut.
+- **Themes and appearance:** own accent colour, text size and density; eight landscape themes.
+- **Intro before films and first episodes:** built-in Deplex ident, administrators' own videos and notice cards
+  (`DEPLEX_ALKUTEEMAT`).
+- **Commercial-break detection** for recordings (`compose.adbreaks.yaml`, `deplex-adbreaks` image) and skipping of
+  ads, intros and credits in the web player.
+- **Timeline preview images** (Jellyfin trickplay, nightly), `DEPLEX_TRICKPLAY`.
+- `DEPLEX_LOG_DIR` for a log file that survives re-creating the container.
+
+### Changed
+
+- **`X-Real-Ip` is trusted only from `DEPLEX_PROXY_HOST`** (container name or IP; the Traefik overlay sets
+  `traefik`). Without it no proxy is trusted. Fixes spoofing the home network from another container or, without a
+  proxy, from the client.
+- Jellyfin 12.4.20261026-211555, with a health check and a process limit.
+- The TV app compares scheme, host and port before sending its device token.
+- The Finnish guide container ships a default channel list and copies it on first start.
+- Episode codes, file sizes and audio/subtitle language names follow the interface language.
+- The TV app sends its device token only to paths under the configured server address.
+
+### Deprecated
+
+- `MEDIA_*` environment variables still work as aliases of `DEPLEX_*` and log a warning. They will be removed in a
+  future major version.
+
+### Upgrading from media-alusta 0.1.0-beta.42
+
+The database migrations are compatible, but comments in released migration files changed, so sqlx's stored
+checksums must be updated before the first start. This concerns only the original private installation.
+
+## 0.1.0-beta.1 … beta.42 (private, 18 October – 4 November 2026)
+
+Pre-release history of the private installation, summarised:
+
+- Profiles with PIN codes, kids' profiles with age limits and libraries; Jellyfin as a headless engine.
+- Web player with direct play and HLS transcoding, versions of the same film, continue watching, My list,
+  next-episode countdown, subtitle styles and height per profile.
+- Live TV: tuners, XMLTV guides (including the Finnish tv_grab_fi container), recordings, users' own channels with
+  approval, private channels, sharing and per-channel guides from iptv-org/epg.
+- Chromecast control from the server, browser Remote Playback, the Android TV app with pairing, remote play from
+  phones and automatic updates.
+- Requests and trailers through Seerr, Matrix notifications, bug reports with diagnostics, watch statistics.
+- Subtitle search and upload (OpenSubtitles.com, hash matching, optional background filling).

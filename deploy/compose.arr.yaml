@@ -1,0 +1,40 @@
+# Optional overlay: Sonarr and Radarr tell Jellyfin about new imports through deplex-arr-bridge.
+# Use together with compose.yaml (-f, or Portainer "Additional paths"). See docs/configuration.md → Sonarr and Radarr.
+#
+# Sonarr/Radarr must share a Docker network with the bridge: create one ("docker network create deplex-arr"),
+# attach your Sonarr and Radarr containers to it and set DEPLEX_ARR_NETWORK if you named it differently.
+# In Sonarr/Radarr: Settings → Connect → + → "Emby / Jellyfin", host deplex-arr-bridge, port 8096, no SSL,
+# API key = a Jellyfin API key (Jellyfin is headless: create it with docs/configuration.md → Sonarr and Radarr).
+# Jellyfin itself is not on that network: Sonarr/Radarr reach only the bridge, which passes three calls.
+services:
+  deplex-arr-bridge:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-arr-bridge:${DEPLEX_VERSION:-latest}
+    container_name: deplex-arr-bridge
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    cpus: 0.25
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - deplex-arr
+      - deplex-arr-jellyfin
+
+  deplex-jellyfin:
+    networks:
+      deplex-arr-jellyfin:
+
+networks:
+  deplex-arr:
+    external: true
+    name: ${DEPLEX_ARR_NETWORK:-deplex-arr}
+  # Bridge ↔ Jellyfin only. Internal: no route out.
+  deplex-arr-jellyfin:
+    internal: true

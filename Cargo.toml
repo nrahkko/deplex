@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["crates/core-api", "crates/teksti"]
+
+[workspace.package]
+version = "0.3.0-pre.4"
+edition = "2024"
+license = "AGPL-3.0-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "symbols"
+# panic = "unwind" (oletus): yksittäisen pyynnön paniikki ei kaada koko palvelua.

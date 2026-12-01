@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update device_pairing\n           set approved_by = case when $3::bool then $2::uuid else null end,\n               approved_at = case when $3::bool then now() else null end,\n               rejected_at = case when $3::bool then null else now() end,\n               device_name = $4\n           where id = $1 and expires_at > now() and approved_at is null and rejected_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b09cc9ee9673c2520d8fe8e22837f0618794d4ede51e54c9e1497988c9e423f9"
+}

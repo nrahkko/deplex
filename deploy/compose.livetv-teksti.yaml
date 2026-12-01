@@ -1,0 +1,55 @@
+# Optional overlay: subtitles (and an audio-format fix) for antenna channels from a network tuner.
+# Jellyfin passes only one video and one audio track of a live broadcast, so DVB subtitles never reach the
+# player. deplex-teksti reads the channel from the tuner, burns the subtitles into the picture and offers the
+# result to Jellyfin as a hidden extra channel; the core opens it when a viewer turns subtitles on.
+# Use together with compose.yaml: docker compose -f compose.yaml -f compose.livetv-teksti.yaml up -d
+# Setup (tuner address, channel names, the extra channels in your M3U list): docs/live-tv.md.
+services:
+  deplex:
+    environment:
+      # Channel number = subtitled extra channel number, e.g. "3=913,4=914" (the extra channels are hidden).
+      DEPLEX_LIVETV_TEKSTITYS: ${DEPLEX_LIVETV_TEKSTITYS:-}
+
+  deplex-jellyfin:
+    networks:
+      - deplex-teksti-link
+
+  deplex-teksti:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-teksti:${DEPLEX_VERSION:-latest}
+    container_name: deplex-teksti
+    restart: unless-stopped
+    init: true
+    user: "10005:10005"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    cpus: 1.5
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Tuner's HTTP address, e.g. http://192.168.1.50:55555 (VBox). Required.
+      TEKSTI_LAHDE: ${DEPLEX_TEKSTI_LAHDE:?set DEPLEX_TEKSTI_LAHDE to the tuner address}
+      # Tuner channel names to subtitle, spelled as in the tuner's stream URLs (comma-separated).
+      TEKSTI_KANAVAT: ${DEPLEX_TEKSTI_KANAVAT:-}
+      # Channels whose audio the tuner labels wrongly, e.g. "TV5 HD=aac_latm" (served at /a/<name>).
+      TEKSTI_AANIKORJAUS: ${DEPLEX_TEKSTI_AANIKORJAUS:-}
+      # cpu (default) or gpu (NVIDIA; add the GPU to this service as in compose.nvidia.yaml).
+      TEKSTI_TILA: ${DEPLEX_TEKSTI_TILA:-cpu}
+      TEKSTI_ENINTAAN: ${DEPLEX_TEKSTI_ENINTAAN:-3}
+      TEKSTI_BITTINOPEUS: ${DEPLEX_TEKSTI_BITTINOPEUS:-8M}
+    networks:
+      - deplex-teksti-link
+      - deplex-egress
+
+networks:
+  # Jellyfin ↔ deplex-teksti only; no access to the database or the core.
+  deplex-teksti-link:
+    internal: true

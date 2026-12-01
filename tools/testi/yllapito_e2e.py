@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Ylläpito kodin ulkopuolelta (beta.28): Playwright + Chromium paikallista testipinoa vastaan.
+
+Tausta (1.11.2026): ylläpitorajapinnat /api/admin/* toimivat vain kotiverkossa ja meshissä
+(Traefikin reititin media-sisainen). Kodin ulkopuolelta Traefik vastaa 403 ilman JSONia.
+Asetukset-sivu kutsui kuutta ylläpitorajapintaa yhtä aikaa, ja CrowdSecin skenaario
+http-admin-interface-probing (3 eri polkua 403/404, kapasiteetti 2) esti ylläpitäjän
+puhelimen osoitteen 4 tunniksi. beta.28: ensin yksi koetus (/api/admin/status), muut
+ylläpitonäkymät vasta kun se onnistuu.
+
+  Y1. kotiverkko: kaikki ylläpitonäkymät latautuvat (koetus onnistuu)
+  Y2. kodin ulkopuolelta (Traefikin 403 jäljitelty): vain yksi ylläpitopolku, ei ylläpitonäkymiä,
+      ilmoitus "Ylläpito toimii vain kotiverkossa", muut asetukset näkyvät, 40 s aikana ei toistoa
+  Y3. takaisin kotiverkkoon: sivun uudelleenlataus näyttää ylläpidon taas
+  Y4. ei JavaScript-virheitä (paitsi jäljitellyn 403:n latausvirhe)
+  Y5. välilehdet (beta.30, päätös 2.11.2026, vikailmoitus b6fbb738; beta.33 uusi jako): Yleiset | Mediasoitin |
+      Profiilit ja laitteet | Suora TV ja tallenteet | Liitännäiset | Jellyfin | Tilastot | Ylläpito; välilehti
+      osoitteessa (?osio=, vanha ?osio=palvelin → Jellyfin), #kanavalahteet avaa Suora TV:n, Yleiset ei sisällä ylläpitoa
+"""
+import os
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = "http://localhost:8080"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/media-kuvat"
+os.makedirs(OUT, exist_ok=True)
+FAILS = []
+ADMIN_SECTIONS = ["vikailmoitukset"]
+
+
+def check(name, cond, detail=""):
+    print(("  OK  " if cond else "  VIRHE ") + name + ("" if cond else f"  [{detail}]"))
+    if not cond:
+        FAILS.append(name)
+
+
+def enter_pin(page, pin):
+    for d in pin:
+        page.keyboard.press(d)
+    page.keyboard.press("Enter")
+
+
+def main():
+    console_errors = []
+    admin_calls = []  # (polku, tila)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}, locale="fi-FI",
+                                  extra_http_headers={"X-Real-Ip": "10.20.1.12"})
+        page = ctx.new_page()
+        page.on("console", lambda m: m.type == "error" and console_errors.append(m.text))
+        page.on("pageerror", lambda e: console_errors.append(str(e)))
+        page.on("response", lambda r: "/api/admin/" in r.url and admin_calls.append((r.url.split("localhost:8080")[1].split("?")[0], r.status)))
+
+        page.goto(BASE + "/")
+        page.goto(BASE + "/auth/login")  # J3: suoraan OIDC-kirjautumiseen (etusivu ohjaa asennukseen tai kirjautumissivulle)
+        expect(page.get_by_text("Aseta pääprofiilin PIN-koodi")).to_be_visible(timeout=10000)
+        enter_pin(page, "2468")
+        expect(page.get_by_text("Syötä sama PIN-koodi uudelleen")).to_be_visible()
+        enter_pin(page, "2468")
+        expect(page.locator("section.hero")).to_be_visible(timeout=10000)
+        console_errors.clear()  # ennen kirjautumista /api/me → 401 on odotettu
+
+        print("Y1. Kotiverkko")
+        admin_calls.clear()
+        page.goto(BASE + "/yllapito?osio=tehtavat")  # beta.59: ylläpito omalla sivullaan
+        expect(page.locator("section[aria-labelledby=vikailmoitukset]")).to_be_visible(timeout=8000)
+        page.wait_for_timeout(1500)
+        paths = sorted({c[0] for c in admin_calls})
+        check("ylläpitonäkymät latautuivat (useita polkuja, kaikki 200)",
+              len(paths) >= 3 and all(s == 200 for _, s in admin_calls), admin_calls)  # beta.59: Tehtävät-osio = status, ilmoitukset, toiveet
+        page.goto(BASE + "/yllapito?osio=tila")
+        expect(page.get_by_text("Mediamoottori", exact=True)).to_be_visible(timeout=8000)
+        check("Palvelimen tila -osio näyttää mediamoottorin", True)
+        check("ei ilmoitusta sisäverkosta", page.locator("[data-testid=yllapito-sisaverkko]").count() == 0)
+        page.screenshot(path=os.path.join(OUT, "Y1-kotiverkko.png"))
+        # beta.49: Jellyfin-tehtävälista latautuu vielä; sen vastaus ei saa osua Y2:n laskentaan.
+        page.wait_for_load_state("networkidle")
+
+        print("Y2. Kodin ulkopuolelta (Traefikin 403 jäljitelty)")
+        page.route("**/api/admin/**", lambda route: route.fulfill(status=403, content_type="text/plain", body="Forbidden"))
+        admin_calls.clear()
+        errors_before = len(console_errors)
+        page.goto(BASE + "/asetukset")
+        expect(page.locator("[data-testid=yllapito-sisaverkko]")).to_be_visible(timeout=8000)
+        page.wait_for_timeout(1500)
+        paths = sorted({c[0] for c in admin_calls})
+        check("vain yksi ylläpitopolku (/api/admin/status)", paths == ["/api/admin/status"], admin_calls)
+        check("ylläpitokutsuja enintään 1", len(admin_calls) <= 1, admin_calls)
+        check("teksti: vain kotiverkossa",
+              "vain kotiverkossa" in page.locator("[data-testid=yllapito-sisaverkko]").inner_text())
+        for s in ADMIN_SECTIONS:
+            check(f"ei ylläpito-osiota {s}", page.locator(f"section[aria-labelledby={s}]").count() == 0)
+        check("ei Ylläpito-linkkiä", page.locator("[data-avaa-yllapito]").count() == 0)
+        check("muut asetukset näkyvät (yleiskuva)", page.locator("[data-yleiskuva-osio=profiili]").count() == 1)
+        page.screenshot(path=os.path.join(OUT, "Y2-ulkopuolelta.png"), full_page=True)
+        page.wait_for_timeout(40_000)
+        check("40 s aikana ei uusia ylläpitokutsuja (ei 15 s toistoa)", len(admin_calls) <= 1, admin_calls)
+        page.goto(BASE + "/yllapito?osio=tehtavat")
+        expect(page.locator("[data-testid=yllapito-sisaverkko]")).to_be_visible(timeout=8000)
+        check("suora ylläpito-osoite ulkona: vain ilmoitus", page.locator("section[aria-labelledby=vikailmoitukset]").count() == 0)
+        unexpected = [e for e in console_errors[errors_before:] if "403" not in e]
+        check("ei odottamattomia virheitä konsolissa", not unexpected, unexpected)
+
+        print("Y3. Takaisin kotiverkkoon")
+        page.goto(BASE + "/asetukset")
+        expect(page.locator("[data-yleiskuva]")).to_be_visible(timeout=8000)
+        osiot_out = page.locator(".sivupalkki nav a").evaluate_all("els => els.map(e => e.dataset.osio)")
+        check("kodin ulkopuolella vain omat osiot", osiot_out == ["profiili", "toisto", "laite", "turvallisuus", "perhe"], osiot_out)
+        page.unroute("**/api/admin/**")
+        admin_calls.clear()
+        page.goto(BASE + "/yllapito?osio=tehtavat")
+        expect(page.locator("section[aria-labelledby=vikailmoitukset]")).to_be_visible(timeout=8000)
+        check("ilmoitus sisäverkosta poistui", page.locator("[data-testid=yllapito-sisaverkko]").count() == 0)
+        check("ylläpitokutsut taas 200", bool(admin_calls) and all(s == 200 for _, s in admin_calls), admin_calls)
+
+        print("Y5. Osiot ja vanhat osoitteet (beta.59)")
+        page.goto(BASE + "/asetukset")
+        expect(page.locator("[data-avaa-yllapito]").first).to_be_visible(timeout=8000)
+        check("Asetukset: yleiskuva ilman ylläpito-osioita",
+              page.locator("section[aria-labelledby=vikailmoitukset], section[data-stats], section[aria-labelledby=palvelin]").count() == 0)
+        page.goto(BASE + "/yllapito")
+        expect(page.locator("[data-yleiskuva]")).to_be_visible(timeout=8000)
+        y = page.locator(".sivupalkki nav a").evaluate_all("els => els.map(e => e.dataset.osio)")
+        check("ylläpidon osiot", y == ["tila", "tehtavat", "sisalto", "laitteet", "tilastot"], y)
+        page.locator(".sivupalkki a[data-osio=tilastot]").click()
+        page.wait_for_url("**/yllapito?osio=tilastot", timeout=5000)
+        expect(page.locator("section[data-stats]")).to_be_visible(timeout=8000)
+        check("Tilastot-osio: osoite ja sisältö", page.locator("section[data-osa=ulkoasu]").count() == 0)
+        page.screenshot(path=os.path.join(OUT, "Y5-tilastot.png"))
+        page.goto(BASE + "/asetukset#kanavalahteet")
+        expect(page.locator("[data-kanavalahteet]")).to_be_visible(timeout=8000)
+        check("#kanavalahteet avaa Sisältö-osion", page.url.endswith("/yllapito?osio=sisalto#kanavalahteet"), page.url)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(BASE + "/asetukset?osio=palvelin")
+        expect(page.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=8000)
+        check("vanha ?osio=palvelin avaa Palvelimen tila -osion", "/yllapito?osio=tila" in page.url, page.url)
+        check("puhelimessa takaisin-linkki näkyy", page.locator("a.takaisin").is_visible())
+        wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
+        check("puhelimen leveydellä ei vaakavieritystä", not wide)
+        page.screenshot(path=os.path.join(OUT, "Y5-puhelin-palvelin.png"))
+
+        print("Y4. Konsoli")
+        unexpected = [e for e in console_errors if "403" not in e]
+        check("ei JavaScript-virheitä", not unexpected, unexpected)
+        browser.close()
+
+    print(f"\n{'KAIKKI OK' if not FAILS else f'VIRHEITÄ {len(FAILS)}: ' + ', '.join(FAILS)}")
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == "__main__":
+    main()

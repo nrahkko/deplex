@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into app_setting (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e5ae097b04eb68375536139eb94880cabc1898ce1563b743783f17f565be12d4"
+}

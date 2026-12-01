@@ -1,0 +1,39 @@
+# Optional overlay: Finnish programme guide for your own tuners (telkku.com via XMLTV tv_grab_fi), written to
+# /livetv/opas.xml. Use together with compose.yaml (-f, or Portainer "Additional paths"). See docs/live-tv.md.
+services:
+  deplex:
+    environment:
+      DEPLEX_LIVETV_GUIDE: ${DEPLEX_LIVETV_GUIDE:-/livetv/opas.xml}
+
+  # Finnish programme guide (XMLTV tv_grab_fi, source telkku.com). Writes /livetv/opas.xml;
+  # see docs/live-tv.md (channel list, the source's terms of use) before enabling.
+  deplex-epg-fi:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-epg-fi:${DEPLEX_VERSION:-latest}
+    container_name: deplex-epg-fi
+    restart: unless-stopped
+    init: true
+    user: "10002:10002"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: ${TZ:-Europe/Helsinki}
+    volumes:
+      - ${DEPLEX_LIVETV_PATH:-deplex-livetv}:/livetv
+    networks:
+      - deplex-egress
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /livetv/opas.xml -mmin -3000 2>/dev/null)\""]
+      interval: 10m
+      timeout: 10s
+      retries: 1
+      start_period: 10m

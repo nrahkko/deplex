@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select exists(select 1 from account where auth_kind = 'local') as \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8a10aefd6298009283a3531a7061e3468429d64b24d95e7ad746aaffa5984e3a"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update session set auth_time = now(), via_reauth = true where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54d5c00293984aa9fe815a79ec0bc878720ff0d2501ac2fb894ea1ec5367be37"
+}

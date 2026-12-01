@@ -1,0 +1,46 @@
+# Optional overlay: commercial-break detection for live TV recordings (comskip). Every 30 minutes the container
+# goes through finished recordings (unchanged for 15 minutes) and writes .edl files; the players then offer
+# "Skip ad". No network at all, recordings read-only, low priority. Needs DEPLEX_LIVETV_TUNERS (recordings).
+# Use together with compose.yaml (-f, or Portainer "Additional paths"). See docs/live-tv.md → Commercial breaks.
+services:
+  deplex:
+    environment:
+      DEPLEX_MAINOKSET: /mainokset
+    volumes:
+      - deplex-adbreaks:/mainokset:ro
+
+  deplex-adbreaks:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-adbreaks:${DEPLEX_VERSION:-latest}
+    container_name: deplex-adbreaks
+    restart: unless-stopped
+    init: true
+    user: "10004:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    mem_limit: 1g
+    cpus: ${DEPLEX_ADBREAKS_CPUS:-2.0}
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${DEPLEX_RECORDINGS_PATH:-deplex-recordings}:/tallenteet:ro
+      - deplex-adbreaks:/mainokset
+    healthcheck:
+      # Healthy while the latest round is under 2 h old (30 min rounds + a long detection).
+      test: ["CMD-SHELL", "test -n \"$$(find /mainokset/tila.json -mmin -120 2>/dev/null)\""]
+      interval: 10m
+      timeout: 10s
+      retries: 2
+      start_period: 1h
+
+volumes:
+  deplex-adbreaks:

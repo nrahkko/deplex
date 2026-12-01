@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update account set totp_secret = $2, totp_enabled = $3 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb0805bf8c9833bffae67458b100cf2c27823cf6ed9208547c318e6ca25291a8"
+}

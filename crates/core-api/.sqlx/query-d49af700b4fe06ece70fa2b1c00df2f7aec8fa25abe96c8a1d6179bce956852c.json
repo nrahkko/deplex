@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update profile set jf_user_id = $2, jf_secret = $3, updated_at = now() where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d49af700b4fe06ece70fa2b1c00df2f7aec8fa25abe96c8a1d6179bce956852c"
+}

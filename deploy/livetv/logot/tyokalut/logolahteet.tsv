@@ -1,0 +1,34 @@
+# Kanavalogojen lähteet (haettu 1.11.2026, Free-TV/IPTV-listan ja Wikimedia Commonsin osoitteet).
+# Laatat: python3 tee_laatat.py raaka/ ../v1/ (raaka = nämä tiedostot ladattuina nimellä <tunnus>.png).
+yle-tv1	https://i.imgur.com/6yXZwUL.png
+yle-tv2	https://i.imgur.com/4xkc6PL.png
+yle-teema-fem	https://i.imgur.com/iDljufz.png
+mtv3	https://i.imgur.com/kNbmc8n.png
+nelonen	https://i.imgur.com/BFbCyfY.png
+mtv-sub	https://i.imgur.com/VRCuxQt.png
+tv5	https://i.imgur.com/MoukyGs.png
+liv	https://upload.wikimedia.org/wikipedia/commons/0/06/Liv_color_RGB.png
+jim	https://upload.wikimedia.org/wikipedia/commons/9/92/Jim_color_RGB.png
+kutonen	https://i.imgur.com/4giVyxb.png
+tlc	https://i.imgur.com/0d5hP3A.png
+star-channel	https://upload.wikimedia.org/wikipedia/commons/thumb/8/89/Star_Channel_2020.svg/500px-Star_Channel_2020.svg.png
+mtv-ava	https://i.imgur.com/rtyJVgB.png
+hero	https://upload.wikimedia.org/wikipedia/commons/b/bd/Hero_color_RGB.png
+frii	https://i.imgur.com/ljKoG9I.png
+eveo	https://i.imgur.com/sR8nA8w.png
+national-geographic	https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Natgeologo.svg/500px-Natgeologo.svg.png
+onnitv	https://i.imgur.com/HzILf2H.png
+mtv-uutiset-live	https://i.imgur.com/IyB6mIb.png
+ruv	https://i.imgur.com/vxaSn1K.png
+ruv2	https://i.imgur.com/yDKRuXQ.png
+etv	https://i.imgur.com/5URjPgG.png
+etv-plus	https://i.imgur.com/YAubPlU.png
+das-erste	https://upload.wikimedia.org/wikipedia/commons/thumb/c/ca/Das_Erste_2014.svg/500px-Das_Erste_2014.svg.png
+tagesschau24	https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/Tagesschau24-2012.svg/500px-Tagesschau24-2012.svg.png
+ard-alpha	https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/ARD_alpha.svg/500px-ARD_alpha.svg.png
+orf-iii	https://i.imgur.com/6BuiUE7.png
+bbc-news	https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/BBC_News_2022_%28Alt%29.svg/500px-BBC_News_2022_%28Alt%29.svg.png
+dw	https://i.imgur.com/A1xzjOI.png
+al-jazeera	https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Aljazeera_eng.svg/500px-Aljazeera_eng.svg.png
+bloomberg	https://i.imgur.com/OuogLHx.png
+tv5-monde-info	https://i.imgur.com/NcysrWH.png

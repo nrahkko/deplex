@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update device_pairing set session_id = $2 where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c169085f2a7daf316ab7aa7ba2f2f5155404ddccbd3e6a2753b849f67a5822a"
+}

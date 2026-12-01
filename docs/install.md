@@ -1,0 +1,210 @@
+# Installing Deplex
+
+This guide installs Deplex with Portainer or Docker Compose, runs the setup wizard and covers HTTPS, hardware
+transcoding, updates and backups. Every setting is listed in [configuration.md](configuration.md).
+
+## What you need
+
+| | |
+|---|---|
+| A server | Linux with Docker 24+ (or Portainer on top of it). The published images are **x86-64 (amd64)**; on ARM, build the images yourself ([development.md](development.md)). |
+| Memory | About 1 GB for Deplex and its database, plus 1–3 GB for Jellyfin while transcoding. |
+| Your media | One host folder with subfolders, e.g. `/srv/media/movies`, `/srv/media/shows`, `/srv/media/music`. Deplex mounts it **read-only**. |
+| An address | `https://media.example.org` behind a reverse proxy (recommended), or `http://<server-ip>:8080` for a home-network-only install. |
+
+The stack has three containers: `deplex` (core and web UI, port 8080), `deplex-db` (PostgreSQL) and
+`deplex-jellyfin` (the engine, no published port). Optional parts are **overlay files** next to
+`deploy/compose.yaml`: GPU transcoding, live TV guides and Traefik. In Portainer you add them as
+*Additional paths*; with Compose, as extra `-f` files or in `COMPOSE_FILE`.
+
+## Option A: Portainer
+
+1. **Stacks → Add stack.** Name: `deplex`.
+2. **Build method: Repository.** Repository URL `https://github.com/nrahkko/deplex`, reference `refs/heads/main`
+   (or a release tag), compose path `deploy/compose.yaml`.
+3. **Environment variables → Advanced mode**, paste and edit:
+
+   ```
+   DEPLEX_MEDIA_PATH=/srv/media
+   POSTGRES_PASSWORD=<a long random string>
+   TZ=Europe/Helsinki
+   DEPLEX_HOME_NETWORKS=192.168.1.0/24
+   ```
+
+   The full list with comments is [deploy/.env.example](../deploy/.env.example).
+4. **Deploy the stack.** The first start downloads the images and takes a minute or two.
+5. **Containers → deplex → Logs** and look for the line `Setup token: …`. Continue with
+   [The setup wizard](#the-setup-wizard).
+
+**App Template.** Instead of steps 1–3, add
+`https://raw.githubusercontent.com/nrahkko/deplex/main/deploy/portainer-template.json` in
+**Settings → App Templates → URL**. Deplex then appears under **App Templates** with a form for the same variables.
+
+## Option B: Docker Compose
+
+```sh
+git clone https://github.com/nrahkko/deplex
+cd deplex/deploy
+cp .env.example .env
+nano .env                       # DEPLEX_MEDIA_PATH and POSTGRES_PASSWORD at least
+docker compose up -d
+docker compose ps               # deplex and deplex-db should become "healthy"
+docker logs deplex 2>&1 | grep "Setup token"
+```
+
+`docker compose` reads `.env` from the same folder as `compose.yaml`. Keep `.env` private: it contains the database
+password.
+
+## The setup wizard
+
+Open `http://<server-ip>:8080` in a browser. A new installation shows **Hello → Get started**.
+
+1. **Setup token.** Paste the token from the log. It proves that you are the person who started the server, and it
+   stops working when the wizard is done. The same token is in the `deplex-data` volume as `secrets/setup-token`.
+2. **Language** for the interface and for Jellyfin's metadata (each device can still choose its own language).
+3. **Your name.** It becomes the administrator's main profile.
+4. **Your sign-in:** a username and a password of at least 10 characters; email is optional.
+5. **Media engine:** Deplex checks that Jellyfin is up. On a first start this can take half a minute.
+6. **Your media:** the folders found under your media folder. Include or leave out each one, rename it and pick its
+   type (movies, shows, music). Jellyfin starts scanning right away; large libraries take a while.
+7. **Your download services** (optional): connect Sonarr, Radarr and Seerr with their address and API key. Each is
+   checked before it is saved. Seerr also asks which Seerr user family requests are sent as (pick one with only the
+   *Request* permission). Skip this and do it later in **Administration → Status**.
+8. **Server address.** The address you are using is filled in; an IP address and port work at home as they are. If
+   you type a domain name, the wizard explains what else is needed: a DNS record, a reverse proxy that gets a free
+   Let's Encrypt certificate (Traefik, Caddy, Nginx Proxy Manager), CrowdSec, and forwarding only ports 443/80 to the
+   proxy. You can change the address later.
+9. **All set**, then the home screen asks you to choose a PIN for your main profile.
+
+Next steps in **Settings**:
+
+- **Integrations → Server settings** (administrators): the address; Sonarr, Radarr and Seerr; subtitle search
+  (OpenSubtitles.com); live TV tuners (HDHomeRun or M3U); hardware transcoding (Deplex shows which GPU the media engine
+  sees and which overlay to add if none); sign-in through an OpenID Connect provider; and switches for casting,
+  downloads and the TV/mobile app links. Saved settings take effect immediately; tuners also need a restart, which
+  the page offers. Anything you set as a stack variable instead is shown locked and wins.
+
+- **Profiles and devices:** add family profiles (kids' profiles get an age limit), set a PIN for the main profile,
+  and under **Account** turn on two-factor sign-in.
+- **Administration → Family:** create invite links. Each invited person gets their own account and main profile.
+  A link works once and for 7 days; send it privately.
+
+## HTTPS and reverse proxies
+
+Run Deplex behind a reverse proxy that terminates TLS and set the address to the https address (setup wizard,
+**Administration → Status**, or `DEPLEX_PUBLIC_URL`). With
+https, session cookies get the `Secure` flag and the `__Host-` prefix. A plain `http://` address works, but only use
+it inside your home network.
+
+The proxy must pass the client's address in the **`X-Real-Ip`** header and must overwrite any value the client sends.
+Deplex uses it to tell home-network devices from outside ones (`DEPLEX_HOME_NETWORKS`). Traefik and the nginx
+`proxy_set_header X-Real-IP $remote_addr;` line both do this.
+
+Deplex trusts the header only from the proxy named in **`DEPLEX_PROXY_HOST`**: a container name in a shared Docker
+network (the Traefik overlay sets `traefik`) or an IP address. For a proxy running on the host itself, use the
+gateway address of Deplex's network (`docker network inspect deplex_default`, *Gateway*). From any other address the
+header is replaced with the connection's own address, so nobody can pretend to be at home.
+
+**Traefik.** Add the overlay `deploy/compose.traefik.yaml` (Portainer: **Additional paths**;
+Compose: `docker compose -f compose.yaml -f compose.traefik.yaml up -d`) and set:
+
+| Variable | Example |
+|---|---|
+| `DEPLEX_HOST` | `media.example.org` |
+| `DEPLEX_TRAEFIK_NETWORK` | `traefik` (the external network your Traefik is on) |
+| `DEPLEX_TRAEFIK_ENTRYPOINT` | `websecure` |
+| `DEPLEX_TRAEFIK_RESOLVER` | `letsencrypt` |
+| `DEPLEX_PROXY_HOST` | `traefik` (default in the overlay: Traefik's container name) |
+
+The overlay removes the published port 8080 and adds a rate limit (100 requests/s, bursts of 400).
+
+**Caddy**, for example:
+
+```
+media.example.org {
+	reverse_proxy 192.168.1.10:8080 {
+		header_up X-Real-Ip {remote_host}
+	}
+}
+```
+
+If you publish Deplex to the internet, read [SECURITY.md](../SECURITY.md) first. Restricting `/api/admin` to your
+home network at the proxy is a good extra layer.
+
+## Hardware transcoding
+
+Jellyfin transcodes on the CPU by default. For a GPU, add one overlay:
+
+| GPU | Overlay | Acceleration | Notes |
+|---|---|---|---|
+| NVIDIA | `deploy/compose.nvidia.yaml` | `nvenc` | Needs the NVIDIA Container Toolkit on the host. |
+| Intel | `deploy/compose.intel.yaml` | `qsv` | Passes `/dev/dri`. Set `DEPLEX_RENDER_GID` to the host's `render` group id if `video` is not enough (`getent group render`). |
+| AMD, older Intel | `deploy/compose.intel.yaml` + `DEPLEX_HWACCEL=vaapi` | `vaapi` | As above. |
+
+- **Portainer:** in the stack's repository settings, **Additional paths → Add file** → `deploy/compose.nvidia.yaml`.
+- **Compose:** `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml` in `.env`, then `docker compose up -d`.
+
+The overlay also tells Deplex which acceleration to configure in Jellyfin.
+
+## Other optional parts
+
+| Overlay | What it adds | Read |
+|---|---|---|
+| `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away) |
+| `deploy/compose.adbreaks.yaml` | `deplex-adbreaks`: commercial breaks in live TV recordings, with *Skip ad* in the players | [live-tv.md → Commercial breaks](live-tv.md#commercial-breaks-composeadbreaksyaml) |
+| `deploy/compose.livetv-teksti.yaml` | `deplex-teksti`: subtitles (and an audio fix) for antenna channels from a network tuner | [live-tv.md → Subtitles](live-tv.md#subtitles-for-antenna-channels-composelivetv-tekstiyaml) |
+| `deploy/compose.livetv.yaml`, `deploy/compose.livetv-fi.yaml` | guide containers | [live-tv.md](live-tv.md) |
+
+Plugins (cards and API keys for your other services), RomM games rows and single sign-on need no overlay, only
+stack variables: [configuration.md](configuration.md).
+
+## Updating
+
+Images are tagged `latest` (newest release), `X.Y.Z` / `X.Y` / `X` (releases) and `main` (newest build). Set
+`DEPLEX_VERSION` to pin one.
+
+- **Portainer:** open the stack, **Pull and redeploy** (tick *Re-pull image*).
+- **Compose:** `docker compose pull && docker compose up -d`.
+
+Deplex migrates its database on start. Read [CHANGELOG.md](../CHANGELOG.md) before upgrading across versions and
+take a backup first.
+
+## Backups
+
+| Volume | Contains | Back up? |
+|---|---|---|
+| `deplex-db` | Accounts, profiles, watch history, settings | **Yes** — use `pg_dump` (below) |
+| `deplex-data` | Generated keys (session key, PIN pepper, Jellyfin admin password), setup state | **Yes** — without it, sessions and PIN codes stop working |
+| `deplex-jellyfin-config` | Jellyfin's library database and metadata | Recommended (a rescan can rebuild it, slowly) |
+| `deplex-livetv`, `deplex-livetv-epg` | Channel lists and guides | If you use live TV |
+| `deplex-jellyfin-cache`, `deplex-recordings` | Transcoding cache; recordings | Cache no; recordings as you like |
+
+```sh
+docker exec deplex-db pg_dump -U deplex -Fc deplex > deplex-$(date +%F).dump
+docker run --rm -v deplex_deplex-data:/data -v "$PWD":/backup alpine tar czf /backup/deplex-data-$(date +%F).tgz -C /data .
+```
+
+Volume names get the stack name as a prefix (`deplex_…` with Compose; Portainer uses the stack name you chose).
+Keep the `deplex-data` archive as private as a password: it holds the keys.
+
+**Restore** onto a new server: deploy the stack with the same variables, stop `deplex`, restore the volume archive
+into `deplex-data`, restore the database with `docker exec -i deplex-db pg_restore -U deplex -d deplex --clean <
+deplex-….dump`, start `deplex`. Then test one login, one profile PIN and one playback.
+
+## Uninstalling
+
+Remove the stack. Docker keeps the volumes until you delete them (`docker volume ls | grep deplex`). Your media
+folder is never written to.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| The stack does not start: "set DEPLEX_MEDIA_PATH" or similar | A required variable is missing. |
+| `deplex` restarts in a loop | `docker logs deplex`. A configuration error names the variable. |
+| Setup token not found | `docker logs deplex 2>&1 \| grep -i token`. The token is only printed while setup is pending. |
+| "Engine" step waits | `docker logs deplex-jellyfin`. The first start can take a minute. |
+| Libraries are empty | Is `DEPLEX_MEDIA_PATH` the folder that contains the subfolders? Inside Jellyfin it is `/media`. |
+
+Server log messages, configuration errors included, are mostly in Finnish for now; an error always names the
+variable it is about. The setup token line is in English. Translating the logs is planned.

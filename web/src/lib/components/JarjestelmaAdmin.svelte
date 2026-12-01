@@ -1,0 +1,339 @@
+<script lang="ts">
+	// Deplex 0.3 (päätös 9.11.2026): palvelimen asetukset ylläpidosta — osoite, Sonarr/Radarr/Seerr, tekstitykset,
+	// suoran TV:n virittimet, laitteistokiihdytys, kirjautumistavat ja ominaisuuksien kytkimet. Rajapinta
+	// /api/admin/jarjestelma; salaisuuksia ei koskaan palauteta (kentät jäävät tyhjiksi).
+	import { onMount } from 'svelte';
+	import { api, ApiError } from '$lib/api';
+	import { ts } from '$lib/i18n/setup';
+	import { session } from '$lib/session.svelte';
+	import PalveluYhteys from './PalveluYhteys.svelte';
+
+	type Ryhmat = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+	type Viritin = { name: string; kind: 'hdhomerun' | 'm3u'; url: string; count: number };
+
+	let data = $state<Ryhmat | null>(null);
+	let viestit = $state<Record<string, { ok: boolean; text: string }>>({});
+	let busy = $state<string | null>(null);
+	let restarting = $state(false);
+
+	// Lomakkeiden tila
+	let osoite = $state('');
+	let os = $state({ username: '', password: '', apiKey: '' });
+	let virittimet = $state<Viritin[]>([]);
+	let opas = $state('');
+	let hw = $state('none');
+	let oidc = $state({ label: '', issuer: '', clientId: '', clientSecret: '', scopes: '', groupsClaim: '', allowedGroups: '', adminGroup: '' });
+	let kyt = $state({ cast: true, lataus: true, tvLinkki: true, tvUrl: '', mobiiliLinkki: false, mobiiliUrl: '' });
+
+	async function load() {
+		data = await api<Ryhmat>('GET', '/api/admin/jarjestelma');
+		osoite = data.osoite.url ?? location.origin;
+		os = { username: data.opensubtitles.username ?? '', password: '', apiKey: '' };
+		const saved = Array.isArray(data.viritin.saved) ? data.viritin.saved : data.viritin.tuners;
+		virittimet = (saved ?? []).map((t: Viritin) => ({ ...t }));
+		opas = data.viritin.guide ?? '';
+		hw = data.kiihdytys.current ?? 'none';
+		const o = data.oidc;
+		oidc = { label: o.label, issuer: o.issuer, clientId: o.clientId, clientSecret: '', scopes: o.scopes, groupsClaim: o.groupsClaim, allowedGroups: o.allowedGroups, adminGroup: o.adminGroup };
+		kyt = { ...data.ominaisuudet };
+	}
+
+	onMount(load);
+
+	function selitys(err: unknown): string {
+		if (err instanceof ApiError) return (typeof err.data?.message === 'string' ? err.data.message : null) ?? err.code;
+		return 'network';
+	}
+
+	async function tallenna(ryhma: string, arvo: unknown, salaisuudet: Record<string, string> = {}, pakota = false) {
+		busy = ryhma;
+		try {
+			const clean = Object.fromEntries(Object.entries(salaisuudet).filter(([, v]) => v.trim()));
+			const r = await api<{ restartNeeded?: boolean; note?: string }>('PUT', `/api/admin/jarjestelma/${ryhma}`, { arvo, salaisuudet: clean, pakota });
+			viestit[ryhma] = { ok: true, text: r.note ?? ts.adm.saved };
+			await load();
+			if (ryhma === 'ominaisuudet') await session.loadConfig();
+		} catch (err) {
+			viestit[ryhma] = { ok: false, text: selitys(err) };
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function poista(ryhma: string) {
+		busy = ryhma;
+		try {
+			await api('DELETE', `/api/admin/jarjestelma/${ryhma}`);
+			viestit[ryhma] = { ok: true, text: ts.adm.saved };
+			await load();
+		} catch (err) {
+			viestit[ryhma] = { ok: false, text: selitys(err) };
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function restart() {
+		restarting = true;
+		try {
+			await api('POST', '/api/admin/jarjestelma/uudelleenkaynnistys');
+		} catch {
+			/* yhteys katkeaa */
+		}
+		// Odotetaan, että ydin vastaa taas.
+		for (let i = 0; i < 60; i++) {
+			await new Promise((r) => setTimeout(r, 2000));
+			try {
+				const res = await fetch('/healthz');
+				if (res.ok) {
+					location.reload();
+					return;
+				}
+			} catch {
+				/* vielä alhaalla */
+			}
+		}
+		restarting = false;
+	}
+</script>
+
+{#snippet tila(ryhma: string)}
+	{#if viestit[ryhma]}<p class="msg" class:err={!viestit[ryhma].ok} role="status" data-viesti={ryhma}>{viestit[ryhma].text}</p>{/if}
+{/snippet}
+
+<section aria-labelledby="jarjestelma" data-jarjestelma>
+	<h2 id="jarjestelma">{ts.adm.title}</h2>
+	<p class="muted small">{ts.adm.intro}</p>
+	{#if !data}
+		<p class="muted">…</p>
+	{:else}
+		{#if data.restartNeeded}
+			<div class="notice" data-uudelleenkaynnistys>
+				<p>{ts.adm.restartNeeded}</p>
+				<button class="btn" type="button" disabled={restarting} onclick={restart}>{restarting ? ts.adm.restarting : ts.adm.restart}</button>
+			</div>
+		{/if}
+
+		<!-- Osoite -->
+		<article data-ryhma="osoite">
+			<h3>{ts.adm.address}</h3>
+			{#if data.osoite.locked}
+				<p class="small">{data.osoite.url} · <span class="muted">{ts.adm.locked}</span></p>
+			{:else}
+				<form class="row" onsubmit={(e) => { e.preventDefault(); tallenna('osoite', { url: osoite }, {}, true); }}>
+					<input type="url" required bind:value={osoite} aria-label={ts.adm.address} />
+					<button class="btn" type="submit" disabled={busy === 'osoite'}>{ts.adm.save}</button>
+				</form>
+				<p class="muted small">{ts.ob.addrDocs}</p>
+			{/if}
+			{@render tila('osoite')}
+		</article>
+
+		<!-- Palvelut -->
+		<article data-ryhma="palvelut">
+			<h3>{ts.adm.services}</h3>
+			<div class="grid">
+				<PalveluYhteys ryhma="sonarr" nimi="Sonarr" tila={data.sonarr} onsaved={load} />
+				<PalveluYhteys ryhma="radarr" nimi="Radarr" tila={data.radarr} onsaved={load} />
+				<PalveluYhteys ryhma="seerr" nimi="Seerr" tila={data.seerr} onsaved={() => { load(); session.loadConfig(); }} />
+			</div>
+		</article>
+
+		<!-- Tekstitykset -->
+		<article data-ryhma="opensubtitles">
+			<h3>{ts.adm.subs}</h3>
+			{#if data.opensubtitles.locked}
+				<p class="small muted">{ts.adm.locked}</p>
+			{:else}
+				<p class="muted small">{ts.adm.subsHint}</p>
+				<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('opensubtitles', { username: os.username }, { password: os.password, apiKey: os.apiKey }); }}>
+					<label>{ts.adm.username}<input required bind:value={os.username} autocomplete="off" /></label>
+					<label>{ts.adm.password}<input type="password" required={!data.opensubtitles.hasPassword} bind:value={os.password} autocomplete="off" placeholder={data.opensubtitles.hasPassword ? ts.adm.secretSaved : ''} /></label>
+					<label>{ts.adm.apiKey}<input type="password" required={!data.opensubtitles.hasKey} bind:value={os.apiKey} autocomplete="off" placeholder={data.opensubtitles.hasKey ? ts.adm.secretSaved : ''} /></label>
+					<div class="row">
+						<button class="btn" type="submit" disabled={busy === 'opensubtitles'}>{ts.adm.save}</button>
+						{#if data.opensubtitles.active}<button class="btn quiet" type="button" onclick={() => poista('opensubtitles')}>{ts.adm.remove}</button>{/if}
+					</div>
+				</form>
+			{/if}
+			{@render tila('opensubtitles')}
+		</article>
+
+		<!-- DVR -->
+		<article data-ryhma="viritin">
+			<h3>{ts.adm.dvr}</h3>
+			{#if data.viritin.locked}
+				<ul class="small">{#each data.viritin.tuners as t}<li>{t.name} · {t.kind} · {t.url} · {t.count}</li>{/each}</ul>
+				<p class="small muted">{ts.adm.locked}</p>
+			{:else}
+				<p class="muted small">{ts.adm.dvrHint}</p>
+				<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('viritin', { tuners: virittimet, guide: opas }); }}>
+					{#each virittimet as v, i (i)}
+						<div class="tuner">
+							<input aria-label={ts.adm.tunerName} placeholder={ts.adm.tunerName} required maxlength="60" bind:value={v.name} />
+							<select aria-label={ts.adm.tunerKind} bind:value={v.kind}><option value="hdhomerun">HDHomeRun</option><option value="m3u">M3U</option></select>
+							<input aria-label={ts.adm.tunerUrl} placeholder={ts.adm.tunerUrl} required bind:value={v.url} />
+							<input aria-label={ts.adm.tunerCount} type="number" min="1" max="16" bind:value={v.count} />
+							<button class="btn quiet" type="button" aria-label={ts.adm.remove} onclick={() => virittimet.splice(i, 1)}>✕</button>
+						</div>
+					{/each}
+					<button class="btn quiet" type="button" onclick={() => virittimet.push({ name: '', kind: 'hdhomerun', url: '', count: 2 })} data-lisaa-viritin>{ts.adm.addTuner}</button>
+					<label>{ts.adm.guide}<input bind:value={opas} placeholder="/livetv/guide.xml" /></label>
+					<div class="row">
+						<button class="btn" type="submit" disabled={busy === 'viritin'}>{ts.adm.save}</button>
+					</div>
+				</form>
+			{/if}
+			{@render tila('viritin')}
+		</article>
+
+		<!-- GPU -->
+		<article data-ryhma="kiihdytys">
+			<h3>{ts.adm.gpu}</h3>
+			{#if !data.kiihdytys.engineReady}
+				<p class="muted small">{ts.adm.gpuNotReady}</p>
+			{:else if data.kiihdytys.devices.length}
+				<p class="small" data-gpu-laitteet>{ts.adm.gpuDevices(data.kiihdytys.devices.join(', '))}</p>
+			{:else}
+				<p class="muted small" data-gpu-ohje>{ts.adm.gpuNone}</p>
+			{/if}
+			{#if data.kiihdytys.locked}
+				<p class="small">{ts.adm.gpuModes[data.kiihdytys.current] ?? data.kiihdytys.current} · <span class="muted">{ts.adm.locked}</span></p>
+			{:else}
+				<form class="row" onsubmit={(e) => { e.preventDefault(); tallenna('kiihdytys', { hwaccel: hw }); }}>
+					<select bind:value={hw} aria-label={ts.adm.gpu}>
+						{#each data.kiihdytys.options as o}<option value={o}>{ts.adm.gpuModes[o] ?? o}</option>{/each}
+					</select>
+					<button class="btn" type="submit" disabled={busy === 'kiihdytys'}>{ts.adm.save}</button>
+				</form>
+			{/if}
+			{@render tila('kiihdytys')}
+		</article>
+
+		<!-- Kirjautuminen -->
+		<article data-ryhma="oidc">
+			<h3>{ts.adm.login}</h3>
+			<p class="muted small">{ts.adm.loginHint}</p>
+			{#if data.oidc.redirectUri}<p class="small"><code>{ts.adm.redirect(data.oidc.redirectUri)}</code></p>{/if}
+			{#if data.oidc.locked}
+				<p class="small">{data.oidc.issuer} · <span class="muted">{ts.adm.locked}</span></p>
+			{:else}
+				<form class="stack" onsubmit={(e) => { e.preventDefault(); const { clientSecret, ...arvo } = oidc; tallenna('oidc', arvo, { clientSecret }); }}>
+					<label>{ts.adm.oidcLabel}<input bind:value={oidc.label} maxlength="40" /></label>
+					<label>{ts.adm.issuer}<input type="url" required bind:value={oidc.issuer} placeholder="https://auth.example.org/application/o/deplex/" /></label>
+					<label>{ts.adm.clientId}<input required bind:value={oidc.clientId} /></label>
+					<label>{ts.adm.clientSecret}<input type="password" required={!data.oidc.hasSecret} bind:value={oidc.clientSecret} placeholder={data.oidc.hasSecret ? ts.adm.secretSaved : ''} autocomplete="off" /></label>
+					<label>{ts.adm.scopes}<input bind:value={oidc.scopes} placeholder="openid profile email" /></label>
+					<label>{ts.adm.groupsClaim}<input bind:value={oidc.groupsClaim} placeholder="groups" /></label>
+					<label>{ts.adm.allowedGroups}<input bind:value={oidc.allowedGroups} placeholder="role-admin,role-user" /></label>
+					<label>{ts.adm.adminGroup}<input bind:value={oidc.adminGroup} placeholder="role-admin" /></label>
+					<div class="row">
+						<button class="btn" type="submit" disabled={busy === 'oidc'}>{ts.adm.save}</button>
+						{#if data.oidc.active}<button class="btn quiet" type="button" onclick={() => poista('oidc')}>{ts.adm.remove}</button>{/if}
+					</div>
+				</form>
+			{/if}
+			{@render tila('oidc')}
+		</article>
+
+		<!-- Kytkimet -->
+		<article data-ryhma="ominaisuudet">
+			<h3>{ts.adm.features}</h3>
+			<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('ominaisuudet', kyt); }}>
+				<label class="check"><input type="checkbox" bind:checked={kyt.cast} data-kytkin="cast" />{ts.adm.cast}</label>
+				<label class="check"><input type="checkbox" bind:checked={kyt.lataus} data-kytkin="lataus" />{ts.adm.download}</label>
+				<label class="check"><input type="checkbox" bind:checked={kyt.tvLinkki} data-kytkin="tv" />{ts.adm.tvLink}</label>
+				{#if kyt.tvLinkki}<label>{ts.adm.tvUrl}<input type="url" bind:value={kyt.tvUrl} /></label>{/if}
+				<label class="check"><input type="checkbox" bind:checked={kyt.mobiiliLinkki} data-kytkin="mobiili" />{ts.adm.mobileLink}</label>
+				{#if kyt.mobiiliLinkki}<label>{ts.adm.mobileUrl}<input type="url" bind:value={kyt.mobiiliUrl} placeholder="https://…" /></label>{/if}
+				<div class="row"><button class="btn" type="submit" disabled={busy === 'ominaisuudet'}>{ts.adm.save}</button></div>
+			</form>
+			{@render tila('ominaisuudet')}
+		</article>
+	{/if}
+</section>
+
+<style>
+	section {
+		display: grid;
+		gap: 1.2rem;
+	}
+	h2 {
+		font-size: var(--fs-l);
+	}
+	h3 {
+		font-size: var(--fs-m, 1.05rem);
+		margin: 0;
+	}
+	article {
+		display: grid;
+		gap: 0.6rem;
+		padding: 1rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius, 12px);
+	}
+	.grid {
+		display: grid;
+		gap: 0.8rem;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	}
+	.stack {
+		display: grid;
+		gap: 0.55rem;
+		max-width: 36rem;
+	}
+	.stack label {
+		display: grid;
+		gap: 0.2rem;
+		font-size: var(--fs-s);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		align-items: center;
+	}
+	.row input {
+		flex: 1;
+		min-width: 14rem;
+	}
+	.tuner {
+		display: grid;
+		grid-template-columns: 1fr auto 2fr 4.5rem auto;
+		gap: 0.4rem;
+	}
+	@media (max-width: 640px) {
+		.tuner {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+	.check {
+		display: flex !important;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.msg {
+		margin: 0;
+		font-size: var(--fs-s);
+		color: var(--ok, #3fb37f);
+	}
+	.msg.err {
+		color: var(--danger, #e5534b);
+	}
+	.notice {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.8rem;
+		align-items: center;
+		padding: 0.8rem 1rem;
+		border-radius: var(--radius, 12px);
+		background: rgb(240 180 60 / 0.15);
+	}
+	.notice p {
+		margin: 0;
+	}
+	code {
+		user-select: all;
+		word-break: break-all;
+	}
+</style>

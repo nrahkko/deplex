@@ -1,0 +1,332 @@
+/*
+ * Vaalea ilme (Deplex J3, päätös 5.11.2026): käyttöönotto, kirjautuminen ja kutsu.
+ * Applen asetusruutujen tapaan: vaalea tausta, ohut viivakuvake, lihavoitu sans-otsikko, harmaa selite,
+ * valkoiset ryhmitellyt listat, yksi korostusväri (tunturijärven sininen), täysleveä pääpainike.
+ * Tunturit haaleasti alareunassa (Vaalea.svelte). Kaikki säännöt rajattu .vaalea-luokan alle, jotta
+ * sovelluksen tumma ilme ei muutu.
+ */
+
+.vaalea {
+	--v-bg: #f5f6f8;
+	--v-card: #ffffff;
+	--v-ink: #1d1d1f;
+	--v-sub: #6e6e73;
+	--v-hint: #8a8a8e;
+	--v-line: #e3e4e8;
+	--v-press: #f0f1f4;
+	--v-accent: #2c6fb5; /* tunturijärven sininen */
+	--v-fell: #5c7390;
+	--v-err: #c0392b;
+	color-scheme: light;
+	color: var(--v-ink);
+	background: linear-gradient(180deg, #ffffff 0%, var(--v-bg) 55%, #eef1f5 100%);
+	min-height: 100dvh;
+	position: relative;
+	overflow: hidden;
+	font-family: var(--font-ui);
+}
+
+/* Sivun alla ei näy tummaa taustaa (iOS:n ylivieritys). */
+html:has(.vaalea),
+body:has(.vaalea) {
+	background: #f5f6f8;
+	color-scheme: light;
+}
+
+.vaalea .vaalea-tunturit {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 100%;
+	height: min(40vh, 420px);
+	color: var(--v-fell);
+	pointer-events: none;
+}
+
+.vaalea .vaalea-sisalto {
+	position: relative;
+	min-height: 100dvh;
+}
+
+.vaalea .vaalea-kieli {
+	position: absolute;
+	top: max(0.9rem, env(safe-area-inset-top));
+	right: var(--gutter);
+	z-index: 2;
+}
+
+.vaalea .kieli {
+	color: var(--v-sub);
+}
+
+.vaalea .kieli select {
+	color: var(--v-ink);
+	background: var(--v-card);
+	border-color: var(--v-line);
+}
+
+.vaalea .kieli select:focus-visible {
+	outline-color: var(--v-accent);
+}
+
+/* Yksinkertainen keskitetty sivu (kirjautuminen, kutsu). */
+.vaalea .sivu {
+	min-height: 100dvh;
+	display: grid;
+	place-items: start center;
+	padding: clamp(4rem, 14vh, 8rem) var(--gutter) max(2rem, env(safe-area-inset-bottom));
+}
+
+.vaalea .pino {
+	width: 100%;
+	max-width: 24rem;
+	display: grid;
+	gap: 0.9rem;
+	text-align: center;
+}
+
+.vaalea .icon {
+	color: var(--v-accent);
+	display: grid;
+	place-items: center;
+	margin-bottom: 0.2rem;
+}
+
+.vaalea h1 {
+	margin: 0;
+	font-family: var(--font-ui);
+	font-weight: 700;
+	font-size: clamp(1.7rem, 1.2rem + 2.4vw, 2.2rem);
+	line-height: 1.15;
+	letter-spacing: -0.015em;
+	color: var(--v-ink);
+}
+
+.vaalea .lead {
+	margin: 0;
+	color: var(--v-sub);
+	font-size: 0.98rem;
+	line-height: 1.5;
+}
+
+.vaalea .hint {
+	margin: 0;
+	color: var(--v-hint);
+	font-size: 0.82rem;
+	line-height: 1.45;
+}
+
+.vaalea .err {
+	margin: 0;
+	color: var(--v-err);
+	font-size: 0.86rem;
+}
+
+.vaalea .lomake {
+	display: grid;
+	gap: 0.7rem;
+	text-align: left;
+	margin-top: 0.4rem;
+}
+
+.vaalea .f {
+	display: grid;
+	gap: 0.25rem;
+}
+
+.vaalea .f > span {
+	font-size: 0.8rem;
+	color: var(--v-sub);
+	padding-left: 0.25rem;
+}
+
+.vaalea .big {
+	width: 100%;
+	min-height: 3rem;
+	padding: 0.65rem 0.95rem;
+	border-radius: 12px;
+	border: 1px solid var(--v-line);
+	background: var(--v-card);
+	color: var(--v-ink);
+	font-size: 1.02rem;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+}
+
+.vaalea .big::placeholder {
+	color: #b0b0b5;
+}
+
+.vaalea .big:focus-visible {
+	outline: 2px solid var(--v-accent);
+	outline-offset: 0;
+	border-color: var(--v-accent);
+	border-radius: 12px;
+}
+
+.vaalea .big[readonly] {
+	background: var(--v-press);
+	color: var(--v-sub);
+}
+
+/* Applen ryhmitelty lista: valkoinen pyöristetty lohko, rivit erottimin. */
+.vaalea .choice,
+.vaalea .rows {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	text-align: left;
+	background: var(--v-card);
+	border-radius: 14px;
+	border: 1px solid var(--v-line);
+	overflow: hidden;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.03);
+}
+
+.vaalea .choice li + li,
+.vaalea .rows li + li {
+	border-top: 1px solid var(--v-line);
+}
+
+.vaalea .choice button {
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.8rem;
+	min-height: 3rem;
+	padding: 0.7rem 1rem;
+	border: 0;
+	background: transparent;
+	color: var(--v-ink);
+	font-size: 1rem;
+	cursor: pointer;
+}
+
+.vaalea .choice button:active {
+	background: var(--v-press);
+}
+
+.vaalea .choice .tickmark {
+	color: var(--v-accent);
+	flex: none;
+}
+
+.vaalea .choice .chev {
+	color: #c4c4c8;
+	flex: none;
+}
+
+.vaalea .rows li {
+	display: grid;
+	gap: 0.1rem;
+	padding: 0.65rem 1rem;
+}
+
+.vaalea .rows li strong {
+	font-weight: 600;
+}
+
+.vaalea .rows li span {
+	color: var(--v-sub);
+	font-size: 0.85rem;
+	line-height: 1.4;
+}
+
+.vaalea .check,
+.vaalea .spin {
+	width: 4rem;
+	height: 4rem;
+	border-radius: 999px;
+	display: grid;
+	place-items: center;
+}
+
+.vaalea .check {
+	background: var(--v-accent);
+	color: #fff;
+}
+
+.vaalea .spin {
+	border: 3px solid var(--v-line);
+	border-top-color: var(--v-accent);
+	animation: vaalea-spin 0.9s linear infinite;
+}
+
+@keyframes vaalea-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.vaalea .cta {
+	width: 100%;
+	min-height: 3.1rem;
+	border-radius: 12px;
+	border: 0;
+	background: var(--v-accent);
+	color: #fff;
+	font-weight: 600;
+	font-size: 1.05rem;
+	cursor: pointer;
+	text-decoration: none;
+	display: grid;
+	place-items: center;
+	transition:
+		transform 0.12s,
+		filter 0.12s;
+}
+
+.vaalea .cta:hover {
+	filter: brightness(1.06);
+}
+
+.vaalea .cta:active {
+	transform: scale(0.985);
+}
+
+.vaalea .cta:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.vaalea .cta:focus-visible,
+.vaalea .link:focus-visible {
+	outline: 2px solid var(--v-accent);
+	outline-offset: 3px;
+}
+
+.vaalea .link {
+	background: none;
+	border: 0;
+	color: var(--v-accent);
+	font-weight: 500;
+	font-size: 0.98rem;
+	cursor: pointer;
+	padding: 0.6rem 1rem;
+	justify-self: center;
+}
+
+.vaalea .tai {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	color: var(--v-hint);
+	font-size: 0.82rem;
+	margin: 0.2rem 0;
+}
+
+.vaalea .tai::before,
+.vaalea .tai::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	background: var(--v-line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vaalea .spin {
+		animation: none;
+	}
+}

@@ -1,0 +1,103 @@
+import java.util.Properties
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Rakennusasetukset (valinnaiset, eivät kuulu repoon): -PdeplexConfig=/polku/deplex-mobile.properties
+// tai ympäristömuuttuja DEPLEX_MOBILE_CONFIG. Avaimet:
+//   appId    sovelluksen tunniste (oletus io.github.nrahkko.deplex.mobile). Asennettu sovellus päivittyy vain
+//            samalla tunnisteella ja samalla allekirjoitusavaimella. Sama arvo palvelimelle: DEPLEX_ANDROID_APP_ID.
+//   url      kiinteä palvelinosoite (https://...). Puuttuu = sovellus kysyy osoitteen ensimmäisellä käynnistyksellä.
+//   linkHost palvelimen nimi App Links -linkeille (television QR-koodi avaa sovelluksen); oletus url:n nimi.
+//            Puuttuu = QR-koodi avautuu selaimessa. Palvelimelle myös DEPLEX_ANDROID_CERT_SHA256.
+//   appName  nimi käynnistimessä (oletus Deplex)
+//   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword). Salasanat vain siellä.
+// Yksittäinen avain myös suoraan Gradlelle: -PdeplexAppId=…, -PdeplexUrl=…, -PdeplexLinkHost=…, -PdeplexAppName=…
+fun lueProps(f: File?): Properties = Properties().apply { if (f != null && f.isFile) f.inputStream().use { load(it) } }
+
+val asetukset: Properties = lueProps(
+    ((project.findProperty("deplexConfig") as String?) ?: System.getenv("DEPLEX_MOBILE_CONFIG"))?.let { File(it) }
+)
+
+fun asetus(avain: String, oletus: String): String =
+    (project.findProperty("deplex" + avain.replaceFirstChar { it.uppercase() }) as String?)
+        ?: asetukset.getProperty(avain)?.trim()?.takeIf { it.isNotEmpty() } ?: oletus
+
+val sovellusId = asetus("appId", "io.github.nrahkko.deplex.mobile")
+val palvelin = asetus("url", "").trimEnd('/')
+val linkkiNimi = asetus("linkHost", palvelin.removePrefix("https://").substringBefore('/').substringBefore(':'))
+val sovellusNimi = asetus("appName", "Deplex")
+val signing: Properties = lueProps(asetukset.getProperty("signing")?.trim()?.let { File(it) })
+
+require(palvelin.isEmpty() || palvelin.startsWith("https://")) { "url: vain https-osoite" }
+require(linkkiNimi.matches(Regex("[A-Za-z0-9.-]*"))) { "linkHost: palvelimen nimi ilman skeemaa ja porttia" }
+
+android {
+    namespace = "io.github.nrahkko.deplex.mobile"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = sovellusId
+        minSdk = 26 // Android 8
+        targetSdk = 35
+        versionCode = 8
+        versionName = "0.1.0-alpha.8"
+        buildConfigField("String", "BASE_URL", "\"$palvelin\"")
+        resValue("string", "app_name", sovellusNimi)
+        // Ilman nimeä App Links -suodatin osoittaa varattuun nimeen, jota Android ei koskaan vahvista.
+        manifestPlaceholders["linkHost"] = linkkiNimi.ifEmpty { "app-links.invalid" }
+    }
+
+    signingConfigs {
+        if (signing.getProperty("storeFile") != null) {
+            create("julkaisu") {
+                storeFile = File(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("julkaisu")
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+        freeCompilerArgs += listOf("-opt-in=androidx.media3.common.util.UnstableApi", "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api", "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi")
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+dependencies {
+    val composeBom = platform("androidx.compose:compose-bom:2025.07.00")
+    implementation(composeBom)
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
+    implementation("androidx.media3:media3-ui:1.8.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
+    // alpha.6: musiikki taustalla (MediaSessionService, ilmoituspalkin ja lukitusnäytön ohjaimet).
+    implementation("androidx.media3:media3-session:1.8.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+}

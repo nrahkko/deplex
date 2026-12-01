@@ -1,0 +1,97 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "id": 1,
+      "type": 3,
+      "title": "Deplex",
+      "description": "Self-hosted family media server: movies, shows, music and live TV with profiles, PIN codes and kids' age limits, on top of Jellyfin.",
+      "note": "After deploying, open the address you entered and run the setup wizard. The setup token is in the log of the <b>deplex</b> container (Containers → deplex → Logs, line <code>Setup token</code>). This template runs Jellyfin on the CPU; for GPU transcoding or live TV guides deploy from the repository with an overlay file (docs/install.md).",
+      "categories": [
+        "multimedia"
+      ],
+      "platform": "linux",
+      "logo": "https://raw.githubusercontent.com/nrahkko/deplex/main/web/static/icon-192.png",
+      "repository": {
+        "url": "https://github.com/nrahkko/deplex",
+        "stackfile": "deploy/compose.yaml"
+      },
+      "env": [
+        {
+          "name": "DEPLEX_PUBLIC_URL",
+          "label": "Address",
+          "description": "Optional. Leave empty: the setup wizard asks for it. Example: https://media.example.org."
+        },
+        {
+          "name": "DEPLEX_MEDIA_PATH",
+          "label": "Media folder on the host",
+          "description": "Folder with subfolders such as movies, shows and music. Mounted read-only.",
+          "default": "/srv/media"
+        },
+        {
+          "name": "POSTGRES_PASSWORD",
+          "label": "Database password",
+          "description": "A long random string, e.g. from: openssl rand -hex 24"
+        },
+        {
+          "name": "DEPLEX_LANG",
+          "label": "Language",
+          "select": [
+            {
+              "text": "English",
+              "value": "en",
+              "default": true
+            },
+            {
+              "text": "Suomi",
+              "value": "fi"
+            },
+            {
+              "text": "Davvisámegiella",
+              "value": "se"
+            },
+            {
+              "text": "Svenska",
+              "value": "sv"
+            },
+            {
+              "text": "Norsk bokmål",
+              "value": "nb"
+            },
+            {
+              "text": "Deutsch",
+              "value": "de"
+            },
+            {
+              "text": "中文",
+              "value": "zh"
+            }
+          ]
+        },
+        {
+          "name": "TZ",
+          "label": "Time zone",
+          "description": "For example Europe/Helsinki or America/New_York.",
+          "default": "UTC"
+        },
+        {
+          "name": "DEPLEX_HOME_NETWORKS",
+          "label": "Home networks",
+          "description": "Optional. Your LAN in CIDR form, comma separated, e.g. 192.168.1.0/24.",
+          "default": ""
+        },
+        {
+          "name": "DEPLEX_PORT",
+          "label": "Port on the host",
+          "default": "8080"
+        },
+        {
+          "name": "DEPLEX_VERSION",
+          "label": "Version",
+          "description": "latest = newest release; or a version such as 0.2.0.",
+          "default": "latest"
+        }
+      ]
+    }
+  ]
+}

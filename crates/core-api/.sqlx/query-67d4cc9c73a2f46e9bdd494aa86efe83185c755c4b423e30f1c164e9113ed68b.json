@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update profile set name = $2, avatar_color = $3, max_rating = $4, allowed_libraries = $5,\n                  live_tv = $6, updated_at = now()\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67d4cc9c73a2f46e9bdd494aa86efe83185c755c4b423e30f1c164e9113ed68b"
+}

@@ -1,0 +1,105 @@
+<p align="center"><img src="docs/images/home.webp" alt="Deplex home screen" width="900"></p>
+
+# Deplex
+
+**A self-hosted family media server.** Movies, shows, music and live TV for the whole household, with profiles
+for every family member, an Android TV app and no telemetry. Deplex runs on your own server next to
+[Jellyfin](https://jellyfin.org), which does the heavy lifting (library scanning, transcoding) as an invisible
+engine. Deplex is what the family sees: accounts, profiles, PIN codes, age limits and a calm, fast interface.
+
+The name says what it is for: *de-Plex* your home. Deplex is not affiliated with Plex Inc.
+
+> **Status:** 0.2 pre-release. The code has run a real family's media server since October 2026, but the public
+> packaging is new. Expect rough edges; read [SECURITY.md](SECURITY.md) before exposing it to the internet.
+
+## What you get
+
+- **Profiles like on a streaming service.** Each account has a main profile and as many family profiles as it needs.
+  Kids' profiles have age limits and their own libraries; the main profile is protected by a PIN.
+- **Local accounts out of the box.** Passwords (Argon2id), optional two-factor codes (TOTP) and invite links for
+  family members. Single sign-on through any OpenID Connect provider (Authentik, Keycloak, Pocket ID, Authelia, …)
+  is optional.
+- **A setup wizard.** Language, administrator account, engine check and libraries in about five minutes, on a phone
+  or a computer.
+- **Watching.** Continue watching, My list, next-episode countdown, multiple versions of the same film, subtitle
+  styles and height per profile, subtitle search from OpenSubtitles.com and your own `.srt` files.
+- **Live TV.** M3U and HDHomeRun tuners, XMLTV guide, recordings and series rules (through Jellyfin). Users can add
+  their own M3U channel lists, with a guide from [iptv-org/epg](https://github.com/iptv-org/epg).
+- **On the big screen.** An Android TV app (pairing with a code or QR, automatic updates, kiosk mode for shared
+  TVs), a lightweight app for older Samsung TVs, Chromecast control from the server and AirPlay/Cast from the browser.
+- **On the phone.** An Android app for phones and tablets with downloads for offline viewing, music in the background,
+  passkey sign-in to profiles and *To TV*.
+- **Requests and notifications.** Optional Jellyseerr/Overseerr integration for requests and trailers, and Matrix
+  messages about requests and shared channels.
+- **Your own set of services around the core.** Plugin cards with API keys for whatever you run next to it (Sonarr,
+  Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, and a bridge that lets Sonarr and Radarr update the
+  library the moment a download finishes.
+- **Polish.** Home rows per profile, themes, timeline preview images, an intro before films, audio-language order,
+  audio description tracks, and commercial-break skipping for recordings.
+- **Seven languages:** English, Finnish, North Sámi, Swedish, Norwegian Bokmål, German and Chinese.
+
+<p align="center">
+  <img src="docs/images/setup-phone.webp" alt="Setup wizard on a phone" height="420">
+  <img src="docs/images/profiles.webp" alt="Profile picker" height="420">
+</p>
+<p align="center">
+  <img src="docs/images/title.webp" alt="Title page" width="49%">
+  <img src="docs/images/library.webp" alt="Movie library" width="49%">
+</p>
+
+## Quick start
+
+You need a Linux machine with Docker (x86-64), and a folder with your media in subfolders such as `movies/`,
+`shows/` and `music/`.
+
+**With Portainer:** *Stacks → Add stack → Repository*, URL `https://github.com/nrahkko/deplex`, compose path
+`deploy/compose.yaml`, then add the environment variables below. The [App Template](deploy/portainer-template.json)
+does the same with a form.
+
+**With Docker Compose:**
+
+```sh
+git clone https://github.com/nrahkko/deplex && cd deplex/deploy
+cp .env.example .env        # set DEPLEX_MEDIA_PATH and POSTGRES_PASSWORD
+docker compose up -d
+docker logs deplex 2>&1 | grep "Setup token"
+```
+
+Open `http://<server-ip>:8080`, choose **Get started** and enter the setup token. The wizard asks for your media
+folders, optionally Sonarr, Radarr and Seerr, and the server address (with a short guide to domains, certificates
+and reverse proxies). Everything else is in **Administration → Status**. The full guide,
+including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/install.md).
+
+| Required variable | Example |
+|---|---|
+| `DEPLEX_MEDIA_PATH` | `/srv/media` (mounted read-only) |
+| `POSTGRES_PASSWORD` | a long random string, e.g. from `openssl rand -hex 24` |
+
+## Documentation
+
+| | |
+|---|---|
+| [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
+| [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
+| [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |
+| [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |
+| [Phone app](docs/mobile-app.md) | Installing, pairing, App Links, building your own signed copy |
+| [Development](docs/development.md) | Repository layout, building, tests |
+
+## How it fits together
+
+```
+ browser / Android TV ──► deplex (Rust core + web UI) ──► deplex-jellyfin (engine, no published port)
+                               │
+                               └──► deplex-db (PostgreSQL, internal network only)
+ optional: deplex-epg (own-channel guide), deplex-epg-fi (Finnish guide), your reverse proxy, OIDC, Seerr, Matrix
+```
+
+Only the core talks to Jellyfin: its port is not published and it sits on an internal Docker network, so the family
+never needs a Jellyfin account. Container images are built by GitHub Actions, signed with cosign and come
+with an SBOM: `ghcr.io/nrahkko/deplex`, `deplex-epg`, `deplex-epg-fi`.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). If you run a modified Deplex for other people over a network,
+offer them the source of your version. Third-party notices: [NOTICE](NOTICE).

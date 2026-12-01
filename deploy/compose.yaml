@@ -1,0 +1,210 @@
+# Deplex — self-hosted family media server on top of Jellyfin.
+#
+# Services
+#   deplex           core: accounts, profiles, PIN, web UI, the only client of Jellyfin
+#   deplex-db        PostgreSQL for the core (internal network only)
+#   deplex-jellyfin  Jellyfin as a headless engine (no port published; only the core reaches it)
+#   deplex-epg       optional guide fetcher for your own channels (compose.livetv.yaml, iptv-org/epg)
+#   deplex-epg-fi    optional Finnish guide fetcher (compose.livetv-fi.yaml, tv_grab_fi)
+#   deplex-arr-bridge optional Sonarr/Radarr → Jellyfin bridge (compose.arr.yaml)
+#   deplex-adbreaks  optional commercial-break detection for recordings (compose.adbreaks.yaml)
+#
+# Configure with environment variables (see .env.example and docs/configuration.md). In Portainer:
+#   Stacks → Add stack → Repository → this file (compose path deploy/compose.yaml).
+# Optional parts are overlay files next to this one (Portainer: "Additional paths"; Compose: -f or COMPOSE_FILE):
+#   compose.nvidia.yaml / compose.intel.yaml   hardware transcoding for Jellyfin (pick at most one)
+#   compose.livetv.yaml                         guide for own channels (users' M3U lists; iptv-org/epg sources)
+#   compose.livetv-fi.yaml                      Finnish guide (telkku.com via tv_grab_fi)
+#   compose.traefik.yaml                        publish through an existing Traefik
+#   compose.arr.yaml                            Sonarr/Radarr → Jellyfin library updates (deplex-arr-bridge)
+#   compose.adbreaks.yaml                       commercial-break detection for recordings (deplex-adbreaks)
+# Documentation: docs/install.md, docs/configuration.md, docs/live-tv.md.
+#
+# No fixed subnets: Docker picks free ones so the stack does not collide with other networks.
+
+name: deplex
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-jellyfin: &jellyfin
+  image: jellyfin/jellyfin:${JELLYFIN_VERSION:-12.4.20261026-211555}
+  restart: unless-stopped
+  user: "10002:10002"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: ${DEPLEX_JELLYFIN_MEM:-3g}
+  # ffmpeg transcodes with their threads; 512 leaves plenty of room.
+  pids_limit: 512
+  stop_grace_period: 30s
+  logging: *logging
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8096/health"]
+    interval: 30s
+    timeout: 10s
+    retries: 3
+    start_period: 5m
+  environment:
+    TZ: ${TZ:-UTC}
+  volumes:
+    - deplex-jellyfin-config:/config
+    - deplex-jellyfin-cache:/cache
+    - ${DEPLEX_MEDIA_PATH:?set DEPLEX_MEDIA_PATH to the host folder with your media}:/media:ro
+    - ${DEPLEX_LIVETV_PATH:-deplex-livetv}:/livetv:ro
+    - ${DEPLEX_RECORDINGS_PATH:-deplex-recordings}:/recordings
+  networks:
+    deplex-internal:
+      aliases: [deplex-jellyfin]
+    deplex-egress:
+
+services:
+  deplex:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex:${DEPLEX_VERSION:-latest}
+    container_name: deplex
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 256
+    logging: *logging
+    ports:
+      - "${DEPLEX_PORT:-8080}:8080"
+    environment:
+      TZ: ${TZ:-UTC}
+      # Optional: the setup wizard asks for the address (Settings → Integrations later). Set here to lock it.
+      DEPLEX_PUBLIC_URL: ${DEPLEX_PUBLIC_URL:-}
+      DEPLEX_APP_NAME: ${DEPLEX_APP_NAME:-Deplex}
+      DEPLEX_LANG: ${DEPLEX_LANG:-en}
+      DEPLEX_LOG: ${DEPLEX_LOG:-info}
+      DEPLEX_DATA_DIR: /data
+      DEPLEX_DB_HOST: deplex-db
+      DEPLEX_DB_NAME: deplex
+      DEPLEX_DB_USER: deplex
+      DEPLEX_DB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      DEPLEX_JELLYFIN_URL: http://deplex-jellyfin:8096
+      # Empty = chosen in Settings → Integrations (the GPU overlays set it).
+      DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-}
+      # Libraries: "Name|type|/media/subfolder;…" (types: movies, tvshows, music). Empty = set up in the wizard.
+      DEPLEX_JELLYFIN_LIBRARIES: ${DEPLEX_LIBRARIES:-}
+      # Networks that count as "home" (CIDR, comma separated). Empty = only the Docker host.
+      DEPLEX_HOME_NETWORKS: ${DEPLEX_HOME_NETWORKS:-}
+      # Optional OIDC login (any provider with discovery). Empty = local accounts only.
+      DEPLEX_OIDC_ISSUER: ${DEPLEX_OIDC_ISSUER:-}
+      DEPLEX_OIDC_CLIENT_ID: ${DEPLEX_OIDC_CLIENT_ID:-}
+      DEPLEX_OIDC_CLIENT_SECRET: ${DEPLEX_OIDC_CLIENT_SECRET:-}
+      DEPLEX_OIDC_SCOPES: ${DEPLEX_OIDC_SCOPES:-openid profile email}
+      DEPLEX_ALLOWED_GROUPS: ${DEPLEX_ALLOWED_GROUPS:-}
+      DEPLEX_ADMIN_GROUP: ${DEPLEX_ADMIN_GROUP:-}
+      # Claim with the groups (dotted path allowed, e.g. realm_access.roles for Keycloak).
+      DEPLEX_OIDC_GROUPS_CLAIM: ${DEPLEX_OIDC_GROUPS_CLAIM:-groups}
+      # Container name of a reverse proxy whose X-Real-Ip header is trusted (compose.traefik.yaml sets "traefik").
+      # Empty = no proxy is trusted: the client address is the connection's own address.
+      DEPLEX_PROXY_HOST: ${DEPLEX_PROXY_HOST:-}
+      # Live TV (optional): tuners "Name|m3u|/livetv/file.m3u|streams;…", guide file or URL.
+      DEPLEX_LIVETV_TUNERS: ${DEPLEX_LIVETV_TUNERS:-}
+      DEPLEX_LIVETV_GUIDE: ${DEPLEX_LIVETV_GUIDE:-}
+      DEPLEX_LIVETV_RECORDINGS: ${DEPLEX_LIVETV_TUNERS:+/recordings}
+      # Own channels (users add M3U lists in Live TV). Guide via the deplex-epg container (profile "livetv"):
+      # set DEPLEX_LIVETV_OMAT_OPAS=http://deplex-epg:3000 together with COMPOSE_PROFILES=…,livetv. Empty = no guide.
+      DEPLEX_LIVETV_OMAT: ${DEPLEX_LIVETV_OMAT:-1}
+      DEPLEX_LIVETV_OMAT_OPAS: ${DEPLEX_LIVETV_OMAT_OPAS:-}
+      DEPLEX_LIVETV_OMAT_OPAS_KANAVAT: /livetv-epg/channels.xml
+      # Plugins = cards for your other services: "id|Label|https://url|http://health-url|kaikki|tyyppi=sonarr;…".
+      # An API key is sent with the health check (docs/configuration.md → Plugins): DEPLEX_MODULE_KEY_<ID>.
+      DEPLEX_MODULES: ${DEPLEX_MODULES:-}
+      DEPLEX_MODULE_KEY_SONARR: ${DEPLEX_MODULE_KEY_SONARR:-}
+      DEPLEX_MODULE_KEY_RADARR: ${DEPLEX_MODULE_KEY_RADARR:-}
+      DEPLEX_MODULE_KEY_ROMM: ${DEPLEX_MODULE_KEY_ROMM:-}
+      # Chromecast devices "id|Name|ip|yllapitaja;…" (same LAN as the host required)
+      DEPLEX_CAST_DEVICES: ${DEPLEX_CAST_DEVICES:-}
+      DEPLEX_TV_CAST_ACCESS: ${DEPLEX_TV_CAST_ACCESS:-yllapitaja}
+      # Optional integrations, off while the first variable of each group is empty (docs/configuration.md).
+      DEPLEX_SEERR_URL: ${DEPLEX_SEERR_URL:-}
+      DEPLEX_SEERR_API_KEY: ${DEPLEX_SEERR_API_KEY:-}
+      DEPLEX_SEERR_WISH_USER: ${DEPLEX_SEERR_WISH_USER:-}
+      DEPLEX_SEERR_ADMIN_USER: ${DEPLEX_SEERR_ADMIN_USER:-}
+      DEPLEX_SEERR_PUBLIC_URL: ${DEPLEX_SEERR_PUBLIC_URL:-}
+      DEPLEX_OPENSUBTITLES_USERNAME: ${DEPLEX_OPENSUBTITLES_USERNAME:-}
+      DEPLEX_OPENSUBTITLES_PASSWORD: ${DEPLEX_OPENSUBTITLES_PASSWORD:-}
+      DEPLEX_OPENSUBTITLES_API_KEY: ${DEPLEX_OPENSUBTITLES_API_KEY:-}
+      DEPLEX_MATRIX_URL: ${DEPLEX_MATRIX_URL:-}
+      DEPLEX_MATRIX_SERVER_NAME: ${DEPLEX_MATRIX_SERVER_NAME:-}
+      DEPLEX_MATRIX_TOKEN: ${DEPLEX_MATRIX_TOKEN:-}
+      # Games rows on the home page from RomM (read-only client token: roms.read, platforms.read,
+      # collections.read, assets.read). DEPLEX_ROMM_URL is what the core calls; the public URL opens a game.
+      DEPLEX_ROMM_URL: ${DEPLEX_ROMM_URL:-}
+      DEPLEX_ROMM_PUBLIC_URL: ${DEPLEX_ROMM_PUBLIC_URL:-}
+      DEPLEX_ROMM_TOKEN: ${DEPLEX_ROMM_TOKEN:-}
+      # Timeline preview images (Jellyfin trickplay, generated nightly). "0" also turns them off in Jellyfin.
+      DEPLEX_TRICKPLAY: ${DEPLEX_TRICKPLAY:-1}
+      # Intro videos uploaded by the administrator (Settings → Intro).
+      DEPLEX_ALKUTEEMAT: /data/alkuteemat
+    volumes:
+      - deplex-data:/data
+      - deplex-livetv-epg:/livetv-epg
+    networks:
+      - default
+      - deplex-internal
+    depends_on:
+      deplex-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/deplex", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  deplex-db:
+    image: postgres:${POSTGRES_VERSION:-17-alpine}
+    container_name: deplex-db
+    restart: unless-stopped
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    mem_limit: 256m
+    logging: *logging
+    environment:
+      TZ: ${TZ:-UTC}
+      POSTGRES_DB: deplex
+      POSTGRES_USER: deplex
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - deplex-db:/var/lib/postgresql/data
+    networks:
+      - deplex-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deplex -d deplex"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # The engine. CPU transcoding here; GPUs through an overlay file: compose.nvidia.yaml or compose.intel.yaml.
+  deplex-jellyfin:
+    <<: *jellyfin
+    container_name: deplex-jellyfin
+    cpus: ${DEPLEX_JELLYFIN_CPUS:-4.0}
+
+volumes:
+  deplex-data:
+  deplex-livetv-epg:
+  deplex-db:
+  deplex-jellyfin-config:
+  deplex-jellyfin-cache:
+  deplex-livetv:
+  deplex-recordings:
+
+networks:
+  default:
+  deplex-internal:
+    internal: true
+  deplex-egress:

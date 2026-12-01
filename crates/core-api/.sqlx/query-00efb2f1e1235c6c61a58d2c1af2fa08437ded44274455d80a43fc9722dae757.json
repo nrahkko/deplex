@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into profile (account_id, name, kind) values ($1, $2, 'owner') on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "00efb2f1e1235c6c61a58d2c1af2fa08437ded44274455d80a43fc9722dae757"
+}

@@ -1,0 +1,184 @@
+# Deplex CI: tests and the Android TV build on every push and pull request; container images to GHCR on main
+# and on version tags.
+#
+# Images (linux/amd64):
+#   ghcr.io/<owner>/deplex          core (Dockerfile)
+#   ghcr.io/<owner>/deplex-epg      own-channel guide fetcher (iptv-org/epg wrapper, deploy/livetv/epg)
+#   ghcr.io/<owner>/deplex-epg-fi   Finnish guide (XMLTV tv_grab_fi, deploy/livetv/opas)
+# Tags: `main` + `sha-<short>` from main; `X.Y.Z`, `X.Y`, `X` and `latest` from a tag `vX.Y.Z`
+# (pre-releases such as v0.2.0-beta.1 get only their own tag). Images are signed with cosign (keyless).
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SQLX_OFFLINE: "true"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Rust tests
+        run: cargo test --locked -p core-api -p deplex-teksti
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web check and build
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run build
+
+  audit:
+    # J6: tunnetut haavoittuvuudet riippuvuuksissa. Ohitukset perusteluineen: .cargo/audit.toml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: cargo audit
+        run: cargo audit --deny warnings
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npm audit (ajonaikaiset riippuvuudet)
+        working-directory: web
+        run: npm audit --omit=dev --audit-level=high
+
+  tv:
+    # Android TV app, public build (no fixed server address, unsigned). Own builds use
+    # -PdeplexConfig=<file> with their own application id and signing key; see docs/tv-app.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        working-directory: tv
+        run: ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-tv-unsigned
+          path: tv/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  mobile:
+    # Android phone and tablet app, public build (asks for the server address, unsigned). Own builds use
+    # -PdeplexConfig=<file> with their own application id, App Links host and signing key; see docs/mobile-app.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        working-directory: mobile
+        run: ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-mobile-unsigned
+          path: mobile/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  tizen:
+    # Lightweight UI for older Samsung TVs: ES5 syntax check only (packaging needs Tizen Studio and a Samsung certificate).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ES5 parse
+        run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
+
+  images:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign keyless signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: deplex
+            context: .
+            file: Dockerfile
+          - name: deplex-epg
+            context: deploy/livetv/epg
+            file: deploy/livetv/epg/Dockerfile
+          - name: deplex-epg-fi
+            context: deploy/livetv/opas
+            file: deploy/livetv/opas/Dockerfile
+          - name: deplex-arr-bridge
+            context: deploy/arr-bridge
+            file: deploy/arr-bridge/Dockerfile
+          - name: deplex-adbreaks
+            context: deploy/adbreaks
+            file: deploy/adbreaks/Dockerfile
+          - name: deplex-teksti
+            context: .
+            file: deploy/teksti/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref, '-') }}
+            type=semver,pattern={{major}},enable=${{ !contains(github.ref, '-') }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+          labels: |
+            org.opencontainers.image.licenses=AGPL-3.0-only
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          provenance: true
+          sbom: true
+      - uses: sigstore/cosign-installer@v3
+      - name: Sign image
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update device_pairing set fetched_at = now()\n           where id = $1 and approved_by = $2 and approved_at is not null and fetched_at is null and expires_at > now()\n           returning id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f96336aacc63e3eaac5b5bc3e0b1a5d2cd8057ca38f56ee7a3eb1333d2275eb5"
+}

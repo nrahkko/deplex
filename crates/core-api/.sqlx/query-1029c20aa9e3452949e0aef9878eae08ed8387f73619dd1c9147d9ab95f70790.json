@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into account (id, oidc_sub, display_name, username, email, roles, auth_kind, password_hash, last_login_at)\n           values ($1, $2, $3, $4, $5, $6, 'local', $7, now())\n           returning id, oidc_sub, display_name, email, roles, auth_kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "oidc_sub",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "roles",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "auth_kind",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1029c20aa9e3452949e0aef9878eae08ed8387f73619dd1c9147d9ab95f70790"
+}

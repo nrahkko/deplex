@@ -1,0 +1,37 @@
+# Optional overlay: programme guide for users' own channels (Live TV → My channels → Programme guide).
+# Use together with compose.yaml: docker compose -f compose.yaml -f compose.livetv.yaml up -d
+# Portainer: Stacks → Repository → "Additional paths" → deploy/compose.livetv.yaml. See docs/live-tv.md.
+services:
+  deplex:
+    environment:
+      DEPLEX_LIVETV_OMAT_OPAS: http://deplex-epg:3000
+
+  # Guide for own channels: the official iptv-org/epg grabber with a wrapper. The core writes
+  # channels.xml into the shared deplex-livetv-epg volume; this container fetches guide.xml and serves it on :3000.
+  deplex-epg:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-epg:${DEPLEX_VERSION:-latest}
+    container_name: deplex-epg
+    restart: unless-stopped
+    init: true
+    user: "10003:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 0.5
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - deplex-livetv-epg:/epg/public
+    networks:
+      - deplex-internal
+      - deplex-egress
+    depends_on:
+      - deplex

@@ -1,0 +1,27 @@
+# Optional overlay: publish Deplex through an existing Traefik (network "traefik", entrypoint "websecure").
+# Use together with compose.yaml: docker compose -f compose.yaml -f compose.traefik.yaml up -d
+# Portainer: Stacks → Repository → "Additional paths" → deploy/compose.traefik.yaml.
+services:
+  deplex:
+    ports: !reset []
+    environment:
+      # Trust X-Real-Ip only from this container (Docker DNS name in the shared network).
+      DEPLEX_PROXY_HOST: ${DEPLEX_PROXY_HOST:-traefik}
+    networks:
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${DEPLEX_TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.deplex.rule=Host(`${DEPLEX_HOST:?set DEPLEX_HOST, e.g. media.example.org}`)
+      - traefik.http.routers.deplex.entrypoints=${DEPLEX_TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.deplex.tls=true
+      - traefik.http.routers.deplex.tls.certresolver=${DEPLEX_TRAEFIK_RESOLVER:-letsencrypt}
+      - traefik.http.routers.deplex.middlewares=deplex-ratelimit@docker
+      - traefik.http.routers.deplex.service=deplex
+      - traefik.http.middlewares.deplex-ratelimit.ratelimit.average=100
+      - traefik.http.middlewares.deplex-ratelimit.ratelimit.burst=400
+      - traefik.http.services.deplex.loadbalancer.server.port=8080
+networks:
+  traefik:
+    external: true
+    name: ${DEPLEX_TRAEFIK_NETWORK:-traefik}

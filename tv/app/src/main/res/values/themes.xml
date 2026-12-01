@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.MediaTv" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/yo</item>
+        <item name="android:colorBackground">@color/yo</item>
+    </style>
+    <color name="yo">#FF0C0F14</color>
+</resources>

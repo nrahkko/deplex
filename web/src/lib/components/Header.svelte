@@ -1,0 +1,349 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { del, post } from '$lib/api';
+	import { bugReport } from '$lib/bugreport.svelte';
+	import { catalog } from '$lib/catalog.svelte';
+	import { t } from '$lib/i18n';
+	import { livetv } from '$lib/livetv.svelte';
+	import { music } from '$lib/music.svelte';
+	import { session } from '$lib/session.svelte';
+	import type { Me } from '$lib/types';
+	import Avatar from './Avatar.svelte';
+	import Icon from './Icon.svelte';
+
+	let menuOpen = $state(false);
+	let appsOpen = $state(false);
+	let scrolled = $state(false);
+	let menuEl = $state<HTMLDivElement>();
+	let appsEl = $state<HTMLDivElement>();
+
+	const APP_ICONS: Record<string, string> = { kuvat: 'kuvat', pilvi: 'pilvi', tekoaly: 'tekoaly', pelit: 'pelit', musiikki: 'musiikki', livetv: 'tv' };
+
+	const profile = $derived(session.me?.profile);
+	const path = $derived(page.url.pathname);
+
+	function onScroll() {
+		scrolled = window.scrollY > 24;
+	}
+
+	function onDocClick(e: MouseEvent) {
+		if (menuOpen && menuEl && !menuEl.contains(e.target as Node)) menuOpen = false;
+		if (appsOpen && appsEl && !appsEl.contains(e.target as Node)) appsOpen = false;
+	}
+
+	async function switchProfile() {
+		menuOpen = false;
+		music.stop();
+		const me = await del<Me>('/api/session/profile');
+		catalog.reset();
+		livetv.reset();
+		session.set(me);
+		// Uusi profiili aloittaa kotinäkymästä: sillä ei välttämättä ole pääsyä nykyiseen näkymään.
+		await goto('/', { replaceState: true });
+	}
+
+	function reportBug() {
+		menuOpen = false;
+		bugReport.open('valikko');
+	}
+
+	async function logout() {
+		menuOpen = false;
+		music.stop();
+		try {
+			const r = await post<{ redirect: string }>('/auth/logout');
+			location.href = r.redirect || '/';
+		} catch {
+			location.href = '/';
+		}
+	}
+</script>
+
+<svelte:window onscroll={onScroll} onclick={onDocClick} />
+
+<header class:scrolled>
+	<a class="skip" href="#sisalto" data-nav="ohita">{t.nav.skip}</a>
+	<a class="mark title-font" href="/">{session.appName}</a>
+	<nav aria-label={t.nav.menu}>
+		<a href="/" class:active={path === '/'}>{t.nav.home}</a>
+		{#each catalog.libraries as lib (lib.id)}
+			<a href={`/kirjasto/${lib.id}`} class:active={path === `/kirjasto/${lib.id}`}>{lib.name}</a>
+		{/each}
+		{#if livetv.enabled}
+			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>
+		{/if}
+	</nav>
+	<div class="tools">
+		<a class="icon-btn" href="/haku" aria-label={t.nav.search} class:active={path === '/haku'}><Icon name="search" size="1.35em" /></a>
+		{#if catalog.modules.length}
+			<div class="apps" bind:this={appsEl}>
+				<button
+					type="button"
+					class="icon-btn"
+					class:active={appsOpen}
+					aria-haspopup="menu"
+					aria-expanded={appsOpen}
+					aria-label={t.services.menu}
+					onclick={(e) => {
+						e.stopPropagation();
+						menuOpen = false;
+						appsOpen = !appsOpen;
+					}}
+				>
+					<Icon name="grid" size="1.25em" />
+				</button>
+				{#if appsOpen}
+					<div class="menu" role="menu">
+						<p class="menu-name">{t.services.menu}</p>
+						{#each catalog.modules as m (m.id)}
+							{#if m.reachable === false}
+								<span class="away" role="menuitem" aria-disabled="true" title={m.awayMessage || t.services.homeOnly}>
+									<Icon name={APP_ICONS[m.id] ?? 'grid'} />{m.label}<small>{t.services.homeOnlyShort}</small>
+								</span>
+							{:else}
+								<a role="menuitem" href={m.url} rel="noopener"><Icon name={APP_ICONS[m.id] ?? 'grid'} />{m.label}</a>
+							{/if}
+						{/each}
+					</div>
+				{/if}
+			</div>
+		{/if}
+		{#if profile}
+			<div class="profile" bind:this={menuEl}>
+				<button
+					type="button"
+					class="who"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					aria-label={`${profile.name}, ${t.nav.menu}`}
+					onclick={(e) => {
+						e.stopPropagation();
+						appsOpen = false;
+						menuOpen = !menuOpen;
+					}}
+				>
+					<Avatar name={profile.name} color={profile.avatarColor} image={profile.avatar} size="2.3rem" />
+				</button>
+				{#if menuOpen}
+					<div class="menu" role="menu">
+						<p class="menu-name">{profile.name}</p>
+						<button role="menuitem" type="button" class="bug" onclick={reportBug} title={t.bug.button}><Icon name="bug" />{t.bug.button}</button>
+						<a role="menuitem" href="/asetukset" onclick={() => (menuOpen = false)}><Icon name="settings" />{t.nav.settings}</a>
+						<!-- beta.59: ylläpito omana näkymänään (ylläpitäjän pääprofiili). -->
+						{#if session.me?.account.isAdmin && session.me.kind !== 'laite' && session.me.profile?.kind === 'owner'}
+							<a role="menuitem" href="/yllapito" onclick={() => (menuOpen = false)} data-valikko-yllapito><Icon name="grid" />{t.asetukset.yllapito}</a>
+						{/if}
+						<button role="menuitem" type="button" onclick={switchProfile}><Icon name="user" />{t.nav.switchProfile}</button>
+						<button role="menuitem" type="button" onclick={logout}><Icon name="logout" />{t.nav.logout}</button>
+					</div>
+				{/if}
+			</div>
+		{/if}
+	</div>
+</header>
+
+<style>
+	header {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		display: flex;
+		align-items: center;
+		gap: clamp(1rem, 2.4vw, 2.6rem);
+		height: 4.2rem;
+		padding: 0 var(--gutter);
+		margin-bottom: -4.2rem;
+		background: linear-gradient(180deg, color-mix(in oklab, var(--night-0) 78%, transparent), transparent);
+		transition: background 0.25s var(--ease), box-shadow 0.25s var(--ease);
+	}
+
+	header.scrolled {
+		background: color-mix(in oklab, var(--night-0) 92%, transparent);
+		box-shadow: 0 1px 0 var(--line);
+		backdrop-filter: blur(10px);
+	}
+
+	.skip {
+		position: absolute;
+		left: -999px;
+	}
+
+	.skip:focus-visible {
+		left: var(--gutter);
+		top: 0.6rem;
+		padding: 0.4rem 0.8rem;
+		background: var(--sun);
+		color: var(--sun-ink);
+	}
+
+	.mark {
+		font-size: var(--fs-xl);
+		font-weight: 600;
+		letter-spacing: -0.015em;
+		flex: none;
+		border-radius: 4px;
+	}
+
+	nav {
+		display: flex;
+		gap: clamp(0.9rem, 1.8vw, 1.8rem);
+		overflow-x: auto;
+		scrollbar-width: none;
+		min-width: 0;
+		padding: 0.3rem;
+	}
+
+	nav::-webkit-scrollbar {
+		display: none;
+	}
+
+	nav a {
+		position: relative;
+		white-space: nowrap;
+		color: var(--frost);
+		font-weight: 550;
+		padding: 0.25rem 0;
+		border-radius: 4px;
+	}
+
+	nav a:hover,
+	nav a.active {
+		color: var(--snow);
+	}
+
+	nav a.active::after {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: -0.15rem;
+		height: 2px;
+		border-radius: 2px;
+		background: var(--sun);
+	}
+
+	.tools {
+		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex: none;
+	}
+
+	.icon-btn {
+		display: grid;
+		place-items: center;
+		width: 2.6rem;
+		height: 2.6rem;
+		border: 0;
+		padding: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: 50%;
+		color: var(--frost);
+	}
+
+	.icon-btn:hover,
+	.icon-btn.active {
+		color: var(--snow);
+		background: var(--night-2);
+	}
+
+	.profile,
+	.apps {
+		position: relative;
+	}
+
+	.who {
+		border: 0;
+		padding: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: 50%;
+		display: grid;
+	}
+
+	.who:focus-visible {
+		border-radius: 50%;
+	}
+
+	.menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 0.6rem);
+		min-width: 14rem;
+		display: grid;
+		padding: 0.4rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: var(--night-2);
+		box-shadow: var(--shadow);
+	}
+
+	.menu-name {
+		padding: 0.5rem 0.75rem 0.6rem;
+		color: var(--frost);
+		font-size: var(--fs-s);
+		border-bottom: 1px solid var(--line);
+		margin-bottom: 0.3rem;
+	}
+
+	.menu a,
+	.menu button {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0.6rem 0.75rem;
+		border: 0;
+		border-radius: 6px;
+		background: none;
+		text-align: left;
+		cursor: pointer;
+		font-size: var(--fs-m);
+	}
+
+	.menu a:hover,
+	.menu button:hover {
+		background: var(--night-3);
+	}
+
+	/* Kotiverkon palvelu kodin ulkopuolella: ei linkkiä (26.10.2026). */
+	.menu .away {
+		display: flex;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0.6rem 0.75rem;
+		font-size: var(--fs-m);
+		color: var(--frost);
+		cursor: default;
+	}
+
+	.menu .away small {
+		margin-left: auto;
+		padding-left: 0.8rem;
+		font-size: var(--fs-s);
+		color: var(--mist);
+	}
+
+	/* Vikailmoitus ylimpänä, erotettuna muista kohdista. */
+	.menu .bug {
+		margin-bottom: 0.3rem;
+		border-bottom: 1px solid var(--line);
+		border-radius: 6px 6px 0 0;
+		color: var(--snow);
+	}
+
+	.menu .bug :global(svg) {
+		color: var(--sun);
+	}
+
+	@media (max-width: 720px) {
+		header {
+			gap: 0.9rem;
+		}
+		.mark {
+			font-size: var(--fs-l);
+		}
+	}
+</style>

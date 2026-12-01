@@ -1,0 +1,958 @@
+//! Toistopäätös ja toiston raportointi.
+//!
+//! Selain kertoo, mitä se osaa toistaa; ydin muodostaa siitä Jellyfinin
+//! laiteprofiilin. Jellyfin päättää suoran toiston, uudelleenpaketoinnin tai
+//! transkoodauksen, ja ydin antaa selaimelle lyhytikäisen allekirjoitetun
+//! osoitteen, joka ei paljasta Jellyfinin tunnistetta.
+
+use axum::{
+    Json,
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use reqwest::Method;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::{
+    auth::session::Viewer,
+    error::{AppError, AppResult},
+    media::{call, check_id},
+    state::AppState,
+};
+
+/// Allekirjoitettu striimiosoite on voimassa kahdeksan tuntia.
+const STREAM_TTL_SECS: i64 = 8 * 3600;
+const DEFAULT_MAX_BITRATE: i64 = 120_000_000;
+/// Suoran toiston (tiedosto sellaisenaan) yläraja, kun laatua ei rajata.
+const UNLIMITED_STATIC_BITRATE: i64 = 200_000_000;
+
+/// Kodin ulkopuolelta tulevan toiston oletusraja (beta.14). Mitattu 28.10.2026:
+/// Thor (4K HDR, 49 Mbit/s) muunnettiin lähteen nopeuteen 51,7 Mbit/s, ja kodin
+/// yhteydestä mahtui ulos enintään 47 Mbit/s, joten toisto pätki. Päätös tehdään
+/// palvelimella, joten raja koskee myös TV-sovellusta.
+pub const REMOTE_MAX_BITRATE: i64 = 8_000_000;
+const P720_MAX_BITRATE: i64 = 4_000_000;
+
+/// Toiston laatuvalinta. Selain tallentaa valinnan laitteelle; TV-sovellus ei
+/// lähetä sitä, jolloin käytetään automaattista.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Quality {
+    /// Kotiverkossa ja meshissä alkuperäinen, muualla 1080p ja 8 Mbit/s.
+    #[default]
+    Auto,
+    Original,
+    P1080,
+    P720,
+}
+
+impl Quality {
+    pub fn parse(s: Option<&str>) -> Quality {
+        match s.map(str::trim) {
+            Some("original") => Quality::Original,
+            Some("1080p") => Quality::P1080,
+            Some("720p") => Quality::P720,
+            _ => Quality::Auto,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Quality::Auto => "auto",
+            Quality::Original => "original",
+            Quality::P1080 => "1080p",
+            Quality::P720 => "720p",
+        }
+    }
+}
+
+/// Toistolle sovellettava raja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limit {
+    pub max_bitrate: i64,
+    /// Muunnetun kuvan enimmäiskoko (leveys, korkeus). Ei koske kuvaa, joka
+    /// kulkee muuntamatta (suora toisto tai uudelleenpaketointi).
+    pub max_size: Option<(u32, u32)>,
+    /// Suoran toiston yläraja (Jellyfinin `MaxStaticBitrate`).
+    pub max_static_bitrate: i64,
+    /// Käyttöliittymälle: mikä taso on käytössä (`original`, `1080p`, `720p`).
+    pub label: &'static str,
+}
+
+/// Laatuvalinnasta, sijainnista ja asiakkaan omasta ylärajasta toiston raja.
+pub fn limit(q: Quality, at_home: bool, client_max: Option<i64>) -> Limit {
+    let (max, size, label) = match q {
+        Quality::Original => (DEFAULT_MAX_BITRATE, None, "original"),
+        Quality::Auto if at_home => (DEFAULT_MAX_BITRATE, None, "original"),
+        Quality::Auto | Quality::P1080 => (REMOTE_MAX_BITRATE, Some((1920, 1080)), "1080p"),
+        Quality::P720 => (P720_MAX_BITRATE, Some((1280, 720)), "720p"),
+    };
+    let max_bitrate = client_max.map_or(max, |c| c.min(max)).clamp(500_000, 200_000_000);
+    let max_static_bitrate = if size.is_some() || max_bitrate < DEFAULT_MAX_BITRATE { max_bitrate } else { UNLIMITED_STATIC_BITRATE };
+    Limit { max_bitrate, max_size: size, max_static_bitrate, label }
+}
+
+/// Pakottaako jokin Jellyfinin syy kuvan muuntamisen. Pelkkä säiliö, ääni tai tekstitys ei:
+/// silloin Jellyfin kopioi kuvan, ja kokoraja pakottaisi turhan muunnoksen (28.10.2026
+/// tuotannossa: Doctor Strange iPhonella `ContainerNotSupported,AudioChannelsNotSupported`,
+/// HEVC 6,1 Mbit/s mahtuu rajaan sellaisenaan).
+pub fn video_must_transcode(reasons: &[&str]) -> bool {
+    reasons.iter().any(|r| {
+        r.starts_with("Video")
+            || matches!(
+                *r,
+                "ContainerBitrateExceedsLimit"
+                    | "RefFramesNotSupported"
+                    | "AnamorphicVideoNotSupported"
+                    | "InterlacedVideoNotSupported"
+                    | "UnknownVideoStreamInfo"
+                    | "DirectPlayError"
+            )
+    })
+}
+
+/// Lisää muunnososoitteeseen kuvan enimmäiskoon, ellei se ole jo mukana.
+/// Jellyfin skaalaa kuvan vain, jos osoite sitä pyytää (28.10.2026: 4K-lähde
+/// muunnettiin 4K-kokoisena puhelimelle).
+pub fn with_max_size(rest: &str, size: (u32, u32)) -> String {
+    let lower = rest.to_ascii_lowercase();
+    if lower.contains("maxwidth=") || lower.contains("maxheight=") {
+        return rest.to_string();
+    }
+    let sep = if rest.contains('?') { '&' } else { '?' };
+    format!("{rest}{sep}MaxWidth={}&MaxHeight={}", size.0, size.1)
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Caps {
+    pub hevc: bool,
+    pub av1: bool,
+    pub vp9: bool,
+    pub mkv: bool,
+    pub webm: bool,
+    pub ac3: bool,
+    pub eac3: bool,
+    pub opus: bool,
+    pub flac: bool,
+    pub hls_native: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartBody {
+    #[serde(default)]
+    caps: Caps,
+    media_source_id: Option<String>,
+    audio_index: Option<i32>,
+    subtitle_index: Option<i32>,
+    start_ticks: Option<i64>,
+    max_bitrate: Option<i64>,
+    /// `auto` (oletus), `original`, `1080p` tai `720p`.
+    quality: Option<String>,
+    /// beta.33: laitteen oletuslaatu kotona ja kodin ulkopuolella (Asetukset → Mediasoitin); ydin
+    /// valitsee sijainnin mukaan. Soittimessa juuri valittu `quality` menee näiden edelle.
+    quality_home: Option<String>,
+    quality_away: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct StreamClaims {
+    /// istunto
+    pub s: Uuid,
+    /// profiili
+    pub p: Uuid,
+    /// Jellyfin-kohde (pienillä kirjaimilla, ilman väliviivoja)
+    pub i: String,
+    /// vanhenee (unix-aika)
+    pub e: i64,
+    /// Läpivietävän suoran lähetyksen lähde (vain `ext/`-polut, suora TV).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub u: Option<String>,
+    /// Cast-istunto: televisio toistaa osoitetta tämän istunnon ajan riippumatta
+    /// siitä, mitä selaimessa tehdään (profiilin vaihto ei katkaise toistoa).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub c: Option<Uuid>,
+}
+
+/// Allekirjoituksen lisätiedot: läpivienti tai cast-istunto.
+#[derive(Default)]
+pub struct StreamExtra {
+    pub upstream: Option<String>,
+    pub cast: Option<Uuid>,
+}
+
+pub fn normalize_id(id: &str) -> String {
+    id.replace('-', "").to_ascii_lowercase()
+}
+
+/// `/stream/v1.<payload>.<mac>/<polku>`: allekirjoitus on polussa, joten HLS-
+/// soittolistojen suhteelliset osoitteet perivät sen ilman evästettä.
+pub fn sign_stream(state: &AppState, v: &Viewer, item_id: &str, rest: &str) -> String {
+    sign_stream_with(state, v, item_id, rest, StreamExtra::default())
+}
+
+pub fn sign_stream_with(state: &AppState, v: &Viewer, item_id: &str, rest: &str, extra: StreamExtra) -> String {
+    let claims = StreamClaims {
+        s: v.auth.session.id,
+        p: v.profile.id,
+        i: normalize_id(item_id),
+        e: OffsetDateTime::now_utc().unix_timestamp() + STREAM_TTL_SECS,
+        u: extra.upstream,
+        // beta.23: etätoisto sitoo osoitteen etätoistoon (kuten Chromecastin cast-istunto).
+        c: extra.cast.or(v.etatoisto),
+    };
+    sign_claims(state, &claims, rest)
+}
+
+pub fn sign_claims(state: &AppState, claims: &StreamClaims, rest: &str) -> String {
+    let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).expect("väitteet ovat JSONia"));
+    let mac = URL_SAFE_NO_PAD.encode(state.keys.sign_stream(payload.as_bytes()));
+    format!("/stream/v1.{payload}.{mac}/{}", rest.trim_start_matches('/'))
+}
+
+pub fn stream_ttl_secs() -> i64 {
+    STREAM_TTL_SECS
+}
+
+pub fn verify_stream_token(state: &AppState, token: &str) -> Option<StreamClaims> {
+    let rest = token.strip_prefix("v1.")?;
+    let (payload, mac) = rest.split_once('.')?;
+    let mac = URL_SAFE_NO_PAD.decode(mac).ok()?;
+    if !state.keys.verify_stream(payload.as_bytes(), &mac) {
+        return None;
+    }
+    let claims: StreamClaims = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(payload).ok()?).ok()?;
+    if claims.e < OffsetDateTime::now_utc().unix_timestamp() {
+        return None;
+    }
+    Some(claims)
+}
+
+/// Poistaa Jellyfinin tunnisteen kyselyparametreista.
+pub fn strip_secrets(query: &str) -> String {
+    let pairs = url::form_urlencoded::parse(query.as_bytes()).filter(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        !matches!(k.as_str(), "api_key" | "apikey" | "x-emby-token" | "x-mediabrowser-token" | "token")
+    });
+    url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish()
+}
+
+/// Jellyfinin osoitteesta (`/videos/<id>/master.m3u8?...` tai `/audio/<id>/stream.mp3?...`)
+/// polku kohteen alta. Jellyfin 12 kirjoittaa tunnisteen väliviivallisena GUIDina,
+/// aiemmat ilman; molemmat kelpaavat, ja tulos käyttää aina väliviivatonta muotoa.
+pub fn rest_after_item(url: &str, item_id: &str) -> Option<String> {
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let lower = path.to_ascii_lowercase();
+    let (kind, start) = ["videos", "audio"]
+        .iter()
+        .filter_map(|k| lower.find(&format!("/{k}/")).map(|i| (*k, i + k.len() + 2)))
+        .min_by_key(|(_, i)| *i)?;
+    let (id_part, tail) = path.get(start..)?.split_once('/')?;
+    let id = normalize_id(item_id);
+    if normalize_id(id_part) != id || tail.is_empty() {
+        return None;
+    }
+    let query = strip_secrets(query);
+    Some(if query.is_empty() { format!("{kind}/{id}/{tail}") } else { format!("{kind}/{id}/{tail}?{query}") })
+}
+
+/// Laiteprofiilin rajat ja muunnostavat.
+#[derive(Debug, Clone, Copy)]
+pub struct ProfileOpts {
+    pub max_bitrate: i64,
+    pub max_static_bitrate: i64,
+    /// HEVC:tä osaava laite saa HEVC-kuvan HLS:ssä muuntamatta (vain uudelleenpaketointi).
+    /// Suora TV käyttää yhä pelkkiä H.264-ts-paloja.
+    pub hevc_hls: bool,
+    /// HEVC-palat fMP4:nä (selain: Safari vaatii fMP4:n HEVC:lle). TV-sovellus saa ts-palat:
+    /// Jellyfin kirjoittaa alusta alkavan muunnoksen ensimmäiseen fMP4-palaan negatiivisen
+    /// äänen `tfdt`:n (AAC:n alkuviive, `-avoid_negative_ts disabled`), ja Media3 kaatuu siihen
+    /// (`Top bit not zero: -2048`, Itse ilkimys Philipsillä 29.10. ja 31.10.2026).
+    pub fmp4: bool,
+}
+
+/// Suoran TV:n ja vanhojen kutsujen profiili: ts-palat, ei suoran toiston rajaa.
+pub fn device_profile(c: &Caps, max_bitrate: i64) -> Value {
+    device_profile_with(c, &ProfileOpts { max_bitrate, max_static_bitrate: UNLIMITED_STATIC_BITRATE, hevc_hls: false, fmp4: false })
+}
+
+pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
+    let max_bitrate = o.max_bitrate;
+    let mut video = vec!["h264"];
+    if c.hevc {
+        video.push("hevc");
+    }
+    if c.av1 {
+        video.push("av1");
+    }
+    if c.vp9 {
+        video.push("vp9");
+    }
+    let mut audio = vec!["aac", "mp3"];
+    if c.opus {
+        audio.push("opus");
+    }
+    if c.flac {
+        audio.push("flac");
+    }
+    if c.ac3 {
+        audio.push("ac3");
+    }
+    if c.eac3 {
+        audio.push("eac3");
+    }
+    let v = video.join(",");
+    let a = audio.join(",");
+    let mut direct = vec![json!({ "Container": "mp4,m4v,mov", "Type": "Video", "VideoCodec": v, "AudioCodec": a })];
+    if c.mkv {
+        direct.push(json!({ "Container": "mkv", "Type": "Video", "VideoCodec": v, "AudioCodec": a }));
+    }
+    if c.webm {
+        direct.push(json!({ "Container": "webm", "Type": "Video", "VideoCodec": "vp8,vp9,av1", "AudioCodec": "vorbis,opus" }));
+    }
+    // Musiikki: mitä selain toistaa sellaisenaan. Muut (esim. ALAC, WMA) muunnetaan mp3:ksi.
+    direct.push(json!({ "Container": "mp3", "Type": "Audio", "AudioCodec": "mp3" }));
+    direct.push(json!({ "Container": "aac,m4a,m4b,mp4,mov", "Type": "Audio", "AudioCodec": "aac" }));
+    direct.push(json!({ "Container": "wav", "Type": "Audio" }));
+    if c.flac {
+        direct.push(json!({ "Container": "flac", "Type": "Audio", "AudioCodec": "flac" }));
+    }
+    if c.opus {
+        direct.push(json!({ "Container": "ogg,oga,opus,webm,webma", "Type": "Audio", "AudioCodec": "opus,vorbis" }));
+    }
+    let subtitle_profiles = json!([
+        { "Format": "vtt", "Method": "External" },
+        { "Format": "pgssub", "Method": "Encode" },
+        { "Format": "pgs", "Method": "Encode" },
+        { "Format": "dvdsub", "Method": "Encode" },
+        { "Format": "dvbsub", "Method": "Encode" },
+        { "Format": "vobsub", "Method": "Encode" },
+        { "Format": "sub", "Method": "Encode" }
+    ]);
+    // Jellyfin käyttää ensimmäistä sopivaa videon muunnosprofiilia. HEVC:tä osaavalle
+    // laitteelle fMP4-palat: HEVC-kuva saa kulkea muuntamatta (Doctor Strange 6,1 Mbit/s
+    // muunnettiin 28.10.2026 turhaan H.264:ksi 12,1 Mbit/s:iin). Muunnettaessa kohde on
+    // H.264 (h264 ensin; palvelin ei koodaa HEVC:tä, AllowHevcEncoding = false).
+    let mut transcoding = Vec::new();
+    if o.hevc_hls && c.hevc {
+        transcoding.push(json!({
+            "Container": if o.fmp4 { "mp4" } else { "ts" }, "Type": "Video", "VideoCodec": "h264,hevc", "AudioCodec": "aac",
+            "Protocol": "hls", "Context": "Streaming", "MaxAudioChannels": "2",
+            "MinSegments": 1, "BreakOnNonKeyFrames": true
+        }));
+    }
+    transcoding.push(json!({
+        "Container": "ts", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac",
+        "Protocol": "hls", "Context": "Streaming", "MaxAudioChannels": "2",
+        "MinSegments": 1, "BreakOnNonKeyFrames": true
+    }));
+    transcoding.push(json!({ "Container": "mp3", "Type": "Audio", "AudioCodec": "mp3", "Protocol": "http", "Context": "Streaming", "MaxAudioChannels": "2" }));
+    json!({
+        "Name": "Deplex selain",
+        "MaxStreamingBitrate": max_bitrate,
+        "MaxStaticBitrate": o.max_static_bitrate,
+        "MusicStreamingTranscodingBitrate": 384_000,
+        "DirectPlayProfiles": direct,
+        "TranscodingProfiles": transcoding,
+        "ContainerProfiles": [],
+        "CodecProfiles": [
+            {
+                "Type": "Video", "Codec": "h264",
+                "Conditions": [
+                    { "Condition": "EqualsAny", "Property": "VideoProfile", "Value": "high|main|baseline|constrained baseline", "IsRequired": false },
+                    { "Condition": "LessThanEqual", "Property": "VideoLevel", "Value": "52", "IsRequired": false },
+                    { "Condition": "LessThanEqual", "Property": "VideoBitDepth", "Value": "8", "IsRequired": false }
+                ]
+            },
+            {
+                "Type": "Video", "Codec": "hevc",
+                "Conditions": [
+                    { "Condition": "EqualsAny", "Property": "VideoProfile", "Value": "main|main 10", "IsRequired": false }
+                ]
+            }
+        ],
+        "SubtitleProfiles": subtitle_profiles
+    })
+}
+
+/// beta.43.3: ääniraidan laji raidan otsikosta. Jellyfin ei välitä MKV:n `visual_impaired`/`commentary`-lippuja,
+/// mutta julkaisut nimeävät raidat ("Descriptive", "Audio Description", "Commentary"; suomeksi "kuvailutulkkaus").
+/// `main` = tavallinen ääniraita.
+pub fn audio_kind(s: &Value) -> &'static str {
+    let t = format!("{} {}", s["Title"].as_str().unwrap_or(""), s["DisplayTitle"].as_str().unwrap_or("")).to_lowercase();
+    let words: Vec<&str> = t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    const DESC: [&str; 9] = ["descriptive", "described", "kuvailutulkkaus", "kuvailutulkattu", "syntolkning", "synstolkning", "audiodeskription", "audiodescription", "audiodescripción"];
+    if words.iter().any(|w| DESC.contains(w))
+        || t.contains("audio description")
+        || t.contains("audio-description")
+        || t.contains("hörfilm")
+        // "AD" vain raidan omassa otsikossa ("English AD"), ei Jellyfinin koostamassa nimessä.
+        || s["Title"].as_str().is_some_and(|x| x.split(|c: char| !c.is_alphanumeric()).any(|w| w == "AD"))
+    {
+        return "descriptive";
+    }
+    if words.iter().any(|w| matches!(*w, "commentary" | "kommentaari" | "kommentaariraita" | "kommentar" | "commentaire" | "comentario")) {
+        return "commentary";
+    }
+    "main"
+}
+
+/// beta.43.3: oletusraidaksi ei valita kuvailutulkkausta eikä kommenttiraitaa, jos samalla kielellä on tavallinen
+/// raita. `base` = Jellyfinin tai tiedoston oletus. Palauttaa valittavan raidan indeksin.
+pub fn better_default(audio: &[&Value], base: Option<i64>) -> Option<i64> {
+    let b = audio.iter().find(|s| s["Index"].as_i64() == base).or(audio.first())?;
+    if audio_kind(b) == "main" {
+        return b["Index"].as_i64();
+    }
+    let lang = b["Language"].as_str();
+    audio
+        .iter()
+        .find(|s| audio_kind(s) == "main" && s["Language"].as_str() == lang)
+        .or_else(|| if lang.is_none() { audio.iter().find(|s| audio_kind(s) == "main") } else { None })
+        .and_then(|s| s["Index"].as_i64())
+        .or_else(|| b["Index"].as_i64())
+}
+
+/// beta.43.4: kielikoodien vertailu. Jellyfin antaa yleensä ISO 639-2/T -koodin (`fin`), mutta tiedostoissa on myös
+/// kaksikirjaimisia (`fi`) ja bibliografisia (`ger`, `fre`, `chi`, `dut`) koodeja.
+pub fn kielikoodi(l: &str) -> String {
+    let l = l.trim().to_ascii_lowercase();
+    let t = match l.as_str() {
+        "fi" => "fin",
+        "se" => "sme",
+        "sv" => "swe",
+        "no" | "nb" | "nob" | "nn" | "nno" => "nor",
+        "da" => "dan",
+        "is" | "ice" => "isl",
+        "en" => "eng",
+        "de" | "ger" => "deu",
+        "fr" | "fre" => "fra",
+        "es" => "spa",
+        "it" => "ita",
+        "pt" => "por",
+        "ru" => "rus",
+        "pl" => "pol",
+        "et" => "est",
+        "nl" | "dut" => "nld",
+        "ja" => "jpn",
+        "ko" => "kor",
+        "zh" | "chi" | "cmn" => "zho",
+        "hi" => "hin",
+        "th" => "tha",
+        "tr" => "tur",
+        "ar" => "ara",
+        _ => return l,
+    };
+    t.to_string()
+}
+
+pub fn sama_kieli(a: &str, b: &str) -> bool {
+    kielikoodi(a) == kielikoodi(b)
+}
+
+/// beta.43.4: ensimmäinen tavallinen raita kielijärjestyksessä; ei osumaa → `better_default` (tiedoston oletus,
+/// kuvailutulkkaus ohitetaan saman kielen tavallisen raidan hyväksi).
+pub fn valitse_raita(audio: &[&Value], kielet: &[String], file_default: Option<i64>) -> Option<i64> {
+    for k in kielet {
+        let osuma = audio.iter().find(|s| audio_kind(s) == "main" && s["Language"].as_str().is_some_and(|l| sama_kieli(k, l)));
+        if let Some(s) = osuma {
+            return s["Index"].as_i64();
+        }
+    }
+    better_default(audio, file_default)
+}
+
+pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<Value>, Vec<Value>) {
+    let streams = src.get("MediaStreams").and_then(Value::as_array).cloned().unwrap_or_default();
+    let audio = streams
+        .iter()
+        .filter(|s| s["Type"] == "Audio")
+        .map(|s| {
+            json!({
+                "index": s.get("Index"),
+                "language": s.get("Language"),
+                "title": s.get("DisplayTitle"),
+                "codec": s.get("Codec"),
+                "channels": s.get("Channels"),
+                "isDefault": s.get("IsDefault"),
+                "kind": audio_kind(s),
+            })
+        })
+        .collect();
+    let fps = crate::microdvd::video_fps_milli(&streams);
+    let subtitles = streams
+        .iter()
+        .filter(|s| s["Type"] == "Subtitle")
+        .filter_map(|s| {
+            let method = s["DeliveryMethod"].as_str().unwrap_or("");
+            let (kind, url) = match method {
+                "External" => {
+                    let rest = subtitle_rest(s, item_id, fps)?;
+                    ("text", json!(sign_stream(state, v, item_id, &rest)))
+                }
+                "Encode" => ("burn", Value::Null),
+                _ => return None,
+            };
+            Some(json!({
+                "index": s.get("Index"),
+                "language": s.get("Language"),
+                "title": s.get("DisplayTitle"),
+                "isDefault": s.get("IsDefault"),
+                "isForced": s.get("IsForced"),
+                "kind": kind,
+                "url": url,
+            }))
+        })
+        .collect();
+    (audio, subtitles)
+}
+
+/// Ulkoisen tekstityksen osoite kohteen jälkeen. MicroDVD (`.sub`) ohjataan ytimen
+/// omaan muunnokseen, koska Jellyfin ei osaa muuntaa sitä WebVTT:ksi.
+pub fn subtitle_rest(s: &Value, item_id: &str, fps_milli: u32) -> Option<String> {
+    let rest = rest_after_item(s["DeliveryUrl"].as_str()?, item_id)?;
+    if crate::microdvd::is_microdvd(s["Codec"].as_str().unwrap_or("")) {
+        return crate::microdvd::delivery_rest(&rest, fps_milli);
+    }
+    Some(rest)
+}
+
+pub async fn start(
+    State(state): State<AppState>,
+    v: Viewer,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(b): Json<StartBody>,
+) -> AppResult<Json<Value>> {
+    check_id(&id)?;
+    let at_home = crate::modules::at_home(&headers, &state.cfg.home_networks);
+    // Soittimessa tällä kertaa valittu laatu ensin, sitten laitteen oletus sijainnin mukaan (beta.33).
+    let quality = Quality::parse(b.quality.as_deref().or(if at_home { b.quality_home.as_deref() } else { b.quality_away.as_deref() }));
+    let lim = limit(quality, at_home, b.max_bitrate);
+    let max_bitrate = lim.max_bitrate;
+    let opts = ProfileOpts { max_bitrate, max_static_bitrate: lim.max_static_bitrate, hevc_hls: true, fmp4: !v.auth.is_device() };
+    let mut body = json!({
+        "UserId": v.jf.user_id,
+        "DeviceProfile": device_profile_with(&b.caps, &opts),
+        "MaxStreamingBitrate": max_bitrate,
+        "StartTimeTicks": b.start_ticks.unwrap_or(0).max(0),
+        "EnableDirectPlay": true,
+        "EnableDirectStream": true,
+        "EnableTranscoding": true,
+        "AllowVideoStreamCopy": true,
+        "AllowAudioStreamCopy": true,
+        "AutoOpenLiveStream": true,
+        "AlwaysBurnInSubtitleWhenTranscoding": false,
+    });
+    if let Some(ms) = &b.media_source_id {
+        check_id(ms)?;
+        body["MediaSourceId"] = json!(ms);
+    }
+    if let Some(a) = b.audio_index {
+        body["AudioStreamIndex"] = json!(a);
+    }
+    if let Some(s) = b.subtitle_index {
+        body["SubtitleStreamIndex"] = json!(s);
+    }
+    let q = [("userId", v.jf.user_id.clone())];
+    // Kohteen tyyppi ratkaisee osoitteen: Jellyfin tarjoaa musiikin polusta /Audio, videot /Videos.
+    let item_path = format!("/Items/{id}");
+    let info_path = format!("/Items/{id}/PlaybackInfo");
+    let (item, first) = tokio::join!(
+        call(&state, &v, Method::GET, &item_path, &q, None),
+        call(&state, &v, Method::POST, &info_path, &q, Some(&body)),
+    );
+    let is_audio = item?.get("MediaType").and_then(Value::as_str) == Some("Audio");
+    let first = first?;
+
+    // beta.33: profiilin ääniraidan kieli (Asetukset → Mediasoitin). Jellyfin valitsee oletusraidan
+    // asetuksen mukaan, mutta suoraan toistettava tiedosto soi omalla oletusraidallaan: jos ne eroavat,
+    // pyydetään valittu raita uudelleenpaketoituna (verkko ja TV).
+    // beta.43.3–43.4: ydin valitsee ääniraidan profiilin kielijärjestyksen mukaan (oletus suomi → englanti),
+    // tavallinen raita ennen kuvailutulkkausta ja kommenttiraitaa; muuten tiedoston oletus.
+    let src0 = &first["MediaSources"][0];
+    let streams0 = src0["MediaStreams"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let audio0: Vec<&Value> = streams0.iter().filter(|s| s["Type"] == "Audio").collect();
+    let file_default = audio0.iter().find(|s| s["IsDefault"] == true).or(audio0.first()).and_then(|s| s["Index"].as_i64());
+    let jf_default = src0["DefaultAudioStreamIndex"].as_i64().or(file_default);
+    let mut pref_audio: Option<i64> = None;
+    let mut audio_notice = Value::Null;
+    if b.audio_index.is_none() && !is_audio && !audio0.is_empty() {
+        let kielet = crate::asetukset::lue(&state.db, v.profile.id).await.aanikielet();
+        let pick = valitse_raita(&audio0, &kielet, file_default);
+        // Raita pyydetään erikseen, jos se eroaa tiedoston tai Jellyfinin oletuksesta.
+        pref_audio = pick.filter(|p| Some(*p) != file_default || Some(*p) != jf_default);
+        // Ei yhtään toivottua kieltä: soitin kertoo kielen ja tarjoaa tekstityshakua (päätös 7.11.2026, B1).
+        let lang = pick.and_then(|p| audio0.iter().find(|s| s["Index"].as_i64() == Some(p))).and_then(|s| s["Language"].as_str());
+        if !kielet.is_empty() && !kielet.iter().any(|k| lang.is_some_and(|l| sama_kieli(k, l))) {
+            audio_notice = json!({ "language": lang, "wanted": kielet });
+        }
+    }
+    let only_descriptive = !audio0.is_empty() && audio0.iter().all(|s| audio_kind(s) != "main") && audio0.iter().any(|s| audio_kind(s) == "descriptive");
+    if let Some(a) = pref_audio {
+        body["AudioStreamIndex"] = json!(a);
+    }
+    // Selain ei osaa vaihtaa suoraan toistetun tiedoston ääniraitaa eikä polttaa
+    // kuvatekstitystä: silloin pyydetään uusi päätös ilman suoraa toistoa.
+    let wants_other_audio = pref_audio.is_some_and(|p| Some(p) != file_default)
+        || b.audio_index.is_some_and(|a| {
+            first["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().is_some_and(|d| d != a as i64)
+        });
+    let wants_burn = b.subtitle_index.is_some_and(|si| {
+        first["MediaSources"][0]["MediaStreams"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|s| s["Index"].as_i64() == Some(si as i64) && s["DeliveryMethod"] == "Encode"))
+    });
+    let direct = first["MediaSources"][0]["SupportsDirectPlay"] == true;
+    let info = if (wants_other_audio || wants_burn) && direct {
+        body["EnableDirectPlay"] = json!(false);
+        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
+    } else if pref_audio.is_some() {
+        // beta.43.3: muunnoksen osoite rakennettiin ensimmäisessä pyynnössä Jellyfinin oletusraidalla
+        // (esim. kuvailutulkkaus): pyydetään uudelleen ytimen valitsemalla raidalla.
+        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
+    } else {
+        first
+    };
+
+    if let Some(code) = info.get("ErrorCode").and_then(Value::as_str) {
+        return Err(AppError::BadRequest(format!("toisto ei onnistu: {code}")));
+    }
+    let src = info["MediaSources"]
+        .as_array()
+        .and_then(|a| a.first())
+        .ok_or_else(|| AppError::BadRequest("kohteella ei ole toistettavaa lähdettä".into()))?;
+    let media_source_id = src["Id"].as_str().unwrap_or(&id).to_string();
+    let play_session_id = info["PlaySessionId"].as_str().unwrap_or("").to_string();
+
+    let (kind, url, play_method, reasons) = if src["SupportsDirectPlay"] == true && body["EnableDirectPlay"] == true {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query.append_pair("static", "true").append_pair("mediaSourceId", &media_source_id);
+        if let Some(tag) = src["ETag"].as_str() {
+            query.append_pair("Tag", tag);
+        }
+        let kind_path = if is_audio { "audio" } else { "videos" };
+        let rest = format!("{kind_path}/{}/stream?{}", normalize_id(&id), query.finish());
+        ("direct", sign_stream(&state, &v, &id, &rest), "DirectPlay", Value::Null)
+    } else if let Some(t) = src["TranscodingUrl"].as_str() {
+        let mut rest = rest_after_item(t, &id).ok_or_else(|| AppError::Upstream(format!("odottamaton transkoodausosoite {}", strip_secrets(t))))?;
+        let reasons = url::form_urlencoded::parse(t.split_once('?').map(|(_, q)| q).unwrap_or("").as_bytes())
+            .find(|(k, _)| k.eq_ignore_ascii_case("TranscodeReasons"))
+            .map(|(_, v)| json!(v.split(',').map(String::from).collect::<Vec<_>>()))
+            .unwrap_or(Value::Null);
+        let kind = if src["TranscodingSubProtocol"] == "hls" || t.contains(".m3u8") { "hls" } else { "progressive" };
+        // SupportsDirectStream = kuva ja ääni mahtuvat rajaan sellaisinaan, vain säiliö
+        // vaihtuu. Kokoraja lisätään vain, kun jokin syy pakottaa kuvan muuntamisen.
+        let remux = src["SupportsDirectStream"] == true;
+        let reason_list: Vec<&str> = reasons.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        if let (false, false, true, Some(size)) = (is_audio, remux, video_must_transcode(&reason_list), lim.max_size) {
+            rest = with_max_size(&rest, size);
+        }
+        let method = if remux { "DirectStream" } else { "Transcode" };
+        (kind, sign_stream(&state, &v, &id, &rest), method, reasons)
+    } else {
+        return Err(AppError::BadRequest("tälle laitteelle ei löytynyt toistotapaa".into()));
+    };
+
+    let (audio, subtitles) = tracks(src, &state, &v, &id);
+    if let Some(et) = v.etatoisto {
+        crate::etatoisto::started(&state, et, src.get("RunTimeTicks").and_then(Value::as_i64), &play_session_id, &media_source_id);
+    }
+    Ok(Json(json!({
+        "kind": kind,
+        "url": url,
+        "playMethod": play_method,
+        "playSessionId": play_session_id,
+        "mediaSourceId": media_source_id,
+        "container": src.get("Container"),
+        "durationTicks": src.get("RunTimeTicks"),
+        "startTicks": b.start_ticks.unwrap_or(0),
+        "audioTracks": audio,
+        "subtitles": subtitles,
+        // beta.43.3: valittu raita (pyydetty tai ytimen valitsema), muuten Jellyfinin oletus.
+        "defaultAudioIndex": b.audio_index.map(i64::from).or(pref_audio).map(Value::from).or_else(|| src.get("DefaultAudioStreamIndex").cloned()),
+        "onlyDescriptive": only_descriptive,
+        // beta.43.4: ääni ei ole millään profiilin kielistä → `{ language, wanted }`, muuten null.
+        "audioNotice": audio_notice,
+        "defaultSubtitleIndex": src.get("DefaultSubtitleStreamIndex"),
+        "transcodeReasons": reasons,
+        "quality": {
+            "setting": quality.as_str(),
+            "applied": lim.label,
+            "remote": !at_home,
+            "maxBitrate": max_bitrate,
+        },
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportBody {
+    event: String,
+    item_id: String,
+    media_source_id: Option<String>,
+    play_session_id: Option<String>,
+    position_ticks: Option<i64>,
+    is_paused: Option<bool>,
+    audio_index: Option<i32>,
+    subtitle_index: Option<i32>,
+    play_method: Option<String>,
+    failed: Option<bool>,
+    /// beta.38: selaimen etätoisto (Remote Playback API): "Cast" tai "AirPlay". Tilastoihin
+    /// laitteeksi kirjataan lähetyskohde selaimen sijaan.
+    etalaite: Option<String>,
+}
+
+pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Json(b): Json<ReportBody>) -> AppResult<StatusCode> {
+    check_id(&b.item_id)?;
+    if let Some(et) = v.etatoisto {
+        crate::etatoisto::check_report_item(&state, et, &b.item_id)?;
+    }
+    let path = match b.event.as_str() {
+        "start" => "/Sessions/Playing",
+        "progress" => "/Sessions/Playing/Progress",
+        "stop" => "/Sessions/Playing/Stopped",
+        _ => return Err(AppError::BadRequest("tapahtuma start, progress tai stop".into())),
+    };
+    let play_method = match b.play_method.as_deref() {
+        Some(m @ ("DirectPlay" | "DirectStream" | "Transcode")) => m,
+        _ => "Transcode",
+    };
+    let body = json!({
+        "ItemId": b.item_id,
+        "MediaSourceId": b.media_source_id,
+        "PlaySessionId": b.play_session_id,
+        "PositionTicks": b.position_ticks.unwrap_or(0).max(0),
+        "IsPaused": b.is_paused.unwrap_or(false),
+        "CanSeek": true,
+        "PlayMethod": play_method,
+        "AudioStreamIndex": b.audio_index,
+        "SubtitleStreamIndex": b.subtitle_index,
+        "Failed": b.failed.unwrap_or(false),
+    });
+    call(&state, &v, Method::POST, path, &[], Some(&body)).await?;
+    // beta.22: katseluloki (tilastot). Taustalla, ei hidasta vastausta.
+    crate::tilastot::kirjaa_toisto(&state, &v, &headers, &b.event, &b.item_id, b.position_ticks, b.is_paused.unwrap_or(false), b.etalaite.as_deref());
+    if b.event == "stop" {
+        // Pysäytetään transkoodaus heti; Jellyfin tekisi sen muutenkin viiveellä.
+        if let Some(ps) = &b.play_session_id {
+            let q = [("deviceId", v.jf.device_id.clone()), ("playSessionId", ps.clone())];
+            let _ = call(&state, &v, Method::DELETE, "/Videos/ActiveEncodings", &q, None).await;
+        }
+    }
+    if let Some(et) = v.etatoisto {
+        // beta.23: tila puhelimen kaukosäätimelle; stop päättää etätoiston (tunniste mitätöidään).
+        crate::etatoisto::reported(&state, et, &b.event, b.position_ticks, b.is_paused.unwrap_or(false));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aaniraidan_laji_ja_oletus() {
+        let a = |i: i64, lang: &str, title: &str, disp: &str| json!({ "Index": i, "Language": lang, "Title": title, "DisplayTitle": disp, "Type": "Audio" });
+        let d = a(1, "eng", "Descriptive", "Descriptive - English - Dolby Digital Plus + Dolby Atmos - 5.1 - Oletus");
+        let e = a(2, "eng", "", "English - Dolby Digital Plus - 5.1");
+        let c = a(3, "eng", "Director's Commentary", "Director's Commentary - English - AAC - Stereo");
+        let p = a(4, "por", "", "Portuguese (Brazil) - Dolby Digital Plus + Dolby Atmos - 5.1 - Oletus");
+        let ad = a(5, "fin", "Suomi AD", "Suomi AD - Finnish - AAC - Stereo");
+        let k = a(6, "fin", "Kuvailutulkkaus", "Kuvailutulkkaus - Finnish - AAC");
+        let lead = a(7, "eng", "", "English - Dolby Digital - 5.1 - Oletus"); // "Dolby Digital" ei ole AD
+        assert_eq!(audio_kind(&d), "descriptive");
+        assert_eq!(audio_kind(&e), "main");
+        assert_eq!(audio_kind(&c), "commentary");
+        assert_eq!(audio_kind(&p), "main");
+        assert_eq!(audio_kind(&ad), "descriptive");
+        assert_eq!(audio_kind(&k), "descriptive");
+        assert_eq!(audio_kind(&lead), "main");
+        // Oletus kuvailutulkkaus → saman kielen tavallinen raita.
+        assert_eq!(better_default(&[&d, &e, &c], Some(1)), Some(2));
+        // Oletus kommenttiraita → tavallinen.
+        assert_eq!(better_default(&[&c, &e], Some(3)), Some(2));
+        // Tavallinen oletus pysyy (portugali on tiedoston oletus; kielivalinta on profiilin asetus).
+        assert_eq!(better_default(&[&p, &e], Some(4)), Some(4));
+        // Ainoa raita kuvailutulkattu → pysyy (ei vaihdeta kieltä).
+        assert_eq!(better_default(&[&d, &p], Some(1)), Some(1));
+        assert_eq!(better_default(&[&d], Some(1)), Some(1));
+        // beta.43.4: kielijärjestys suomi → englanti.
+        let fi = a(8, "fi", "", "Suomi - AAC");
+        let k = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(valitse_raita(&[&p, &e, &fi], &k(&["fin", "eng"]), Some(4)), Some(8), "suomi ensin (koodi fi)");
+        assert_eq!(valitse_raita(&[&p, &e], &k(&["fin", "eng"]), Some(4)), Some(2), "ei suomea → englanti");
+        assert_eq!(valitse_raita(&[&d, &e], &k(&["fin", "eng"]), Some(1)), Some(2), "englanti tavallinen ennen kuvailua");
+        assert_eq!(valitse_raita(&[&p], &k(&["fin", "eng"]), Some(4)), Some(4), "ei kumpaakaan → tiedoston oletus");
+        assert_eq!(valitse_raita(&[&p, &e], &[], Some(4)), Some(4), "orig → tiedoston oletus");
+        assert!(sama_kieli("ger", "deu") && sama_kieli("eng", "EN") && !sama_kieli("fin", "swe"));
+    }
+
+    #[test]
+    fn suoran_tv_n_muunnos_ts_paloina() {
+        // beta.20: TV-sovellus (Media3) toistaa antennikanavat; fMP4:n negatiivinen aikaleima kaataisi sen.
+        let c = Caps { hevc: true, ..Default::default() };
+        let p = device_profile(&c, 20_000_000);
+        let tps: Vec<&Value> = p["TranscodingProfiles"].as_array().unwrap().iter().filter(|t| t["Type"] == "Video").collect();
+        assert!(!tps.is_empty());
+        assert!(tps.iter().all(|t| t["Container"] == "ts"), "{tps:?}");
+    }
+
+    #[test]
+    fn tunniste_poistetaan_kyselysta() {
+        let q = strip_secrets("DeviceId=x&api_key=SALAINEN&MediaSourceId=abc&ApiKey=toinen&Tag=1");
+        assert!(!q.to_ascii_lowercase().contains("salainen"));
+        assert!(!q.contains("toinen"));
+        assert!(q.contains("MediaSourceId=abc"));
+        assert!(q.contains("DeviceId=x"));
+    }
+
+    #[test]
+    fn transkoodausosoitteen_polku() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let r = rest_after_item(&format!("/videos/{id}/master.m3u8?api_key=s&VideoCodec=h264"), id).unwrap();
+        assert_eq!(r, format!("videos/{id}/master.m3u8?VideoCodec=h264"));
+        let r = rest_after_item(&format!("/Videos/{}/abc/Subtitles/3/0/Stream.vtt?api_key=s", id.to_uppercase()), id).unwrap();
+        assert_eq!(r, format!("videos/{id}/abc/Subtitles/3/0/Stream.vtt"));
+        assert!(rest_after_item("/videos/muu/master.m3u8", id).is_none());
+    }
+
+    #[test]
+    fn jellyfin12_kirjoittaa_guidin_valiviivoin() {
+        // Jellyfin 12.2 (tuotanto 18.10.2026): TranscodingUrl ja DeliveryUrl
+        // käyttävät väliviivallista GUIDia, vaikka kohteen Id on ilman.
+        let id = "13228d0ec9e9dfff90ff15cdf99befc4";
+        let url = "/videos/13228d0e-c9e9-dfff-90ff-15cdf99befc4/master.m3u8?DeviceId=d&MediaSourceId=13228d0ec9e9dfff90ff15cdf99befc4&api_key=s";
+        let r = rest_after_item(url, id).unwrap();
+        assert_eq!(r, format!("videos/{id}/master.m3u8?DeviceId=d&MediaSourceId={id}"));
+        let sub = "/Videos/13228D0E-C9E9-DFFF-90FF-15CDF99BEFC4/13228d0ec9e9dfff90ff15cdf99befc4/Subtitles/3/0/Stream.vtt?api_key=s";
+        assert_eq!(rest_after_item(sub, id).unwrap(), format!("videos/{id}/{id}/Subtitles/3/0/Stream.vtt"));
+        assert!(rest_after_item("/videos/13228d0e-c9e9-dfff-90ff-15cdf99befc5/master.m3u8", id).is_none());
+        assert!(rest_after_item("/videos/13228d0e-c9e9-dfff-90ff-15cdf99befc4/", id).is_none());
+    }
+
+    #[test]
+    fn musiikin_muunnososoite() {
+        // Jellyfin muuntaa musiikin polkuun /audio/<GUID>/stream.mp3 (http, ei HLS).
+        let id = "13228d0ec9e9dfff90ff15cdf99befc4";
+        let url = "/audio/13228d0e-c9e9-dfff-90ff-15cdf99befc4/stream.mp3?DeviceId=d&AudioCodec=mp3&api_key=s";
+        assert_eq!(rest_after_item(url, id).unwrap(), format!("audio/{id}/stream.mp3?DeviceId=d&AudioCodec=mp3"));
+        // Polussa ensimmäisenä esiintyvä laji ratkaisee.
+        let odd = format!("/Audio/{id}/videos/x");
+        assert_eq!(rest_after_item(&odd, id).unwrap(), format!("audio/{id}/videos/x"));
+    }
+
+    #[test]
+    fn laiteprofiili_kattaa_musiikin() {
+        let s = device_profile(&Caps { flac: true, opus: true, ..Default::default() }, 1).to_string();
+        assert!(s.contains("\"flac\""));
+        assert!(s.contains("opus,vorbis"));
+        let s = device_profile(&Caps::default(), 1).to_string();
+        assert!(!s.contains("\"flac\""), "FLAC vain jos selain osaa");
+        assert!(s.contains("\"mp3\""));
+    }
+
+    #[test]
+    fn laiteprofiili_seuraa_kykyja() {
+        let p = device_profile(&Caps { mkv: true, ac3: true, ..Default::default() }, 1);
+        let s = p.to_string();
+        assert!(s.contains("\"mkv\""));
+        assert!(s.contains("aac,mp3,ac3"));
+        assert!(!s.contains("hevc,"));
+        let p = device_profile(&Caps::default(), 1).to_string();
+        assert!(!p.contains("\"mkv\""));
+    }
+    #[test]
+    fn laatu_ja_raja() {
+        assert_eq!(Quality::parse(None), Quality::Auto);
+        assert_eq!(Quality::parse(Some("1080p")), Quality::P1080);
+        assert_eq!(Quality::parse(Some("720p")), Quality::P720);
+        assert_eq!(Quality::parse(Some("original")), Quality::Original);
+        assert_eq!(Quality::parse(Some("8k")), Quality::Auto);
+        // Kotona automaattinen = ei rajaa.
+        let l = limit(Quality::Auto, true, None);
+        assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate, l.label), (120_000_000, None, 200_000_000, "original"));
+        // Kodin ulkopuolella automaattinen = 1080p ja 8 Mbit/s, myös suoralle toistolle.
+        let l = limit(Quality::Auto, false, None);
+        assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate, l.label), (8_000_000, Some((1920, 1080)), 8_000_000, "1080p"));
+        // Käyttäjän valinta voittaa sijainnin.
+        let l = limit(Quality::Original, false, None);
+        assert_eq!((l.max_bitrate, l.max_size, l.label), (120_000_000, None, "original"));
+        let l = limit(Quality::P720, true, None);
+        assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate), (4_000_000, Some((1280, 720)), 4_000_000));
+        // Asiakkaan oma yläraja vain laskee.
+        assert_eq!(limit(Quality::Auto, false, Some(3_000_000)).max_bitrate, 3_000_000);
+        assert_eq!(limit(Quality::Auto, false, Some(50_000_000)).max_bitrate, 8_000_000);
+        assert_eq!(limit(Quality::Auto, true, Some(10_000_000)).max_static_bitrate, 10_000_000);
+        assert_eq!(limit(Quality::Auto, true, Some(1)).max_bitrate, 500_000);
+    }
+
+    #[test]
+    fn kuvan_muunnoksen_syyt() {
+        // Tuotannon päätökset 28.10.2026 (Jellyfin 12.3, beta.14:n profiili).
+        assert!(!video_must_transcode(&["ContainerNotSupported", "AudioChannelsNotSupported"])); // Strange, iPhone
+        assert!(video_must_transcode(&["AudioCodecNotSupported", "ContainerBitrateExceedsLimit"])); // Thor, internet
+        assert!(!video_must_transcode(&["ContainerNotSupported", "AudioCodecNotSupported", "SubtitleCodecNotSupported"])); // Thor, kotona
+        assert!(video_must_transcode(&["ContainerNotSupported", "VideoCodecNotSupported"]));
+        assert!(video_must_transcode(&["VideoRangeTypeNotSupported"]));
+        assert!(!video_must_transcode(&[]));
+    }
+
+    #[test]
+    fn kokoraja_osoitteeseen() {
+        assert_eq!(with_max_size("videos/x/master.m3u8?A=1", (1920, 1080)), "videos/x/master.m3u8?A=1&MaxWidth=1920&MaxHeight=1080");
+        assert_eq!(with_max_size("videos/x/master.m3u8", (1280, 720)), "videos/x/master.m3u8?MaxWidth=1280&MaxHeight=720");
+        assert_eq!(with_max_size("videos/x/master.m3u8?maxWidth=640", (1920, 1080)), "videos/x/master.m3u8?maxWidth=640");
+    }
+
+    #[test]
+    fn hevc_hls_profiili() {
+        let caps = Caps { hevc: true, ..Caps::default() };
+        let o = ProfileOpts { max_bitrate: 8_000_000, max_static_bitrate: 8_000_000, hevc_hls: true, fmp4: true };
+        let p = device_profile_with(&caps, &o);
+        let t = p["TranscodingProfiles"].as_array().unwrap();
+        assert_eq!(t[0]["Container"], "mp4");
+        assert_eq!(t[0]["VideoCodec"], "h264,hevc");
+        assert_eq!(t[0]["Protocol"], "hls");
+        assert_eq!(t[1]["Container"], "ts");
+        assert_eq!(p["MaxStaticBitrate"], 8_000_000);
+        assert_eq!(p["MaxStreamingBitrate"], 8_000_000);
+        // Ilman HEVC-tukea tai suoralle TV:lle: ts ensin kuten ennen.
+        let p = device_profile_with(&Caps::default(), &o);
+        assert_eq!(p["TranscodingProfiles"][0]["Container"], "ts");
+        let p = device_profile(&caps, 20_000_000);
+        assert_eq!(p["TranscodingProfiles"][0]["Container"], "ts");
+        assert_eq!(p["MaxStaticBitrate"], 200_000_000);
+    }
+
+    #[test]
+    fn tv_sovellus_saa_ts_palat_myos_hevcille() {
+        // Media3 ei hyväksy fMP4-palan negatiivista tfdt:tä (Itse ilkimys alusta, 31.10.2026).
+        let caps = Caps { hevc: true, ..Caps::default() };
+        let o = ProfileOpts { max_bitrate: 8_000_000, max_static_bitrate: 8_000_000, hevc_hls: true, fmp4: false };
+        let p = device_profile_with(&caps, &o);
+        let t = p["TranscodingProfiles"].as_array().unwrap();
+        assert_eq!(t[0]["Container"], "ts");
+        assert_eq!(t[0]["VideoCodec"], "h264,hevc");
+        assert_eq!(t[1]["Container"], "ts");
+        assert_eq!(t[1]["VideoCodec"], "h264");
+        assert!(t.iter().all(|x| x["Container"] != "mp4"));
+    }
+
+    #[test]
+    fn microdvd_tekstitys_ytimen_muunnokseen() {
+        let id = "b74694fd885d0f71a384d3fc84691397";
+        let url = format!("/Videos/{id}/{id}/Subtitles/0/0/Stream.vtt?api_key=s");
+        let md = json!({ "Type": "Subtitle", "Codec": "microdvd", "IsExternal": true, "DeliveryUrl": url });
+        assert_eq!(subtitle_rest(&md, id, 25_000).unwrap(), format!("videos/{id}/{id}/Subtitles/0/microdvd/25000/Stream.vtt"));
+        let srt = json!({ "Type": "Subtitle", "Codec": "subrip", "IsExternal": true, "DeliveryUrl": url });
+        assert_eq!(subtitle_rest(&srt, id, 25_000).unwrap(), format!("videos/{id}/{id}/Subtitles/0/0/Stream.vtt"));
+        // Muunnosreitti kelpaa välityspalvelimelle.
+        let rest = subtitle_rest(&md, id, 25_000).unwrap();
+        assert!(crate::stream::allowed_tail(&rest, id).is_some());
+    }
+}

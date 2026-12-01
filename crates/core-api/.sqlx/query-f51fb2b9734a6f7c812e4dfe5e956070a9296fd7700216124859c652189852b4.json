@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update profile set pin_hash = $2, failed_pin_attempts = 0, pin_locked_until = null,\n                  lockout_count = 0, updated_at = now()\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f51fb2b9734a6f7c812e4dfe5e956070a9296fd7700216124859c652189852b4"
+}

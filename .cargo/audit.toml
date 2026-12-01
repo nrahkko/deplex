@@ -1,0 +1,13 @@
+# cargo audit -asetukset (J6-turvakatselmus 22.11.2026).
+#
+# Ohitetaan vain neuvot, joiden paketit ovat Cargo.lockissa mutta EIVÄT käännöksessä. sqlx kirjaa
+# lukkotiedostoon kaikkien tietokanta-ajureidensa riippuvuudet, vaikka Deplex ottaa käyttöön vain
+# Postgresin (`default-features = false, features = ["postgres", …]`). Tarkistus:
+#   cargo tree --workspace --target all -i libsqlite3-sys   → "nothing to print"
+#   cargo tree --workspace --target all -i rsa              → "nothing to print"
+# Jos jompikumpi alkaa näkyä puussa, ohitus on poistettava ja neuvo käsiteltävä.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0459", # libsqlite3-sys: vain sqlx-sqlite-ajurin kautta, ajuri ei ole käytössä
+    "RUSTSEC-2023-0071", # rsa (Marvin): vain sqlx-mysql-ajurin kautta, ajuri ei ole käytössä
+]

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from session\n           where expires_at < now()\n              or (kind = 'selain' and last_seen_at < now() - make_interval(secs => $1))\n              or (kind = 'laite' and last_seen_at < now() - make_interval(secs => $2))\n           returning id, jf_token, jf_device_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "jf_token",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 2,
+        "name": "jf_device_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "7f298945c8c3a5b949bed6f0bf98359a3025ac7c28227fe5e1316838b077e9f6"
+}

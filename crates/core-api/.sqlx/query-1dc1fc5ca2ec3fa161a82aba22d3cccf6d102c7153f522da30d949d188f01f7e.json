@@ -1,0 +1,55 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into account (oidc_sub, display_name, email, roles, last_login_at)\n           values ($1, $2, $3, $4, now())\n           on conflict (oidc_sub) do update\n              set display_name = excluded.display_name,\n                  email = excluded.email,\n                  roles = excluded.roles,\n                  last_login_at = now()\n           returning id, oidc_sub, display_name, email, roles, auth_kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "oidc_sub",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "roles",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "auth_kind",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "1dc1fc5ca2ec3fa161a82aba22d3cccf6d102c7153f522da30d949d188f01f7e"
+}
