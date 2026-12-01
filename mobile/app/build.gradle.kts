@@ -14,7 +14,8 @@ plugins {
 //   linkHost palvelimen nimi App Links -linkeille (television QR-koodi avaa sovelluksen); oletus url:n nimi.
 //            Puuttuu = QR-koodi avautuu selaimessa. Palvelimelle myös DEPLEX_ANDROID_CERT_SHA256.
 //   appName  nimi käynnistimessä (oletus Deplex)
-//   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword). Salasanat vain siellä.
+//   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword, valinnainen storeType). Salasanat vain siellä.
+//   versionName  näkyvä versio (oletus alla; Deplexin julkaisussa sama kuin julkaisun tagi)
 // Yksittäinen avain myös suoraan Gradlelle: -PdeplexAppId=…, -PdeplexUrl=…, -PdeplexLinkHost=…, -PdeplexAppName=…
 fun lueProps(f: File?): Properties = Properties().apply { if (f != null && f.isFile) f.inputStream().use { load(it) } }
 
@@ -44,7 +45,7 @@ android {
         minSdk = 26 // Android 8
         targetSdk = 35
         versionCode = 8
-        versionName = "0.1.0-alpha.8"
+        versionName = asetus("versionName", "0.1.0-alpha.8")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         resValue("string", "app_name", sovellusNimi)
         // Ilman nimeä App Links -suodatin osoittaa varattuun nimeen, jota Android ei koskaan vahvista.
@@ -58,6 +59,7 @@ android {
                 storePassword = signing.getProperty("storePassword")
                 keyAlias = signing.getProperty("keyAlias")
                 keyPassword = signing.getProperty("keyPassword")
+                signing.getProperty("storeType")?.let { storeType = it }  // pkcs12 (Deplexin julkaisuavain)
             }
         }
     }

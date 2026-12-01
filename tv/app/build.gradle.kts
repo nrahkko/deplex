@@ -13,7 +13,8 @@ plugins {
 //   url      kiinteä palvelinosoite (https://...). Puuttuu = televisio kysyy osoitteen ensimmäisellä käynnistyksellä.
 //   appName  nimi käynnistimessä (oletus Deplex)
 //   lang     oletuskieli: fi, en, se, sv, nb, de tai zh (oletus en)
-//   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword). Salasanat vain siellä.
+//   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword, valinnainen storeType). Salasanat vain siellä.
+//   versionName  näkyvä versio (oletus alla; Deplexin julkaisussa sama kuin julkaisun tagi)
 // Yksittäinen avain myös suoraan Gradlelle: -PdeplexAppId=…, -PdeplexUrl=…, -PdeplexAppName=…, -PdeplexLang=…
 fun lueProps(f: File?): Properties = Properties().apply { if (f != null && f.isFile) f.inputStream().use { load(it) } }
 
@@ -43,7 +44,7 @@ android {
         minSdk = 28 // Android 9
         targetSdk = 35
         versionCode = 26
-        versionName = "0.1.0-beta.48"
+        versionName = asetus("versionName", "0.1.0-beta.48")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         buildConfigField("String", "APP_NAME", "\"$sovellusNimi\"")
         buildConfigField("String", "DEFAULT_LANG", "\"$oletuskieli\"")
@@ -57,6 +58,7 @@ android {
                 storePassword = signing.getProperty("storePassword")
                 keyAlias = signing.getProperty("keyAlias")
                 keyPassword = signing.getProperty("keyPassword")
+                signing.getProperty("storeType")?.let { storeType = it }  // pkcs12 (Deplexin julkaisuavain)
             }
         }
     }

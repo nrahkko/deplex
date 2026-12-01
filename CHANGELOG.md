@@ -3,10 +3,10 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
-## [Unreleased] — 0.2.0, the first public release
+## [0.3.0] — 2026-12-XX, the first public release
 
 Deplex is the open-source release of a family media server that has run privately since October 2026 as
-"media-alusta" 0.1.0-beta.1 … beta.42. 0.2.0 makes it installable by anyone.
+"media-alusta" 0.1.0-beta.1 … beta.42. 0.3.0 makes it installable by anyone.
 
 ### Added
 
@@ -27,7 +27,7 @@ Deplex is the open-source release of a family media server that has run privatel
   address. Own builds set the id, address, name, language and signing key in a properties file.
 - **Documentation:** README, installation, configuration, live TV, TV app, development and security guides.
 
-### Added in 0.3.0-pre.4 (synced with media-alusta beta.68, 21 November 2026)
+### Added in 0.3.0-pre.4 (21 November 2026)
 
 - **Phone and tablet app** (`mobile/`, Android 8+): home, libraries, search, live TV, music in the background,
   downloads, skipping, requests and *To TV*. The public build asks for the server address; own builds set the id,
@@ -71,7 +71,7 @@ Deplex is the open-source release of a family media server that has run privatel
 - Seerr users are listed so that family requests go to a request-only user.
 - Restart button for settings that need one (tuners).
 
-### Added in 0.3.0-pre.2 (synced with media-alusta beta.51, 9 November 2026)
+### Added in 0.3.0-pre.2 (9 November 2026)
 
 - **Download as file** on film and episode pages (adult profiles in a browser): a signed link to the original file,
   for watching offline in another player. Kids' profiles, TVs and devices get 403.
@@ -81,7 +81,7 @@ Deplex is the open-source release of a family media server that has run privatel
 - `deplex-arr-bridge` answers the configuration request that Sonarr 4.0.20's *Test* button makes (tested with
   Sonarr 4.0.20.3014).
 
-### Added in 0.3.0-pre.1 (synced with media-alusta beta.49.1, 8 November 2026)
+### Added in 0.3.0-pre.1 (8 November 2026)
 
 - **Plugins with API keys:** `DEPLEX_MODULES` entries can carry an API key (`DEPLEX_MODULE_KEY_<ID>`, its `_FILE`
   form or `avain_file=`). The health check is sent with the key in the service's own format (`X-Api-Key` for
@@ -116,15 +116,25 @@ Deplex is the open-source release of a family media server that has run privatel
 - Episode codes, file sizes and audio/subtitle language names follow the interface language.
 - The TV app sends its device token only to paths under the configured server address.
 
+### Security (release review, November–December 2026)
+
+- An invite link could create several accounts when it was accepted many times at once; it is now claimed in one
+  database update before the account is made.
+- Wrong two-factor codes lock the account like wrong passwords (5 attempts, growing lock time).
+- The Samsung app accepts only an https server address: it runs the code it fetches from the server.
+- CI checks dependencies (`cargo audit`, `npm audit`) on every build; `url` 2.5.9 (RUSTSEC-2026-0592).
+- Android TV and phone APKs in releases are signed with the project's release key; the certificate fingerprint is in
+  [docs/mobile-app.md](docs/mobile-app.md).
+
+### Removed
+
+- Channel logo images: they are the broadcasters' trademarks. `deploy/livetv/logot/README.md` shows how to make the
+  tiles for your own server.
+
 ### Deprecated
 
 - `MEDIA_*` environment variables still work as aliases of `DEPLEX_*` and log a warning. They will be removed in a
   future major version.
-
-### Upgrading from media-alusta 0.1.0-beta.42
-
-The database migrations are compatible, but comments in released migration files changed, so sqlx's stored
-checksums must be updated before the first start. This concerns only the original private installation.
 
 ## 0.1.0-beta.1 … beta.42 (private, 18 October – 4 November 2026)
 

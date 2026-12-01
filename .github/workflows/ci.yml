@@ -75,12 +75,33 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Release signing (tags and manual runs; needs the repository secrets)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_B64: ${{ secrets.DEPLEX_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.DEPLEX_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::release signing secrets missing"; exit 1; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deplex.p12"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=deplex\nkeyPassword=%s\nstoreType=pkcs12\n' \
+            "$RUNNER_TEMP/deplex.p12" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          printf 'signing=%s\n' "$RUNNER_TEMP/signing.properties" > "$RUNNER_TEMP/deplex.properties"
+          echo "GRADLE_RELEASE_ARGS=-PdeplexConfig=$RUNNER_TEMP/deplex.properties -PdeplexVersionName=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "APK_KIND=signed" >> "$GITHUB_ENV"
       - name: Build APK
         working-directory: tv
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease ${GRADLE_RELEASE_ARGS:-}
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deplex.p12" "$RUNNER_TEMP/signing.properties" "$RUNNER_TEMP/deplex.properties"
+      - name: Show the signing certificate
+        if: env.APK_KIND == 'signed'
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs tv/app/build/outputs/apk/release/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
       - uses: actions/upload-artifact@v4
         with:
-          name: deplex-tv-unsigned
+          name: deplex-tv-${{ env.APK_KIND || 'unsigned' }}
           path: tv/app/build/outputs/apk/release/*.apk
           retention-days: 14
 
@@ -95,12 +116,33 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      - name: Release signing (tags and manual runs; needs the repository secrets)
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_B64: ${{ secrets.DEPLEX_ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.DEPLEX_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::release signing secrets missing"; exit 1; fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/deplex.p12"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=deplex\nkeyPassword=%s\nstoreType=pkcs12\n' \
+            "$RUNNER_TEMP/deplex.p12" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          printf 'signing=%s\n' "$RUNNER_TEMP/signing.properties" > "$RUNNER_TEMP/deplex.properties"
+          echo "GRADLE_RELEASE_ARGS=-PdeplexConfig=$RUNNER_TEMP/deplex.properties -PdeplexVersionName=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "APK_KIND=signed" >> "$GITHUB_ENV"
       - name: Build APK
         working-directory: mobile
-        run: ./gradlew --no-daemon assembleRelease
+        run: ./gradlew --no-daemon assembleRelease ${GRADLE_RELEASE_ARGS:-}
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/deplex.p12" "$RUNNER_TEMP/signing.properties" "$RUNNER_TEMP/deplex.properties"
+      - name: Show the signing certificate
+        if: env.APK_KIND == 'signed'
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs mobile/app/build/outputs/apk/release/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
       - uses: actions/upload-artifact@v4
         with:
-          name: deplex-mobile-unsigned
+          name: deplex-mobile-${{ env.APK_KIND || 'unsigned' }}
           path: mobile/app/build/outputs/apk/release/*.apk
           retention-days: 14
 
@@ -182,3 +224,40 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+  release:
+    # Tag v*: GitHub release with the signed Android TV and phone APKs and their SHA-256 sums. The notes are the
+    # tag's section of CHANGELOG.md. The signing certificate is checked against DEPLEX_ANDROID_CERT_SHA256 in
+    # docs/mobile-app.md, so a wrong key never reaches a release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, audit, tv, mobile, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deplex-*-signed
+          path: dl
+      - name: Collect APKs and check the certificate
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          mkdir out
+          cp dl/deplex-tv-signed/*.apk "out/deplex-tv-$V.apk"
+          cp dl/deplex-mobile-signed/*.apk "out/deplex-mobile-$V.apk"
+          ODOTUS=$(grep -oE 'Release certificate SHA-256: `[0-9A-F:]{95}`' docs/mobile-app.md | grep -oE '[0-9A-F:]{95}')
+          [ -n "$ODOTUS" ] || { echo "::error::release certificate fingerprint missing from docs/mobile-app.md"; exit 1; }
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for f in out/*.apk; do
+            S=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 'SHA-256 digest' | awk '{print toupper($NF)}' | sed 's/../&:/g; s/:$//')
+            [ "$S" = "$ODOTUS" ] || { echo "::error::$f signed with $S, expected $ODOTUS"; exit 1; }
+          done
+          (cd out && sha256sum *.apk > SHA256SUMS)
+          awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Deplex $V" > notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}

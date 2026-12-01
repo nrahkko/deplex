@@ -10,14 +10,15 @@ The source is in [`tv/`](../tv) (Kotlin, Compose for TV, Media3).
 
 Android installs only signed apps, and updates only apps signed with the same key.
 
-- **From a release:** download `deplex-tv-<version>.apk` from the project's GitHub Releases. On the TV, install the
+- **From a release:** download `deplex-tv-<version>.apk` from the project's GitHub Releases (signed with the project's
+  release key; how to check a download: [mobile-app.md](mobile-app.md#installing)). On the TV, install the
   **Downloader** app from the Play Store, allow it to install unknown apps (Settings → Apps → Security &
   restrictions → Unknown sources), open the APK's address and install. Turn the permission off again afterwards.
 - **With adb** from a computer on the same network: enable developer options on the TV (Settings → About → press
   *Build* seven times), turn on network debugging, then `adb connect <tv-ip>:5555` and `adb install deplex-tv.apk`.
 - **Your own build:** see [Building your own copy](#building-your-own-copy).
 
-The APK built by CI for every commit is unsigned and cannot be installed as such.
+The APK built by CI for every commit is unsigned and cannot be installed as such; use a release or your own build.
 
 ## Pairing
 

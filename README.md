@@ -101,5 +101,5 @@ with an SBOM: `ghcr.io/nrahkko/deplex`, `deplex-epg`, `deplex-epg-fi`.
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE). If you run a modified Deplex for other people over a network,
+[GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). If you run a modified Deplex for other people over a network,
 offer them the source of your version. Third-party notices: [NOTICE](NOTICE).

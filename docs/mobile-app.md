@@ -7,9 +7,19 @@ home rows and administration stay in the browser; the app opens them there.
 
 ## Installing
 
-CI builds a public, unsigned APK (`deplex-mobile-unsigned`). Sign it, or build your own copy (below), and install it
-on the phone. The public build asks for your **server address** at first start (`media.example.org`, https only)
-and checks that a Deplex server answers there; **Settings → Change server** in the app asks again.
+Download `deplex-mobile-<version>.apk` from the project's GitHub Releases and open it on the phone (Android asks
+once for permission to install apps from your browser or file manager). Or build your own copy (below). The public
+build asks for your **server address** at first start (`media.example.org`, https only) and checks that a Deplex
+server answers there; **Settings → Change server** in the app asks again.
+
+Release APKs (phone and TV) are signed with the project's release key. Android installs an update only if it is
+signed with the same key, so a release APK cannot be replaced by someone else's build. To check a download, compare
+`sha256sum` with `SHA256SUMS` in the release, or the certificate with
+`apksigner verify --print-certs deplex-mobile-<version>.apk`:
+
+Release certificate SHA-256: `SORMENJALKI`
+
+CI also builds unsigned APKs for every commit; Android does not install them as such.
 
 The server can also offer the APK for download in **Settings → This device** on Android phones (see *Updates* below).
 
