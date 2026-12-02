@@ -98,7 +98,10 @@ jobs:
         if: env.APK_KIND == 'signed'
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs tv/app/build/outputs/apk/release/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          # apksigner fails (and the step with it) if the APK does not verify. Newer versions label the signer
+          # differently ("Signer #1" or "Signer (minSdkVersion=…)"), so match on the certificate lines only.
+          OUT=$("$APKSIGNER" verify --print-certs tv/app/build/outputs/apk/release/*.apk)
+          printf '%s\n' "$OUT" | grep -E 'certificate (DN|SHA-256 digest)' || { printf '%s\n' "$OUT"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: deplex-tv-${{ env.APK_KIND || 'unsigned' }}
@@ -139,7 +142,10 @@ jobs:
         if: env.APK_KIND == 'signed'
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs mobile/app/build/outputs/apk/release/*.apk | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          # apksigner fails (and the step with it) if the APK does not verify. Newer versions label the signer
+          # differently ("Signer #1" or "Signer (minSdkVersion=…)"), so match on the certificate lines only.
+          OUT=$("$APKSIGNER" verify --print-certs mobile/app/build/outputs/apk/release/*.apk)
+          printf '%s\n' "$OUT" | grep -E 'certificate (DN|SHA-256 digest)' || { printf '%s\n' "$OUT"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: deplex-mobile-${{ env.APK_KIND || 'unsigned' }}
