@@ -17,7 +17,7 @@ signed with the same key, so a release APK cannot be replaced by someone else's 
 `sha256sum` with `SHA256SUMS` in the release, or the certificate with
 `apksigner verify --print-certs deplex-mobile-<version>.apk`:
 
-Release certificate SHA-256: `SORMENJALKI`
+Release certificate SHA-256: `DA:6B:60:EC:85:27:47:E4:51:39:98:26:AE:CC:CD:CD:98:C0:68:FA:0D:08:D0:D5:20:C7:64:7B:76:FC:7F:11`
 
 CI also builds unsigned APKs for every commit; Android does not install them as such.
 
