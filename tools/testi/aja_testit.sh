@@ -195,6 +195,9 @@ echo "== Profiilin vaihto kesken Jellyfin-pyynnön (B15, beta.43.6)"
 uusi_kanta
 python3 tools/testi/b15_testi.py
 
+echo "== Yhden komennon asennus (install.sh, Docker-jäljitelmä; 0.5)"
+sh tools/testi/asentaja_testi.sh
+
 echo "== Kirjastojen yhdistäminen"
 su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
 python3 tools/testi/kirjastot_testi.py

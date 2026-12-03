@@ -1,0 +1,138 @@
+#!/bin/sh
+# 0.5: install.sh ilman Dockeria. Docker korvataan jäljitelmällä, joka kirjaa kutsut ja käynnistää `up`-kutsussa pienen
+# palvelimen, joka vastaa /api/setup/status-kyselyyn kuten ydin; `docker logs deplex` tulostaa asennustunnisteen.
+# Julkaisu luetaan paikallisesta kansiosta (file://), joten tarkistussumman tarkistus testataan oikeasti.
+#
+#   T1 ensiasennus: .env (versio, media, portti, satunnainen salasana, oikeudet 600), compose.yaml, pull + up, tunniste
+#   T2 uudelleenajo samalla versiolla: ei kysymyksiä, salasana säilyy
+#   T3 päivitys uuteen versioon: DEPLEX_VERSION vaihtuu, salasana ja media säilyvät, vanha compose talteen
+#   T4 väärä tarkistussumma: keskeytyy, mitään ei muuteta
+#   T5 Docker puuttuu / ei käynnissä / Compose puuttuu: selkeä virhe
+#   T6 mediakansio puuttuu, --yes ilman --mediaa: selkeä virhe
+#   T7 käyttöönotto jo tehty: ei tunnistetta, kerrotaan osoite
+#   T8 toisen kansion deplex-kontti: keskeytyy ja kertoo kansion
+# KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
+set -u
+JUURI=$(cd "$(dirname "$0")/../.." && pwd)
+ASENNA="$JUURI/deploy/install.sh"
+T=$(mktemp -d)
+trap 'pkill -f "asentaja_vale_palvelin" 2>/dev/null; rm -rf "$T"' EXIT
+VIRHEET=0
+ok() { printf '  OK  %s\n' "$1"; }
+virhe() { printf '  VIRHE %s\n' "$1"; VIRHEET=$((VIRHEET + 1)); }
+tarkista() { if eval "$2"; then ok "$1"; else virhe "$1"; fi; }
+
+PORTTI=18431
+mkdir -p "$T/bin" "$T/media/movies" "$T/julkaisu/download/v9.0.0" "$T/julkaisu/download/v9.1.0" "$T/julkaisu/download/v9.2.0"
+for v in v9.0.0 v9.1.0; do
+  sed "s/^name: deplex/name: deplex # $v/" "$JUURI/deploy/compose.yaml" > "$T/julkaisu/download/$v/compose.yaml"
+  (cd "$T/julkaisu/download/$v" && sha256sum compose.yaml > SHA256SUMS)
+done
+cp "$JUURI/deploy/compose.yaml" "$T/julkaisu/download/v9.2.0/compose.yaml"
+echo "0000000000000000000000000000000000000000000000000000000000000000  compose.yaml" > "$T/julkaisu/download/v9.2.0/SHA256SUMS"
+
+# Jäljitelmä: TILA=asennus|valmis, VIERAS=<kansio> (toisen asennuksen kontti), EI_DOCKERIA, EI_AJOSSA, EI_COMPOSEA
+cat > "$T/bin/docker" <<EOF
+#!/bin/sh
+echo "docker \$*" >> "$T/kutsut"
+[ -z "\${EI_AJOSSA:-}" ] || { [ "\$1" = info ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }; }
+case "\$1" in
+  info) echo ok ;;
+  inspect) [ -n "\${VIERAS:-}" ] && [ "\$4" = deplex ] && echo "\$VIERAS" || exit 1 ;;
+  logs) echo '{"fields":{"message":"ASENNUS KESKEN: Setup token: Tunniste_123-abc"}}' ;;
+  compose)
+    case "\$2" in
+      version) [ -z "\${EI_COMPOSEA:-}" ] || exit 1; echo "Docker Compose version v2" ;;
+      up) TILA=\${TILA:-asennus} python3 -c 'import http.server,os,sys
+t=os.environ["TILA"]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        b=("{\"needsSetup\":%s}" % ("true" if t=="asennus" else "false")).encode()
+        s.send_response(200); s.send_header("Content-Type","application/json"); s.end_headers(); s.wfile.write(b)
+    def log_message(s,*a): pass
+http.server.HTTPServer(("127.0.0.1",int(sys.argv[1])),H).serve_forever()' $PORTTI asentaja_vale_palvelin >/dev/null 2>&1 &
+         sleep 0.5 ;;
+    esac ;;
+esac
+exit 0
+EOF
+chmod +x "$T/bin/docker"
+PATH="$T/bin:$PATH"; export PATH
+lopeta_palvelin() { pkill -f asentaja_vale_palvelin 2>/dev/null; sleep 0.2; }
+KIELI=${KIELI:-sh}
+aja() {
+  if [ "$KIELI" = ps ]; then
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; *) echo "$a" ;; esac; done)
+    DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
+  else
+    DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
+  fi
+  echo $? > "$T/koodi"; lopeta_palvelin
+}
+koodi() { cat "$T/koodi"; }
+env_arvo() { sed -n "s/^$1=//p" "$T/deplex/.env"; }
+
+echo "T1. Ensiasennus"
+aja --version v9.0.0 --media "$T/media" --yes
+tarkista "valmistuu (koodi 0)" '[ "$(koodi)" = 0 ]'
+tarkista "versio .env:ssä ilman v-kirjainta" '[ "$(env_arvo DEPLEX_VERSION)" = 9.0.0 ]'
+tarkista "mediakansio" '[ "$(env_arvo DEPLEX_MEDIA_PATH)" = "$(cd "$T/media" && pwd)" ]'
+tarkista "portti" '[ "$(env_arvo DEPLEX_PORT)" = $PORTTI ]'
+PW1=$(env_arvo POSTGRES_PASSWORD)
+tarkista "satunnainen salasana (48 heksamerkkiä)" 'printf %s "$PW1" | grep -qE "^[0-9a-f]{48}$"'
+[ "$KIELI" = ps ] || tarkista ".env vain omistajalle (600)" '[ "$(stat -c %a "$T/deplex/.env")" = 600 ]'
+tarkista "compose.yaml tarkistettu ja kopioitu" 'grep -q "Release v9.0.0, compose.yaml checked" "$T/tuloste" && grep -q "# v9.0.0" "$T/deplex/compose.yaml"'
+tarkista "pull ja up" 'grep -q "docker compose pull" "$T/kutsut" && grep -q "docker compose up -d" "$T/kutsut"'
+tarkista "tunniste ja osoite näytetään" 'grep -q "Setup token (asked on the first screen): Tunniste_123-abc" "$T/tuloste" && grep -q "http://localhost:$PORTTI/setup" "$T/tuloste"'
+tarkista "salasana ei näy tulosteessa" '! grep -q "$PW1" "$T/tuloste"'
+
+echo "T2. Uudelleenajo samalla versiolla"
+aja --version v9.0.0
+tarkista "valmistuu ilman kysymyksiä" '[ "$(koodi)" = 0 ] && grep -q "already installed" "$T/tuloste"'
+tarkista "salasana säilyy" '[ "$(env_arvo POSTGRES_PASSWORD)" = "$PW1" ]'
+
+echo "T3. Päivitys"
+aja --version v9.1.0 --yes
+tarkista "valmistuu" '[ "$(koodi)" = 0 ] && grep -q "Updating .* from 9.0.0 to 9.1.0" "$T/tuloste"'
+tarkista "versio vaihtui" '[ "$(env_arvo DEPLEX_VERSION)" = 9.1.0 ]'
+tarkista "salasana ja media säilyvät" '[ "$(env_arvo POSTGRES_PASSWORD)" = "$PW1" ] && [ -n "$(env_arvo DEPLEX_MEDIA_PATH)" ]'
+tarkista "uusi compose, vanha talteen" 'grep -q "# v9.1.0" "$T/deplex/compose.yaml" && grep -q "# v9.0.0" "$T/deplex/compose.yaml.previous"'
+tarkista "DEPLEX_VERSION vain kerran" '[ "$(grep -c "^DEPLEX_VERSION=" "$T/deplex/.env")" = 1 ]'
+
+echo "T4. Väärä tarkistussumma"
+cp "$T/deplex/.env" "$T/env.ennen"; cp "$T/deplex/compose.yaml" "$T/compose.ennen"; : > "$T/kutsut"
+aja --version v9.2.0 --yes
+tarkista "keskeytyy" '[ "$(koodi)" != 0 ] && grep -q "does not match SHA256SUMS" "$T/tuloste"'
+tarkista "mitään ei muutettu eikä käynnistetty" 'cmp -s "$T/env.ennen" "$T/deplex/.env" && cmp -s "$T/compose.ennen" "$T/deplex/compose.yaml" && ! grep -q "compose up" "$T/kutsut"'
+
+echo "T5. Docker"
+if [ "$KIELI" = sh ]; then
+mv "$T/bin/docker" "$T/docker.tallessa"
+PATH="$T/bin:/usr/bin:/bin" DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/x" --yes > "$T/tuloste" 2>&1 && echo 0 > "$T/koodi" || echo 1 > "$T/koodi"
+if command -v docker >/dev/null 2>&1 && [ "$(command -v docker)" != "$T/bin/docker" ]; then ok "Docker puuttuu (ohitettu: koneella on oikea Docker)"; else
+tarkista "Docker puuttuu → asennusohje" '[ "$(koodi)" = 1 ] && grep -q "Docker is not installed" "$T/tuloste"'; fi
+mv "$T/docker.tallessa" "$T/bin/docker"
+fi
+EI_AJOSSA=1 aja --version v9.0.0 --yes
+tarkista "Docker ei käynnissä" '[ "$(koodi)" != 0 ] && grep -q "Docker is not running" "$T/tuloste"'
+EI_COMPOSEA=1 aja --version v9.0.0 --yes
+tarkista "Compose puuttuu" '[ "$(koodi)" != 0 ] && grep -q "Docker Compose v2 is missing" "$T/tuloste"'
+
+echo "T6. Mediakansio"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes
+tarkista "--yes ilman --mediaa" '[ "$(koodi)" != 0 ] && grep -q "no media folder given" "$T/tuloste"'
+aja --version v9.0.0 --yes --media "$T/ei-ole"
+tarkista "puuttuva kansio" '[ "$(koodi)" != 0 ] && grep -q "media folder does not exist" "$T/tuloste"'
+
+echo "T7. Käyttöönotto jo tehty"
+TILA=valmis aja --version v9.0.0 --yes --media "$T/media"
+tarkista "ei tunnistetta, osoite kerrotaan" '[ "$(koodi)" = 0 ] && grep -q "setup was already done" "$T/tuloste" && ! grep -q "Setup token (asked" "$T/tuloste"'
+
+echo "T8. Toisen kansion Deplex"
+rm -rf "$T/deplex"
+VIERAS=/srv/toinen aja --version v9.0.0 --yes --media "$T/media"
+tarkista "keskeytyy ja neuvoo" '[ "$(koodi)" != 0 ] && grep -q "from /srv/toinen already runs here" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+
+echo
+if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

@@ -19,8 +19,9 @@ Intel or AMD PC, an Apple Silicon Mac and a Raspberry Pi alike.
 | Hardware transcoding | Not available: Docker runs Linux in a virtual machine and cannot reach the Mac's GPU. Jellyfin transcodes on the CPU. | NVIDIA through WSL 2 can work (`COMPOSE_PROFILES=nvidia`, see [install.md](install.md)); Intel and AMD GPUs are not passed through. |
 | Sleep | The server stops while the Mac sleeps. Keep it awake (System Settings → Energy) if others watch. | Same: set the PC never to sleep while plugged in. |
 
-Then follow [install.md](install.md), *Option B: Docker Compose*. Everything else, the setup wizard included, is
-the same as on Linux.
+Then install with one command ([install.md](install.md), *Quick install*): `install.sh` in the Mac's Terminal,
+`install.ps1` in Windows PowerShell. Or follow *Option B: Docker Compose*. Everything else, the setup wizard
+included, is the same as on Linux.
 
 **Other devices at home** (TVs, phones) reach Deplex at `http://<computer's IP>:8080`. Allow Docker through the
 firewall when the system asks. Do not forward the port in your router; use HTTPS through a reverse proxy instead

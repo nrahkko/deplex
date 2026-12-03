@@ -53,6 +53,21 @@ You need a machine with Docker (Linux on x86-64 or ARM64; a Mac or Windows PC al
 [docs/mac-windows.md](docs/mac-windows.md)), and a folder with your media in subfolders such as `movies/`,
 `shows/` and `music/`.
 
+**With one command** (macOS and Linux; it asks for your media folder, starts Deplex and opens the setup page):
+
+```sh
+curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh
+```
+
+On Windows (Docker Desktop), in PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/nrahkko/deplex/releases/latest/download/install.ps1)))
+```
+
+Run the same command again later to update. You can also download the script, read it, and run it with
+`sh install.sh --media /path/to/media`.
+
 **With Portainer:** *Stacks → Add stack → Repository*, URL `https://github.com/nrahkko/deplex`, compose path
 `deploy/compose.yaml`, then add the environment variables below. The [App Template](deploy/portainer-template.json)
 does the same with a form.

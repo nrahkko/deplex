@@ -280,12 +280,59 @@ jobs:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
+  # 0.5: yhden komennon asennus. Skriptien logiikka Docker-jäljitelmällä (sh ja PowerShell), sitten aito asennus
+  # tämän ajon imageilla Linux-koneella asennustunnisteeseen asti.
+  installer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck install.sh
+        run: shellcheck -s sh deploy/install.sh
+      - name: install.sh (Docker shim)
+        run: sh tools/testi/asentaja_testi.sh
+      - name: install.ps1 (Docker shim, pwsh)
+        run: KIELI=ps sh tools/testi/asentaja_testi.sh
+
+  installer-e2e:
+    needs: images
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install with install.sh
+        run: |
+          mkdir -p "$RUNNER_TEMP/media/movies" "$RUNNER_TEMP/media/shows" "$RUNNER_TEMP/media/music"
+          chmod -R a+rX "$RUNNER_TEMP/media"
+          TAG="sha-$(echo "$GITHUB_SHA" | cut -c1-7)"
+          DEPLEX_IMAGE_BASE=ghcr.io/${{ github.repository_owner }} sh deploy/install.sh --compose deploy/compose.yaml \
+            --version "$TAG" --dir "$RUNNER_TEMP/deplex" --media "$RUNNER_TEMP/media" --yes --no-browser | tee out.txt
+          grep -qE 'Setup token \(asked on the first screen\): [A-Za-z0-9_-]{20,}' out.txt
+          curl -fsS http://localhost:8080/api/setup/status | tee status.json
+          grep -q '"needsSetup":true' status.json
+          grep -q '"jellyfin":{"error":null,"ready":true' status.json
+      - name: Run again (nothing to update)
+        run: |
+          TAG="sha-$(echo "$GITHUB_SHA" | cut -c1-7)"
+          sh deploy/install.sh --compose deploy/compose.yaml --version "$TAG" --dir "$RUNNER_TEMP/deplex" --yes --no-browser --no-pull | tee out2.txt
+          grep -q 'already installed' out2.txt
+      - name: Logs on failure
+        if: failure()
+        run: cd "$RUNNER_TEMP/deplex" && docker compose ps && docker compose logs --tail 80
+
   release:
-    # Tag v*: GitHub release with the signed Android TV and phone APKs and their SHA-256 sums. The notes are the
-    # tag's section of CHANGELOG.md. The signing certificate is checked against DEPLEX_ANDROID_CERT_SHA256 in
-    # docs/mobile-app.md, so a wrong key never reaches a release.
+    # Tag v*: GitHub release with the signed Android TV and phone APKs, compose.yaml and the install scripts, and their
+    # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
+    # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, mobile, images]
+    needs: [test, audit, tv, mobile, images, installer, installer-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -308,7 +355,9 @@ jobs:
             S=$("$APKSIGNER" verify --print-certs "$f" | grep -m1 'SHA-256 digest' | awk '{print toupper($NF)}' | sed 's/../&:/g; s/:$//')
             [ "$S" = "$ODOTUS" ] || { echo "::error::$f signed with $S, expected $ODOTUS"; exit 1; }
           done
-          (cd out && sha256sum *.apk > SHA256SUMS)
+          # 0.5: yhden komennon asennus lataa nämä julkaisusta ja tarkistaa compose.yaml:n SHA256SUMSia vasten.
+          cp deploy/compose.yaml deploy/install.sh deploy/install.ps1 out/
+          (cd out && sha256sum *.apk compose.yaml install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2

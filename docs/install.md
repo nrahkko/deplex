@@ -17,6 +17,36 @@ The stack has three containers: `deplex` (core and web UI, port 8080), `deplex-d
 `deploy/compose.yaml`: GPU transcoding, live TV guides and Traefik. In Portainer you add them as
 *Additional paths*; with Compose, as extra `-f` files or in `COMPOSE_FILE`.
 
+## Quick install: one command
+
+For a single machine with Docker (Linux, a Mac with OrbStack or Docker Desktop, Windows with Docker Desktop). The
+script downloads the release's `compose.yaml`, checks it against the release's `SHA256SUMS`, asks for your media
+folder, writes `.env` with a random database password, starts Deplex, and opens the setup page with the setup
+token on your clipboard.
+
+```sh
+curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh                  # macOS, Linux
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/nrahkko/deplex/releases/latest/download/install.ps1)))  # Windows
+```
+
+| Option (sh / PowerShell) | |
+|---|---|
+| `--media PATH` / `-Media PATH` | Your media folder; asked if not given |
+| `--dir DIR` / `-Dir DIR` | Install folder, default `~/deplex` (`%USERPROFILE%\deplex`) |
+| `--port N` / `-Port N` | Web port, default 8080 |
+| `--version vX.Y.Z` / `-Version vX.Y.Z` | A specific release instead of the latest |
+| `--yes` / `-Yes` | No questions (a first install then needs the media folder option) |
+
+**Updating:** run the same command again. It keeps your `.env` (password, media folder, port), moves
+`DEPLEX_VERSION` to the new release, keeps the previous `compose.yaml` as `compose.yaml.previous`, and restarts
+Deplex. Overlays (GPU transcoding, live TV, Traefik) are added the same way as below, with `COMPOSE_FILE` in `.env`.
+
+If you prefer to read a script before running it: download `install.sh` (or `install.ps1`) from the release page,
+check it against `SHA256SUMS`, and run it with `sh install.sh`.
+
 ## Option A: Portainer
 
 1. **Stacks → Add stack.** Name: `deplex`.

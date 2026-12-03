@@ -3,6 +3,16 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Added
+
+- **One-command install** for macOS and Linux (`install.sh`) and Windows (`install.ps1`), attached to every release:
+  checks Docker, downloads the release's `compose.yaml` and checks it against `SHA256SUMS`, asks for the media
+  folder, writes `.env` with a random database password, starts Deplex, and opens the setup page with the setup
+  token on the clipboard. Running it again updates to the latest release and keeps the settings.
+- Releases now also carry `compose.yaml`, `install.sh` and `install.ps1`, all listed in `SHA256SUMS`.
+
 ## [0.4.0] — 2026-12-03
 
 ### Added
