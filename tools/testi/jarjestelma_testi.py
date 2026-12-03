@@ -11,6 +11,7 @@ kiihdytys asetetaan rajapinnan kautta.
   A5. OpenSubtitles: väärä salasana 422; oikein → tekstityshaku päällä
   A6. OIDC: discovery tarkistetaan; kirjautuminen OIDC:llä toimii tallennuksen jälkeen ilman uudelleenkäynnistystä
   A7. Viritin: menee Jellyfiniin heti, uudelleenkäynnistys pyydetään
+  A7b. Esimerkkikanava (0.6.0): lista ja opas Jellyfiniin heti, poisto vie ne, ilman esimerkkiä 404
   A8. Kiihdytys: ilman laitetta vain "none"; NVIDIA näkyy → nvenc kirjoittuu Jellyfiniin
   A9. Kytkimet: cast ja lataus pois → 404 feature_off, /api/config kertoo; TV-linkki oletuksena
   A10. Salaisuudet kannassa salattuina (ei selväkielisenä)
@@ -187,6 +188,41 @@ def main():
     hosts = [h["Url"] for h in json.loads(raw)["livetv"]["TunerHosts"]]
     check("viritin Jellyfinissä heti", tuner["url"] in hosts, hosts)
 
+    print("A7b. Esimerkkikanava")
+    esim_lista = "http://deplex:8080/api/livetv/esimerkki.m3u"
+    esim_opas = "http://deplex:8080/api/livetv/esimerkki.xml"
+    st, _, _ = request(CORE, "GET", "/api/livetv/esimerkki.m3u")
+    check("ilman esimerkkiä lista 404 (mitään ei haeta)", st == 404, st)
+    st, _, _ = request(CORE, "GET", "/api/livetv/esimerkki.xml")
+    check("ilman esimerkkiä opas 404", st == 404, st)
+    st, js, _ = put(b, csrf, "viritin", {"tuners": [tuner], "guide": "/livetv/opas.xml", "esimerkki": "kyllä"})
+    check("esimerkki vain true/false", st == 400, (st, js))
+    st, js, _ = put(b, csrf, "viritin", {"tuners": [tuner], "guide": "/livetv/opas.xml", "esimerkki": True})
+    check("esimerkki tallentuu", st == 200, (st, js))
+    _, _, raw = request(JF, "GET", "/_test/state")
+    lt = json.loads(raw)["livetv"]
+    hosts = [h["Url"] for h in lt["TunerHosts"]]
+    oppaat = [p.get("Path") for p in lt.get("ListingProviders", [])]
+    check("esimerkin lista ja oma viritin Jellyfinissä", esim_lista in hosts and tuner["url"] in hosts, hosts)
+    check("esimerkin opas Jellyfinissä oman oppaan rinnalla", esim_opas in oppaat and "/livetv/opas.xml" in oppaat, oppaat)
+    st, _, raw = request(CORE, "GET", "/api/livetv/esimerkki.m3u")
+    raw = raw.decode() if isinstance(raw, bytes) else raw
+    check("lista heti saatavilla: yksi kanava komission palvelimelta", st == 200 and raw.count("#EXTINF") == 1 and "tvg-id=\"ebs.deplex\"" in raw
+          and "https://streams.prd.commavservices.eu/live/ebs/index.m3u8" in raw, (st, raw[:200]))
+    v = nakyma(b)
+    check("ylläpito: esimerkki päällä, lisenssi ja lähde", v["viritin"]["esimerkki"] is True and "CC BY 4.0" in v["viritin"]["esimerkkiTiedot"]["lisenssi"]
+          and v["viritin"]["esimerkkiTiedot"]["ehdot"].startswith("https://audiovisual.ec.europa.eu/"), v["viritin"])
+    check("tallennetuissa lähteissä ei esimerkkiriviä", [t["url"] for t in v["viritin"]["saved"]] == [tuner["url"]], v["viritin"]["saved"])
+    st, js, _ = put(b, csrf, "viritin", {"tuners": [tuner], "guide": "/livetv/opas.xml", "esimerkki": False})
+    _, _, raw = request(JF, "GET", "/_test/state")
+    lt = json.loads(raw)["livetv"]
+    check("poisto vie listan ja oppaan Jellyfinistä", esim_lista not in [h["Url"] for h in lt["TunerHosts"]]
+          and esim_opas not in [p.get("Path") for p in lt.get("ListingProviders", [])], lt)
+    st, _, _ = request(CORE, "GET", "/api/livetv/esimerkki.m3u")
+    check("poiston jälkeen lista 404", st == 404, st)
+    st, js, _ = put(b, csrf, "viritin", {"tuners": [tuner], "guide": "/livetv/opas.xml", "esimerkki": True})
+    check("esimerkki takaisin (säilyy uudelleenkäynnistyksessä, A11)", st == 200, (st, js))
+
     print("A8. Kiihdytys")
     v = nakyma(b)
     check("ilman laitetta vain none", v["kiihdytys"]["options"] == ["none"] and v["kiihdytys"]["devices"] == [], v["kiihdytys"])
@@ -225,7 +261,10 @@ def main():
           and v["oidc"]["active"] and v["opensubtitles"]["active"], {k: v[k].get("active") for k in ("seerr", "romm", "oidc", "opensubtitles")})
     st, cfg, _ = b2.api("GET", "/api/config")
     check("pelirivit päällä uudelleenkäynnistyksen jälkeen", cfg["games"] is True, cfg.get("games"))
-    check("viritin käytössä, ei uudelleenkäynnistyspyyntöä", [t["url"] for t in v["viritin"]["tuners"]] == [tuner["url"]] and v["restartNeeded"] is False, v["viritin"])
+    check("viritin ja esimerkki käytössä, ei uudelleenkäynnistyspyyntöä", [t["url"] for t in v["viritin"]["tuners"]] == [tuner["url"], "http://deplex:8080/api/livetv/esimerkki.m3u"]
+          and v["viritin"]["esimerkki"] is True and v["restartNeeded"] is False, v["viritin"])
+    st, _, raw = request(CORE, "GET", "/api/livetv/esimerkki.m3u")
+    check("esimerkin lista uudelleenkäynnistyksen jälkeen", st == 200 and b"ebs.deplex" in (raw if isinstance(raw, bytes) else raw.encode()), st)
     check("kiihdytys säilyy", v["kiihdytys"]["current"] == "nvenc", v["kiihdytys"])
     st, cfg, _ = b2.api("GET", "/api/config")
     check("kytkimet säilyvät", cfg["features"]["cast"] is False, cfg["features"])

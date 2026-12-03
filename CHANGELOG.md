@@ -3,6 +3,19 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Added
+
+- **Live TV and recording without a tuner device.** The administration card is now *Channel sources*: a channel
+  list (M3U) is the default source, an HDHomeRun-compatible tuner is optional. Recording works with either.
+- **Live TV step in the setup wizard**, with an **example channel** selected by default: *EbS*, the European Union's
+  TV service (European Commission), with audio in 27 languages and a programme guide built from the Commission's
+  schedule. The stream and guide are fetched from the Commission only when the example is on; it can be removed in
+  *Channel sources* and is never added back by an update. EU-owned EbS content is licensed under CC BY 4.0
+  (see `docs/live-tv.md`).
+- `DEPLEX_INTERNAL_URL` (default `http://deplex:8080`): the core's address as the media engine sees it.
+
 ## [0.5.0] — 2026-12-03
 
 ### Added

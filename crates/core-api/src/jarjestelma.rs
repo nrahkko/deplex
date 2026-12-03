@@ -122,8 +122,9 @@ pub async fn kaynnistys(cfg: &mut Config, db: &PgPool) -> (Option<Url>, Ominaisu
     if cfg.livetv.tuners.is_empty()
         && let Some(r) = lue(db, &keys, "viritin").await
     {
+        let esimerkki = r.arvo["esimerkki"].as_bool().unwrap_or(false);
         match tuners_from(&r.arvo) {
-            Ok(t) if !t.is_empty() => {
+            Ok(t) if !t.is_empty() || esimerkki => {
                 cfg.livetv.tuners = t;
                 let opas = s(&r.arvo, "guide");
                 if !opas.is_empty() {
@@ -132,7 +133,10 @@ pub async fn kaynnistys(cfg: &mut Config, db: &PgPool) -> (Option<Url>, Ominaisu
                 if cfg.livetv.recording_path.is_none() {
                     cfg.livetv.recording_path = Some("/recordings".into());
                 }
-                tracing::info!(virittimia = cfg.livetv.tuners.len(), "suoran TV:n virittimet ylläpidon asetuksista");
+                if esimerkki {
+                    crate::esimerkki::lisaa(&mut cfg.livetv);
+                }
+                tracing::info!(virittimia = cfg.livetv.tuners.len(), esimerkki, "suoran TV:n kanavalähteet ylläpidon asetuksista");
             }
             Ok(_) => {}
             Err(e) => tracing::warn!(virhe = %e, "tallennettu viritinasetus ei kelpaa; ohitetaan"),
@@ -359,6 +363,13 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
             if lt.recording_path.is_none() {
                 lt.recording_path = Some("/recordings".into());
             }
+            // 0.6.0: esimerkkikanava päälle tai pois heti (Jellyfin hakee listan ja oppaan alla).
+            let esimerkki = arvo["esimerkki"].as_bool().unwrap_or(false);
+            lt.esimerkki = false;
+            if esimerkki {
+                crate::esimerkki::lisaa(&mut lt);
+            }
+            state.esimerkki_opas.aseta(esimerkki);
             if state.jf.status().await.ready {
                 state.jf.ensure_livetv(&lt).await?;
             }
@@ -542,6 +553,15 @@ async fn nakyma(state: &AppState, ryhma: &str) -> Value {
             "tuners": c.livetv.tuners.iter().map(|t| json!({ "name": t.name, "kind": t.kind, "url": t.url, "count": t.count })).collect::<Vec<_>>(),
             "saved": arvo["tuners"],
             "guide": if lukko { c.livetv.guide_path.clone().unwrap_or_default() } else { s(&arvo, "guide") },
+            // 0.6.0: esimerkkikanava (EbS, CC BY 4.0) ja sen lähdetiedot ylläpidon korttiin.
+            "esimerkki": !lukko && arvo["esimerkki"].as_bool().unwrap_or(false),
+            "esimerkkiTiedot": {
+                "nimi": crate::esimerkki::NIMI,
+                "numero": crate::esimerkki::NUMERO,
+                "lahde": crate::esimerkki::LAHDE,
+                "ehdot": crate::esimerkki::EHDOT,
+                "lisenssi": crate::esimerkki::attribuutio(time::OffsetDateTime::now_utc().year()),
+            },
         }),
         "kiihdytys" => {
             let devices = state.jf.gpu_devices().await;
@@ -629,7 +649,12 @@ fn tarkista_arvo(ryhma: &str, arvo: &Value) -> AppResult<Value> {
         }
         "viritin" => {
             tuners_from(arvo).map_err(|e| AppError::BadRequest(e.to_string()))?;
-            Ok(json!({ "tuners": arvo["tuners"], "guide": s(arvo, "guide") }))
+            let esimerkki = match &arvo["esimerkki"] {
+                Value::Null => false,
+                Value::Bool(b) => *b,
+                _ => return Err(AppError::BadRequest("esimerkki: true tai false".into())),
+            };
+            Ok(json!({ "tuners": arvo["tuners"], "guide": s(arvo, "guide"), "esimerkki": esimerkki }))
         }
         "kiihdytys" => {
             let hw = s(arvo, "hwaccel");
@@ -744,6 +769,7 @@ pub async fn poista_kasittelija(State(state): State<AppState>, auth: Auth, Path(
         "kiihdytys" => state.jf.set_hwaccel(&state.cfg.jellyfin_hwaccel).await?,
         "ominaisuudet" => *state.ominaisuudet.write().expect("kytkinten lukko") = Ominaisuudet::default(),
         "viritin" => {
+            state.esimerkki_opas.aseta(false);
             if !state.cfg.livetv.tuners.is_empty() {
                 state.restart_needed.store(true, Ordering::Relaxed);
             }

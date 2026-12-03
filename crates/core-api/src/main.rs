@@ -14,6 +14,7 @@ mod crypto;
 mod db;
 mod error;
 mod etatoisto;
+mod esimerkki;
 mod etusivu;
 mod ilmoitus;
 mod images;
@@ -267,6 +268,9 @@ fn router(state: AppState) -> Router {
         .route("/playback/report", post(playback::report))
         .route("/modules", get(modules::list))
         .route("/livetv/status", get(livetv::status))
+        // 0.6.0: esimerkkikanavan lista ja opas Jellyfinille (404, kun esimerkki ei ole käytössä).
+        .route("/livetv/esimerkki.m3u", get(esimerkki::lista))
+        .route("/livetv/esimerkki.xml", get(esimerkki::opas))
         .route("/livetv/channels", get(livetv::channels))
         .route("/livetv/guide", get(livetv::guide))
         .route("/livetv/programs/{id}", get(livetv::program))
@@ -550,6 +554,7 @@ async fn run() -> anyhow::Result<()> {
         setup: setup::SetupState::default(),
         cast: cast::CastManager::new(&cfg.cast_devices),
         etatoisto: etatoisto::Etatoisto::default(),
+        esimerkki_opas: esimerkki::Opas::new(cfg.livetv.esimerkki),
         tallenne_ajo: tokio::sync::Mutex::new(()),
         mobiili_jakelu: tvpaivitys::Jakelu::lajille(tvpaivitys::Laji::Mobiili, cfg_tv_jakelu.clone()),
         tv_jakelu: tvpaivitys::Jakelu::new(cfg_tv_jakelu),

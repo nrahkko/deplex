@@ -49,6 +49,8 @@ pub struct Inner {
     pub ext_http: reqwest::Client,
     /// Omat kanavat (beta.27): listojen ja lähetysten yhteydet, hyväksytyt palvelimet.
     pub omat: crate::omat::Omat,
+    /// 0.6.0: esimerkkikanavan opas välimuistissa.
+    pub esimerkki_opas: crate::esimerkki::Opas,
     /// Omien kanavien ohjelmaopas (beta.35): hakemisto, channels.xml ja media-epg. `None` = pois.
     pub omat_opas: Option<crate::omat_opas::Opas>,
     /// Elokuvien versiot (beta.15): sama TMDb-tunniste = yksi kortti.

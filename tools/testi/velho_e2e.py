@@ -110,6 +110,19 @@ def main():
         shot(page, "2_palvelut")
         nxt(page)
 
+        print("V2b. Suora TV (0.6.0)")
+        esim = page.locator("[data-tv-esimerkki]")
+        expect(esim).to_be_visible(timeout=10000)
+        check("esimerkkikanava valmiiksi valittuna", esim.is_checked())
+        tv_teksti = page.locator("[data-tv]").inner_text()
+        check("esimerkin selite: komissio, internet, lisenssi, poistettavissa",
+              all(x in tv_teksti for x in ("EbS", "CC BY 4.0")) and ("komission" in tv_teksti or "Commission" in tv_teksti), tv_teksti[:300])
+        check("oma M3U-kenttä tarjolla", page.locator("[data-tv-oma]").count() == 1)
+        shot(page, "2b_suora_tv")
+        # Testipino ei käynnistä ydintä uudelleen, joten esimerkki ohitetaan tässä (rajapinta: jarjestelma_testi A7b).
+        esim.uncheck()
+        page.locator("[data-paa]").click()
+
         print("V3. Osoite")
         osoite = page.locator("[data-osoite]")
         expect(osoite).to_be_visible(timeout=10000)

@@ -30,9 +30,9 @@
 	type Lib = { path: string; name: string; type: 'movies' | 'tvshows' | 'music'; use: boolean };
 
 	// Ruudut järjestyksessä. Pisteissä näkyvät vain "oikeat" askeleet (hello ja done eivät ole pisteitä).
-	const SCREENS = ['hello', 'token', 'language', 'name', 'account', 'engine', 'libraries', 'services', 'address', 'done'] as const;
+	const SCREENS = ['hello', 'token', 'language', 'name', 'account', 'engine', 'libraries', 'services', 'livetv', 'address', 'done'] as const;
 	type Screen = (typeof SCREENS)[number];
-	const DOTS: Screen[] = ['token', 'language', 'name', 'account', 'engine', 'libraries', 'services', 'address'];
+	const DOTS: Screen[] = ['token', 'language', 'name', 'account', 'engine', 'libraries', 'services', 'livetv', 'address'];
 
 	let screen = $state<Screen>('hello');
 	let dir = $state(1); // 1 = eteenpäin, -1 = taaksepäin (liu'utuksen suunta)
@@ -55,6 +55,55 @@
 	let jarjestelma = $state<Record<string, YhteysTila & { url?: string | null; locked?: boolean }> | null>(null);
 	let osoite = $state('');
 	let osoiteTallennettu = $state(false);
+	// 0.6.0: suora TV ilman viritinlaitetta. Esimerkkikanava valmiiksi valittuna (päätös 3.12.2026).
+	let tvEsimerkki = $state(true);
+	let tvOma = $state('');
+	let tvUudelleen = $state(false);
+	let tvKaynnistyy = $state(false);
+
+	async function saveLivetv() {
+		if (jarjestelma?.viritin?.locked || (!tvEsimerkki && !tvOma.trim())) {
+			go('address');
+			return;
+		}
+		busy = true;
+		error = null;
+		try {
+			const tuners = tvOma.trim() ? [{ name: 'M3U', kind: 'm3u', url: tvOma.trim(), count: 2 }] : [];
+			const r = await api<{ restartNeeded?: boolean }>('PUT', '/api/admin/jarjestelma/viritin', { arvo: { tuners, guide: '', esimerkki: tvEsimerkki }, pakota: true });
+			tvUudelleen = !!r.restartNeeded;
+			go('address');
+		} catch (err) {
+			fail(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	// Kanavalähteet otetaan valikkoon käyttöön uudelleenkäynnistyksessä: ydin sammuu, Docker käynnistää sen,
+	// ja odotetaan, että se vastaa taas (enintään 90 s).
+	async function kaynnistaTv() {
+		tvKaynnistyy = true;
+		try {
+			await api('POST', '/api/admin/jarjestelma/uudelleenkaynnistys');
+			await new Promise((r) => setTimeout(r, 3000));
+			const raja = Date.now() + 90_000;
+			while (Date.now() < raja) {
+				try {
+					await api('GET', '/api/setup/status');
+					break;
+				} catch {
+					await new Promise((r) => setTimeout(r, 2000));
+				}
+			}
+			await session.refresh();
+		} catch {
+			// Uudelleenkäynnistyksen voi tehdä myöhemmin ylläpidosta; velho ei pysähdy tähän.
+		} finally {
+			tvKaynnistyy = false;
+			tvUudelleen = false;
+		}
+	}
 
 	async function loadJarjestelma() {
 		try {
@@ -125,7 +174,7 @@
 		error = null;
 		screen = next;
 		if (next === 'libraries' && libs.length === 0) loadFolders();
-		if ((next === 'services' || next === 'address') && !jarjestelma) loadJarjestelma();
+		if ((next === 'services' || next === 'livetv' || next === 'address') && !jarjestelma) loadJarjestelma();
 		if (next === 'done' && !checks) finish();
 	}
 
@@ -220,6 +269,7 @@
 		error = null;
 		try {
 			const r = await api<{ checks: Record<string, unknown> }>('POST', '/api/setup/finish', undefined, { headers });
+			if (tvUudelleen) await kaynnistaTv();
 			checks = r.checks;
 			done = true;
 			await session.loadMethods();
@@ -252,7 +302,9 @@
 			case 'libraries':
 				return { label: ts.setup.next, action: saveLibraries, disabled: busy || libs.length === 0 };
 			case 'services':
-				return { label: ts.setup.next, action: () => go('address') };
+				return { label: ts.setup.next, action: () => go('livetv') };
+			case 'livetv':
+				return { label: ts.setup.next, form: 'f-tv', disabled: busy || !jarjestelma };
 			case 'address':
 				return jarjestelma?.osoite?.locked
 					? { label: ts.setup.finish, action: () => go('done') }
@@ -389,6 +441,30 @@
 					{/if}
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
 
+				{:else if screen === 'livetv'}
+					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 3l4 3 4-3M8 21h8"/></svg></div>
+					<h1>{ts.ob.tvTitle}</h1>
+					<p class="lead">{ts.ob.tvLead}</p>
+					{#if !jarjestelma}
+						<div class="spin" aria-busy="true"></div>
+					{:else if jarjestelma.viritin?.locked}
+						<p class="hint">{ts.ob.tvLocked}</p>
+						<form id="f-tv" onsubmit={(e) => { e.preventDefault(); go('address'); }}></form>
+					{:else}
+						<form class="form" id="f-tv" onsubmit={(e) => { e.preventDefault(); saveLivetv(); }} data-tv>
+							<label class="valinta">
+								<input type="checkbox" bind:checked={tvEsimerkki} data-tv-esimerkki />
+								<span><strong>{ts.ob.tvExample('EbS')}</strong><small>{ts.ob.tvExampleNote}</small></span>
+							</label>
+							<label class="f"><span>{ts.ob.tvOwn}</span><input type="url" bind:value={tvOma} placeholder="https://…/channels.m3u" data-tv-oma /></label>
+							<p class="hint">{ts.ob.tvOwnHint}</p>
+							{#if error}<p class="err" role="alert">{error}</p>{/if}
+							<div class="muut">
+								<button class="link" type="button" onclick={() => go('address')} data-tv-ohita>{ts.setup.skip}</button>
+							</div>
+						</form>
+					{/if}
+
 				{:else if screen === 'address'}
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
 					<h1>{ts.ob.addrTitle}</h1>
@@ -429,6 +505,7 @@
 							</ul>
 						{:else}
 							<div class="spin" aria-busy="true"></div>
+							{#if tvKaynnistyy}<p class="hint" data-tv-kaynnistyy>{ts.ob.tvRestarting}</p>{/if}
 							{#if error}<p class="err" role="alert">{error}</p>{/if}
 						{/if}
 					</div>
@@ -486,6 +563,31 @@
 </Vaalea>
 
 <style>
+	.valinta {
+		display: flex;
+		gap: 0.75rem;
+		align-items: flex-start;
+		text-align: start;
+		padding: 0.8rem 0.9rem;
+		border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+		border-radius: 14px;
+		cursor: pointer;
+	}
+	.valinta input {
+		margin-top: 0.2rem;
+		width: 1.2rem;
+		height: 1.2rem;
+		flex: none;
+	}
+	.valinta span {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.valinta small {
+		opacity: 0.75;
+		line-height: 1.4;
+	}
 	/* Yhteiset vaalean ilmeen säännöt: lib/styles/vaalea.css (Vaalea.svelte). Tässä vain käyttöönoton omat. */
 	.ob {
 		min-height: calc(100dvh - 3.25rem);

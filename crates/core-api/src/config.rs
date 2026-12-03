@@ -181,6 +181,11 @@ pub struct LiveTvConfig {
     pub omat_estetyt: Vec<String>,
     /// beta.35: omien kanavien ohjelmaopas (`DEPLEX_LIVETV_OMAT_OPAS` = media-epg-kontin osoite). `None` = pois.
     pub omat_opas: Option<OmatOpasConfig>,
+    /// 0.6.0: esimerkkikanava (EbS) käytössä (asennusvelho tai ylläpito; `esimerkki::lisaa`).
+    pub esimerkki: bool,
+    /// 0.6.0: ytimen osoite Jellyfinin näkökulmasta (`DEPLEX_INTERNAL_URL`, oletus `http://deplex:8080`).
+    /// Jellyfin hakee esimerkkikanavan listan ja oppaan tästä osoitteesta.
+    pub sisainen_url: String,
 }
 
 /// beta.35 (päätös 2.11.2026, A): kanavakohtainen opas iptv-org-hakijalla omassa kontissa.
@@ -210,6 +215,12 @@ impl LiveTvConfig {
     pub fn guide_paths(&self) -> Vec<String> {
         let mut v: Vec<String> = self.guide_path.iter().cloned().collect();
         if let Some(p) = self.omat_opas.as_ref().and_then(|o| o.jellyfin_polku.clone()) {
+            if !v.contains(&p) {
+                v.push(p);
+            }
+        }
+        if self.esimerkki {
+            let p = crate::esimerkki::opas_url(self);
             if !v.contains(&p) {
                 v.push(p);
             }
@@ -1210,6 +1221,15 @@ impl Config {
                         jellyfin_polku: env("DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
                     }),
                     None => None,
+                },
+                esimerkki: false,
+                sisainen_url: {
+                    let u = env_or("DEPLEX_INTERNAL_URL", "http://deplex:8080").trim().trim_end_matches('/').to_string();
+                    let p = Url::parse(&u).context("DEPLEX_INTERNAL_URL")?;
+                    if !matches!(p.scheme(), "http" | "https") {
+                        bail!("DEPLEX_INTERNAL_URL: http(s)-osoite");
+                    }
+                    u
                 },
             },
             cast_devices: parse_cast_devices(&env_or("DEPLEX_CAST_DEVICES", ""))?,

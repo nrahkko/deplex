@@ -2,7 +2,7 @@
 
 Most integrations can be set in the browser: the setup wizard asks for the address and optionally Sonarr, Radarr and
 Seerr, and **Administration → Status → Server settings** covers the address, Sonarr/Radarr/Seerr, OpenSubtitles,
-live TV tuners, hardware transcoding, OpenID Connect and the feature switches (casting, downloads, TV/mobile app
+live TV channel sources (M3U lists or tuners), hardware transcoding, OpenID Connect and the feature switches (casting, downloads, TV/mobile app
 links). They are stored in the database, API keys and passwords encrypted with the core's own key, and take effect
 immediately (tuners after a restart the page offers). A group that is also set as environment variables is shown
 locked: **the environment always wins**, so existing installations keep working unchanged.
@@ -254,6 +254,7 @@ only accounts that sign in through OIDC.
 ## Live TV, Chromecast and the TV app
 
 See [live-tv.md](live-tv.md) (`DEPLEX_LIVETV_*` including `DEPLEX_LIVETV_TEKSTITYS` and `DEPLEX_LIVETV_AUTOKATKO`,
+`DEPLEX_INTERNAL_URL`,
 `DEPLEX_CAST_DEVICES`, `DEPLEX_TV_CAST_ACCESS`), [tv-app.md](tv-app.md) (`DEPLEX_TV_JAKELU`, kiosk mode:
 `DEPLEX_KIOSKI_VIRITTIMET`, `DEPLEX_KIOSKI_VIERAS_IDLE_MINUTES`) and [mobile-app.md](mobile-app.md)
 (`DEPLEX_ANDROID_CERT_SHA256`, `DEPLEX_ANDROID_APP_ID`).
