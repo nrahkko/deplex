@@ -315,8 +315,14 @@ jobs:
           DEPLEX_IMAGE_BASE=ghcr.io/${{ github.repository_owner }} sh deploy/install.sh --compose deploy/compose.yaml \
             --version "$TAG" --dir "$RUNNER_TEMP/deplex" --media "$RUNNER_TEMP/media" --yes --no-browser | tee out.txt
           grep -qE 'Setup token \(asked on the first screen\): [A-Za-z0-9_-]{20,}' out.txt
-          curl -fsS http://localhost:8080/api/setup/status | tee status.json
-          grep -q '"needsSetup":true' status.json
+          curl -fsS http://localhost:8080/api/setup/status | grep -q '"needsSetup":true'
+          # Jellyfin migrates its database on the first start; the wizard's engine step waits for it the same way.
+          for i in $(seq 1 90); do
+            curl -fsS http://localhost:8080/api/setup/status > status.json || true
+            grep -q '"ready":true' status.json && break
+            sleep 2
+          done
+          cat status.json
           grep -q '"jellyfin":{"error":null,"ready":true' status.json
       - name: Run again (nothing to update)
         run: |
