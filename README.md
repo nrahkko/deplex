@@ -82,7 +82,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 |---|---|
 | [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
-| [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app |
+| [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
 | [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |
 | [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |
 | [Phone app](docs/mobile-app.md) | Installing, pairing, App Links, building your own signed copy |

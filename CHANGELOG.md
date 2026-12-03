@@ -11,8 +11,9 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   platform: Deplex runs on Apple Silicon Macs (without Rosetta), Raspberry Pi 4/5 and ARM servers.
 - **Mac and Windows guide** ([docs/mac-windows.md](docs/mac-windows.md)): running the server with OrbStack or
   Docker Desktop, and what differs from Linux (no GPU transcoding on a Mac, sleep).
-- **Install as an app** under *Settings → This device* on a computer: an install button in Chrome and Edge, and
-  the steps for Safari. Deplex then opens in its own window from the Dock or the Start menu.
+- **Install as an app** under *Settings → This device* on a computer (Mac, Windows and Linux): an install button in
+  Chrome, Chromium and Edge, and the steps for Safari. Deplex then opens in its own window from the Dock, the Start
+  menu or the Linux app menu.
 
 ## [0.3.2] — 2026-12-03
 

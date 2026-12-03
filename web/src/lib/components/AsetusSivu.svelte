@@ -74,7 +74,7 @@
 	type Sovellus = { versionName: string; koko: number; osoite: string };
 	let sovellus = $state<Sovellus | null>(null);
 	const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
-	// 0.4: Deplex sovellukseksi tietokoneelle (Mac ja Windows): selaimen oma asennus manifestin pohjalta, ei erillistä
+	// 0.4: Deplex sovellukseksi tietokoneelle (Mac, Windows ja Linux): selaimen oma asennus manifestin pohjalta, ei erillistä
 	// työpöytäsovellusta. Chrome ja Edge antavat asennuskehotteen (beforeinstallprompt), Safarissa Arkisto → Lisää Dockiin.
 	const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
 	const tietokone =

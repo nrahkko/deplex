@@ -3,6 +3,7 @@
 
   Chrome tietokoneella: ohje, ja selaimen asennuskehotteella painike, joka kutsuu kehotetta; asennuksen jälkeen piiloon
   Safari tietokoneella: Arkisto → Lisää Dockiin
+  Linux (Chromium): sama ohje kuin Chromella; Linuxin Firefox: ei osiota
   Firefox ja Android: ei osiota (Firefox ei asenna verkkosovelluksia, Androidille on oma sovellus)
 """
 import os
@@ -30,7 +31,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/asetukset?osio=laite")
     sec = page.locator("[data-asenna]")
     expect(sec).to_be_visible(timeout=10000)
-    t = page.locator("[data-asenna-ohje]").inner_text(); print("Chrome-ohje:", t); ok &= "Chrome ja Edge" in t
+    t = page.locator("[data-asenna-ohje]").inner_text(); print("Chrome-ohje:", t); ok &= "Chrome, Chromium ja Edge" in t
     sec.scroll_into_view_if_needed(); page.screenshot(path="/tmp/asenna_chrome.png")
     page.evaluate("""() => { const e = new Event('beforeinstallprompt'); e.prompt = async () => { window.__kehotettu = true }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); }""")
     nappi = page.locator("[data-asenna-nappi]"); expect(nappi).to_be_visible()
@@ -40,6 +41,8 @@ with sync_playwright() as p:
     print("osio piiloon asennuksen jälkeen:", sec.count() == 0); ok &= sec.count() == 0
     st = c.storage_state(); c.close()
     for nimi, ua2, odotus in [("Safari", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15", "Arkisto"),
+                              ("Linux-Chromium", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36", "Chromium"),
+                              ("Linux-Firefox", "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0", None),
                               ("Firefox", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0", None),
                               ("Android", "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36", None)]:
         c2 = b.new_context(viewport={"width": 1280, "height": 900}, locale="fi-FI", user_agent=ua2, storage_state=st, extra_http_headers={"X-Real-Ip": "10.20.1.12"})

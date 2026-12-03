@@ -28,13 +28,14 @@ firewall when the system asks. Do not forward the port in your router; use HTTPS
 
 ## Install Deplex as an app
 
-Deplex can open in its own window, from the Dock or the Start menu, without the browser's address bar:
+Deplex can open in its own window, without the browser's address bar: from the Dock on a Mac, the Start menu on
+Windows or the app menu on Linux.
 
-- **Chrome or Edge** (Mac and Windows): the install icon at the right end of the address bar, or *Install Deplex*
-  in the browser menu. Deplex also offers a button under **Settings → This device**.
+- **Chrome, Chromium or Edge** (Mac, Windows and Linux): the install icon at the right end of the address bar, or
+  *Install Deplex* in the browser menu. Deplex also offers a button under **Settings → This device**.
 - **Safari** (Mac): **File → Add to Dock**.
 
 Firefox does not install web apps on the desktop; use it as a normal tab.
 
-There is no separate Mac or Windows app: the browser plays everything Deplex serves, and Jellyfin converts what a
+There is no separate Mac, Windows or Linux app: the browser plays everything Deplex serves, and Jellyfin converts what a
 browser cannot play.
