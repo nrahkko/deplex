@@ -318,7 +318,7 @@ mod tests {
             "date": "20261203",
             "programs": [
                 { "startDatetime": "2026-12-03T08:15:05.320Z", "duration": 128, "status": "PUBLISHED", "broadcastStatus": "LIVE",
-                  "titles": [{ "language": "FR", "content": "<p>Ranska</p>" }, { "language": "EN", "content": "<p>Kallas &amp; OSCE in <b>Lugano</b></p>" }],
+                  "titles": [{ "language": "FR", "content": "<p>Ranska</p>" }, { "language": "EN", "content": "<p>Council &amp; Parliament in <b>Brussels</b></p>" }],
                   "transmissions": [{ "media": { "summaries": [{ "language": "EN", "content": "<p>Doorstep</p>" }] } }] },
                 { "startDatetime": "2026-12-03T07:00:00Z", "duration": 600, "status": "PUBLISHED",
                   "titles": [{ "language": "EN", "content": "Stockshots <x>" }] },
@@ -336,7 +336,7 @@ mod tests {
         let eka = x.find("start=\"20261203070000 +0000\"").expect("järjestys aikajärjestykseen");
         let toka = x.find("start=\"20261203081505 +0000\" stop=\"20261203081713 +0000\"").expect("kesto sekunteina");
         assert!(eka < toka);
-        assert!(x.contains("<title lang=\"en\">Kallas &amp; OSCE in Lugano</title>"));
+        assert!(x.contains("<title lang=\"en\">Council &amp; Parliament in Brussels</title>"));
         assert!(x.contains("Doorstep\n\n© European Union, 2026, licensed under CC BY 4.0"));
         assert!(x.contains("Stockshots"));
         assert!(!x.contains("<x>"), "HTML pois");
