@@ -138,6 +138,9 @@ else
     die "port $PORT is in use; choose another with --port"
   fi
   if command -v openssl >/dev/null 2>&1; then PW=$(openssl rand -hex 24); else PW=$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n'); fi
+  # compose.yaml limits Jellyfin to 4 CPUs; Docker refuses a limit above what it has (2-CPU VMs, Docker Desktop).
+  NCPU=$(docker info --format '{{.NCPU}}' 2>/dev/null || true)
+  case "$NCPU" in ''|*[!0-9]*) NCPU="" ;; esac
   TZ_=$(readlink /etc/localtime 2>/dev/null | sed -n 's#.*/zoneinfo/##p')
   [ -n "$TZ_" ] || TZ_=$(cat /etc/timezone 2>/dev/null || echo UTC)
   umask 077
@@ -148,6 +151,7 @@ else
     say "DEPLEX_PORT=$PORT"
     say "POSTGRES_PASSWORD=$PW"
     say "TZ=$TZ_"
+    [ -z "$NCPU" ] || [ "$NCPU" -ge 4 ] || say "DEPLEX_JELLYFIN_CPUS=$NCPU.0"
     [ -z "${DEPLEX_IMAGE_BASE:-}" ] || say "DEPLEX_IMAGE_BASE=$DEPLEX_IMAGE_BASE"
   } > "$ENV"
   umask 022

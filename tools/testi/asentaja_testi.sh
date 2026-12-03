@@ -11,6 +11,7 @@
 #   T6 mediakansio puuttuu, --yes ilman --mediaa: selkeä virhe
 #   T7 käyttöönotto jo tehty: ei tunnistetta, kerrotaan osoite
 #   T8 toisen kansion deplex-kontti: keskeytyy ja kertoo kansion
+#   T9 alle 4 prosessoria: DEPLEX_JELLYFIN_CPUS = prosessorien määrä (CI:n aito asennus löysi tämän)
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -37,7 +38,7 @@ cat > "$T/bin/docker" <<EOF
 echo "docker \$*" >> "$T/kutsut"
 [ -z "\${EI_AJOSSA:-}" ] || { [ "\$1" = info ] && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }; }
 case "\$1" in
-  info) echo ok ;;
+  info) case "\$*" in *NCPU*) echo "\${NCPU:-8}" ;; *) echo ok ;; esac ;;
   inspect) [ -n "\${VIERAS:-}" ] && [ "\$4" = deplex ] && echo "\$VIERAS" || exit 1 ;;
   logs) echo '{"fields":{"message":"ASENNUS KESKEN: Setup token: Tunniste_123-abc"}}' ;;
   compose)
@@ -85,6 +86,7 @@ tarkista "compose.yaml tarkistettu ja kopioitu" 'grep -q "Release v9.0.0, compos
 tarkista "pull ja up" 'grep -q "docker compose pull" "$T/kutsut" && grep -q "docker compose up -d" "$T/kutsut"'
 tarkista "tunniste ja osoite näytetään" 'grep -q "Setup token (asked on the first screen): Tunniste_123-abc" "$T/tuloste" && grep -q "http://localhost:$PORTTI/setup" "$T/tuloste"'
 tarkista "salasana ei näy tulosteessa" '! grep -q "$PW1" "$T/tuloste"'
+tarkista "8 prosessoria: Jellyfinin raja oletus" '! grep -q DEPLEX_JELLYFIN_CPUS "$T/deplex/.env"'
 
 echo "T2. Uudelleenajo samalla versiolla"
 aja --version v9.0.0
@@ -128,6 +130,11 @@ tarkista "puuttuva kansio" '[ "$(koodi)" != 0 ] && grep -q "media folder does no
 echo "T7. Käyttöönotto jo tehty"
 TILA=valmis aja --version v9.0.0 --yes --media "$T/media"
 tarkista "ei tunnistetta, osoite kerrotaan" '[ "$(koodi)" = 0 ] && grep -q "setup was already done" "$T/tuloste" && ! grep -q "Setup token (asked" "$T/tuloste"'
+
+echo "T9. Kahden prosessorin kone"
+rm -rf "$T/deplex"
+NCPU=2 aja --version v9.0.0 --yes --media "$T/media"
+tarkista "Jellyfinin raja 2.0 (Docker hylkäisi 4.0)" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_JELLYFIN_CPUS)" = 2.0 ]'
 
 echo "T8. Toisen kansion Deplex"
 rm -rf "$T/deplex"

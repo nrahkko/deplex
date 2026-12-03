@@ -126,10 +126,13 @@ try {
       if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId([TimeZoneInfo]::Local.Id, [ref]$iana)) { $tz = $iana }
       elseif ([TimeZoneInfo]::Local.Id -match '/') { $tz = [TimeZoneInfo]::Local.Id }
     } catch { if ([TimeZoneInfo]::Local.Id -match '/') { $tz = [TimeZoneInfo]::Local.Id } }
+    # compose.yaml limits Jellyfin to 4 CPUs; Docker refuses a limit above what it has (Docker Desktop may get 2).
+    $ncpu = 0; [int]::TryParse(((docker info --format '{{.NCPU}}' 2>$null) | Out-String).Trim(), [ref]$ncpu) | Out-Null
     $envLines = @(
       '# Deplex settings (written by install.ps1). Every variable: docs/configuration.md',
       "DEPLEX_VERSION=$Tag", "DEPLEX_MEDIA_PATH=$Media", "DEPLEX_PORT=$Port", "POSTGRES_PASSWORD=$pw", "TZ=$tz"
     )
+    if ($ncpu -gt 0 -and $ncpu -lt 4) { $envLines += "DEPLEX_JELLYFIN_CPUS=$ncpu.0" }
     if ($env:DEPLEX_IMAGE_BASE) { $envLines += "DEPLEX_IMAGE_BASE=$($env:DEPLEX_IMAGE_BASE)" }
     [IO.File]::WriteAllLines($EnvFile, [string[]]$envLines)
     Write-Host "Settings written to $EnvFile"

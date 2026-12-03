@@ -13,6 +13,12 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   token on the clipboard. Running it again updates to the latest release and keeps the settings.
 - Releases now also carry `compose.yaml`, `install.sh` and `install.ps1`, all listed in `SHA256SUMS`.
 
+### Fixed
+
+- On a machine or Docker Desktop with fewer than 4 CPUs, Docker refused to start Jellyfin (its default limit is 4
+  CPUs). The install scripts now set `DEPLEX_JELLYFIN_CPUS` to the number of CPUs; the configuration guide tells how
+  to do it by hand.
+
 ## [0.4.0] — 2026-12-03
 
 ### Added
