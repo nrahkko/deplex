@@ -3,6 +3,14 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [0.3.1] — 2026-12-XX
+
+### Security
+
+- `pin-project-lite` 0.2.17 → 0.2.19. Versions 0.2.17 and 0.2.18 were yanked on 2026-12-02 for a bug that could break
+  Rust's drop guarantee; 0.2.19 fixes it. The 0.3.0 release has no app downloads because the release check stopped
+  on this; use 0.3.1.
+
 ## [0.3.0] — 2026-12-02, the first public release
 
 Deplex is the open-source release of a family media server that has run privately since October 2026 as
