@@ -7,7 +7,7 @@ transcoding, updates and backups. Every setting is listed in [configuration.md](
 
 | | |
 |---|---|
-| A server | Linux with Docker 24+ (or Portainer on top of it). The published images are **x86-64 (amd64)**; on ARM, build the images yourself ([development.md](development.md)). |
+| A server | Linux with Docker 24+ (or Portainer on top of it). The published images run on **x86-64 (amd64) and ARM64** (e.g. Raspberry Pi 4/5). A Mac or a Windows PC works too: [mac-windows.md](mac-windows.md). |
 | Memory | About 1 GB for Deplex and its database, plus 1–3 GB for Jellyfin while transcoding. |
 | Your media | One host folder with subfolders, e.g. `/srv/media/movies`, `/srv/media/shows`, `/srv/media/music`. Deplex mounts it **read-only**. |
 | An address | `https://media.example.org` behind a reverse proxy (recommended), or `http://<server-ip>:8080` for a home-network-only install. |

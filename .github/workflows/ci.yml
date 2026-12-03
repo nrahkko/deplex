@@ -160,8 +160,62 @@ jobs:
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
 
-  images:
+  # 0.4: monialustaimaget (linux/amd64 + linux/arm64). Kukin alusta käännetään omalla natiivikoneellaan
+  # (ei QEMU-emulointia: Rust-käännös olisi sillä moninkertaisesti hitaampi) ja työnnetään pelkällä digestillä;
+  # `images` yhdistää ne yhdeksi manifestilistaksi, antaa tagit ja allekirjoittaa sen.
+  image-build:
     needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        image:
+          - { name: deplex, context: ., file: Dockerfile }
+          - { name: deplex-epg, context: deploy/livetv/epg, file: deploy/livetv/epg/Dockerfile }
+          - { name: deplex-epg-fi, context: deploy/livetv/opas, file: deploy/livetv/opas/Dockerfile }
+          - { name: deplex-arr-bridge, context: deploy/arr-bridge, file: deploy/arr-bridge/Dockerfile }
+          - { name: deplex-adbreaks, context: deploy/adbreaks, file: deploy/adbreaks/Dockerfile }
+          - { name: deplex-teksti, context: ., file: deploy/teksti/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.file }}
+          platforms: linux/${{ matrix.arch }}
+          labels: org.opencontainers.image.licenses=AGPL-3.0-only
+          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.arch }}
+          provenance: true
+          sbom: true
+      - name: Save digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.image.name }}-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  images:
+    needs: image-build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -171,27 +225,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: deplex
-            context: .
-            file: Dockerfile
-          - name: deplex-epg
-            context: deploy/livetv/epg
-            file: deploy/livetv/epg/Dockerfile
-          - name: deplex-epg-fi
-            context: deploy/livetv/opas
-            file: deploy/livetv/opas/Dockerfile
-          - name: deplex-arr-bridge
-            context: deploy/arr-bridge
-            file: deploy/arr-bridge/Dockerfile
-          - name: deplex-adbreaks
-            context: deploy/adbreaks
-            file: deploy/adbreaks/Dockerfile
-          - name: deplex-teksti
-            context: .
-            file: deploy/teksti/Dockerfile
+        name: [deplex, deplex-epg, deplex-epg-fi, deplex-arr-bridge, deplex-adbreaks, deplex-teksti]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-${{ matrix.name }}-*
+          path: digests
+          merge-multiple: true
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -209,25 +249,30 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref, '-') }}
             type=semver,pattern={{major}},enable=${{ !contains(github.ref, '-') }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-          labels: |
-            org.opencontainers.image.licenses=AGPL-3.0-only
-      - id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-          provenance: true
-          sbom: true
+      - name: Create multi-platform image
+        working-directory: digests
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+        run: |
+          [ "$(ls | wc -l)" -eq 2 ] || { echo "::error::expected 2 platform digests, got $(ls | wc -l)"; exit 1; }
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${IMAGE}@sha256:%s " *)
+      - id: digest
+        name: Check platforms and read digest
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          docker buildx imagetools inspect "${IMAGE}:${VERSION}"
+          PLATFORMS=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' \
+            | jq -r '[.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort | join(",")')
+          [ "$PLATFORMS" = "amd64,arm64" ] || { echo "::error::platforms are '$PLATFORMS', expected amd64,arm64"; exit 1; }
+          echo "digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@v3
       - name: Sign image
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          DIGEST: ${{ steps.digest.outputs.digest }}
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 

@@ -74,6 +74,43 @@
 	type Sovellus = { versionName: string; koko: number; osoite: string };
 	let sovellus = $state<Sovellus | null>(null);
 	const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+	// 0.4: Deplex sovellukseksi tietokoneelle (Mac ja Windows): selaimen oma asennus manifestin pohjalta, ei erillistä
+	// työpöytäsovellusta. Chrome ja Edge antavat asennuskehotteen (beforeinstallprompt), Safarissa Arkisto → Lisää Dockiin.
+	const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+	const tietokone =
+		!!ua && !/Android|iPhone|iPad|iPod|Mobile|SMART-TV|Tizen|Web0S|CrKey/i.test(ua) && !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+	const safari = /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua);
+	const chromium = /Chrome\/|Chromium\/|Edg\//.test(ua) && !/OPR\//.test(ua);
+	type Kehote = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+	let kehote = $state<Kehote | null>(null);
+	let asennettu = $state(
+		typeof window !== 'undefined' &&
+			(window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true)
+	);
+	$effect(() => {
+		const tallenna = (e: Event) => {
+			e.preventDefault();
+			kehote = e as Kehote;
+		};
+		const valmis = () => {
+			asennettu = true;
+			kehote = null;
+		};
+		window.addEventListener('beforeinstallprompt', tallenna);
+		window.addEventListener('appinstalled', valmis);
+		return () => {
+			window.removeEventListener('beforeinstallprompt', tallenna);
+			window.removeEventListener('appinstalled', valmis);
+		};
+	});
+	async function asennaSovellukseksi() {
+		const e = kehote;
+		if (!e) return;
+		await e.prompt();
+		const { outcome } = await e.userChoice;
+		kehote = null;
+		if (outcome === 'accepted') asennettu = true;
+	}
 	$effect(() => {
 		if (alue !== 'asetukset' || osio !== 'laite' || me?.kind === 'laite') return;
 		get<{ sovellus: Sovellus | null }>('/api/me/mobiilisovellus').then((r) => (sovellus = r.sovellus)).catch(() => (sovellus = null));
@@ -759,6 +796,17 @@
 						<p class="muted small" data-sovellus-muu>{t.asetukset.sovellusMuu}</p>
 					{/if}
 				</section>
+				{/if}
+				{#if tietokone && !asennettu && me?.kind !== 'laite' && (kehote || safari || chromium)}
+					<section aria-labelledby="asenna" data-asenna>
+						<h2 id="asenna">{t.asetukset.asenna}</h2>
+						<p class="muted">{t.asetukset.asennaKuvaus}</p>
+						{#if kehote}
+							<div class="row"><button class="btn" type="button" onclick={asennaSovellukseksi} data-asenna-nappi><Icon name="download" />{t.asetukset.asennaNappi}</button></div>
+						{:else}
+							<p class="muted small" data-asenna-ohje>{safari ? t.asetukset.asennaSafari : t.asetukset.asennaChrome}</p>
+						{/if}
+					</section>
 				{/if}
 				<!-- Deplex 0.3: sovellusten latauslinkit (ylläpito voi piilottaa). -->
 				{#if session.features.tvApp || (session.features.mobileApp && !sovellus)}

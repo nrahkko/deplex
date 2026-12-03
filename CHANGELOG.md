@@ -3,6 +3,17 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Added
+
+- **ARM64 images.** Every image is now published for `linux/amd64` and `linux/arm64`, built natively on each
+  platform: Deplex runs on Apple Silicon Macs (without Rosetta), Raspberry Pi 4/5 and ARM servers.
+- **Mac and Windows guide** ([docs/mac-windows.md](docs/mac-windows.md)): running the server with OrbStack or
+  Docker Desktop, and what differs from Linux (no GPU transcoding on a Mac, sleep).
+- **Install as an app** under *Settings → This device* on a computer: an install button in Chrome and Edge, and
+  the steps for Safari. Deplex then opens in its own window from the Dock or the Start menu.
+
 ## [0.3.2] — 2026-12-03
 
 ### Added
