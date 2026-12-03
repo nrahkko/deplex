@@ -245,6 +245,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Kielivalinta selaimessa (beta.29)"
   uusi_kanta
   python3 tools/testi/kieli_e2e.py "$KUVAT"
+  echo "== Asenna sovellukseksi tietokoneella (0.4)"
+  uusi_kanta
+  python3 tools/testi/asenna_e2e.py "$KUVAT"
   echo "== Yksityiset omat kanavat selaimessa (beta.31)"
   uusi_kanta
   python3 tools/testi/yksityiset_e2e.py "$KUVAT"
