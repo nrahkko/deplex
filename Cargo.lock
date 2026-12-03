@@ -287,7 +287,7 @@ checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "core-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "argon2",
@@ -423,7 +423,7 @@ dependencies = [
 
 [[package]]
 name = "deplex-teksti"
-version = "0.4.0"
+version = "0.5.0"
 
 [[package]]
 name = "der"
