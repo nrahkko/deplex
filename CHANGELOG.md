@@ -3,6 +3,14 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Added
+
+- **RomM in the services step and in Administration → Status**, like Sonarr, Radarr and Seerr: address, an https
+  address games open from, and a read-only API token. *Connect* checks the token, and the games rows turn on at once
+  without a restart. The `DEPLEX_ROMM_*` stack variables still work and lock the card.
+
 ## [0.3.0] — 2026-12-02, the first public release
 
 Deplex is the open-source release of a family media server that has run privately since October 2026 as

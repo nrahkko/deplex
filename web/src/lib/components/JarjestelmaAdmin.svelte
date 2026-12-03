@@ -136,6 +136,7 @@
 				<PalveluYhteys ryhma="sonarr" nimi="Sonarr" tila={data.sonarr} onsaved={load} />
 				<PalveluYhteys ryhma="radarr" nimi="Radarr" tila={data.radarr} onsaved={load} />
 				<PalveluYhteys ryhma="seerr" nimi="Seerr" tila={data.seerr} onsaved={() => { load(); session.loadConfig(); }} />
+				<PalveluYhteys ryhma="romm" nimi="RomM" tila={data.romm} onsaved={() => { load(); session.loadConfig(); }} />
 			</div>
 		</article>
 

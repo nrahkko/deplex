@@ -1,11 +1,12 @@
 <script lang="ts">
 	// Deplex 0.3: Sonarr-, Radarr- tai Seerr-yhteys asennusvelhossa ja ylläpidossa (Asetukset → Liitännäiset).
+	// 0.3.1: myös RomM (pelirivit etusivulle); avaimen paikalla RomM:n API-tunnus vain lukuoikeuksin.
 	// Avain lähetetään vain tallennettaessa; tallennettua avainta ei koskaan palauteta (kenttä jää tyhjäksi).
 	import { untrack } from 'svelte';
 	import { api, ApiError } from '$lib/api';
 	import { ts } from '$lib/i18n/setup';
 
-	export type Ryhma = 'sonarr' | 'radarr' | 'seerr';
+	export type Ryhma = 'sonarr' | 'radarr' | 'seerr' | 'romm';
 	export type Tila = {
 		locked?: boolean;
 		active?: boolean;
@@ -65,8 +66,8 @@
 		busy = true;
 		virhe = viesti = null;
 		try {
-			const r = await api<{ test?: { version?: string } }>('PUT', `/api/admin/jarjestelma/${ryhma}`, body());
-			viesti = ts.ob.svcSaved(r.test?.version ?? '');
+			const r = await api<{ test?: { version?: string; games?: number } }>('PUT', `/api/admin/jarjestelma/${ryhma}`, body());
+			viesti = typeof r.test?.games === 'number' ? ts.ob.svcGames(r.test.games) : ts.ob.svcSaved(r.test?.version ?? '');
 			hasKey = hasKey || !!key.trim();
 			key = '';
 			active = true;
@@ -95,6 +96,13 @@
 	}
 
 	const valittuAdmin = $derived(users.find((u) => u.id === wishUser)?.admin ?? false);
+	const romm = $derived(ryhma === 'romm');
+	const paikka: Record<Ryhma, string> = {
+		seerr: 'http://jellyseerr:5055',
+		sonarr: 'http://sonarr:8989',
+		radarr: 'http://radarr:7878',
+		romm: 'http://romm:8080'
+	};
 </script>
 
 <form class="yhteys" data-yhteys={ryhma} onsubmit={(e) => { e.preventDefault(); tallenna(); }}>
@@ -103,14 +111,15 @@
 		<p class="hint">{ts.ob.svcLocked}</p>
 	{:else}
 		<label class="f"><span>{ts.ob.svcUrl}</span>
-			<input class="big" type="url" required placeholder={ryhma === 'seerr' ? 'http://jellyseerr:5055' : ryhma === 'sonarr' ? 'http://sonarr:8989' : 'http://radarr:7878'} bind:value={url} />
+			<input class="big" type="url" required placeholder={paikka[ryhma]} bind:value={url} />
 		</label>
-		<p class="hint">{ts.ob.svcUrlHint}</p>
-		<label class="f"><span>{ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} /></label>
-		<label class="f"><span>{ts.ob.svcKey}</span>
+		<p class="hint">{romm ? ts.ob.svcRommUrlHint : ts.ob.svcUrlHint}</p>
+		<label class="f"><span>{romm ? ts.ob.svcRommPublic : ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
+		{#if romm}<p class="hint">{ts.ob.svcRommPublicHint}</p>{/if}
+		<label class="f"><span>{romm ? ts.ob.svcRommKey : ts.ob.svcKey}</span>
 			<input class="big" type="password" autocomplete="off" required={!hasKey} bind:value={key} data-avain />
 		</label>
-		<p class="hint">{hasKey ? ts.ob.svcKeySaved : ts.ob.svcKeyHint}</p>
+		<p class="hint">{hasKey ? (romm ? ts.ob.svcRommKeySaved : ts.ob.svcKeySaved) : romm ? ts.ob.svcRommKeyHint : ts.ob.svcKeyHint}</p>
 		{#if ryhma === 'seerr'}
 			{#if users.length}
 				<label class="f"><span>{ts.ob.svcWishUser}</span>

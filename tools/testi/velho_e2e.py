@@ -2,7 +2,7 @@
 """Asennusvelho selaimessa alusta loppuun (Deplex 0.3), ilman ympäristön integraatioita (TESTI_VAPAA=1).
 
   V1. Tunniste → kieli → nimi → tunnus → moottori → kansiot (elokuvat/sarjat/musiikki valittavissa)
-  V2. Palvelut: Sonarr yhdistyy avaimella, Seerr ohitetaan (valinnainen)
+  V2. Palvelut: Sonarr ja RomM yhdistyvät avaimella, Seerr ohitetaan (valinnainen)
   V3. Osoite: oletuksena nykyinen osoite (IP/localhost) ilman ohjetta; verkkotunnus näyttää ohjeen (Traefik,
       CrowdSec, Let's Encrypt, portit) ja http-varoituksen; tallennus palaa nykyiseen osoitteeseen
   V4. Valmis → avaa → pääprofiilin PIN-koodi kysytään
@@ -92,13 +92,21 @@ def main():
 
         print("V2. Palvelut")
         expect(page.locator("[data-yhteys=sonarr]")).to_be_visible(timeout=10000)
-        check("Sonarr, Radarr ja Seerr tarjolla", page.locator("[data-yhteys]").count() == 3)
+        check("Sonarr, Radarr, Seerr ja RomM tarjolla", page.locator("[data-yhteys]").count() == 4)
         son = page.locator("[data-yhteys=sonarr]")
         son.locator("input[type=url]").first.fill(f"http://127.0.0.1:{ARR_PORT}")
         son.locator("[data-avain]").fill(KEY)
         son.locator("button[type=submit]").click()
         expect(son.locator(".good")).to_be_visible(timeout=10000)
         check("Sonarr yhdistetty", "4.0.20" in son.locator(".good").inner_text(), son.locator(".good").inner_text())
+        rom = page.locator("[data-yhteys=romm]")
+        rom.locator("input[type=url]").first.fill("http://127.0.0.1:9950")
+        rom.locator("[data-julkinen]").fill("https://pelit.example.test")
+        rom.locator("[data-avain]").fill("testi-romm-avain")
+        rom.locator("button[type=submit]").click()
+        expect(rom.locator(".good")).to_be_visible(timeout=10000)
+        teksti = rom.locator(".good").inner_text()
+        check("RomM yhdistetty, pelit luettu", any(c.isdigit() for c in teksti) and ("peliä" in teksti or "games" in teksti), teksti)
         shot(page, "2_palvelut")
         nxt(page)
 

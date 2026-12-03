@@ -331,7 +331,7 @@ pub async fn kaytossa(state: &AppState, auth: &Auth, p: &Profile) -> bool {
 
 /// Etusivun rivi. `Err` = rivi jää pois (syy kirjataan asetusnäkymään).
 pub async fn rivi(state: &AppState, auth: &Auth, p: &Profile, lista: Lista) -> AppResult<Value> {
-    let Some(romm) = state.romm.as_ref() else {
+    let Some(romm) = state.romm.get() else {
         return Err(AppError::NotFound);
     };
     if auth.is_device() {
@@ -368,7 +368,7 @@ pub async fn rivi(state: &AppState, auth: &Auth, p: &Profile, lista: Lista) -> A
 /// näkee etusivun listoilla (lapsiprofiili ei saa ikärajansa ylittävän pelin kuvaa arvaamalla tunnisteen).
 pub async fn kansikuva(State(state): State<AppState>, auth: Auth, Path(id): Path<String>) -> AppResult<Response> {
     let p = auth.profile.clone().ok_or(AppError::ProfileRequired)?;
-    let romm = state.romm.as_ref().ok_or(AppError::NotFound)?;
+    let romm = state.romm.get().ok_or(AppError::NotFound)?;
     let id: u64 = id.parse().map_err(|_| AppError::NotFound)?;
     let peli = romm.loyda(id).await.ok_or(AppError::NotFound)?;
     if !sallittu(tila(&state.db, &p).await, &peli) {

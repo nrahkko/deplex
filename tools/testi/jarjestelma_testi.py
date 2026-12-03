@@ -7,6 +7,7 @@ kiihdytys asetetaan rajapinnan kautta.
   A2. Osoite tallentuu ja näkyy; polku hylätään
   A3. Seerr: testaa → käyttäjät; ilman toivekäyttäjää 422; väärä avain 422; oikein → toiveet päällä; avain ei näy
   A4. Sonarr: väärä avain 422; oikein → liitännäinen toimii avaimella
+  A4b. RomM (0.3.1): väärä tunnus 422; oikein → pelirivit päällä heti, tila näkyy; poisto ja uudelleen
   A5. OpenSubtitles: väärä salasana 422; oikein → tekstityshaku päällä
   A6. OIDC: discovery tarkistetaan; kirjautuminen OIDC:llä toimii tallennuksen jälkeen ilman uudelleenkäynnistystä
   A7. Viritin: menee Jellyfiniin heti, uudelleenkäynnistys pyydetään
@@ -121,6 +122,35 @@ def main():
     check("liitännäinen toimii avaimella", mods.get("sonarr", {}).get("available") is True and mods["sonarr"]["hasKey"] is True
           and mods["sonarr"]["url"] == "https://sonarr.example.test", mods.get("sonarr"))
 
+    print("A4b. RomM")
+    romm = "http://127.0.0.1:9950"
+    julk = "https://pelit.example.test"
+    st, cfg, _ = b.api("GET", "/api/config")
+    check("ilman RomMia ei pelirivejä", cfg["games"] is False, cfg.get("games"))
+    check("RomM-ryhmä auki", nakyma(b)["romm"]["locked"] is False and nakyma(b)["romm"]["active"] is False)
+    st, js, _ = put(b, csrf, "romm", {"url": romm, "publicUrl": julk}, {"apiKey": "vaara-tunnus"})
+    check("väärä tunnus 422", st == 422 and "API-tunnuksen" in js.get("message", ""), (st, js))
+    st, js, _ = put(b, csrf, "romm", {"url": romm, "publicUrl": "ftp://pelit.example.test"}, {"apiKey": "testi-romm-avain"})
+    check("selainosoite ei http(s) → 422", st == 422, (st, js))
+    st, js, _ = put(b, csrf, "romm", {"url": romm}, {})
+    check("ilman tunnusta 422", st == 422, (st, js))
+    st, js, _ = put(b, csrf, "romm", {"url": romm, "publicUrl": julk}, {"apiKey": "testi-romm-avain"})
+    g = (js or {}).get("group", {})
+    check("RomM tallentuu, testi kertoo pelit", st == 200 and js["test"]["games"] > 0 and g.get("active") is True and g.get("hasKey") is True
+          and g.get("url") == romm and g.get("publicUrl") == julk, (st, js))
+    st, cfg, _ = b.api("GET", "/api/config")
+    check("pelirivit päällä heti", cfg["games"] is True, cfg.get("games"))
+    check("tunnus ei näy näkymässä", "testi-romm-avain" not in json.dumps(nakyma(b)))
+    st, l, _ = b.api("GET", "/api/admin/liitannaiset")
+    r = (l or {}).get("romm", {})
+    check("tila: RomM tavoitettu, pelit luettu, selainosoite", r.get("configured") is True and r.get("reachable") is True and (r.get("games") or 0) > 0
+          and r.get("url") == julk, r)
+    st, _, _ = b.api("DELETE", "/api/admin/jarjestelma/romm", csrf=csrf)
+    st2, cfg, _ = b.api("GET", "/api/config")
+    check("poisto → pelirivit pois", st == 204 and cfg["games"] is False, (st, cfg.get("games")))
+    st, js, _ = put(b, csrf, "romm", {"url": romm, "publicUrl": julk}, {"apiKey": "testi-romm-avain"})
+    check("RomM uudelleen", st == 200, (st, js))
+
     print("A5. OpenSubtitles")
     st, js, _ = put(b, csrf, "opensubtitles", {"username": "testi-kayttaja"}, {"password": "vaara", "apiKey": "testi-os-avain-123"})
     check("väärä salasana 422", st == 422, (st, js))
@@ -183,7 +213,7 @@ def main():
 
     print("A10. Salaisuudet kannassa")
     _, out = psql("select string_agg(arvo::text || encode(coalesce(salattu, ''::bytea), 'escape'), ' ') from jarjestelma_asetus")
-    check("avaimia ei selväkielisenä", all(x not in out for x in ("testi-seerr-avain", SONARR_KEY, "testi-salasana-9", "testisalaisuus")), out[:300])
+    check("avaimia ei selväkielisenä", all(x not in out for x in ("testi-seerr-avain", SONARR_KEY, "testi-romm-avain", "testi-salasana-9", "testisalaisuus")), out[:300])
 
     print("A11. Uudelleenkäynnistys")
     check("ydin uudelleen", core())
@@ -191,8 +221,10 @@ def main():
     st, _, _ = b2.api("POST", "/api/auth/local/login", {"user": "aino", "password": "testisalasana-123"}, extra={"Origin": "http://localhost:8080", "Host": "localhost:8080"})
     check("kirjautuminen uudelleenkäynnistyksen jälkeen", st == 200, st)
     v = nakyma(b2)
-    check("osoite, Seerr, OIDC ja tekstitykset säilyvät", v["osoite"]["url"] == "http://localhost:8080" and v["seerr"]["active"] and v["oidc"]["active"]
-          and v["opensubtitles"]["active"], {k: v[k].get("active") for k in ("seerr", "oidc", "opensubtitles")})
+    check("osoite, Seerr, RomM, OIDC ja tekstitykset säilyvät", v["osoite"]["url"] == "http://localhost:8080" and v["seerr"]["active"] and v["romm"]["active"]
+          and v["oidc"]["active"] and v["opensubtitles"]["active"], {k: v[k].get("active") for k in ("seerr", "romm", "oidc", "opensubtitles")})
+    st, cfg, _ = b2.api("GET", "/api/config")
+    check("pelirivit päällä uudelleenkäynnistyksen jälkeen", cfg["games"] is True, cfg.get("games"))
     check("viritin käytössä, ei uudelleenkäynnistyspyyntöä", [t["url"] for t in v["viritin"]["tuners"]] == [tuner["url"]] and v["restartNeeded"] is False, v["viritin"])
     check("kiihdytys säilyy", v["kiihdytys"]["current"] == "nvenc", v["kiihdytys"])
     st, cfg, _ = b2.api("GET", "/api/config")
@@ -205,7 +237,11 @@ def main():
     b3.api("POST", "/api/auth/local/login", {"user": "aino", "password": "testisalasana-123"}, extra={"Origin": "http://localhost:8080", "Host": "localhost:8080"})
     st, me3, _ = b3.api("GET", "/api/me")
     v = nakyma(b3)
-    check("Seerr, OIDC, osoite ja viritin lukittu", all(v[r]["locked"] for r in ("seerr", "oidc", "osoite", "viritin", "kiihdytys")), {r: v[r]["locked"] for r in ("seerr", "oidc", "osoite", "viritin", "kiihdytys")})
+    lukitut = ("seerr", "romm", "oidc", "osoite", "viritin", "kiihdytys")
+    check("Seerr, RomM, OIDC, osoite ja viritin lukittu", all(v[r]["locked"] for r in lukitut), {r: v[r]["locked"] for r in lukitut})
+    check("lukittu RomM näyttää ympäristön osoitteen", v["romm"]["url"] == "http://127.0.0.1:9950" and v["romm"]["active"] is True, v["romm"])
+    st, js, _ = put(b3, me3["csrf"], "romm", {"url": "http://127.0.0.1:9950"}, {"apiKey": "testi-romm-avain"})
+    check("lukitun RomMin tallennus 409", st == 409, (st, js))
     st, js, _ = put(b3, me3["csrf"], "seerr", {"url": "http://127.0.0.1:9400", "wishUser": 7}, {"apiKey": "testi-seerr-avain"})
     check("lukitun ryhmän tallennus 409", st == 409, (st, js))
 

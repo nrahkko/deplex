@@ -185,13 +185,28 @@ strictest rating from RomM's metadata decides; games without a rating are left o
 The core fetches the lists and covers; a game opens in RomM in a new tab, where RomM's own sign-in applies. TVs do
 not show game rows.
 
+Connect RomM like Sonarr, Radarr and Seerr: in the setup wizard's *Connect your services* step, or later under
+**Administration → Status → Services → RomM**. You need three things:
+
+1. **Address the server can reach**, e.g. `http://romm:8080` in the same Docker network, or
+   `http://192.168.1.10:8080` (any address the `deplex` container reaches works; no compose changes needed).
+2. **Address games open from**, an https address. Needed when the first address is not https: a game opens in
+   RomM in a new tab, where RomM's own sign-in applies.
+3. **API token** created in RomM under your user settings → API tokens, with only `roms.read`,
+   `platforms.read`, `collections.read` and `assets.read`. Deplex never shows a saved token again.
+
+*Connect* checks the token by reading the latest games, saves, and turns the games rows on at once (no restart).
+The token is stored encrypted in the database, like the other services' keys.
+
+The same settings as stack variables lock the card (the variables win):
+
 | Variable | |
 |---|---|
-| `DEPLEX_ROMM_URL` *stack* | Address the core uses, e.g. `http://romm:8080` (same Docker network). Empty = off. |
+| `DEPLEX_ROMM_URL` *stack* | Address the core uses, e.g. `http://romm:8080`. Empty = set in the card (or off). |
 | `DEPLEX_ROMM_PUBLIC_URL` *stack* | https address the browser opens games from. Required when `DEPLEX_ROMM_URL` is not https. |
-| `DEPLEX_ROMM_TOKEN` *stack* | RomM client API token with only `roms.read`, `platforms.read`, `collections.read`, `assets.read`, created in RomM's user settings. |
+| `DEPLEX_ROMM_TOKEN` *stack* | The API token (read-only scopes as above). |
 
-The RomM status is under **Administration → Status**.
+The RomM status (reachable, games read) is under **Administration → Status**.
 
 ## Integrations
 

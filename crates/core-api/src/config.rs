@@ -698,25 +698,38 @@ fn parse_romm(dev_mode: bool) -> Result<Option<RommConfig>> {
     let Some(raw) = env("DEPLEX_ROMM_URL") else {
         return Ok(None);
     };
-    let url = Url::parse(raw.trim_end_matches('/')).context("DEPLEX_ROMM_URL")?;
+    let public = env("DEPLEX_ROMM_PUBLIC_URL");
+    let token = secret("DEPLEX_ROMM_TOKEN", dev_mode)?;
+    romm_config(&raw, public.as_deref(), token, dev_mode).map(Some)
+}
+
+/// RomM-asetus osista: ympäristöstä (`DEPLEX_ROMM_*`) tai ylläpidon kortista (Asetukset → Liitännäiset, 0.3.1).
+/// Selaimen osoitteen pitää olla https (peli avautuu siitä): joko `public` tai, sen puuttuessa, `url`.
+pub fn romm_config(url: &str, public: Option<&str>, token: String, dev_mode: bool) -> Result<RommConfig> {
+    let url = Url::parse(url.trim().trim_end_matches('/')).context("RomM:n osoite")?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        bail!("DEPLEX_ROMM_URL: http(s)-osoite, esim. http://romm:8080");
+        bail!("RomM:n osoite: http(s)-osoite, esim. http://romm:8080");
     }
-    let public_url = match env("DEPLEX_ROMM_PUBLIC_URL") {
+    let public_url = match public.map(str::trim).filter(|v| !v.is_empty()) {
         None => None,
         Some(v) => {
-            let u = Url::parse(v.trim_end_matches('/')).context("DEPLEX_ROMM_PUBLIC_URL")?;
+            let u = Url::parse(v.trim_end_matches('/')).context("RomM:n selainosoite")?;
+            if !matches!(u.scheme(), "http" | "https") || u.host_str().is_none() {
+                bail!("RomM:n selainosoite: http(s)-osoite");
+            }
             if u.scheme() != "https" && !dev_mode {
-                bail!("DEPLEX_ROMM_PUBLIC_URL:n pitää olla https-osoite (peli avautuu siitä selaimessa)");
+                bail!("RomM:n selainosoitteen pitää olla https-osoite (peli avautuu siitä selaimessa)");
             }
             Some(u)
         }
     };
     if public_url.is_none() && url.scheme() != "https" && !dev_mode {
-        bail!("DEPLEX_ROMM_URL:n pitää olla https-osoite, tai anna selaimen osoite DEPLEX_ROMM_PUBLIC_URL:ssä");
+        bail!("RomM:n osoitteen pitää olla https-osoite, tai anna erikseen selaimen https-osoite");
     }
-    let token = secret("DEPLEX_ROMM_TOKEN", dev_mode)?;
-    Ok(Some(RommConfig { url, public_url, token }))
+    if token.trim().is_empty() {
+        bail!("RomM:n API-tunnus puuttuu");
+    }
+    Ok(RommConfig { url, public_url, token: token.trim().to_string() })
 }
 
 /// `DEPLEX_SEERR_URL` puuttuu = toiveet ja Seerrin trailerit pois. Jos osoite on annettu,

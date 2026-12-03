@@ -155,8 +155,8 @@ The overlay also tells Deplex which acceleration to configure in Jellyfin.
 | `deploy/compose.livetv-teksti.yaml` | `deplex-teksti`: subtitles (and an audio fix) for antenna channels from a network tuner | [live-tv.md → Subtitles](live-tv.md#subtitles-for-antenna-channels-composelivetv-tekstiyaml) |
 | `deploy/compose.livetv.yaml`, `deploy/compose.livetv-fi.yaml` | guide containers | [live-tv.md](live-tv.md) |
 
-Plugins (cards and API keys for your other services), RomM games rows and single sign-on need no overlay, only
-stack variables: [configuration.md](configuration.md).
+Plugins (cards and API keys for your other services) and single sign-on need no overlay, only stack variables;
+RomM games rows are connected in the setup wizard or in Administration → Status: [configuration.md](configuration.md).
 
 ## Updating
 

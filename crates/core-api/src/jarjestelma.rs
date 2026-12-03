@@ -36,7 +36,7 @@ use crate::{
     state::AppState,
 };
 
-pub const RYHMAT: &[&str] = &["osoite", "seerr", "sonarr", "radarr", "opensubtitles", "oidc", "viritin", "kiihdytys", "ominaisuudet"];
+pub const RYHMAT: &[&str] = &["osoite", "seerr", "sonarr", "radarr", "romm", "opensubtitles", "oidc", "viritin", "kiihdytys", "ominaisuudet"];
 pub const TV_SOVELLUS_OLETUS: &str = "https://github.com/nrahkko/deplex/releases/latest";
 
 type Salaisuudet = BTreeMap<String, String>;
@@ -163,7 +163,7 @@ fn config_env_unset(name: &str) -> bool {
 /// Virhe yhdessä ryhmässä kirjataan eikä estä käynnistystä.
 pub async fn ota_kayttoon(state: &AppState) {
     rakenna_oidc(state).await;
-    for ryhma in ["seerr", "opensubtitles"] {
+    for ryhma in ["seerr", "romm", "opensubtitles"] {
         if lukittu(state, ryhma) {
             continue;
         }
@@ -183,6 +183,7 @@ pub fn lukittu(state: &AppState, ryhma: &str) -> bool {
         "osoite" => c.public_url_env,
         "seerr" => c.seerr.is_some(),
         "sonarr" | "radarr" => state.modules.env_has(ryhma),
+        "romm" => c.romm.is_some(),
         "opensubtitles" => c.subtitles.is_some(),
         "oidc" => c.oidc.is_some(),
         "viritin" => !config_env_unset("DEPLEX_LIVETV_TUNERS"),
@@ -339,6 +340,10 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
             state.seerr.set(Some(crate::seerr::Seerr::new(&c).map_err(AppError::Internal)?));
         }
         "sonarr" | "radarr" => paivita_liitannaiset(state).await,
+        "romm" => {
+            let c = romm_from(state, arvo, sal)?;
+            state.romm.set(Some(crate::pelit::Romm::new(&c).map_err(AppError::Internal)?));
+        }
         "opensubtitles" => {
             let c = subtitles_from(state, arvo, sal)?;
             state.tekstitys.set(Some(crate::tekstitys::Tekstitys::new(&c).map_err(AppError::Internal)?));
@@ -374,6 +379,16 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
         _ => return Err(AppError::NotFound),
     }
     Ok(())
+}
+
+fn romm_from(state: &AppState, arvo: &Value, sal: &Salaisuudet) -> AppResult<crate::config::RommConfig> {
+    let url = s(arvo, "url");
+    let key = sal.get("apiKey").cloned().unwrap_or_default();
+    if url.is_empty() || key.is_empty() {
+        return Err(AppError::BadRequest("RomM: osoite ja API-tunnus".into()));
+    }
+    let public = s(arvo, "publicUrl");
+    crate::config::romm_config(&url, Some(&public), key, state.cfg.dev_mode).map_err(|e| AppError::BadRequest(format!("{e:#}")))
 }
 
 fn subtitles_from(state: &AppState, arvo: &Value, sal: &Salaisuudet) -> AppResult<crate::config::SubtitlesConfig> {
@@ -427,6 +442,15 @@ async fn testaa(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet) 
                 }
                 401 | 403 => Err(AppError::Upstream("API-avain hylättiin".into())),
                 n => Err(AppError::Upstream(format!("palvelu vastasi {n}"))),
+            }
+        }
+        "romm" => {
+            let c = romm_from(state, arvo, sal)?;
+            let romm = crate::pelit::Romm::new(&c).map_err(AppError::Internal)?;
+            match romm.lista(crate::pelit::Lista::Latest).await {
+                Ok(pelit) => Ok(json!({ "games": pelit.len() })),
+                Err(e) if e.ends_with(" 401") || e.ends_with(" 403") => Err(AppError::Upstream("RomM hylkäsi API-tunnuksen".into())),
+                Err(e) => Err(AppError::Upstream(e)),
             }
         }
         "opensubtitles" => {
@@ -485,6 +509,13 @@ async fn nakyma(state: &AppState, ryhma: &str) -> Value {
             "url": s(&arvo, "url"),
             "publicUrl": s(&arvo, "publicUrl"),
             "hasKey": has("apiKey"),
+        }),
+        "romm" => json!({
+            "locked": lukko,
+            "active": state.romm.is_some(),
+            "url": if lukko { c.romm.as_ref().map(|x| x.url.as_str().trim_end_matches('/').to_string()) } else { Some(s(&arvo, "url")).filter(|x| !x.is_empty()) },
+            "publicUrl": if lukko { c.romm.as_ref().and_then(|x| x.public_url.as_ref()).map(|u| u.as_str().trim_end_matches('/').to_string()).unwrap_or_default() } else { s(&arvo, "publicUrl") },
+            "hasKey": lukko || has("apiKey"),
         }),
         "opensubtitles" => json!({
             "locked": lukko,
@@ -563,6 +594,7 @@ const SALAISUUDET: &[(&str, &[&str])] = &[
     ("seerr", &["apiKey"]),
     ("sonarr", &["apiKey"]),
     ("radarr", &["apiKey"]),
+    ("romm", &["apiKey"]),
     ("opensubtitles", &["password", "apiKey"]),
     ("oidc", &["clientSecret"]),
 ];
@@ -615,7 +647,7 @@ fn tarkista_arvo(ryhma: &str, arvo: &Value) -> AppResult<Value> {
             }
             Ok(serde_json::to_value(o).unwrap_or_default())
         }
-        "seerr" | "sonarr" | "radarr" | "opensubtitles" | "oidc" => {
+        "seerr" | "sonarr" | "radarr" | "romm" | "opensubtitles" | "oidc" => {
             let mut v = arvo.as_object().cloned().unwrap_or_default();
             v.retain(|k, _| {
                 matches!(
@@ -705,6 +737,7 @@ pub async fn poista_kasittelija(State(state): State<AppState>, auth: Auth, Path(
             rakenna_oidc(&state).await;
         }
         "seerr" => state.seerr.set(None),
+        "romm" => state.romm.set(None),
         "opensubtitles" => state.tekstitys.set(None),
         "oidc" => state.oidc.set(None),
         "sonarr" | "radarr" => paivita_liitannaiset(&state).await,

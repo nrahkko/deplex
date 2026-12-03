@@ -382,6 +382,7 @@
 							<PalveluYhteys ryhma="sonarr" nimi="Sonarr" tila={jarjestelma.sonarr} />
 							<PalveluYhteys ryhma="radarr" nimi="Radarr" tila={jarjestelma.radarr} />
 							<PalveluYhteys ryhma="seerr" nimi="Seerr (Jellyseerr / Overseerr)" tila={jarjestelma.seerr} />
+							<PalveluYhteys ryhma="romm" nimi="RomM" tila={jarjestelma.romm} />
 						</div>
 					{:else}
 						<div class="spin" aria-busy="true"></div>

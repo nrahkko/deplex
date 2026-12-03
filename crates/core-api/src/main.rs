@@ -577,7 +577,7 @@ async fn run() -> anyhow::Result<()> {
         omat_opas: cfg.livetv.omat_opas.as_ref().map(omat_opas::Opas::new).transpose()?,
         versions: versiot::Versions::default(),
         seerr: state::Live::new(cfg.seerr.as_ref().map(seerr::Seerr::new).transpose()?),
-        romm: cfg.romm.as_ref().map(pelit::Romm::new).transpose()?,
+        romm: state::Live::new(cfg.romm.as_ref().map(pelit::Romm::new).transpose()?),
         matrix: cfg.matrix.as_ref().map(matrix::Matrix::new).transpose()?,
         tekstitys: state::Live::new(cfg.subtitles.as_ref().map(tekstitys::Tekstitys::new).transpose()?),
         proxy: proxy::ProxyTrust::new(cfg.proxy_host.clone()),

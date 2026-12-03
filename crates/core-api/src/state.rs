@@ -56,7 +56,7 @@ pub struct Inner {
     /// Seerr (beta.18): toiveet ja trailerit. `None` = ominaisuus pois.
     pub seerr: Live<crate::seerr::Seerr>,
     /// beta.44: pelivirta (RomM). `None` = pelirivit pois.
-    pub romm: Option<crate::pelit::Romm>,
+    pub romm: Live<crate::pelit::Romm>,
     /// Matrix-ilmoitukset toiveista (beta.21). `None` = pois.
     pub matrix: Option<crate::matrix::Matrix>,
     /// Tekstitysten haku ja lisäys (beta.39). `None` = pois.

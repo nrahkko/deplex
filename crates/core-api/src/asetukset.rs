@@ -580,7 +580,7 @@ pub async fn admin_liitannaiset(
             json!({ "configured": true, "reachable": bot.is_some(), "bot": bot, "linkedAccounts": linked })
         }
     };
-    let romm = match &state.romm {
+    let romm = match state.romm.get() {
         None => json!({ "configured": false }),
         Some(r) => {
             let tila = r.lista(crate::pelit::Lista::Latest).await;

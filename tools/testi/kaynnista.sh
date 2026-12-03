@@ -122,13 +122,14 @@ else
   unset DEPLEX_OSOITEPALVELU DEPLEX_OSOITE_AVAIN_FILE
 fi
 sleep 0.5
-# Deplex 0.3: TESTI_VAPAA=1 = asennus ilman ympäristön integraatioita (osoite, OIDC, Seerr, OpenSubtitles, viritin,
-# kiihdytys), jotta ne voidaan asettaa velhosta ja ylläpidosta (jarjestelma_testi.py).
+# Deplex 0.3: TESTI_VAPAA=1 = asennus ilman ympäristön integraatioita (osoite, OIDC, Seerr, RomM, OpenSubtitles,
+# viritin, kiihdytys), jotta ne voidaan asettaa velhosta ja ylläpidosta (jarjestelma_testi.py).
 if [ -n "${TESTI_VAPAA:-}" ]; then
   unset DEPLEX_PUBLIC_URL DEPLEX_OIDC_ISSUER DEPLEX_OIDC_CLIENT_ID DEPLEX_OIDC_CLIENT_SECRET DEPLEX_JELLYFIN_HWACCEL \
     DEPLEX_LIVETV_TUNERS DEPLEX_LIVETV_GUIDE DEPLEX_LIVETV_RECORDINGS DEPLEX_LIVETV_FALLBACK \
     DEPLEX_SEERR_URL DEPLEX_SEERR_API_KEY DEPLEX_SEERR_WISH_USER DEPLEX_SEERR_ADMIN_USER \
-    DEPLEX_OPENSUBTITLES_USERNAME DEPLEX_OPENSUBTITLES_PASSWORD DEPLEX_OPENSUBTITLES_API_KEY
+    DEPLEX_OPENSUBTITLES_USERNAME DEPLEX_OPENSUBTITLES_PASSWORD DEPLEX_OPENSUBTITLES_API_KEY \
+    DEPLEX_ROMM_URL DEPLEX_ROMM_TOKEN DEPLEX_ROMM_PUBLIC_URL
   export DEPLEX_OPENSUBTITLES_URL=http://127.0.0.1:9900/api/v1
 fi
 # YDIN_BIN: toinen ydin (esim. edellinen versio peruutustestissä).
