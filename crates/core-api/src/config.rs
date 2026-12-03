@@ -412,6 +412,9 @@ pub struct Config {
     pub public_url: Url,
     /// `DEPLEX_PUBLIC_URL` annettu ympäristössä (lukitsee osoitteen ylläpidossa).
     pub public_url_env: bool,
+    /// `DEPLEX_ACCESS`: miten Deplexiin päästään (`home`, `vpn`, `domain`); asentaja kirjoittaa,
+    /// velho näyttää vastaavan ohjeen. Ei vaikuta toimintaan. Tuntematon arvo = ei asetettu.
+    pub access: Option<String>,
     pub listen: SocketAddr,
     pub app_name: String,
     pub static_dir: PathBuf,
@@ -903,6 +906,12 @@ fn resolve_module_keys(modules: &mut [ModuleSpec]) -> Result<()> {
     Ok(())
 }
 
+/// `DEPLEX_ACCESS`: vain tunnetut tasot kelpaavat, muuten `None` (velho ei esivalitse mitään).
+fn parse_access(v: Option<&str>) -> Option<String> {
+    let v = v?.trim().to_ascii_lowercase();
+    matches!(v.as_str(), "home" | "vpn" | "domain").then_some(v)
+}
+
 /// `DEPLEX_HOME_NETWORKS`: `10.20.0.0/22, 100.64.0.0/10, 172.29.8.1/32` (pilkuin).
 /// Pelkkä osoite ilman etuliitettä tarkoittaa yhtä osoitetta.
 fn parse_networks(spec: &str) -> Result<Vec<IpNet>> {
@@ -1153,6 +1162,7 @@ impl Config {
             data_dir: data_dir.clone(),
             public_url,
             public_url_env,
+            access: parse_access(env("DEPLEX_ACCESS").as_deref()),
             listen,
             app_name: env_or("DEPLEX_APP_NAME", "Deplex"),
             static_dir: PathBuf::from(env_or("DEPLEX_STATIC_DIR", "/app/web")),
@@ -1265,6 +1275,15 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kayttotaso() {
+        assert_eq!(parse_access(Some("Domain ")).as_deref(), Some("domain"));
+        assert_eq!(parse_access(Some("vpn")).as_deref(), Some("vpn"));
+        assert_eq!(parse_access(Some("kaikille")), None);
+        assert_eq!(parse_access(Some("")), None);
+        assert_eq!(parse_access(None), None);
+    }
 
     #[test]
     fn kirjastot_jasentyvat() {

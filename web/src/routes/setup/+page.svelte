@@ -20,6 +20,7 @@
 		lang: string;
 		publicUrl: string | null;
 		publicUrlLocked?: boolean;
+		access?: 'home' | 'vpn' | 'domain' | null;
 		httpWarning: boolean;
 		oidcConfigured: boolean;
 		hwaccel: string;
@@ -55,6 +56,10 @@
 	let jarjestelma = $state<Record<string, YhteysTila & { url?: string | null; locked?: boolean }> | null>(null);
 	let osoite = $state('');
 	let osoiteTallennettu = $state(false);
+	// Käyttötaso (koti, VPN, oma verkkotunnus): asentajan DEPLEX_ACCESS esivalitsee, muuten osoitteesta päätelty.
+	const TASOT = ['home', 'vpn', 'domain'] as const;
+	type Taso = (typeof TASOT)[number];
+	let tasoValittu = $state<Taso | null>(null);
 	// 0.6.0: suora TV ilman viritinlaitetta. Esimerkkikanava valmiiksi valittuna (päätös 3.12.2026).
 	let tvEsimerkki = $state(true);
 	let tvOma = $state('');
@@ -124,6 +129,7 @@
 		}
 	});
 	const httpVerkkotunnus = $derived(onVerkkotunnus && osoite.startsWith('http://'));
+	const taso = $derived<Taso>(tasoValittu ?? status?.access ?? (onVerkkotunnus ? 'domain' : 'home'));
 
 	async function saveAddress() {
 		busy = true;
@@ -469,22 +475,40 @@
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
 					<h1>{ts.ob.addrTitle}</h1>
 					<p class="lead">{ts.ob.addrLead}</p>
+					<p class="varoitus" role="note" data-varoitus>{ts.ob.accessWarn}</p>
+					<h2 class="sub">{ts.ob.accessTitle}</h2>
+					<div class="tasot" role="radiogroup" aria-label={ts.ob.accessTitle}>
+						{#each TASOT as t (t)}
+							<button type="button" role="radio" aria-checked={taso === t} class="taso" class:valittu={taso === t} data-taso={t} onclick={() => (tasoValittu = t)}>
+								<strong>{ts.ob.access[t].t}</strong>
+								<span class="kaavio" aria-hidden="true">
+									{#each ts.ob.access[t].kaavio as k, i (i)}{#if i}<span class="nuoli">→</span>{/if}<span class="laatikko" class:loppu={i === ts.ob.access[t].kaavio.length - 1}>{k}</span>{/each}
+								</span>
+								<small>{ts.ob.access[t].d}</small>
+							</button>
+						{/each}
+					</div>
+					{#if status?.access && taso !== status.access}<p class="hint" data-taso-asentaja>{ts.ob.accessFromInstaller}</p>{/if}
 					{#if jarjestelma?.osoite?.locked}
 						<p class="hint">{ts.ob.addrLocked}</p>
 						<p class="big-url">{jarjestelma.osoite.url}</p>
 					{:else}
 						<form class="form" id="f-addr" onsubmit={(e) => { e.preventDefault(); saveAddress(); }}>
 							<label class="f"><span>{ts.ob.addrLabel}</span><input class="big" type="url" required bind:value={osoite} data-osoite /></label>
-							{#if onVerkkotunnus}
+							{#if taso === 'domain' || onVerkkotunnus}
 								{#if httpVerkkotunnus}<p class="err">{ts.ob.addrHttpsWarn}</p>{/if}
 								<h2 class="sub">{ts.ob.addrDomainTitle}</h2>
 								<ul class="rows small" data-osoite-ohje>
-									{#each ts.ob.addrDomain as row}<li><strong>{row.t}</strong><span>{row.d}</span></li>{/each}
+									{#each ts.ob.addrDomain as row (row.t)}<li><strong>{row.t}</strong><span>{row.d}</span></li>{/each}
 								</ul>
-								<p class="hint">{ts.ob.addrDocs}</p>
+							{:else if taso === 'vpn'}
+								<ul class="rows small" data-vpn-ohje>
+									{#each ts.ob.addrVpn as row (row.t)}<li><strong>{row.t}</strong><span>{row.d}</span></li>{/each}
+								</ul>
 							{:else}
 								<p class="hint">{ts.ob.addrIpNote}</p>
 							{/if}
+							<p class="hint"><a href={`${ts.ob.accessGuideUrl}#${taso === 'home' ? 'level-1-at-home' : taso === 'vpn' ? 'level-2-vpn' : 'level-3-your-own-domain'}`} target="_blank" rel="noopener" data-taso-ohje>{ts.ob.accessGuide} ↗</a></p>
 							{#if error}<p class="err" role="alert">{error}</p>{/if}
 							<div class="muut">
 								<button class="link" type="button" onclick={() => go('done')}>{ts.setup.skip}</button>
@@ -563,6 +587,64 @@
 </Vaalea>
 
 <style>
+	.varoitus {
+		margin: 0.2rem 0 0.4rem;
+		padding: 0.7rem 0.9rem;
+		border-radius: 12px;
+		border: 1px solid color-mix(in srgb, #c2410c 45%, transparent);
+		background: color-mix(in srgb, #f97316 12%, transparent);
+		line-height: 1.45;
+		font-size: 0.92rem;
+	}
+	.varoitus::before {
+		content: '⚠ ';
+		font-weight: 700;
+	}
+	.tasot {
+		display: grid;
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+	}
+	.taso {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		text-align: start;
+		padding: 0.75rem 0.9rem;
+		border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+		border-radius: 14px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.taso.valittu {
+		border-color: var(--v-accent, #2563eb);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--v-accent, #2563eb) 35%, transparent);
+	}
+	.taso small {
+		opacity: 0.75;
+		line-height: 1.4;
+	}
+	.kaavio {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.3rem;
+		font-size: 0.8rem;
+	}
+	.laatikko {
+		padding: 0.15rem 0.5rem;
+		border-radius: 8px;
+		border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+		white-space: nowrap;
+	}
+	.laatikko.loppu {
+		font-weight: 600;
+	}
+	.nuoli {
+		opacity: 0.6;
+	}
 	.valinta {
 		display: flex;
 		gap: 0.75rem;

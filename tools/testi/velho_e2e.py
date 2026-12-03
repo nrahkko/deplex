@@ -3,8 +3,9 @@
 
   V1. Tunniste → kieli → nimi → tunnus → moottori → kansiot (elokuvat/sarjat/musiikki valittavissa)
   V2. Palvelut: Sonarr ja RomM yhdistyvät avaimella, Seerr ohitetaan (valinnainen)
-  V3. Osoite: oletuksena nykyinen osoite (IP/localhost) ilman ohjetta; verkkotunnus näyttää ohjeen (Traefik,
-      CrowdSec, Let's Encrypt, portit) ja http-varoituksen; tallennus palaa nykyiseen osoitteeseen
+  V3. Osoite: varoitus porttiohjauksesta ja kolme käyttötasoa (koti esivalittu, VPN-ohje, ohjelinkit);
+      oletuksena nykyinen osoite ilman verkkotunnusohjetta; verkkotunnus näyttää ohjeen (Traefik, CrowdSec,
+      Let's Encrypt, portit, OIDC) ja http-varoituksen; tallennus palaa nykyiseen osoitteeseen
   V4. Valmis → avaa → pääprofiilin PIN-koodi kysytään
   V5. Ylläpito: Ylläpito → Tila näyttää palvelimen asetukset (Sonarr yhdistetty, osoite)
 Kuvakaappaukset hakemistoon, joka annetaan ensimmäisenä argumenttina.
@@ -128,10 +129,23 @@ def main():
         expect(osoite).to_be_visible(timeout=10000)
         check("oletuksena nykyinen osoite", osoite.input_value() == BASE, osoite.input_value())
         check("IP/localhost: ei verkkotunnusohjetta", page.locator("[data-osoite-ohje]").count() == 0)
+        varoitus = page.locator("[data-varoitus]").inner_text()
+        check("varoitus porttiohjauksesta näkyy", "8080" in varoitus and ("internet" in varoitus.lower()), varoitus)
+        check("kolme käyttötasoa", page.locator("[data-taso]").count() == 3)
+        check("koti esivalittuna", page.locator("[data-taso=home]").get_attribute("aria-checked") == "true")
+        check("ohjelinkki kotitasolle", "remote-access.md#level-1-at-home" in (page.locator("[data-taso-ohje]").get_attribute("href") or ""))
+        page.locator("[data-taso=vpn]").click()
+        expect(page.locator("[data-vpn-ohje]")).to_be_visible()
+        vpn = page.locator("[data-vpn-ohje]").inner_text()
+        check("VPN-ohjeessa vaihtoehdot ja kotiverkko", all(x in vpn for x in ("Tailscale", "WireGuard", "DEPLEX_HOME_NETWORKS", "100.64.0.0/10")), vpn[:300])
+        check("ohjelinkki VPN-tasolle", "#level-2-vpn" in (page.locator("[data-taso-ohje]").get_attribute("href") or ""))
+        shot(page, "3_osoite_vpn")
+        page.locator("[data-taso=domain]").click()
         osoite.fill("http://media.example.org")
         expect(page.locator("[data-osoite-ohje]")).to_be_visible()
         ohje = page.locator("[data-osoite-ohje]").inner_text()
         check("ohjeessa välityspalvelin, varmenne, CrowdSec ja portit", all(x in ohje for x in ("Traefik", "Let’s Encrypt", "CrowdSec", "443")), ohje[:300])
+        check("ohjeessa kertakirjautuminen ilman forward-authia", "OpenID Connect" in ohje and "forward-auth" in ohje, ohje[-300:])
         check("http-verkkotunnuksesta varoitus", page.locator(".err").count() >= 1)
         shot(page, "3_osoite_ohje")
         osoite.fill(BASE)

@@ -155,6 +155,7 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Response> {
         "lang": state.cfg.lang,
         "publicUrl": state.public_url().map(|u| u.to_string()),
         "publicUrlLocked": state.cfg.public_url_env,
+        "access": state.cfg.access,
         "httpWarning": !state.cookie_secure(),
         "oidcConfigured": state.oidc.is_some(),
         "hwaccel": state.cfg.jellyfin_hwaccel,

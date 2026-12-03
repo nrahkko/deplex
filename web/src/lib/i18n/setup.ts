@@ -68,10 +68,25 @@ const en = {
 		addrDomain: [
 			{ t: 'Name', d: 'Point the name (A/AAAA record) at your home connection or at the reverse proxy. A dynamic address needs a DDNS service.' },
 			{ t: 'Reverse proxy and certificate', d: 'Put a reverse proxy in front of Deplex. It gets a free certificate from Let’s Encrypt automatically: Traefik (add deploy/compose.traefik.yaml), Caddy or Nginx Proxy Manager. Use an https:// address here.' },
-			{ t: 'Protection', d: 'Recommended: CrowdSec (blocks known attackers at the proxy) and two-factor sign-in for every account.' },
-			{ t: 'Ports', d: 'Forward only 443 (and 80 for the certificate) from the router, and only to the proxy. Never forward 8080 directly to Deplex.' }
+			{ t: 'Protection', d: 'CrowdSec at the proxy blocks known attackers and repeated failed sign-ins. Restrict /api/admin to your home network or VPN if you can.' },
+			{ t: 'Ports', d: 'Forward only 443 (and 80 for the certificate) from the router, and only to the proxy. Never forward 8080 directly to Deplex.' },
+			{ t: 'Sign-in', d: 'Two-factor sign-in for every account. Single sign-on (Authentik, Pocket ID) is recommended through OpenID Connect in Deplex, not as forward-auth in front of it: the TV and phone apps cannot pass a sign-in page.' }
 		],
-		addrDocs: 'Step by step: docs/install.md → HTTPS and reverse proxies.',
+		accessWarn: 'Never forward Deplex’s port (8080) from your router to the internet. Deplex holds your family’s accounts and decides what children may watch; an open port is found by automated scanners within hours.',
+		accessTitle: 'How will you use Deplex?',
+		accessFromInstaller: 'The installer set this level (DEPLEX_ACCESS). Choosing another level here only changes the guidance; to change which address Deplex listens on, run the installer again with --access.',
+		access: {
+			home: { t: 'At home', d: 'Devices on your home network. Nothing is reachable from the internet. The safest choice.', kaavio: ['TV, phone, laptop at home', 'Home network', 'Deplex'] },
+			vpn: { t: 'VPN', d: 'Your own phones and laptops away from home, through an encrypted VPN. Nothing is opened in the router.', kaavio: ['Your phone away from home', 'VPN (encrypted)', 'Deplex'] },
+			domain: { t: 'Own domain', d: 'An https address such as media.example.org, for family members who should not need a VPN. Needs a reverse proxy, a certificate and protection.', kaavio: ['Browser or app', 'https:// (443)', 'Reverse proxy + CrowdSec', 'Deplex'] }
+		},
+		addrVpn: [
+			{ t: 'VPN', d: 'Tailscale or NetBird (hosted, free for a family), Headscale or NetBird self-hosted, or plain WireGuard. Install it on this computer and on the devices that travel.' },
+			{ t: 'Home network', d: 'Add the VPN’s addresses to DEPLEX_HOME_NETWORKS (the installer used 100.64.0.0/10 for Tailscale, Headscale and NetBird), so devices on the VPN count as home.' },
+			{ t: 'Address', d: 'Use this computer’s VPN address or name here, for example http://100.101.5.6:8080 or the name your VPN gives it.' }
+		],
+		accessGuide: 'Full guide with diagrams',
+		accessGuideUrl: 'https://github.com/nrahkko/deplex/blob/main/docs/remote-access.md',
 		addrHttpsWarn: 'An http:// domain address is not encrypted. Use https:// through a reverse proxy.',
 		doneTitle: 'All set'
 	},
@@ -375,10 +390,25 @@ const fi: SetupDict = {
 		addrDomain: [
 			{ t: 'Nimi', d: 'Osoita nimi (A/AAAA-tietue) kotiliittymääsi tai välityspalvelimeen. Vaihtuva osoite tarvitsee DDNS-palvelun.' },
 			{ t: 'Välityspalvelin ja varmenne', d: 'Laita Deplexin eteen käänteinen välityspalvelin. Se hakee ilmaisen varmenteen Let’s Encryptiltä itse: Traefik (lisää deploy/compose.traefik.yaml), Caddy tai Nginx Proxy Manager. Käytä tässä https://-osoitetta.' },
-			{ t: 'Suojaus', d: 'Suositus: CrowdSec (estää tunnetut hyökkääjät välityspalvelimella) ja kaksivaiheinen kirjautuminen kaikille tileille.' },
-			{ t: 'Portit', d: 'Ohjaa reitittimestä vain 443 (ja varmenteelle 80), ja vain välityspalvelimelle. Älä koskaan ohjaa porttia 8080 suoraan Deplexiin.' }
+			{ t: 'Suojaus', d: 'CrowdSec välityspalvelimella estää tunnetut hyökkääjät ja toistuvat kirjautumisyritykset. Rajaa /api/admin kotiverkkoon tai VPN:ään, jos voit.' },
+			{ t: 'Portit', d: 'Ohjaa reitittimestä vain 443 (ja varmenteelle 80), ja vain välityspalvelimelle. Älä koskaan ohjaa porttia 8080 suoraan Deplexiin.' },
+			{ t: 'Kirjautuminen', d: 'Kaksivaiheinen kirjautuminen kaikille tileille. Kertakirjautuminen (Authentik, Pocket ID) kannattaa ottaa Deplexin OpenID Connectin kautta, ei forward-authina sen eteen: TV- ja puhelinsovellukset eivät pääse kirjautumissivun läpi.' }
 		],
-		addrDocs: 'Vaihe vaiheelta: docs/install.md → HTTPS and reverse proxies.',
+		accessWarn: 'Älä koskaan ohjaa Deplexin porttia (8080) reitittimestä internetiin. Deplexissä ovat perheesi tilit ja lasten katselurajat; avoimen portin automaattiset haravat löytävät tunneissa.',
+		accessTitle: 'Miten käytät Deplexiä?',
+		accessFromInstaller: 'Asentaja asetti tämän tason (DEPLEX_ACCESS). Toinen valinta tässä vaihtaa vain ohjeen; jos haluat vaihtaa osoitteen, jota Deplex kuuntelee, aja asentaja uudelleen valinnalla --access.',
+		access: {
+			home: { t: 'Kotona', d: 'Kotiverkon laitteet. Internetistä ei näy mitään. Turvallisin vaihtoehto.', kaavio: ['TV, puhelin, kone kotona', 'Kotiverkko', 'Deplex'] },
+			vpn: { t: 'VPN', d: 'Omat puhelimet ja koneet kodin ulkopuolella salatun VPN:n kautta. Reitittimestä ei avata mitään.', kaavio: ['Oma puhelin matkalla', 'VPN (salattu)', 'Deplex'] },
+			domain: { t: 'Oma verkkotunnus', d: 'https-osoite, esimerkiksi media.esimerkki.fi, perheenjäsenille joille VPN ei sovi. Vaatii välityspalvelimen, varmenteen ja suojauksen.', kaavio: ['Selain tai sovellus', 'https:// (443)', 'Välityspalvelin + CrowdSec', 'Deplex'] }
+		},
+		addrVpn: [
+			{ t: 'VPN', d: 'Tailscale tai NetBird (palveluna, perheelle maksuton), Headscale tai NetBird omalla palvelimella, tai pelkkä WireGuard. Asenna se tälle koneelle ja mukana kulkeviin laitteisiin.' },
+			{ t: 'Kotiverkko', d: 'Lisää VPN:n osoitteet muuttujaan DEPLEX_HOME_NETWORKS (asentaja käytti Tailscalen, Headscalen ja NetBirdin verkkoa 100.64.0.0/10), jotta VPN:n laitteet lasketaan kotiin.' },
+			{ t: 'Osoite', d: 'Käytä tässä tämän koneen VPN-osoitetta tai -nimeä, esimerkiksi http://100.101.5.6:8080 tai nimeä, jonka VPN antaa.' }
+		],
+		accessGuide: 'Koko ohje kaavioineen',
+		accessGuideUrl: 'https://github.com/nrahkko/deplex/blob/main/docs/remote-access.md',
 		addrHttpsWarn: 'http://-verkkotunnus ei ole salattu. Käytä https://-osoitetta välityspalvelimen kautta.',
 		doneTitle: 'Valmista'
 	},
