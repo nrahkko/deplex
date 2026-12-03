@@ -7,14 +7,33 @@ set -e
 cd "$(dirname "$0")/../.."
 LOKI=${LOKI:-/tmp/media-testi}
 mkdir -p "$LOKI"
+# 0.3.2: odotetaan, että lopetetut prosessit todella päättyvät (enintään 10 s). Ilman tätä edellisen testin ydin
+# saattoi vielä vastata portissa 8080, ja uusi ydin ei saanut porttia mutta readyz näytti valmiilta.
+lopeta() {
+  pidit=""
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    p=$(cat "$f"); rm -f "$f"
+    kill "$p" 2>/dev/null && pidit="$pidit $p"
+  done
+  # Kaikki yhtä aikaa, enintään 3 s; ydin voi tyhjentää yhteyksiään pidempään, joten loput lopetetaan väkisin.
+  i=0
+  while [ $i -lt 12 ]; do
+    elossa=""; for p in $pidit; do kill -0 "$p" 2>/dev/null && elossa="$elossa $p"; done
+    [ -z "$elossa" ] && return 0
+    sleep 0.25; i=$((i+1))
+  done
+  for p in $elossa; do kill -9 "$p" 2>/dev/null || true; done
+}
 if [ "${1:-kaikki}" = vain-ydin ]; then
-  [ -f "$LOKI/ydin.pid" ] && kill "$(cat "$LOKI/ydin.pid")" 2>/dev/null || true
-  rm -f "$LOKI/ydin.pid"
-  sleep 0.5
+  lopeta "$LOKI/ydin.pid"
 else
-  for f in "$LOKI"/*.pid; do [ -f "$f" ] && kill "$(cat "$f")" 2>/dev/null || true; rm -f "$f"; done
+  lopeta "$LOKI"/*.pid
+  # Orvot mallit (esim. keskeytetystä ajosta, pid-tiedosto jo korvattu) pitäisivät porttinsa, ja uudet kaatuisivat
+  # hiljaa "address in use" -virheeseen: testit puhuisivat vanhalle tilalle.
+  pkill -f 'tools/testi/mock_[a-z_]*\.py' 2>/dev/null || true
+  i=0; while pgrep -f 'tools/testi/mock_[a-z_]*\.py' >/dev/null && [ $i -lt 12 ]; do sleep 0.25; i=$((i+1)); done
   : > "$LOKI/ydin.log"
-  sleep 0.5
   nohup python3 tools/testi/mock_oidc.py > "$LOKI/oidc.log" 2>&1 &
   echo $! > "$LOKI/oidc.pid"
   sh tools/testi/tee_suora_media.sh > /dev/null
@@ -136,6 +155,7 @@ fi
 nohup ${YDIN_BIN:-./target/debug/deplex} >> "$LOKI/ydin.log" 2>&1 &
 echo $! > "$LOKI/ydin.pid"
 for i in $(seq 1 40); do
+  kill -0 "$(cat "$LOKI/ydin.pid")" 2>/dev/null || break  # uusi ydin kaatui (esim. portti varattu)
   if curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/readyz | grep -q 200; then echo "ydin valmis"; exit 0; fi
   sleep 0.25
 done

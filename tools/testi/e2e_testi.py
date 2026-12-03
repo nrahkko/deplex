@@ -63,6 +63,11 @@ def main():
         page.on("pageerror", lambda e: console_errors.append(str(e)))
 
         print("1. Kirjautuminen ja pääprofiilin PIN")
+        # 0.3.2: tuore kanta ohjaa etusivulta asennusvelhoon. Ilman tätä testi meni läpi vain, jos kirjautumispainike
+        # ehti välähtää ennen ohjausta (ajoitusriippuvainen, kaatui raskaassa sarjassa).
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from api_testi import ohita_velho  # noqa: E402
+        ohita_velho()
         page.goto(BASE + "/")
         expect(page.get_by_role("button", name="Kirjaudu sisään")).to_be_visible()
         shot(page, "01-kirjautuminen")
