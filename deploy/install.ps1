@@ -78,7 +78,9 @@ function Choose-Access {
   }
   if (-not $script:Bind) { $script:Bind = if ($script:Access -eq 'domain') { '127.0.0.1' } else { '0.0.0.0' } }
   if ($script:Access -eq 'vpn' -and -not $script:VpnNetwork) {
-    $r = Ask 'Your VPN network (Tailscale, Headscale and NetBird use 100.64.0.0/10; - to skip)' '100.64.0.0/10' '-VpnNetwork CIDR'
+    Write-Host 'Networks that count as home (full quality, home-only links): your VPN, and comma separated your home'
+    Write-Host 'network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird use 100.64.0.0/10.'
+    $r = Ask 'Home networks (- to skip)' '100.64.0.0/10' '-VpnNetwork CIDR'
     if ($r -eq '-') { $script:VpnNetwork = '' } elseif ($r -notmatch '^[0-9a-fA-F.:/,]+$') { Fail "not a network: $r" } else { $script:VpnNetwork = $r }
   }
   Write-Host ''

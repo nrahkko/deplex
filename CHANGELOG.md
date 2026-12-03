@@ -3,6 +3,23 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Added
+
+- **Away from home: three levels.** A new guide, [docs/remote-access.md](docs/remote-access.md), with diagrams:
+  at home only, through a VPN (Tailscale, NetBird, Headscale, WireGuard), or at your own https domain behind a
+  reverse proxy with CrowdSec, two-factor sign-in and single sign-on through OpenID Connect (not forward-auth).
+- **The installer warns and asks the level.** `install.sh` and `install.ps1` start with a warning never to forward
+  Deplex's port to the internet and ask how Deplex will be used. *Domain* makes Deplex listen only on this computer
+  (`127.0.0.1`) for a reverse proxy; *VPN* adds the VPN's network to `DEPLEX_HOME_NETWORKS`. New options
+  `--access`, `--bind` and `--vpn-network` (`-Access`, `-Bind`, `-VpnNetwork`). On Linux, a public IPv4 address on
+  the machine (a rented server) brings a strong warning and makes *domain* the default.
+- **Setup wizard:** the address step opens with the same warning and shows the three levels with small diagrams,
+  preselected from the installer's choice, each with its own guidance and a link to the guide.
+- `DEPLEX_BIND` (the host address the port listens on, default `0.0.0.0`) and `DEPLEX_ACCESS` in `compose.yaml`;
+  the Portainer template has a *Listen address* field.
+
 ## [0.6.0] — 2026-12-04
 
 ### Added

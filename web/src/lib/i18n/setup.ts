@@ -81,7 +81,7 @@ const en = {
 			domain: { t: 'Own domain', d: 'An https address such as media.example.org, for family members who should not need a VPN. Needs a reverse proxy, a certificate and protection.', kaavio: ['Browser or app', 'https:// (443)', 'Reverse proxy + CrowdSec', 'Deplex'] }
 		},
 		addrVpn: [
-			{ t: 'VPN', d: 'Tailscale or NetBird (hosted, free for a family), Headscale or NetBird self-hosted, or plain WireGuard. Install it on this computer and on the devices that travel.' },
+			{ t: 'VPN', d: 'Tailscale or NetBird (hosted, with free plans for a family), Headscale or NetBird self-hosted, or plain WireGuard. Install it on this computer and on the devices that travel.' },
 			{ t: 'Home network', d: 'Add the VPN’s addresses to DEPLEX_HOME_NETWORKS (the installer used 100.64.0.0/10 for Tailscale, Headscale and NetBird), so devices on the VPN count as home.' },
 			{ t: 'Address', d: 'Use this computer’s VPN address or name here, for example http://100.101.5.6:8080 or the name your VPN gives it.' }
 		],
@@ -403,7 +403,7 @@ const fi: SetupDict = {
 			domain: { t: 'Oma verkkotunnus', d: 'https-osoite, esimerkiksi media.esimerkki.fi, perheenjäsenille joille VPN ei sovi. Vaatii välityspalvelimen, varmenteen ja suojauksen.', kaavio: ['Selain tai sovellus', 'https:// (443)', 'Välityspalvelin + CrowdSec', 'Deplex'] }
 		},
 		addrVpn: [
-			{ t: 'VPN', d: 'Tailscale tai NetBird (palveluna, perheelle maksuton), Headscale tai NetBird omalla palvelimella, tai pelkkä WireGuard. Asenna se tälle koneelle ja mukana kulkeviin laitteisiin.' },
+			{ t: 'VPN', d: 'Tailscale tai NetBird (palveluna, perheelle riittävä maksuton taso), Headscale tai NetBird omalla palvelimella, tai pelkkä WireGuard. Asenna se tälle koneelle ja mukana kulkeviin laitteisiin.' },
 			{ t: 'Kotiverkko', d: 'Lisää VPN:n osoitteet muuttujaan DEPLEX_HOME_NETWORKS (asentaja käytti Tailscalen, Headscalen ja NetBirdin verkkoa 100.64.0.0/10), jotta VPN:n laitteet lasketaan kotiin.' },
 			{ t: 'Osoite', d: 'Käytä tässä tämän koneen VPN-osoitetta tai -nimeä, esimerkiksi http://100.101.5.6:8080 tai nimeä, jonka VPN antaa.' }
 		],

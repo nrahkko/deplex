@@ -40,8 +40,8 @@ cosign verify ghcr.io/nrahkko/deplex:latest \
 - **Client address.** The core uses the `X-Real-Ip` header only from the reverse proxy named in
   `DEPLEX_PROXY_HOST` (the overlay `compose.traefik.yaml` sets it to `traefik`); from any other address the header is
   replaced with the connection's own address. Without the setting no proxy is trusted, so home-network features
-  (home-only link cards, quality limits) see the proxy's address. **Do not publish port 8080 to the internet**; put
-  Deplex behind a reverse proxy with https.
+  (home-only link cards, quality limits) see the proxy's address. **Do not publish port 8080 to the internet**; use a VPN, or put
+  Deplex behind a reverse proxy with https ([docs/remote-access.md](docs/remote-access.md)).
 - **Plain http** is for home networks only: cookies are then not `Secure`, and passwords travel unencrypted.
 - **Logs** are mostly in Finnish for now. They do not contain passwords or session tokens; the one-time setup token
   is printed on purpose. Watch statistics store shortened client addresses (`198.51.x.x`) for 90 days.

@@ -10,8 +10,9 @@ engine. Deplex is what the family sees: accounts, profiles, PIN codes, age limit
 The name says what it is for: *de-Plex* your home. Deplex is not affiliated with Plex Inc.
 
 > **Status:** pre-1.0 (latest release on the [releases page](https://github.com/nrahkko/deplex/releases)). The code
-> has run a real family's media server since October 2026; the public packaging is newer. Read
-> [SECURITY.md](SECURITY.md) before exposing it to the internet.
+> has run a real family's media server since October 2026; the public packaging is newer. Never
+> forward its port to the internet: [docs/remote-access.md](docs/remote-access.md) shows how to use Deplex away from
+> home, and [SECURITY.md](SECURITY.md) what protects it.
 
 ## What you get
 
@@ -98,6 +99,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | | |
 |---|---|
 | [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
+| [Away from home](docs/remote-access.md) | Three levels (at home, VPN, your own domain) with diagrams; why never to forward port 8080 |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
 | [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |

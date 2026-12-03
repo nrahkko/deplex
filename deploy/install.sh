@@ -118,7 +118,9 @@ choose_access() {
   fi
   if [ -z "$BIND" ]; then if [ "$ACCESS" = domain ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; fi
   if [ "$ACCESS" = vpn ] && [ -z "$VPNNET" ]; then
-    ask "Your VPN network (Tailscale, Headscale and NetBird use 100.64.0.0/10; - to skip)" "100.64.0.0/10" "--vpn-network CIDR"
+    say "Networks that count as home (full quality, home-only links): your VPN, and comma separated your home"
+    say "network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird use 100.64.0.0/10."
+    ask "Home networks (- to skip)" "100.64.0.0/10" "--vpn-network CIDR"
     case "$REPLY" in -) VPNNET="" ;; *[!0-9a-fA-F.:/,]*) die "not a network: $REPLY" ;; *) VPNNET=$REPLY ;; esac
   fi
   say ""

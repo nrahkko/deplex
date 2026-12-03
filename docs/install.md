@@ -24,6 +24,11 @@ script downloads the release's `compose.yaml`, checks it against the release's `
 folder, writes `.env` with a random database password, starts Deplex, and opens the setup page with the setup
 token on your clipboard.
 
+> [!WARNING]
+> Never forward Deplex's port (8080) from your router to the internet. The installer asks how you will use Deplex
+> (at home, through a VPN, or at your own https address) and sets it up for that; the guide for each level, with
+> diagrams, is [remote-access.md](remote-access.md).
+
 ```sh
 curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh                  # macOS, Linux
 ```
@@ -39,6 +44,9 @@ curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh
 | `--port N` / `-Port N` | Web port, default 8080 |
 | `--version vX.Y.Z` / `-Version vX.Y.Z` | A specific release instead of the latest |
 | `--yes` / `-Yes` | No questions (a first install then needs the media folder option) |
+| `--access LEVEL` / `-Access LEVEL` | `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)); asked on a first install, default `home`. On an update, changes the level |
+| `--bind ADDR` / `-Bind ADDR` | The address Deplex listens on: `0.0.0.0` (default), `127.0.0.1` with `domain` |
+| `--vpn-network CIDR` / `-VpnNetwork CIDR` | With `vpn`: networks that count as home, default `100.64.0.0/10` |
 
 **Updating:** run the same command again. It keeps your `.env` (password, media folder, port), moves
 `DEPLEX_VERSION` to the new release, keeps the previous `compose.yaml` as `compose.yaml.previous`, and restarts
@@ -120,6 +128,9 @@ Next steps in **Settings**:
   A link works once and for 7 days; send it privately.
 
 ## HTTPS and reverse proxies
+
+This section is the technical reference. Which level to choose (home, VPN or your own domain), with diagrams and a
+checklist for publishing Deplex: [remote-access.md](remote-access.md).
 
 Run Deplex behind a reverse proxy that terminates TLS and set the address to the https address (setup wizard,
 **Administration → Status**, or `DEPLEX_PUBLIC_URL`). With

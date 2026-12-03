@@ -28,7 +28,9 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_LANG` *stack* | `en` | Default language: `en`, `fi`, `se` (North Sámi), `sv`, `nb`, `de`, `zh`. Also Jellyfin's metadata language. Each browser and TV can pick its own. |
 | `DEPLEX_METADATA_COUNTRY` | from the language | Country for metadata and age ratings (`FI`, `US`, `DE`, …). |
 | `DEPLEX_APP_NAME` *stack* | `Deplex` | Name shown in the interface. |
-| `DEPLEX_PORT` *stack* | `8080` | Host port. Not used with the Traefik overlay. |
+| `DEPLEX_PORT` *stack* | `8080` | Host port. Not used with the Traefik overlay. Never forward it to the internet: [remote-access.md](remote-access.md). |
+| `DEPLEX_BIND` *stack* | `0.0.0.0` | The host address the port listens on. `0.0.0.0` = every IPv4 address (home network, VPN); `127.0.0.1` = only this computer, for a reverse proxy on the same machine. |
+| `DEPLEX_ACCESS` *stack* | empty | How Deplex is reached: `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)). Written by the installer; the setup wizard shows the matching guide. Changes nothing else. |
 | `DEPLEX_HOME_NETWORKS` *stack* | empty | Networks that count as *home*, comma separated CIDR (`192.168.1.0/24,10.8.0.0/24`). Used for home-only plugin cards, Chromecast and quality limits away from home. Behind a reverse proxy, also set `DEPLEX_PROXY_HOST`. |
 | `DEPLEX_PROXY_HOST` *stack* | empty (`traefik` with `compose.traefik.yaml`) | Container name of the reverse proxy whose `X-Real-Ip` header is trusted. Requests from any other address get their `X-Real-Ip` and `X-Forwarded-For` replaced with the connection's own address, so another container in the same network cannot pretend to be a device at home. Empty = no proxy is trusted. |
 | `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
