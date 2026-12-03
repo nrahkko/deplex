@@ -11,6 +11,12 @@
 #      later runs: keeps .env and moves DEPLEX_VERSION to the new release
 #   4. starts Deplex, waits for the one-time setup token, copies it to the clipboard and opens the setup page
 #
+# Never forward Deplex's port to the internet. On a first install the script asks how you will reach Deplex:
+#   home    at home only (the default)
+#   vpn     at home, and on your own devices away from home through a VPN (Tailscale, Headscale, NetBird, WireGuard)
+#   domain  at your own https address behind a reverse proxy: Deplex then listens only on this computer (127.0.0.1)
+# Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.md
+#
 # Options:
 #   --dir DIR          install folder (default ~/deplex)
 #   --media PATH       folder with your media in subfolders (movies/, shows/, music/ …)
@@ -20,12 +26,16 @@
 #   --no-browser       do not open the browser
 #   --no-pull          use images already on this machine
 #   --compose FILE     use a local compose.yaml instead of downloading (testing, offline)
+#   --access LEVEL     home, vpn or domain (asked on a first install; given on an update, it changes the level)
+#   --bind ADDR        the address Deplex listens on (default 0.0.0.0; 127.0.0.1 with --access domain)
+#   --vpn-network CIDR VPN addresses that count as home (with --access vpn; default 100.64.0.0/10)
 set -eu
 
 REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
-MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""
+MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
+GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\nError: %s\n' "$*" >&2; exit 1; }
@@ -40,7 +50,10 @@ while [ $# -gt 0 ]; do
     --no-browser) BROWSER=0; shift ;;
     --no-pull) PULL=0; shift ;;
     --compose) COMPOSE_SRC=$2; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0" 2>/dev/null || true; exit 0 ;;
+    --access) ACCESS=$2; shift 2 ;;
+    --bind) BIND=$2; shift 2 ;;
+    --vpn-network) VPNNET=$2; shift 2 ;;
+    -h|--help) sed -n '2,34p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -60,6 +73,56 @@ case "$OS" in
   Linux) DOCKER_HINT="Install Docker Engine (https://docs.docker.com/engine/install/) and run this again." ;;
   *) die "this script is for macOS and Linux; on Windows use install.ps1" ;;
 esac
+
+case "$ACCESS" in ""|home|vpn|domain) ;; *) die "--access is home, vpn or domain" ;; esac
+case "$BIND" in *[!0-9.]*) die "--bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0" ;; esac
+case "$VPNNET" in *[!0-9a-fA-F.:/,]*) die "--vpn-network is a network such as 100.64.0.0/10" ;; esac
+
+# A public IPv4 address on this machine (a rented server): Deplex's port would be open to the whole internet.
+public_ip() {
+  [ "$OS" = Linux ] && command -v ip >/dev/null 2>&1 || return 0
+  for a in $(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4, x, "/"); print x[1]}'); do
+    case "$a" in
+      10.*|192.168.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;;
+      100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) ;;
+      *) echo "$a"; return 0 ;;
+    esac
+  done
+}
+
+set_env() {
+  awk -v k="$1" -v v="$2" 'BEGIN{d=0} index($0, k "=")==1 {print k "=" v; d=1; next} {print} END{if(!d) print k "=" v}' "$ENV" > "$TMP/env"
+  cat "$TMP/env" > "$ENV"
+}
+
+choose_access() {
+  PUB=$(public_ip)
+  say "Before you start: Deplex holds your family's accounts and decides what children may watch."
+  say "Never forward its port to the internet. To use Deplex away from home, use a VPN or a reverse proxy"
+  say "with https; the guide for each: $GUIDE"
+  if [ -n "$PUB" ]; then
+    say ""
+    say "WARNING: this machine has a public internet address ($PUB). Any port Deplex listens on here is open"
+    say "to the whole internet unless a firewall blocks it. Choose 3 (own address, Deplex listens only on this"
+    say "machine) or 2 with a firewall that lets only your VPN in."
+  fi
+  if [ -z "$ACCESS" ]; then
+    def=1; [ -z "$PUB" ] || def=3
+    say ""
+    say "How will you use Deplex?"
+    say "  1  At home only: devices on your home network"
+    say "  2  At home, and on your own phones and laptops away from home through a VPN"
+    say "  3  At your own address such as https://media.example.org, behind a reverse proxy"
+    ask "Choose 1, 2 or 3" "$def" "--access home|vpn|domain"
+    case "$REPLY" in 1|home) ACCESS=home ;; 2|vpn) ACCESS=vpn ;; 3|domain) ACCESS=domain ;; *) die "choose 1, 2 or 3" ;; esac
+  fi
+  if [ -z "$BIND" ]; then if [ "$ACCESS" = domain ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; fi
+  if [ "$ACCESS" = vpn ] && [ -z "$VPNNET" ]; then
+    ask "Your VPN network (Tailscale, Headscale and NetBird use 100.64.0.0/10; - to skip)" "100.64.0.0/10" "--vpn-network CIDR"
+    case "$REPLY" in -) VPNNET="" ;; *[!0-9a-fA-F.:/,]*) die "not a network: $REPLY" ;; *) VPNNET=$REPLY ;; esac
+  fi
+  say ""
+}
 
 say "Deplex installer"
 say ""
@@ -115,8 +178,17 @@ if [ -f "$ENV" ]; then
     ask "Continue" "yes" "--yes"
     case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) ;; *) die "cancelled, nothing changed" ;; esac
   fi
-  awk -v t="$TAG" 'BEGIN{d=0} /^DEPLEX_VERSION=/{print "DEPLEX_VERSION=" t; d=1; next} {print} END{if(!d) print "DEPLEX_VERSION=" t}' "$ENV" > "$TMP/env"
-  cat "$TMP/env" > "$ENV"
+  set_env DEPLEX_VERSION "$TAG"
+  if [ -n "$ACCESS" ] || [ -n "$BIND" ]; then
+    [ -n "$ACCESS" ] || ACCESS=$(sed -n 's/^DEPLEX_ACCESS=//p' "$ENV")
+    [ -n "$ACCESS" ] || ACCESS=home
+    [ -n "$BIND" ] || { if [ "$ACCESS" = domain ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; }
+    set_env DEPLEX_ACCESS "$ACCESS"
+    set_env DEPLEX_BIND "$BIND"
+    [ -z "$VPNNET" ] || set_env DEPLEX_HOME_NETWORKS "$VPNNET"
+    say "Access level: $ACCESS (listening on $BIND)"
+  fi
+  ACCESS=$(sed -n 's/^DEPLEX_ACCESS=//p' "$ENV"); BIND=$(sed -n 's/^DEPLEX_BIND=//p' "$ENV")
   PORT=$(sed -n 's/^DEPLEX_PORT=//p' "$ENV"); PORT=${PORT:-8080}
 else
   # Containers named deplex* that belong to another folder would block this one.
@@ -124,6 +196,7 @@ else
     p=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c" 2>/dev/null || true)
     [ -z "$p" ] || [ "$p" = "$DIR" ] || die "a Deplex container ($c) from $p already runs here. Use that folder (--dir \"$p\"), or stop it first: docker compose --project-directory \"$p\" down"
   done
+  choose_access
   if [ -z "$MEDIA" ]; then
     case "$OS" in Darwin) def="$HOME/Movies" ;; *) def="" ;; esac
     ask "Your media folder (with subfolders such as movies/, shows/, music/)" "$def" "--media PATH"
@@ -149,6 +222,10 @@ else
     say "DEPLEX_VERSION=$TAG"
     say "DEPLEX_MEDIA_PATH=$MEDIA"
     say "DEPLEX_PORT=$PORT"
+    say "# How Deplex is reached (home, vpn, domain) and the address it listens on. Guide: $GUIDE"
+    say "DEPLEX_ACCESS=$ACCESS"
+    say "DEPLEX_BIND=$BIND"
+    [ -z "$VPNNET" ] || say "DEPLEX_HOME_NETWORKS=$VPNNET"
     say "POSTGRES_PASSWORD=$PW"
     say "TZ=$TZ_"
     [ -z "$NCPU" ] || [ "$NCPU" -ge 4 ] || say "DEPLEX_JELLYFIN_CPUS=$NCPU.0"
@@ -209,5 +286,15 @@ else
   exit 1
 fi
 say ""
-say "Folder: $DIR    Other devices at home: http://<this computer's IP>:$PORT"
-say "Update later: run this script again.    Stop: cd \"$DIR\" && docker compose stop"
+case "$ACCESS" in
+  domain)
+    say "Deplex listens only on this computer ($BIND:$PORT). Point your reverse proxy at http://127.0.0.1:$PORT"
+    say "and read the guide (https, CrowdSec, port forwarding, sign-in): $GUIDE#level-3-your-own-domain" ;;
+  vpn)
+    say "At home: http://<this computer's IP>:$PORT    On your VPN: http://<this computer's VPN address>:$PORT"
+    say "VPN guide: $GUIDE#level-2-vpn" ;;
+  *)
+    say "Other devices at home: http://<this computer's IP>:$PORT"
+    say "Never forward port $PORT to the internet. Away from home: $GUIDE" ;;
+esac
+say "Folder: $DIR    Update later: run this script again.    Stop: cd \"$DIR\" && docker compose stop"

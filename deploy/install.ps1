@@ -11,8 +11,15 @@ What it does:
      later runs: keeps .env and moves DEPLEX_VERSION to the new release
   4. starts Deplex, waits for the one-time setup token, copies it to the clipboard and opens the setup page
 
+Never forward Deplex's port to the internet. On a first install the script asks how you will reach Deplex:
+  home    at home only (the default)
+  vpn     at home, and on your own devices away from home through a VPN (Tailscale, Headscale, NetBird, WireGuard)
+  domain  at your own https address behind a reverse proxy: Deplex then listens only on this computer (127.0.0.1)
+Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.md
+
 Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
--NoPull, -Compose <local compose.yaml> (testing, offline).
+-NoPull, -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
+127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10).
 #>
 param(
   [string]$Dir = $(if ($env:DEPLEX_DIR) { $env:DEPLEX_DIR } else { Join-Path $HOME 'deplex' }),
@@ -22,11 +29,15 @@ param(
   [switch]$Yes,
   [switch]$NoBrowser,
   [switch]$NoPull,
-  [string]$Compose = ''
+  [string]$Compose = '',
+  [string]$Access = '',
+  [string]$Bind = '',
+  [string]$VpnNetwork = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Repo = if ($env:DEPLEX_REPO) { $env:DEPLEX_REPO } else { 'nrahkko/deplex' }
+$Guide = "https://github.com/$Repo/blob/main/docs/remote-access.md"
 $Releases = if ($env:DEPLEX_RELEASES_URL) { $env:DEPLEX_RELEASES_URL } else { "https://github.com/$Repo/releases" }
 
 # throw, not exit: run from the web as a scriptblock, exit would close the whole PowerShell window.
@@ -42,6 +53,40 @@ function Fetch($url, $out) {
   if ($url -like 'file://*') { Copy-Item -LiteralPath ([Uri]$url).LocalPath -Destination $out }
   else { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $out }
 }
+
+function Set-EnvLine($file, $key, $value) {
+  $lines = @(Get-Content -LiteralPath $file); $out = @(); $done = $false
+  foreach ($l in $lines) { if ($l -like "$key=*") { $out += "$key=$value"; $done = $true } else { $out += $l } }
+  if (-not $done) { $out += "$key=$value" }
+  [IO.File]::WriteAllLines($file, [string[]]$out)
+}
+function Get-EnvLine($file, $key) {
+  ((Get-Content -LiteralPath $file) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1) -replace "^$key=", ''
+}
+function Choose-Access {
+  Write-Host "Before you start: Deplex holds your family's accounts and decides what children may watch."
+  Write-Host 'Never forward its port to the internet. To use Deplex away from home, use a VPN or a reverse proxy'
+  Write-Host "with https; the guide for each: $Guide"
+  if (-not $script:Access) {
+    Write-Host ''
+    Write-Host 'How will you use Deplex?'
+    Write-Host '  1  At home only: devices on your home network'
+    Write-Host '  2  At home, and on your own phones and laptops away from home through a VPN'
+    Write-Host '  3  At your own address such as https://media.example.org, behind a reverse proxy'
+    $r = Ask 'Choose 1, 2 or 3' '1' '-Access home|vpn|domain'
+    switch -Regex ($r) { '^(1|home)$' { $script:Access = 'home' } '^(2|vpn)$' { $script:Access = 'vpn' } '^(3|domain)$' { $script:Access = 'domain' } default { Fail 'choose 1, 2 or 3' } }
+  }
+  if (-not $script:Bind) { $script:Bind = if ($script:Access -eq 'domain') { '127.0.0.1' } else { '0.0.0.0' } }
+  if ($script:Access -eq 'vpn' -and -not $script:VpnNetwork) {
+    $r = Ask 'Your VPN network (Tailscale, Headscale and NetBird use 100.64.0.0/10; - to skip)' '100.64.0.0/10' '-VpnNetwork CIDR'
+    if ($r -eq '-') { $script:VpnNetwork = '' } elseif ($r -notmatch '^[0-9a-fA-F.:/,]+$') { Fail "not a network: $r" } else { $script:VpnNetwork = $r }
+  }
+  Write-Host ''
+}
+
+if ($Access -and $Access -notin 'home', 'vpn', 'domain') { Fail '-Access is home, vpn or domain' }
+if ($Bind -and $Bind -notmatch '^[0-9.]+$') { Fail '-Bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0' }
+if ($VpnNetwork -and $VpnNetwork -notmatch '^[0-9a-fA-F.:/,]+$') { Fail '-VpnNetwork is a network such as 100.64.0.0/10' }
 
 Write-Host 'Deplex installer'
 Write-Host ''
@@ -100,7 +145,17 @@ try {
     foreach ($l in $lines) { if ($l -like 'DEPLEX_VERSION=*') { $out += "DEPLEX_VERSION=$Tag"; $done = $true } else { $out += $l } }
     if (-not $done) { $out += "DEPLEX_VERSION=$Tag" }
     [IO.File]::WriteAllLines($EnvFile, [string[]]$out)
-    $p = ($out | Where-Object { $_ -like 'DEPLEX_PORT=*' } | Select-Object -First 1) -replace '^DEPLEX_PORT=', ''
+    if ($Access -or $Bind) {
+      if (-not $Access) { $Access = Get-EnvLine $EnvFile 'DEPLEX_ACCESS' }
+      if (-not $Access) { $Access = 'home' }
+      if (-not $Bind) { $Bind = if ($Access -eq 'domain') { '127.0.0.1' } else { '0.0.0.0' } }
+      Set-EnvLine $EnvFile 'DEPLEX_ACCESS' $Access
+      Set-EnvLine $EnvFile 'DEPLEX_BIND' $Bind
+      if ($VpnNetwork) { Set-EnvLine $EnvFile 'DEPLEX_HOME_NETWORKS' $VpnNetwork }
+      Write-Host "Access level: $Access (listening on $Bind)"
+    }
+    $Access = Get-EnvLine $EnvFile 'DEPLEX_ACCESS'; $Bind = Get-EnvLine $EnvFile 'DEPLEX_BIND'
+    $p = Get-EnvLine $EnvFile 'DEPLEX_PORT'
     $Port = if ($p) { [int]$p } else { 8080 }
   } else {
     foreach ($c in 'deplex', 'deplex-db', 'deplex-jellyfin') {
@@ -109,6 +164,7 @@ try {
         Fail "a Deplex container ($c) from $($wd.Trim()) already runs here. Use that folder (-Dir), or stop it first: docker compose --project-directory `"$($wd.Trim())`" down"
       }
     }
+    Choose-Access
     if (-not $Media) { $Media = Ask 'Your media folder (with subfolders such as movies, shows, music)' '' '-Media PATH' }
     if (-not $Media) { Fail 'no media folder given' }
     if (-not (Test-Path -LiteralPath $Media -PathType Container)) { Fail "the media folder does not exist: $Media" }
@@ -130,8 +186,11 @@ try {
     $ncpu = 0; [int]::TryParse(((docker info --format '{{.NCPU}}' 2>$null) | Out-String).Trim(), [ref]$ncpu) | Out-Null
     $envLines = @(
       '# Deplex settings (written by install.ps1). Every variable: docs/configuration.md',
-      "DEPLEX_VERSION=$Tag", "DEPLEX_MEDIA_PATH=$Media", "DEPLEX_PORT=$Port", "POSTGRES_PASSWORD=$pw", "TZ=$tz"
+      "DEPLEX_VERSION=$Tag", "DEPLEX_MEDIA_PATH=$Media", "DEPLEX_PORT=$Port",
+      "# How Deplex is reached (home, vpn, domain) and the address it listens on. Guide: $Guide",
+      "DEPLEX_ACCESS=$Access", "DEPLEX_BIND=$Bind", "POSTGRES_PASSWORD=$pw", "TZ=$tz"
     )
+    if ($VpnNetwork) { $envLines += "DEPLEX_HOME_NETWORKS=$VpnNetwork" }
     if ($ncpu -gt 0 -and $ncpu -lt 4) { $envLines += "DEPLEX_JELLYFIN_CPUS=$ncpu.0" }
     if ($env:DEPLEX_IMAGE_BASE) { $envLines += "DEPLEX_IMAGE_BASE=$($env:DEPLEX_IMAGE_BASE)" }
     [IO.File]::WriteAllLines($EnvFile, [string[]]$envLines)
@@ -192,5 +251,18 @@ if ($token) {
   Fail 'Deplex did not start'
 }
 Write-Host ''
-Write-Host "Folder: $Dir    Other devices at home: http://<this computer's IP>:$Port (allow Docker through the firewall)"
-Write-Host "Update later: run this script again.    Stop: cd `"$Dir`"; docker compose stop"
+switch ($Access) {
+  'domain' {
+    Write-Host "Deplex listens only on this computer (${Bind}:$Port). Point your reverse proxy at http://127.0.0.1:$Port"
+    Write-Host "and read the guide (https, CrowdSec, port forwarding, sign-in): $Guide#level-3-your-own-domain"
+  }
+  'vpn' {
+    Write-Host "At home: http://<this computer's IP>:$Port    On your VPN: http://<this computer's VPN address>:$Port"
+    Write-Host "(allow Docker through the firewall)    VPN guide: $Guide#level-2-vpn"
+  }
+  default {
+    Write-Host "Other devices at home: http://<this computer's IP>:$Port (allow Docker through the firewall)"
+    Write-Host "Never forward port $Port to the internet. Away from home: $Guide"
+  }
+}
+Write-Host "Folder: $Dir    Update later: run this script again.    Stop: cd `"$Dir`"; docker compose stop"

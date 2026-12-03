@@ -58,12 +58,20 @@ esac
 exit 0
 EOF
 chmod +x "$T/bin/docker"
+# ip-jäljitelmä: koneen osoite on yksityinen, JULKINEN_IP=<osoite> lisää julkisen (vuokrapalvelin).
+cat > "$T/bin/ip" <<'EOF2'
+#!/bin/sh
+echo "2: eth0    inet 192.168.1.20/24 brd 192.168.1.255 scope global eth0"
+echo "3: tailscale0    inet 100.101.5.6/32 scope global tailscale0"
+[ -z "${JULKINEN_IP:-}" ] || echo "4: ens3    inet $JULKINEN_IP/24 scope global ens3"
+EOF2
+chmod +x "$T/bin/ip"
 PATH="$T/bin:$PATH"; export PATH
 lopeta_palvelin() { pkill -f asentaja_vale_palvelin 2>/dev/null; sleep 0.2; }
 KIELI=${KIELI:-sh}
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -87,6 +95,9 @@ tarkista "pull ja up" 'grep -q "docker compose pull" "$T/kutsut" && grep -q "doc
 tarkista "tunniste ja osoite näytetään" 'grep -q "Setup token (asked on the first screen): Tunniste_123-abc" "$T/tuloste" && grep -q "http://localhost:$PORTTI/setup" "$T/tuloste"'
 tarkista "salasana ei näy tulosteessa" '! grep -q "$PW1" "$T/tuloste"'
 tarkista "8 prosessoria: Jellyfinin raja oletus" '! grep -q DEPLEX_JELLYFIN_CPUS "$T/deplex/.env"'
+tarkista "varoitus porttiohjauksesta näytetään" 'grep -q "Never forward its port to the internet" "$T/tuloste"'
+tarkista "oletustaso koti, kuuntelee kaikkia (0.0.0.0)" '[ "$(env_arvo DEPLEX_ACCESS)" = home ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
+tarkista "kotitason loppuohje ja ohjelinkki" 'grep -q "Never forward port $PORTTI to the internet" "$T/tuloste" && grep -q "docs/remote-access.md" "$T/tuloste"'
 
 echo "T2. Uudelleenajo samalla versiolla"
 aja --version v9.0.0
@@ -140,6 +151,35 @@ echo "T8. Toisen kansion Deplex"
 rm -rf "$T/deplex"
 VIERAS=/srv/toinen aja --version v9.0.0 --yes --media "$T/media"
 tarkista "keskeytyy ja neuvoo" '[ "$(koodi)" != 0 ] && grep -q "from /srv/toinen already runs here" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+
+echo "T10. Käyttötasot"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access domain
+tarkista "verkkotunnus: kuuntelee vain tätä konetta" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = domain ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'
+tarkista "verkkotunnus: käänteisvälityspalvelimen ohje" 'grep -q "Point your reverse proxy at http://127.0.0.1:$PORTTI" "$T/tuloste" && grep -q "#level-3-your-own-domain" "$T/tuloste"'
+tarkista "verkkotunnus: ei VPN-verkkoa" '! grep -q DEPLEX_HOME_NETWORKS "$T/deplex/.env"'
+aja --version v9.0.0 --access home
+tarkista "päivitys --accessilla vaihtaa tason" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = home ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && [ "$(grep -c "^DEPLEX_BIND=" "$T/deplex/.env")" = 1 ]'
+aja --version v9.0.0
+tarkista "päivitys ilman --accessia säilyttää tason" '[ "$(env_arvo DEPLEX_ACCESS)" = home ] && grep -q "Never forward port" "$T/tuloste"'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access vpn
+tarkista "VPN: oletusverkko kodiksi" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = vpn ] && [ "$(env_arvo DEPLEX_HOME_NETWORKS)" = 100.64.0.0/10 ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
+tarkista "VPN: loppuohje" 'grep -q "On your VPN" "$T/tuloste" && grep -q "#level-2-vpn" "$T/tuloste"'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access vpn --vpn-network 10.8.0.0/24
+tarkista "VPN: oma verkko" '[ "$(env_arvo DEPLEX_HOME_NETWORKS)" = 10.8.0.0/24 ]'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access kaikille
+tarkista "tuntematon taso hylätään" '[ "$(koodi)" != 0 ] && grep -q "home, vpn or domain" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --access domain --bind 0.0.0.0
+tarkista "--bind ohittaa tason oletuksen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
+if [ "$KIELI" = sh ] && [ "$(uname -s)" = Linux ]; then
+  rm -rf "$T/deplex"
+  JULKINEN_IP=203.0.113.7 aja --version v9.0.0 --yes --media "$T/media"
+  tarkista "julkinen osoite: varoitus ja turvallinen oletus" '[ "$(koodi)" = 0 ] && grep -q "public internet address (203.0.113.7)" "$T/tuloste" && [ "$(env_arvo DEPLEX_ACCESS)" = domain ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'
+  tarkista "VPN- ja kotiosoitteet eivät ole julkisia" '! grep -q "100.101.5.6)" "$T/tuloste"'
+fi
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

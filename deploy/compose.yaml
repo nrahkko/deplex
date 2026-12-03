@@ -74,11 +74,15 @@ services:
     pids_limit: 256
     logging: *logging
     ports:
-      - "${DEPLEX_PORT:-8080}:8080"
+      # DEPLEX_BIND: which address of the host listens. 0.0.0.0 = every IPv4 address (home network, VPN);
+      # 127.0.0.1 = only this computer, for a reverse proxy on the same machine (docs/remote-access.md).
+      - "${DEPLEX_BIND:-0.0.0.0}:${DEPLEX_PORT:-8080}:8080"
     environment:
       TZ: ${TZ:-UTC}
       # Optional: the setup wizard asks for the address (Settings → Integrations later). Set here to lock it.
       DEPLEX_PUBLIC_URL: ${DEPLEX_PUBLIC_URL:-}
+      # How Deplex is reached: home, vpn or domain (the installer asks; the setup wizard shows the matching guide).
+      DEPLEX_ACCESS: ${DEPLEX_ACCESS:-}
       DEPLEX_APP_NAME: ${DEPLEX_APP_NAME:-Deplex}
       DEPLEX_LANG: ${DEPLEX_LANG:-en}
       DEPLEX_LOG: ${DEPLEX_LOG:-info}

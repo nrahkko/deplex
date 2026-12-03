@@ -86,6 +86,12 @@
           "default": "8080"
         },
         {
+          "name": "DEPLEX_BIND",
+          "label": "Listen address",
+          "description": "0.0.0.0 = home network and VPN; 127.0.0.1 = only this machine (reverse proxy on the same host). Never forward the port to the internet: docs/remote-access.md",
+          "default": "0.0.0.0"
+        },
+        {
           "name": "DEPLEX_VERSION",
           "label": "Version",
           "description": "latest = newest release; or a version such as 0.3.0.",
