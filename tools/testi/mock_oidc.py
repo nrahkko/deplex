@@ -221,7 +221,7 @@ class H(BaseHTTPRequestHandler):
                 headers={"Content-Type": "application/x-www-form-urlencoded"}, method="POST",
             )
             try:
-                with urllib.request.urlopen(req, timeout=5) as r:
+                with urllib.request.urlopen(req, timeout=30) as r:  # debug-käännöksen RSA-tarkistus voi viedä sekunteja
                     status = r.status
             except urllib.error.HTTPError as e:
                 status = e.code
