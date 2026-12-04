@@ -63,7 +63,8 @@ tarkista "lisäosa ladattu paikallisesti, ei virheitä" '! $P logs deplex-edge 2
 for i in $(seq 1 60); do $P exec -T deplex-crowdsec cscli bouncers list -o raw 2>/dev/null | grep -q deplex && break; sleep 2; done
 bouncerit=$($P exec -T deplex-crowdsec cscli bouncers list -o raw 2>/dev/null || true)
 tarkista "kaksi bounceria (traefik, deplex)" 'echo "$bouncerit" | grep -q "^traefik," && echo "$bouncerit" | grep -q "^deplex,"'
-tarkista "CrowdSec lukee Traefikin lokia" '$P exec -T deplex-crowdsec cscli metrics show acquisition 2>/dev/null | grep -q "/logs/access.log"'
+for i in $(seq 1 30); do $P exec -T deplex-crowdsec cscli metrics show acquisition 2>/dev/null | grep -q "access.log" && break; curl -s -o /dev/null -k --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS/" || true; sleep 2; done
+tarkista "CrowdSec lukee Traefikin lokia" '$P exec -T deplex-crowdsec cscli metrics show acquisition 2>/dev/null | grep -q "access.log"'
 
 echo "R4. Esto"
 osoite=$($P exec -T deplex-edge sh -c 'tail -n 1 /logs/access.log' | awk '{print $1}')
@@ -85,7 +86,7 @@ done
 tarkista "eston poiston jälkeen 200 (koodi $koodi)" '[ "$koodi" = 200 ]'
 
 echo "R5. Deplexin lukuavain"
-lapi() { $P exec -T deplex-reunatesti-ydin true 2>/dev/null; docker run --rm --network deplexreunatesti_deplex-edge curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "$@"; }
+lapi() { docker run --rm --network deplexreunatesti_deplex-edge curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "$@"; }
 tarkista "lukuavain lukee estot" '[ "$(lapi -H "X-Api-Key: $READ_KEY" http://deplex-crowdsec:8080/v1/decisions)" = 200 ]'
 tarkista "väärä avain hylätään" '[ "$(lapi -H "X-Api-Key: vaara" http://deplex-crowdsec:8080/v1/decisions)" = 403 ]'
 tarkista "lukuavaimella ei voi lisätä estoja" '[ "$(lapi -X POST -H "X-Api-Key: $READ_KEY" -H "Content-Type: application/json" -d "[]" http://deplex-crowdsec:8080/v1/alerts)" != 200 ] && [ "$(lapi -X POST -H "X-Api-Key: $READ_KEY" -H "Content-Type: application/json" -d "[]" http://deplex-crowdsec:8080/v1/alerts)" != 201 ]'

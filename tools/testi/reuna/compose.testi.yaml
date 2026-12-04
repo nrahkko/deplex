@@ -5,6 +5,7 @@ services:
   deplex:
     image: traefik/whoami:v1.11
     container_name: deplex-reunatesti-ydin
+    command: ["--port", "8080"]
     networks:
       default:
         aliases: [deplex]

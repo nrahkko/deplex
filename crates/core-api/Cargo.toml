@@ -32,6 +32,9 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-
 # Cast-protokolla televisioon (TLS, laitteen oma varmenne): samat versiot kuin reqwestillä.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# 0.8.0: valmiin reunan varmenteen voimassaolo ja myöntäjä suojauskorttiin (der 0.7, sama kuin spki:llä).
+x509-cert = { version = "0.2", default-features = false }
+webpki-roots = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
