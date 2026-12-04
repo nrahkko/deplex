@@ -1214,7 +1214,8 @@ class H(BaseHTTPRequestHandler):
             if not old or not new or (new.lower() in (n.lower() for n in S["folders"]) and new.lower() != old.lower()):
                 return self.send(400, {})
             f = S["folders"].pop(old)
-            f["Name"], f["ItemId"] = new, gid("lib:" + new)
+            # Kuten oikea Jellyfin: uusi tunniste syntyy vasta kirjastojen tarkistuksessa (refreshLibrary=true).
+            f["Name"], f["ItemId"] = new, (gid("lib:" + new) if q.get("refreshLibrary") == "true" else None)
             S["folders"][new] = f
             for it in ITEMS.values():
                 if it.get("Library") == old:
