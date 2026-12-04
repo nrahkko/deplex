@@ -235,6 +235,19 @@ async fn kirjastot_muuttuivat(state: &AppState) {
     state.cache.forget_all_profiles();
 }
 
+/// Kirjaston tunniste nimen perusteella, kun Jellyfin on ehtinyt tarkistaa kirjastot (enintään 60 s).
+async fn odota_tunniste(state: &AppState, name: &str) -> Option<String> {
+    for i in 0..60 {
+        if let Ok(f) = state.jf.virtual_folders().await
+            && let Some(id) = id_nimella(&f, name)
+        {
+            return Some(id);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(if i < 10 { 300 } else { 1000 })).await;
+    }
+    None
+}
+
 // ---------------------------------------------------------------- rajapinta
 
 /// `GET /api/admin/kirjastot`: kirjastot, mediajuuret ja profiilien näkyvyys.
@@ -361,7 +374,7 @@ pub async fn luo(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Json
     list.retain(|l| !l.name.eq_ignore_ascii_case(&spec.name));
     list.push(LibraryIn { name: spec.name.clone(), kind: lib.kind.clone(), paths: spec.paths.clone(), private: false });
     setup::store_library_list(&state, &list).await?;
-    let id = id_nimella(&state.jf.virtual_folders().await?, &spec.name);
+    let id = odota_tunniste(&state, &spec.name).await;
     if let Some(id) = &id {
         let mut r = rajatut(&state).await;
         r.insert(id.clone());
@@ -411,13 +424,13 @@ pub async fn muuta(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Pa
         if spec.name.eq_ignore_ascii_case(&name) {
             // Pelkkä kirjainkoko: Jellyfin vertaa nimiä kirjainkoosta välittämättä, joten kierretään väliaikaisen nimen kautta.
             let valiaika = format!("{}~", spec.name);
-            state.jf.rename_library(&name, &valiaika).await?;
-            state.jf.rename_library(&valiaika, &spec.name).await?;
+            state.jf.rename_library(&name, &valiaika, false).await?;
+            state.jf.rename_library(&valiaika, &spec.name, true).await?;
         } else {
             if id_nimella(&folders, &spec.name).is_some() {
                 return Err(AppError::Conflict("kirjasto_olemassa"));
             }
-            state.jf.rename_library(&name, &spec.name).await?;
+            state.jf.rename_library(&name, &spec.name, true).await?;
         }
     }
     let lisatyt: Vec<&String> = spec.paths.iter().filter(|p| !nykyiset.contains(p)).collect();
@@ -443,8 +456,12 @@ pub async fn muuta(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Pa
         None => {}
     }
     setup::store_library_list(&state, &list).await?;
-    // Nimen vaihto siirtää Jellyfinin kirjastokansion, jolloin tunniste voi vaihtua.
-    let uusi_id = if nimetty { id_nimella(&state.jf.virtual_folders().await?, &spec.name) } else { Some(id.clone()) };
+    // Nimen vaihto siirtää Jellyfinin kirjastokansion, jolloin tunniste vaihtuu. Uusi tunniste ilmestyy, kun Jellyfin
+    // on tarkistanut kirjastot (tausta-ajo): odotetaan enintään minuutti.
+    let uusi_id = if nimetty { odota_tunniste(&state, &spec.name).await } else { Some(id.clone()) };
+    if nimetty && uusi_id.is_none() {
+        tracing::warn!(kirjasto = %spec.name, "uutta tunnistetta ei saatu minuutissa: profiilien valinnat jäivät vanhaan tunnisteeseen");
+    }
     if let Some(uusi) = uusi_id.as_ref().filter(|u| **u != id) {
         db::replace_library(&state.db, &id, uusi).await?;
         sqlx::query("update yksityinen_oikeus set library_id = $2 where library_id = $1").bind(&id).bind(uusi).execute(&state.db).await?;

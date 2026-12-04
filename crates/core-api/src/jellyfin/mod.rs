@@ -684,9 +684,11 @@ impl Jellyfin {
         Ok(())
     }
 
-    /// Nimeää kirjaston uudelleen. Jellyfin siirtää kirjaston kansion, joten tunniste voi vaihtua.
-    pub async fn rename_library(&self, name: &str, new_name: &str) -> JfResult<()> {
-        let q = [("name", name.to_string()), ("newName", new_name.to_string()), ("refreshLibrary", "false".to_string())];
+    /// Nimeää kirjaston uudelleen. Jellyfin siirtää kirjaston kansion, joten tunniste vaihtuu, ja uusi tunniste
+    /// syntyy vasta kirjastojen tarkistuksessa (oikea Jellyfin: `ItemId` puuttuu ilman `refreshLibrary`-ajoa,
+    /// todettu 4.12.2026). `refresh` = käynnistä tarkistus (tausta-ajo Jellyfinissä).
+    pub async fn rename_library(&self, name: &str, new_name: &str, refresh: bool) -> JfResult<()> {
+        let q = [("name", name.to_string()), ("newName", new_name.to_string()), ("refreshLibrary", refresh.to_string())];
         self.admin(Method::POST, "/Library/VirtualFolders/Name", &q, None).await?;
         Ok(())
     }
