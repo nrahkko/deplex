@@ -1,0 +1,38 @@
+# Routes of the Deplex edge (Traefik file provider). Traefik fills in {{ env "…" }} from the container's environment.
+http:
+  routers:
+    deplex:
+      rule: 'Host(`{{ env "DEPLEX_HOST" }}`)'
+      entryPoints: [websecure]
+      service: deplex
+      middlewares: [crowdsec, ratelimit, headers]
+      tls:
+        certResolver: le
+  services:
+    deplex:
+      loadBalancer:
+        servers:
+          - url: http://deplex:8080
+  middlewares:
+    # CrowdSec: addresses that the CrowdSec agent bans get 403. Stream mode keeps the ban list in memory and
+    # refreshes it every minute. If CrowdSec cannot be reached, requests still pass (Deplex keeps its own sign-in
+    # limits), so a CrowdSec restart does not take the site down.
+    crowdsec:
+      plugin:
+        bouncer:
+          enabled: true
+          crowdsecMode: stream
+          crowdsecLapiScheme: http
+          crowdsecLapiHost: deplex-crowdsec:8080
+          crowdsecLapiKey: '{{ env "DEPLEX_EDGE_BOUNCER_KEY" }}'
+          updateIntervalSeconds: 60
+          updateMaxFailure: -1
+          streamStartupBlock: false
+    ratelimit:
+      rateLimit:
+        average: 100
+        burst: 400
+    headers:
+      headers:
+        stsSeconds: 31536000
+        contentTypeNosniff: true

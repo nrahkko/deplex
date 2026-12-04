@@ -1,0 +1,25 @@
+# Edge end-to-end test (0.8.0): the real compose.edge.yaml with a stand-in for Deplex (traefik/whoami answering as
+# "deplex") and Pebble, Let's Encrypt's test CA, which issues certificates without checking the domain.
+# Run with tools/testi/reuna_testi.sh.
+services:
+  deplex:
+    image: traefik/whoami:v1.11
+    container_name: deplex-reunatesti-ydin
+    networks:
+      default:
+        aliases: [deplex]
+  deplex-edge:
+    image: ${EDGE_IMAGE:-deplex-edge:testi}
+    environment:
+      LEGO_CA_CERTIFICATES: /pebble/pebble.minica.pem
+    volumes:
+      - ./pebble.minica.pem:/pebble/pebble.minica.pem:ro
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    container_name: deplex-reunatesti-pebble
+    environment:
+      PEBBLE_VA_ALWAYS_VALID: "1"
+      PEBBLE_VA_NOSLEEP: "1"
+    networks:
+      default:
+        aliases: [pebble]

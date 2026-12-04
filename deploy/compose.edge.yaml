@@ -1,0 +1,108 @@
+# Optional overlay (0.8.0): the bundled reverse proxy for your own domain. Traefik gets a certificate from Let's
+# Encrypt and serves Deplex at https://DEPLEX_HOST; CrowdSec reads Traefik's access log and bans attacking addresses.
+# Forward only ports 80 and 443 from your router to this computer, never 8080. Guide: docs/remote-access.md.
+#
+# The installer sets this up (level 3, "first time"). By hand, in .env:
+#   COMPOSE_FILE=compose.yaml:compose.edge.yaml
+#   DEPLEX_HOST=media.example.org
+#   DEPLEX_EDGE_BOUNCER_KEY=<random>   DEPLEX_EDGE_READ_KEY=<random>   (e.g. openssl rand -hex 24, two different keys)
+#   DEPLEX_EDGE_EMAIL=you@example.org  (optional: Let's Encrypt warns about certificates that fail to renew)
+# Traefik has no access to Docker: its routes come from a file in the image.
+services:
+  deplex:
+    environment:
+      DEPLEX_PUBLIC_URL: https://${DEPLEX_HOST:?set DEPLEX_HOST, e.g. media.example.org}
+      # Trust X-Real-Ip only from the edge (Docker DNS name).
+      DEPLEX_PROXY_HOST: deplex-edge
+      # Security card in Administration → Status (read only): certificate and CrowdSec.
+      DEPLEX_EDGE_HOST: ${DEPLEX_HOST}
+      DEPLEX_EDGE_TLS: deplex-edge:8443
+      DEPLEX_EDGE_CROWDSEC_URL: http://deplex-crowdsec:8080
+      DEPLEX_EDGE_CROWDSEC_KEY: ${DEPLEX_EDGE_READ_KEY:?set DEPLEX_EDGE_READ_KEY (run the installer, or openssl rand -hex 24)}
+    networks:
+      - deplex-edge
+
+  deplex-edge:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-edge:${DEPLEX_VERSION:-latest}
+    container_name: deplex-edge
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    ports:
+      - "${DEPLEX_EDGE_HTTP_PORT:-80}:8000"
+      - "${DEPLEX_EDGE_HTTPS_PORT:-443}:8443"
+    command:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
+      - --ping=true
+      - --ping.entrypoint=ping
+      - --entrypoints.ping.address=:8082
+      - --entrypoints.web.address=:8000
+      - --entrypoints.web.http.redirections.entrypoint.to=:443
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:8443
+      - --certificatesresolvers.le.acme.storage=/data/acme.json
+      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.le.acme.email=${DEPLEX_EDGE_EMAIL:-}
+      - --certificatesresolvers.le.acme.caserver=${DEPLEX_EDGE_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --accesslog.filepath=/logs/access.log
+      - --experimental.localplugins.bouncer.modulename=github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+    environment:
+      DEPLEX_HOST: ${DEPLEX_HOST}
+      DEPLEX_EDGE_BOUNCER_KEY: ${DEPLEX_EDGE_BOUNCER_KEY:?set DEPLEX_EDGE_BOUNCER_KEY (run the installer, or openssl rand -hex 24)}
+    volumes:
+      - deplex-edge-data:/data
+      - deplex-edge-logs:/logs
+    networks:
+      - default
+      - deplex-edge
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping", "--ping.entrypoint=ping", "--entrypoints.ping.address=:8082"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  deplex-crowdsec:
+    image: crowdsecurity/crowdsec:${DEPLEX_CROWDSEC_VERSION:-v1.8.2}
+    container_name: deplex-crowdsec
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    # The acquisition file (which log to read, and that it is Traefik's) is written before the normal start.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - 'printf ''filenames:\n  - /logs/access.log\nlabels:\n  type: traefik\n'' > /etc/crowdsec/acquis.yaml && exec /bin/bash /docker_start.sh'
+    environment:
+      COLLECTIONS: crowdsecurity/traefik crowdsecurity/http-cve
+      # Two keys: Traefik's bouncer bans, Deplex's only reads the ban list for the security card.
+      BOUNCER_KEY_traefik: ${DEPLEX_EDGE_BOUNCER_KEY}
+      BOUNCER_KEY_deplex: ${DEPLEX_EDGE_READ_KEY}
+      # CrowdSec shares the addresses that attack you with its community and receives their blocklist in return.
+      # Set DEPLEX_CROWDSEC_OFFLINE=true to keep everything local.
+      DISABLE_ONLINE_API: ${DEPLEX_CROWDSEC_OFFLINE:-false}
+    volumes:
+      - deplex-crowdsec-db:/var/lib/crowdsec/data
+      - deplex-crowdsec-config:/etc/crowdsec
+      - deplex-edge-logs:/logs:ro
+    networks:
+      - deplex-edge
+
+volumes:
+  deplex-edge-data:
+  deplex-edge-logs:
+  deplex-crowdsec-db:
+  deplex-crowdsec-config:
+
+networks:
+  deplex-edge:
