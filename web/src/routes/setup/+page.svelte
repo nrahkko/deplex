@@ -53,7 +53,8 @@
 	let libs = $state<Lib[]>([]);
 	let checks = $state<Record<string, unknown> | null>(null);
 	// Deplex 0.3: valinnaiset palvelut ja osoite.
-	let jarjestelma = $state<Record<string, YhteysTila & { url?: string | null; locked?: boolean }> | null>(null);
+	type EsimRivi = { name: string; kind: 'm3u'; url: string; count: number; guide: string };
+	let jarjestelma = $state<Record<string, YhteysTila & { url?: string | null; locked?: boolean; esimerkkiTiedot?: { rivi: EsimRivi } }> | null>(null);
 	let osoite = $state('');
 	let osoiteTallennettu = $state(false);
 	// Käyttötaso (koti, VPN, oma verkkotunnus): asentajan DEPLEX_ACCESS esivalitsee, muuten osoitteesta päätelty.
@@ -63,6 +64,7 @@
 	// 0.6.0: suora TV ilman viritinlaitetta. Esimerkkikanava valmiiksi valittuna (päätös 3.12.2026).
 	let tvEsimerkki = $state(true);
 	let tvOma = $state('');
+	let tvOmaOpas = $state('');
 	let tvUudelleen = $state(false);
 	let tvKaynnistyy = $state(false);
 
@@ -74,8 +76,11 @@
 		busy = true;
 		error = null;
 		try {
-			const tuners = tvOma.trim() ? [{ name: 'M3U', kind: 'm3u', url: tvOma.trim(), count: 2 }] : [];
-			const r = await api<{ restartNeeded?: boolean }>('PUT', '/api/admin/jarjestelma/viritin', { arvo: { tuners, guide: '', esimerkki: tvEsimerkki }, pakota: true });
+			// 0.8.0: esimerkki on tavallinen rivi kanavalähteissä, kuten oma lista.
+			const tuners: Record<string, unknown>[] = [];
+			if (tvEsimerkki && jarjestelma?.viritin?.esimerkkiTiedot?.rivi) tuners.push({ ...jarjestelma.viritin.esimerkkiTiedot.rivi });
+			if (tvOma.trim()) tuners.push({ name: 'M3U', kind: 'm3u', url: tvOma.trim(), count: 2, guide: tvOmaOpas.trim() });
+			const r = await api<{ restartNeeded?: boolean }>('PUT', '/api/admin/jarjestelma/viritin', { arvo: { tuners, guide: '' }, pakota: true });
 			tvUudelleen = !!r.restartNeeded;
 			go('address');
 		} catch (err) {
@@ -462,7 +467,21 @@
 								<input type="checkbox" bind:checked={tvEsimerkki} data-tv-esimerkki />
 								<span><strong>{ts.ob.tvExample('EbS')}</strong><small>{ts.ob.tvExampleNote}</small></span>
 							</label>
+							{#if tvEsimerkki && jarjestelma.viritin?.esimerkkiTiedot?.rivi}
+								{@const r = jarjestelma.viritin.esimerkkiTiedot.rivi}
+								<div class="rivi" data-tv-rivi>
+									<p>{ts.ob.tvExampleRow}</p>
+									<dl>
+										<dt>{ts.ob.tvRowName}</dt><dd>{r.name}</dd>
+										<dt>{ts.ob.tvRowList}</dt><dd><code>{r.url}</code></dd>
+										<dt>{ts.ob.tvRowGuide}</dt><dd><code>{r.guide}</code></dd>
+									</dl>
+								</div>
+							{/if}
 							<label class="f"><span>{ts.ob.tvOwn}</span><input type="url" bind:value={tvOma} placeholder="https://…/channels.m3u" data-tv-oma /></label>
+							{#if tvOma.trim()}
+								<label class="f"><span>{ts.ob.tvOwnGuide}</span><input type="url" bind:value={tvOmaOpas} placeholder="https://…/guide.xml" data-tv-oma-opas /></label>
+							{/if}
 							<p class="hint">{ts.ob.tvOwnHint}</p>
 							{#if error}<p class="err" role="alert">{error}</p>{/if}
 							<div class="muut">
@@ -587,6 +606,28 @@
 </Vaalea>
 
 <style>
+	.rivi {
+		padding: 0.6rem 0.8rem;
+		border-radius: 12px;
+		border: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
+		font-size: 0.85rem;
+	}
+	.rivi p {
+		margin: 0 0 0.4rem;
+	}
+	.rivi dl {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.2rem 0.7rem;
+		margin: 0;
+	}
+	.rivi dt {
+		opacity: 0.7;
+	}
+	.rivi dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
 	.varoitus {
 		margin: 0.2rem 0 0.4rem;
 		padding: 0.7rem 0.9rem;

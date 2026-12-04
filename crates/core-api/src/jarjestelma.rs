@@ -30,7 +30,7 @@ use url::Url;
 
 use crate::{
     auth::{oidc::Oidc, session::Auth},
-    config::{ApiKey, Config, ModuleSpec, SeerrConfig, TunerSpec, Visibility},
+    config::{ApiKey, Config, LiveTvConfig, ModuleSpec, SeerrConfig, TunerSpec, Visibility},
     crypto::Keys,
     error::{AppError, AppResult},
     state::AppState,
@@ -122,9 +122,8 @@ pub async fn kaynnistys(cfg: &mut Config, db: &PgPool) -> (Option<Url>, Ominaisu
     if cfg.livetv.tuners.is_empty()
         && let Some(r) = lue(db, &keys, "viritin").await
     {
-        let esimerkki = r.arvo["esimerkki"].as_bool().unwrap_or(false);
-        match tuners_from(&r.arvo) {
-            Ok(t) if !t.is_empty() || esimerkki => {
+        match tuners_from(&r.arvo, &cfg.livetv) {
+            Ok(t) if !t.is_empty() => {
                 cfg.livetv.tuners = t;
                 let opas = s(&r.arvo, "guide");
                 if !opas.is_empty() {
@@ -133,9 +132,7 @@ pub async fn kaynnistys(cfg: &mut Config, db: &PgPool) -> (Option<Url>, Ominaisu
                 if cfg.livetv.recording_path.is_none() {
                     cfg.livetv.recording_path = Some("/recordings".into());
                 }
-                if esimerkki {
-                    crate::esimerkki::lisaa(&mut cfg.livetv);
-                }
+                let esimerkki = crate::esimerkki::valmistele(&mut cfg.livetv);
                 tracing::info!(virittimia = cfg.livetv.tuners.len(), esimerkki, "suoran TV:n kanavalähteet ylläpidon asetuksista");
             }
             Ok(_) => {}
@@ -209,21 +206,36 @@ fn http_url(raw: &str, nimi: &str, vaadi_https: bool) -> AppResult<Url> {
     Ok(u)
 }
 
-fn tuners_from(arvo: &Value) -> anyhow::Result<Vec<TunerSpec>> {
+/// Tallennetut kanavalähteet. 0.8.0: jokaisella rivillä voi olla oma opas (`guide`), ja 0.6–0.7:n
+/// kytkin `esimerkki: true` muuttuu tavalliseksi esimerkkiriviksi (tallentuu sellaisena seuraavalla
+/// tallennuksella).
+fn tuners_from(arvo: &Value, lt: &LiveTvConfig) -> anyhow::Result<Vec<TunerSpec>> {
     let list = arvo["tuners"].as_array().cloned().unwrap_or_default();
     let spec: Vec<String> = list
         .iter()
         .map(|t| {
             format!(
-                "{}|{}|{}|{}",
+                "{}|{}|{}|{}|{}",
                 s(t, "name").replace(['|', ';'], " "),
                 s(t, "kind"),
                 s(t, "url").replace(['|', ';'], ""),
-                t["count"].as_u64().unwrap_or(1)
+                t["count"].as_u64().unwrap_or(1),
+                s(t, "guide").replace(['|', ';'], "")
             )
         })
         .collect();
-    crate::config::parse_tuners(&spec.join(";"))
+    let mut out = crate::config::parse_tuners(&spec.join(";"))?;
+    if arvo["esimerkki"].as_bool() == Some(true) {
+        let r = crate::esimerkki::rivi(lt);
+        if !out.iter().any(|t| t.url == r.url) {
+            out.push(r);
+        }
+    }
+    Ok(out)
+}
+
+fn tuner_json(t: &TunerSpec) -> Value {
+    json!({ "name": t.name, "kind": t.kind, "url": t.url, "count": t.count, "guide": t.guide.clone().unwrap_or_default() })
 }
 
 fn seerr_config(arvo: &Value, sal: &Salaisuudet) -> AppResult<SeerrConfig> {
@@ -355,7 +367,7 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
         "oidc" => state.oidc.set(Some(oidc_from(state, arvo, sal)?)),
         "viritin" => {
             let mut lt = state.cfg.livetv.clone();
-            lt.tuners = tuners_from(arvo).map_err(|e| AppError::BadRequest(e.to_string()))?;
+            lt.tuners = tuners_from(arvo, &state.cfg.livetv).map_err(|e| AppError::BadRequest(e.to_string()))?;
             let opas = s(arvo, "guide");
             if !opas.is_empty() {
                 lt.guide_path = Some(opas);
@@ -363,13 +375,8 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
             if lt.recording_path.is_none() {
                 lt.recording_path = Some("/recordings".into());
             }
-            // 0.6.0: esimerkkikanava päälle tai pois heti (Jellyfin hakee listan ja oppaan alla).
-            let esimerkki = arvo["esimerkki"].as_bool().unwrap_or(false);
-            lt.esimerkki = false;
-            if esimerkki {
-                crate::esimerkki::lisaa(&mut lt);
-            }
-            state.esimerkki_opas.aseta(esimerkki);
+            // 0.8.0: esimerkki on käytössä, kun sen rivi on lähteissä (Jellyfin hakee listan ja oppaan alla).
+            state.esimerkki_opas.aseta(crate::esimerkki::valmistele(&mut lt));
             if state.jf.status().await.ready {
                 state.jf.ensure_livetv(&lt).await?;
             }
@@ -550,17 +557,20 @@ async fn nakyma(state: &AppState, ryhma: &str) -> Value {
         }),
         "viritin" => json!({
             "locked": lukko,
-            "tuners": c.livetv.tuners.iter().map(|t| json!({ "name": t.name, "kind": t.kind, "url": t.url, "count": t.count })).collect::<Vec<_>>(),
-            "saved": arvo["tuners"],
+            "tuners": c.livetv.tuners.iter().map(tuner_json).collect::<Vec<_>>(),
+            // 0.8.0: tallennetut rivit (vanha esimerkki-kytkin rivinä).
+            "saved": tuners_from(&arvo, &c.livetv).map(|t| t.iter().map(tuner_json).collect::<Vec<_>>()).unwrap_or_default(),
             "guide": if lukko { c.livetv.guide_path.clone().unwrap_or_default() } else { s(&arvo, "guide") },
-            // 0.6.0: esimerkkikanava (EbS, CC BY 4.0) ja sen lähdetiedot ylläpidon korttiin.
-            "esimerkki": !lukko && arvo["esimerkki"].as_bool().unwrap_or(false),
+            // Esimerkkikanava (EbS, CC BY 4.0): valmis rivi lisättäväksi ja sen lähdetiedot.
             "esimerkkiTiedot": {
                 "nimi": crate::esimerkki::NIMI,
                 "numero": crate::esimerkki::NUMERO,
                 "lahde": crate::esimerkki::LAHDE,
                 "ehdot": crate::esimerkki::EHDOT,
                 "lisenssi": crate::esimerkki::attribuutio(time::OffsetDateTime::now_utc().year()),
+                "rivi": tuner_json(&crate::esimerkki::rivi(&c.livetv)),
+                "m3uPolku": "/api/livetv/esimerkki.m3u",
+                "opasPolku": "/api/livetv/esimerkki.xml",
             },
         }),
         "kiihdytys" => {
@@ -637,7 +647,7 @@ async fn yhdista(state: &AppState, ryhma: &str, uudet: Salaisuudet) -> AppResult
     Ok(sal)
 }
 
-fn tarkista_arvo(ryhma: &str, arvo: &Value) -> AppResult<Value> {
+fn tarkista_arvo(ryhma: &str, arvo: &Value, lt: &LiveTvConfig) -> AppResult<Value> {
     match ryhma {
         "osoite" => {
             let url = s(arvo, "url");
@@ -648,13 +658,12 @@ fn tarkista_arvo(ryhma: &str, arvo: &Value) -> AppResult<Value> {
             Ok(json!({ "url": u.origin().ascii_serialization() }))
         }
         "viritin" => {
-            tuners_from(arvo).map_err(|e| AppError::BadRequest(e.to_string()))?;
-            let esimerkki = match &arvo["esimerkki"] {
-                Value::Null => false,
-                Value::Bool(b) => *b,
-                _ => return Err(AppError::BadRequest("esimerkki: true tai false".into())),
-            };
-            Ok(json!({ "tuners": arvo["tuners"], "guide": s(arvo, "guide"), "esimerkki": esimerkki }))
+            if !matches!(arvo["esimerkki"], Value::Null | Value::Bool(_)) {
+                return Err(AppError::BadRequest("esimerkki: true tai false".into()));
+            }
+            // Vanha kytkin (0.6–0.7) muuttuu riviksi; tallennetaan pelkät rivit.
+            let t = tuners_from(arvo, lt).map_err(|e| AppError::BadRequest(e.to_string()))?;
+            Ok(json!({ "tuners": t.iter().map(tuner_json).collect::<Vec<_>>(), "guide": s(arvo, "guide") }))
         }
         "kiihdytys" => {
             let hw = s(arvo, "hwaccel");
@@ -692,7 +701,7 @@ pub async fn testaa_kasittelija(State(state): State<AppState>, auth: Auth, Path(
     if !RYHMAT.contains(&ryhma.as_str()) {
         return Err(AppError::NotFound);
     }
-    let arvo = tarkista_arvo(&ryhma, &b.arvo)?;
+    let arvo = tarkista_arvo(&ryhma, &b.arvo, &state.cfg.livetv)?;
     let sal = yhdista(&state, &ryhma, b.salaisuudet).await?;
     Ok(Json(testaa(&state, &ryhma, &arvo, &sal).await?))
 }
@@ -712,7 +721,7 @@ pub async fn tallenna(
     if lukittu(&state, &ryhma) {
         return Err(AppError::Conflict("asetettu pinon ympäristömuuttujissa"));
     }
-    let arvo = tarkista_arvo(&ryhma, &b.arvo)?;
+    let arvo = tarkista_arvo(&ryhma, &b.arvo, &state.cfg.livetv)?;
     let sal = yhdista(&state, &ryhma, b.salaisuudet).await?;
     let mut testi = Value::Null;
     if !b.pakota {
@@ -823,25 +832,37 @@ mod tests {
     #[test]
     fn virittimet_tarkistetaan() {
         let ok = json!({ "tuners": [{ "name": "Antenni", "kind": "hdhomerun", "url": "http://192.0.2.10", "count": 2 }] });
-        assert_eq!(tuners_from(&ok).unwrap().len(), 1);
+        assert_eq!(tuners_from(&ok, &LiveTvConfig::default()).unwrap().len(), 1);
         let huono = json!({ "tuners": [{ "name": "X", "kind": "dvb", "url": "http://a", "count": 1 }] });
-        assert!(tuners_from(&huono).is_err());
+        assert!(tuners_from(&huono, &LiveTvConfig::default()).is_err());
         let pipe = json!({ "tuners": [{ "name": "A|B", "kind": "m3u", "url": "/livetv/a.m3u", "count": 1 }] });
-        assert_eq!(tuners_from(&pipe).unwrap()[0].name, "A B");
+        assert_eq!(tuners_from(&pipe, &LiveTvConfig::default()).unwrap()[0].name, "A B");
+        // 0.8.0: vanha esimerkki-kytkin muuttuu riviksi, eikä rivi tule kahdesti.
+        let lt = LiveTvConfig { sisainen_url: "http://deplex:8080".into(), ..Default::default() };
+        let vanha = json!({ "tuners": [], "esimerkki": true });
+        let t = tuners_from(&vanha, &lt).unwrap();
+        assert_eq!(t, vec![crate::esimerkki::rivi(&lt)]);
+        let tallennettu = tarkista_arvo("viritin", &vanha, &lt).unwrap();
+        assert!(tallennettu.get("esimerkki").is_none(), "kytkin ei tallennu");
+        assert_eq!(tallennettu["tuners"][0]["guide"], "http://deplex:8080/api/livetv/esimerkki.xml");
+        assert_eq!(tuners_from(&json!({ "tuners": tallennettu["tuners"], "esimerkki": true }), &lt).unwrap().len(), 1);
+        let muokattu = json!({ "tuners": [{ "name": "EU-TV", "kind": "m3u", "url": "http://deplex:8080/api/livetv/esimerkki.m3u", "count": 1, "guide": "" }] });
+        let m = tuners_from(&muokattu, &lt).unwrap();
+        assert_eq!((m[0].name.as_str(), m[0].count, m[0].guide.clone()), ("EU-TV", 1, None), "muokattava kuin mikä tahansa rivi");
     }
 
     #[test]
     fn osoite_ilman_polkua() {
-        assert_eq!(tarkista_arvo("osoite", &json!({ "url": "https://media.example.org/" })).unwrap()["url"], "https://media.example.org");
-        assert!(tarkista_arvo("osoite", &json!({ "url": "https://media.example.org/x" })).is_err());
-        assert!(tarkista_arvo("osoite", &json!({ "url": "ftp://x" })).is_err());
+        assert_eq!(tarkista_arvo("osoite", &json!({ "url": "https://media.example.org/" }), &LiveTvConfig::default()).unwrap()["url"], "https://media.example.org");
+        assert!(tarkista_arvo("osoite", &json!({ "url": "https://media.example.org/x" }), &LiveTvConfig::default()).is_err());
+        assert!(tarkista_arvo("osoite", &json!({ "url": "ftp://x" }), &LiveTvConfig::default()).is_err());
     }
 
     #[test]
     fn kytkimet_oletus() {
         let o: Ominaisuudet = serde_json::from_value(json!({ "cast": false })).unwrap();
         assert!(!o.cast && o.lataus && o.tv_linkki && o.tv_url == TV_SOVELLUS_OLETUS);
-        assert!(tarkista_arvo("ominaisuudet", &json!({ "tvUrl": "javascript:alert(1)" })).is_err());
+        assert!(tarkista_arvo("ominaisuudet", &json!({ "tvUrl": "javascript:alert(1)" }), &LiveTvConfig::default()).is_err());
     }
 
     #[test]

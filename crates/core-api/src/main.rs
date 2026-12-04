@@ -537,6 +537,8 @@ async fn run() -> anyhow::Result<()> {
     let db = connect_db(&cfg).await?;
     // Deplex 0.3: ylläpidon asetukset kannasta (ympäristö voittaa).
     let (osoite_kannasta, ominaisuudet) = jarjestelma::kaynnistys(&mut cfg, &db).await;
+    // 0.8.0: esimerkkikanavan rivi voi tulla myös ympäristömuuttujasta (DEPLEX_LIVETV_TUNERS).
+    esimerkki::valmistele(&mut cfg.livetv);
     let cfg_tv_jakelu = cfg.tv_jakelu.clone();
     let osoitepalvelu = osoite::Osoitepalvelu::new(cfg.osoitepalvelu.as_ref().map(|u| u.to_string()), cfg.osoite_avain.as_deref())?;
     // CSP: selain saa kysyä osoitteensa osoitepalvelulta (vain sen alkuperä).
@@ -554,7 +556,7 @@ async fn run() -> anyhow::Result<()> {
         setup: setup::SetupState::default(),
         cast: cast::CastManager::new(&cfg.cast_devices),
         etatoisto: etatoisto::Etatoisto::default(),
-        esimerkki_opas: esimerkki::Opas::new(cfg.livetv.esimerkki),
+        esimerkki_opas: esimerkki::Opas::new(esimerkki::kaytossa(&cfg.livetv)),
         tallenne_ajo: tokio::sync::Mutex::new(()),
         mobiili_jakelu: tvpaivitys::Jakelu::lajille(tvpaivitys::Laji::Mobiili, cfg_tv_jakelu.clone()),
         tv_jakelu: tvpaivitys::Jakelu::new(cfg_tv_jakelu),

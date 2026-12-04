@@ -11,25 +11,41 @@ age ratings apply to programmes and recordings as well.
 ## Without a tuner device
 
 A tuner device is not needed: live TV and recording work with a channel list (M3U) alone. In
-**Administration → Status → Channel sources** add a *Channel list (M3U)* (an http(s) address or a file in the live TV
-folder) and, optionally, a guide. The setup wizard asks the same in its *Live TV* step.
+**Administration → Status → Channel sources** add a row: a name, the type *Channel list (M3U)*, the list's address
+(http(s) or a file in the live TV folder), how many streams may play at once and, optionally, the source's own
+programme guide (XMLTV). A shared guide for all sources can be set below the rows. The setup wizard asks the same in
+its *Live TV* step.
 
 ### Example channel (EbS)
 
 The wizard offers one example channel, selected by default: **EbS**, the European Union's TV service run by the
 European Commission (press conferences, European Parliament sessions and other EU events; audio in 27 languages,
-Finnish and Swedish included). It is an ordinary M3U source in the media engine, so watching, the guide and
-recording work as for any other channel. It gets channel number 99.
+Finnish and Swedish included). It is added as an **ordinary row in Channel sources**, set up exactly like your own
+list, so you can see how a source is made and change it:
+
+| Field | Value |
+|---|---|
+| Name | `EbS` |
+| Type | Channel list (M3U) |
+| Address | `http://deplex:8080/api/livetv/esimerkki.m3u`: one channel and the address of its stream |
+| Streams | `2` |
+| Guide | `http://deplex:8080/api/livetv/esimerkki.xml` |
+
+Deplex serves these two files itself because the Commission publishes no ready-made M3U list or XMLTV guide; open
+them from the row (*Open file*) to see what an M3U list and an XMLTV guide look like. The Commission's schedule lists
+only the day's live programmes, so the gaps are filled hour by hour with *EbS – EU news and recorded events*. Watching,
+the guide and recording work as for any other channel; it gets channel number 99.
 
 - **Network:** the stream comes from the Commission's server (`streams.prd.commavservices.eu`) when someone watches
   or records; the core fetches the guide from the Commission's schedule at most every six hours. Nothing is fetched
-  when the example is off. The browser receives the Commission's stream as it is, with all audio tracks.
+  when the row is removed (the list file stays viewable; it fetches nothing). The browser receives the Commission's stream as it is, with all audio tracks.
 - **Licence:** the Commission's Audiovisual Service licenses EU-owned content under
   [CC BY 4.0](https://audiovisual.ec.europa.eu/en/conditions-of-use); the credit
   “© European Union, <year>, licensed under CC BY 4.0” is shown in the guide and in *Channel sources*. Logos and
   names are not covered, so the channel has no logo. Content owned by third parties (for example music) is not
   covered either.
-- **Remove:** *Channel sources → Remove example channel*. The choice is kept; updates never add the channel back.
+- **Change or remove** the row like any other and save. Updates never add it back; *Add example channel (EbS)*
+  restores it. Installations from 0.6 and 0.7 show their example as such a row and keep it when saved.
 - The media engine fetches the list and the guide from the core at `DEPLEX_INTERNAL_URL` (default
   `http://deplex:8080`); change it only if you renamed the `deplex` service.
 
@@ -44,7 +60,7 @@ Channel lists and guide files live in one folder, mounted as `/livetv` in Jellyf
 `DEPLEX_LIVETV_TUNERS` *stack* lists the tuners, separated by `;`:
 
 ```
-Name|type|source|streams
+Name|type|source|streams[|guide]
 ```
 
 | Field | |
@@ -53,6 +69,7 @@ Name|type|source|streams
 | type | `m3u` (a playlist file or URL) or `hdhomerun` (address of an HDHomeRun-compatible device). |
 | source | `/livetv/antenna.m3u`, `https://…/list.m3u` or `http://192.168.1.60`. |
 | streams | How many channels may play at the same time (1–16), e.g. the number of physical tuners. |
+| guide | Optional: this source's own XMLTV guide, `/livetv/<file>.xml` or an http(s) address. |
 
 Example: `Antenna|hdhomerun|http://192.168.1.60|4;Web|m3u|/livetv/web.m3u|2`
 

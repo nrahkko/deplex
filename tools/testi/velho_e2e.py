@@ -7,7 +7,7 @@
       oletuksena nykyinen osoite ilman verkkotunnusohjetta; verkkotunnus näyttää ohjeen (Traefik, CrowdSec,
       Let's Encrypt, portit, OIDC) ja http-varoituksen; tallennus palaa nykyiseen osoitteeseen
   V4. Valmis → avaa → pääprofiilin PIN-koodi kysytään
-  V5. Ylläpito: Ylläpito → Tila näyttää palvelimen asetukset (Sonarr yhdistetty, osoite)
+  V5. Ylläpito: Ylläpito → Tila näyttää palvelimen asetukset (Sonarr yhdistetty, osoite); esimerkkikanava rivinä
 Kuvakaappaukset hakemistoon, joka annetaan ensimmäisenä argumenttina.
 """
 import http.server
@@ -115,6 +115,17 @@ def main():
         esim = page.locator("[data-tv-esimerkki]")
         expect(esim).to_be_visible(timeout=10000)
         check("esimerkkikanava valmiiksi valittuna", esim.is_checked())
+        rivi = page.locator("[data-tv-rivi]")
+        expect(rivi).to_be_visible()
+        rt = rivi.inner_text()
+        check("esimerkki näytetään tavallisena rivinä: nimi, M3U ja opas", all(x in rt for x in ("EbS", "/api/livetv/esimerkki.m3u", "/api/livetv/esimerkki.xml")), rt)
+        esim.uncheck()
+        check("rivin selitys piiloon, kun esimerkki ei ole valittuna", page.locator("[data-tv-rivi]").count() == 0)
+        esim.check()
+        check("oman listan oppaan kenttä vasta listan jälkeen", page.locator("[data-tv-oma-opas]").count() == 0)
+        page.locator("[data-tv-oma]").fill("https://example.org/kanavat.m3u")
+        expect(page.locator("[data-tv-oma-opas]")).to_be_visible()
+        page.locator("[data-tv-oma]").fill("")
         tv_teksti = page.locator("[data-tv]").inner_text()
         check("esimerkin selite: komissio, internet, lisenssi, poistettavissa",
               all(x in tv_teksti for x in ("EbS", "CC BY 4.0")) and ("komission" in tv_teksti or "Commission" in tv_teksti), tv_teksti[:300])
@@ -183,6 +194,24 @@ def main():
         check("osoite näkyy", jar.locator("[data-ryhma=osoite] input").input_value() == BASE, jar.locator("[data-ryhma=osoite] input").input_value())
         check("kytkimet näkyvät", jar.locator("[data-kytkin]").count() == 4)
         shot(page, "6_yllapito")
+        # 0.8.0: esimerkkikanava lisätään tavallisena, muokattavana rivinä (ei tallenneta tässä: A7b).
+        vir = jar.locator("[data-ryhma=viritin]")
+        vir.scroll_into_view_if_needed()
+        check("ei esimerkkiriviä ennen lisäystä", vir.locator("[data-lahde=esimerkki]").count() == 0)
+        vir.locator("[data-lisaa-esimerkki]").click()
+        r = vir.locator("[data-lahde=esimerkki]")
+        expect(r).to_have_count(1)
+        arvot = [r.locator("input").nth(i).input_value() for i in range(3)]
+        check("rivin kentät täytetty ja muokattavissa", arvot == ["EbS", "http://deplex:8080/api/livetv/esimerkki.m3u", "2"], arvot)
+        check("rivin opas näkyy omassa kentässään", r.locator("[data-lahde-opas]").input_value().endswith("/api/livetv/esimerkki.xml"))
+        selitys = r.locator("[data-esimerkki-selitys]").inner_text()
+        check("selitys: M3U ja XMLTV, avattavat tiedostot, lisenssi", "M3U" in selitys and "XMLTV" in selitys and "CC BY 4.0" in selitys
+              and r.locator("a[href='/api/livetv/esimerkki.m3u']").count() == 1, selitys[:300])
+        check("lisäysnappi piiloon, kun rivi on jo", vir.locator("[data-lisaa-esimerkki]").count() == 0)
+        r.locator("[data-poista-lahde]").click()
+        check("rivin voi poistaa kuten muut", vir.locator("[data-lahde=esimerkki]").count() == 0 and vir.locator("[data-lisaa-esimerkki]").count() == 1)
+        vir.locator("[data-lisaa-esimerkki]").click()
+        vir.screenshot(path=os.path.join(OUT, "velho_5b_kanavalahteet.png"))
         check("ei JS-virheitä", not errors, errors)
         browser.close()
     srv.shutdown()

@@ -3,6 +3,19 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [Unreleased]
+
+### Changed
+
+- **The example channel is an ordinary channel source.** EbS is now a row in *Administration → Status → Channel
+  sources* like your own list: its name, M3U address, stream count and guide are shown and can be changed or
+  removed, and *Open file* shows what the M3U list and the XMLTV guide look like. The setup wizard shows the row it
+  adds. Installations from 0.6 and 0.7 show their example as such a row.
+- **Each channel source can have its own programme guide** (XMLTV address or file), beside the shared guide.
+  `DEPLEX_LIVETV_TUNERS` takes it as an optional fifth field: `Name|type|source|streams|guide`.
+- The example's M3U list can be opened at any time; its guide is fetched from the Commission only while the row is
+  in use.
+
 ## [0.7.1] — 2026-12-04
 
 ### Fixed

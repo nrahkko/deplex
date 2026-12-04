@@ -9,7 +9,7 @@
 	import PalveluYhteys from './PalveluYhteys.svelte';
 
 	type Ryhmat = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-	type Viritin = { name: string; kind: 'hdhomerun' | 'm3u'; url: string; count: number };
+	type Viritin = { name: string; kind: 'hdhomerun' | 'm3u'; url: string; count: number; guide?: string };
 
 	let data = $state<Ryhmat | null>(null);
 	let viestit = $state<Record<string, { ok: boolean; text: string }>>({});
@@ -21,7 +21,6 @@
 	let os = $state({ username: '', password: '', apiKey: '' });
 	let virittimet = $state<Viritin[]>([]);
 	let opas = $state('');
-	let esimerkki = $state(false);
 	let hw = $state('none');
 	let oidc = $state({ label: '', issuer: '', clientId: '', clientSecret: '', scopes: '', groupsClaim: '', allowedGroups: '', adminGroup: '' });
 	let kyt = $state({ cast: true, lataus: true, tvLinkki: true, tvUrl: '', mobiiliLinkki: false, mobiiliUrl: '' });
@@ -31,9 +30,8 @@
 		osoite = data.osoite.url ?? location.origin;
 		os = { username: data.opensubtitles.username ?? '', password: '', apiKey: '' };
 		const saved = Array.isArray(data.viritin.saved) ? data.viritin.saved : data.viritin.tuners;
-		virittimet = (saved ?? []).map((t: Viritin) => ({ ...t }));
+		virittimet = (saved ?? []).map((t: Viritin) => ({ ...t, guide: t.guide ?? '' }));
 		opas = data.viritin.guide ?? '';
-		esimerkki = !!data.viritin.esimerkki;
 		hw = data.kiihdytys.current ?? 'none';
 		const o = data.oidc;
 		oidc = { label: o.label, issuer: o.issuer, clientId: o.clientId, clientSecret: '', scopes: o.scopes, groupsClaim: o.groupsClaim, allowedGroups: o.allowedGroups, adminGroup: o.adminGroup };
@@ -166,28 +164,41 @@
 		<article data-ryhma="viritin">
 			<h3>{ts.adm.dvr}</h3>
 			{#if data.viritin.locked}
-				<ul class="small">{#each data.viritin.tuners as t}<li>{t.name} · {t.kind} · {t.url} · {t.count}</li>{/each}</ul>
+				<ul class="small">{#each data.viritin.tuners as t}<li>{t.name} · {t.kind} · {t.url} · {t.count}{#if t.guide} · {t.guide}{/if}</li>{/each}</ul>
 				<p class="small muted">{ts.adm.locked}</p>
 			{:else}
 				<p class="muted small">{ts.adm.dvrHint}</p>
-				<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('viritin', { tuners: virittimet, guide: opas, esimerkki }); }}>
+				<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('viritin', { tuners: virittimet, guide: opas }); }}>
 					{#each virittimet as v, i (i)}
-						<div class="tuner">
-							<input aria-label={ts.adm.tunerName} placeholder={ts.adm.tunerName} required maxlength="60" bind:value={v.name} />
-							<select aria-label={ts.adm.tunerKind} bind:value={v.kind}><option value="m3u">{ts.adm.kindM3u}</option><option value="hdhomerun">{ts.adm.kindHdhr}</option></select>
-							<input aria-label={ts.adm.tunerUrl} placeholder={v.kind === 'm3u' ? 'https://…/channels.m3u' : 'http://192.168.1.50'} required bind:value={v.url} />
-							<input aria-label={ts.adm.tunerCount} type="number" min="1" max="16" bind:value={v.count} />
-							<button class="btn quiet" type="button" aria-label={ts.adm.remove} onclick={() => virittimet.splice(i, 1)}>✕</button>
+						{@const ex = v.url === data.viritin.esimerkkiTiedot.rivi.url}
+						<div class="lahde" data-lahde={ex ? 'esimerkki' : 'oma'}>
+							<div class="tuner">
+								<input aria-label={ts.adm.tunerName} placeholder={ts.adm.tunerName} required maxlength="60" bind:value={v.name} />
+								<select aria-label={ts.adm.tunerKind} bind:value={v.kind}><option value="m3u">{ts.adm.kindM3u}</option><option value="hdhomerun">{ts.adm.kindHdhr}</option></select>
+								<input aria-label={ts.adm.tunerUrl} placeholder={v.kind === 'm3u' ? 'https://…/channels.m3u' : 'http://192.168.1.50'} required bind:value={v.url} />
+								<input aria-label={ts.adm.tunerCount} type="number" min="1" max="16" bind:value={v.count} />
+								<button class="btn quiet" type="button" aria-label={ts.adm.remove} onclick={() => virittimet.splice(i, 1)} data-poista-lahde>✕</button>
+							</div>
+							{#if v.kind === 'm3u'}
+								<label class="small">{ts.adm.tunerGuide}<input bind:value={v.guide} placeholder="https://…/guide.xml" data-lahde-opas /></label>
+							{/if}
+							{#if ex}
+								<div class="esimerkki" data-esimerkki-selitys>
+									<p><strong>{ts.adm.exampleOn(data.viritin.esimerkkiTiedot.nimi, data.viritin.esimerkkiTiedot.numero)}</strong></p>
+									<p class="small">{ts.adm.exampleParts}</p>
+									<ul class="small">
+										<li>{ts.adm.exampleM3u} <a href={data.viritin.esimerkkiTiedot.m3uPolku} target="_blank" rel="noopener">{ts.adm.exampleOpen}</a></li>
+										<li>{ts.adm.exampleGuide} <a href={data.viritin.esimerkkiTiedot.opasPolku} target="_blank" rel="noopener">{ts.adm.exampleOpen}</a></li>
+									</ul>
+									<p class="small muted">{ts.adm.exampleNote} <a href={data.viritin.esimerkkiTiedot.lahde} target="_blank" rel="noopener noreferrer">{ts.adm.exampleSource}</a> · <a href={data.viritin.esimerkkiTiedot.ehdot} target="_blank" rel="noopener noreferrer">{data.viritin.esimerkkiTiedot.lisenssi}</a></p>
+								</div>
+							{/if}
 						</div>
 					{/each}
-					<button class="btn quiet" type="button" onclick={() => virittimet.push({ name: '', kind: 'm3u', url: '', count: 2 })} data-lisaa-viritin>{ts.adm.addTuner}</button>
-					<div class="esimerkki" data-esimerkki={esimerkki ? 'paalla' : 'pois'}>
-						{#if esimerkki}
-							<p><strong>{ts.adm.exampleOn(data.viritin.esimerkkiTiedot.nimi, data.viritin.esimerkkiTiedot.numero)}</strong></p>
-							<p class="small muted">{ts.adm.exampleNote} <a href={data.viritin.esimerkkiTiedot.lahde} target="_blank" rel="noopener noreferrer">{ts.adm.exampleSource}</a> · <a href={data.viritin.esimerkkiTiedot.ehdot} target="_blank" rel="noopener noreferrer">{data.viritin.esimerkkiTiedot.lisenssi}</a></p>
-							<button class="btn quiet" type="button" onclick={() => { esimerkki = false; tallenna('viritin', { tuners: virittimet, guide: opas, esimerkki: false }); }} data-poista-esimerkki>{ts.adm.exampleRemove}</button>
-						{:else}
-							<button class="btn quiet" type="button" onclick={() => { esimerkki = true; tallenna('viritin', { tuners: virittimet, guide: opas, esimerkki: true }); }} data-lisaa-esimerkki>{ts.adm.exampleAdd(data.viritin.esimerkkiTiedot.nimi)}</button>
+					<div class="row">
+						<button class="btn quiet" type="button" onclick={() => virittimet.push({ name: '', kind: 'm3u', url: '', count: 2, guide: '' })} data-lisaa-viritin>{ts.adm.addTuner}</button>
+						{#if !virittimet.some((v) => v.url === data!.viritin.esimerkkiTiedot.rivi.url)}
+							<button class="btn quiet" type="button" onclick={() => virittimet.push({ ...data!.viritin.esimerkkiTiedot.rivi })} data-lisaa-esimerkki>{ts.adm.exampleAdd(data.viritin.esimerkkiTiedot.nimi)}</button>
 						{/if}
 					</div>
 					<label>{ts.adm.guide}<input bind:value={opas} placeholder="/livetv/guide.xml" /></label>

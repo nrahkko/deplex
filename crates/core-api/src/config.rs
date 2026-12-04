@@ -149,6 +149,8 @@ pub struct TunerSpec {
     pub url: String,
     /// Yhtäaikaisten lähetysten enimmäismäärä.
     pub count: u32,
+    /// 0.8.0: lähteen oma ohjelmaopas (XMLTV-tiedoston polku tai osoite), valinnainen.
+    pub guide: Option<String>,
 }
 
 /// Suora TV (19.10.2026). Tyhjä = ominaisuus pois.
@@ -181,8 +183,6 @@ pub struct LiveTvConfig {
     pub omat_estetyt: Vec<String>,
     /// beta.35: omien kanavien ohjelmaopas (`DEPLEX_LIVETV_OMAT_OPAS` = media-epg-kontin osoite). `None` = pois.
     pub omat_opas: Option<OmatOpasConfig>,
-    /// 0.6.0: esimerkkikanava (EbS) käytössä (asennusvelho tai ylläpito; `esimerkki::lisaa`).
-    pub esimerkki: bool,
     /// 0.6.0: ytimen osoite Jellyfinin näkökulmasta (`DEPLEX_INTERNAL_URL`, oletus `http://deplex:8080`).
     /// Jellyfin hakee esimerkkikanavan listan ja oppaan tästä osoitteesta.
     pub sisainen_url: String,
@@ -219,8 +219,8 @@ impl LiveTvConfig {
                 v.push(p);
             }
         }
-        if self.esimerkki {
-            let p = crate::esimerkki::opas_url(self);
+        // 0.8.0: lähteiden omat oppaat (esim. esimerkkikanava EbS).
+        for p in self.tuners.iter().filter_map(|t| t.guide.clone()) {
             if !v.contains(&p) {
                 v.push(p);
             }
@@ -934,8 +934,8 @@ pub fn parse_tuners(spec: &str) -> Result<Vec<TunerSpec>> {
     let mut out = Vec::new();
     for part in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
         let f: Vec<&str> = part.split('|').map(str::trim).collect();
-        if f.len() != 4 {
-            bail!("DEPLEX_LIVETV_TUNERS: odotettiin nimi|tyyppi|osoite|virittimiä, saatiin {part:?}");
+        if !(4..=5).contains(&f.len()) {
+            bail!("DEPLEX_LIVETV_TUNERS: odotettiin nimi|tyyppi|osoite|virittimiä[|opas], saatiin {part:?}");
         }
         if f[0].is_empty() || f[0].chars().count() > 60 {
             bail!("DEPLEX_LIVETV_TUNERS: nimi 1–60 merkkiä");
@@ -953,7 +953,12 @@ pub fn parse_tuners(spec: &str) -> Result<Vec<TunerSpec>> {
         if out.iter().any(|t: &TunerSpec| t.url == f[2]) {
             bail!("DEPLEX_LIVETV_TUNERS: osoite {:?} on kahdesti", f[2]);
         }
-        out.push(TunerSpec { name: f[0].to_string(), kind: f[1].to_string(), url: f[2].to_string(), count });
+        let guide = match f.get(4).copied().filter(|g| !g.is_empty()) {
+            None => None,
+            Some(g) if g.starts_with('/') || g.starts_with("http://") || g.starts_with("https://") => Some(g.to_string()),
+            Some(g) => bail!("DEPLEX_LIVETV_TUNERS: opas on absoluuttinen polku tai http(s)-osoite, saatiin {g:?}"),
+        };
+        out.push(TunerSpec { name: f[0].to_string(), kind: f[1].to_string(), url: f[2].to_string(), count, guide });
     }
     Ok(out)
 }
@@ -1232,7 +1237,6 @@ impl Config {
                     }),
                     None => None,
                 },
-                esimerkki: false,
                 sisainen_url: {
                     let u = env_or("DEPLEX_INTERNAL_URL", "http://deplex:8080").trim().trim_end_matches('/').to_string();
                     let p = Url::parse(&u).context("DEPLEX_INTERNAL_URL")?;
@@ -1357,12 +1361,18 @@ mod tests {
     fn virittimet_ja_cast() {
         let t = parse_tuners("Yle (netti)|m3u|/livetv/yle.m3u|4; Antenni|m3u|http://10.20.0.82/x.m3u|4").unwrap();
         assert_eq!(t.len(), 2);
-        assert_eq!(t[0], TunerSpec { name: "Yle (netti)".into(), kind: "m3u".into(), url: "/livetv/yle.m3u".into(), count: 4 });
+        assert_eq!(t[0], TunerSpec { name: "Yle (netti)".into(), kind: "m3u".into(), url: "/livetv/yle.m3u".into(), count: 4, guide: None });
         assert!(parse_tuners("X|satip|/a|1").is_err());
         assert!(parse_tuners("X|m3u|suhteellinen|1").is_err());
         assert!(parse_tuners("X|m3u|/a|0").is_err());
         assert!(parse_tuners("X|m3u|/a|1;Y|m3u|/a|2").is_err());
         assert!(parse_tuners("").unwrap().is_empty());
+        let g = parse_tuners("EbS|m3u|http://deplex:8080/api/livetv/esimerkki.m3u|2|http://deplex:8080/api/livetv/esimerkki.xml; A|m3u|/a.m3u|1|").unwrap();
+        assert_eq!(g[0].guide.as_deref(), Some("http://deplex:8080/api/livetv/esimerkki.xml"));
+        assert_eq!(g[1].guide, None, "tyhjä opas = ei opasta");
+        assert!(parse_tuners("X|m3u|/a|1|opas.xml").is_err(), "opas suhteellisena");
+        let lt = LiveTvConfig { tuners: g, guide_path: Some("/livetv/guide.xml".into()), ..Default::default() };
+        assert_eq!(lt.guide_paths(), vec!["/livetv/guide.xml".to_string(), "http://deplex:8080/api/livetv/esimerkki.xml".to_string()]);
         assert_eq!(parse_hosts("yletv.akamaized.net, Esim.Fi").unwrap(), vec!["yletv.akamaized.net", "esim.fi"]);
         assert!(parse_hosts("localhost").is_err());
         assert!(parse_hosts("a/b.fi").is_err());

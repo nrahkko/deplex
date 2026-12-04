@@ -71,25 +71,42 @@ pub fn attribuutio(vuosi: i32) -> String {
     format!("© European Union, {vuosi}, licensed under CC BY 4.0")
 }
 
-/// Lisää esimerkin suoran TV:n asetuksiin: kanavalähde, opas, läpivienti ja tallennuskansio.
-/// Kutsutaan, kun tallennetussa viritinasetuksessa on `esimerkki: true`.
-pub fn lisaa(lt: &mut LiveTvConfig) {
-    let url = format!("{}/api/livetv/esimerkki.m3u", lt.sisainen_url.trim_end_matches('/'));
-    if !lt.tuners.iter().any(|t| t.url == url) {
-        lt.tuners.push(TunerSpec { name: NIMI.into(), kind: "m3u".into(), url, count: 2 });
+/// 0.8.0: esimerkki on tavallinen kanavalähteen rivi (nimi, M3U-osoite, opas), jonka ylläpitäjä näkee,
+/// voi muokata ja poistaa. Ydin tarjoaa vain lähteen tiedostot (`/api/livetv/esimerkki.m3u` ja `.xml`),
+/// koska komissio ei julkaise valmista M3U-listaa eikä XMLTV-opasta.
+pub fn rivi(lt: &LiveTvConfig) -> TunerSpec {
+    TunerSpec { name: NIMI.into(), kind: "m3u".into(), url: m3u_url(lt), count: 2, guide: Some(opas_url(lt)) }
+}
+
+/// Kanavalistan osoite Jellyfinille (sisäverkossa).
+pub fn m3u_url(lt: &LiveTvConfig) -> String {
+    format!("{}/api/livetv/esimerkki.m3u", lt.sisainen_url.trim_end_matches('/'))
+}
+
+/// Jellyfinin XMLTV-oppaan osoite esimerkille.
+pub fn opas_url(lt: &LiveTvConfig) -> String {
+    format!("{}/api/livetv/esimerkki.xml", lt.sisainen_url.trim_end_matches('/'))
+}
+
+/// Onko jokin kanavalähde esimerkin lista (vain silloin ydin hakee komission aikataulua).
+pub fn kaytossa(lt: &LiveTvConfig) -> bool {
+    let url = m3u_url(lt);
+    lt.tuners.iter().any(|t| t.url == url)
+}
+
+/// Esimerkin vaatimat lisäasetukset, kun sen rivi on lähteissä: lähetyspalvelin läpivientiin ja
+/// tallennuskansio. Palauttaa, onko esimerkki käytössä.
+pub fn valmistele(lt: &mut LiveTvConfig) -> bool {
+    if !kaytossa(lt) {
+        return false;
     }
-    lt.esimerkki = true;
     if !lt.passthrough_hosts.iter().any(|h| h == PALVELIN) {
         lt.passthrough_hosts.push(PALVELIN.into());
     }
     if lt.recording_path.is_none() {
         lt.recording_path = Some("/recordings".into());
     }
-}
-
-/// Jellyfinin XMLTV-oppaan osoite esimerkille.
-pub fn opas_url(lt: &LiveTvConfig) -> String {
-    format!("{}/api/livetv/esimerkki.xml", lt.sisainen_url.trim_end_matches('/'))
+    true
 }
 
 /// Yhden kanavan M3U-lista.
@@ -297,11 +314,9 @@ fn ei_kaytossa() -> Response {
     StatusCode::NOT_FOUND.into_response()
 }
 
-/// `GET /api/livetv/esimerkki.m3u` (Jellyfin hakee sisäverkosta).
-pub async fn lista(State(state): State<AppState>) -> Response {
-    if !state.esimerkki_opas.paalla() {
-        return ei_kaytossa();
-    }
+/// `GET /api/livetv/esimerkki.m3u` (Jellyfin hakee sisäverkosta). 0.8.0: aina saatavilla, jotta
+/// ylläpitäjä voi avata tiedoston ja nähdä, miltä M3U-lista näyttää; se ei hae mitään ulkoa.
+pub async fn lista() -> Response {
     ([(header::CONTENT_TYPE, "audio/x-mpegurl; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], m3u()).into_response()
 }
 
@@ -334,16 +349,21 @@ mod tests {
     }
 
     #[test]
-    fn lisaa_kerran_ja_lapivienti() {
+    fn rivi_ja_valmistelu() {
         let mut lt = LiveTvConfig { sisainen_url: "http://deplex:8080/".into(), ..Default::default() };
-        lisaa(&mut lt);
-        lisaa(&mut lt);
-        assert_eq!(lt.tuners.len(), 1);
-        assert_eq!(lt.tuners[0].url, "http://deplex:8080/api/livetv/esimerkki.m3u");
-        assert_eq!(lt.passthrough_hosts, vec![PALVELIN.to_string()]);
+        assert!(!valmistele(&mut lt), "ilman riviä esimerkki ei ole käytössä");
+        assert!(lt.passthrough_hosts.is_empty());
+        let r = rivi(&lt);
+        assert_eq!(r.url, "http://deplex:8080/api/livetv/esimerkki.m3u");
+        assert_eq!(r.guide.as_deref(), Some("http://deplex:8080/api/livetv/esimerkki.xml"));
+        lt.tuners.push(r.clone());
+        assert!(valmistele(&mut lt));
+        assert!(valmistele(&mut lt));
+        assert_eq!(lt.passthrough_hosts, vec![PALVELIN.to_string()], "kerran");
         assert_eq!(lt.recording_path.as_deref(), Some("/recordings"));
         assert!(lt.guide_paths().contains(&"http://deplex:8080/api/livetv/esimerkki.xml".to_string()));
-        crate::config::parse_tuners(&format!("{}|m3u|{}|2", lt.tuners[0].name, lt.tuners[0].url)).expect("kelpaa viritinmuodoksi");
+        let t = crate::config::parse_tuners(&format!("{}|m3u|{}|2|{}", r.name, r.url, r.guide.unwrap())).expect("kelpaa viritinmuodoksi");
+        assert_eq!(t[0], rivi(&lt));
     }
 
     #[test]
