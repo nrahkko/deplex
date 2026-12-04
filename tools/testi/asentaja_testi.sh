@@ -192,6 +192,8 @@ aja --version v9.1.0 --yes
 tarkista "päivitys säilyttää reunan ja avaimet, uusi lisätiedosto" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(env_arvo DEPLEX_PROXY)" = edge ] && [ -f "$T/deplex/compose.edge.yaml" ]'
 aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email -
 tarkista "--proxy päivityksessä vaihtaa verkkotunnuksen, avaimet säilyvät" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_HOST)" = toinen.example.org ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(grep -c "^DEPLEX_HOST=" "$T/deplex/.env")" = 1 ]'
+aja --version v9.1.0 --yes --access home
+tarkista "kotitasolle palatessa reunan lisätiedosto pois, orvot kontit poistetaan" '[ "$(koodi)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && [ -z "$(env_arvo DEPLEX_PROXY)" ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && grep -q "compose up -d --remove-orphans" "$T/kutsut"'
 rm -rf "$T/deplex"
 aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy traefik --domain media.example.org --traefik-network verkko
 tarkista "oma Traefik: asetukset ja lisätiedosto" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_TRAEFIK_NETWORK)" = verkko ] && [ "$(env_arvo COMPOSE_FILE)" = "compose.yaml$EROTIN""compose.traefik.yaml" ] && [ -f "$T/deplex/compose.traefik.yaml" ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'

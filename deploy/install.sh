@@ -291,6 +291,11 @@ if [ -f "$ENV" ]; then
     set_env DEPLEX_ACCESS "$ACCESS"
     set_env DEPLEX_BIND "$BIND"
     [ -z "$VPNNET" ] || set_env DEPLEX_HOME_NETWORKS "$VPNNET"
+    # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
+    if [ "$ACCESS" != domain ] && grep -q '^DEPLEX_PROXY=.' "$ENV"; then
+      set_env DEPLEX_PROXY ""
+      set_env COMPOSE_FILE "compose.yaml"
+    fi
     say "Access level: $ACCESS (listening on $BIND)"
   fi
   ACCESS=$(sed -n 's/^DEPLEX_ACCESS=//p' "$ENV"); BIND=$(sed -n 's/^DEPLEX_BIND=//p' "$ENV")
@@ -366,7 +371,8 @@ esac
 # 4. Start
 cd "$DIR"
 if [ "$PULL" = 1 ]; then say "Downloading images (about 1 GB the first time)…"; docker compose pull; fi
-docker compose up -d
+# --remove-orphans: containers of an overlay no longer in use (e.g. the bundled reverse proxy) are removed.
+docker compose up -d --remove-orphans
 say ""
 say "Waiting for Deplex to start (up to 3 minutes)…"
 URL="http://localhost:$PORT"

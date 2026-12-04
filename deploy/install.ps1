@@ -256,6 +256,11 @@ try {
       Set-EnvLine $EnvFile 'DEPLEX_ACCESS' $Access
       Set-EnvLine $EnvFile 'DEPLEX_BIND' $Bind
       if ($VpnNetwork) { Set-EnvLine $EnvFile 'DEPLEX_HOME_NETWORKS' $VpnNetwork }
+      # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
+      if ($Access -ne 'domain' -and (Get-EnvLine $EnvFile 'DEPLEX_PROXY')) {
+        Set-EnvLine $EnvFile 'DEPLEX_PROXY' ''
+        Set-EnvLine $EnvFile 'COMPOSE_FILE' 'compose.yaml'
+      }
       Write-Host "Access level: $Access (listening on $Bind)"
     }
     $Access = Get-EnvLine $EnvFile 'DEPLEX_ACCESS'; $Bind = Get-EnvLine $EnvFile 'DEPLEX_BIND'
@@ -335,7 +340,8 @@ try {
     docker compose pull
     if ($LASTEXITCODE -ne 0) { Fail 'downloading the images failed' }
   }
-  docker compose up -d
+  # -RemoveOrphans: containers of an overlay no longer in use (e.g. the bundled reverse proxy) are removed.
+  docker compose up -d --remove-orphans
   if ($LASTEXITCODE -ne 0) { Fail 'starting Deplex failed' }
 } finally { Pop-Location }
 
