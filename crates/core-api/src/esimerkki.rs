@@ -60,6 +60,11 @@ const OPAS_IKA: Duration = Duration::from_secs(6 * 3600);
 const PAIVIA: i64 = 4;
 /// Ohjelman pituus, kun komissio ei vielä tiedä sitä (tulevat ohjelmat).
 const OLETUSKESTO: time::Duration = time::Duration::minutes(30);
+/// 0.7.1: komission aikataulussa on vain päivän suorat lähetykset (3–4 kpl); muun ajan EbS näyttää
+/// tallenteita ja uusintoja, joita ei listata. Aukot täytetään tällä yleisohjelmalla tasatunnein,
+/// jotta oppaassa näkyy aina jotain.
+pub const TAYTE_NIMI: &str = "EbS – EU news and recorded events";
+const TAYTE_KUVAUS: &str = "Between its live programmes, EbS (Europe by Satellite) shows recordings of EU events, press conferences and background footage. Live programmes are listed separately in the guide.";
 
 /// Lisenssimerkintä, jonka CC BY 4.0 edellyttää.
 pub fn attribuutio(vuosi: i32) -> String {
@@ -238,6 +243,35 @@ pub fn xmltv(aikataulu: &Value, vuosi: i32) -> String {
             ohjelmat.push((*alku, loppu, nimi.clone(), kuvaus.clone(), *suora));
         }
     }
+    // Aukot täytteellä: koko haettu jakso ensimmäisen päivän alusta viimeisen päivän loppuun (UTC).
+    let paivat: Vec<time::Date> = aikataulu
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p["date"].as_str().and_then(|d| time::Date::parse(d, PAIVA).ok()))
+        .collect();
+    if let (Some(eka), Some(vika)) = (paivat.iter().min(), paivat.iter().max()) {
+        let jakso_alku = eka.midnight().assume_utc();
+        let jakso_loppu = (*vika + time::Duration::days(1)).midnight().assume_utc();
+        let mut taytteet = Vec::new();
+        let mut kohta = jakso_alku;
+        for (alku, loppu, ..) in ohjelmat.iter().chain(std::iter::once(&(jakso_loppu, jakso_loppu, String::new(), None, false))) {
+            let raja = (*alku).min(jakso_loppu);
+            while kohta < raja {
+                // Seuraava tasatunti, kuitenkin enintään aukon loppuun.
+                let tunti = kohta.replace_minute(0).and_then(|t| t.replace_second(0)).and_then(|t| t.replace_nanosecond(0)).unwrap_or(kohta)
+                    + time::Duration::HOUR;
+                let pala_loppu = tunti.min(raja);
+                if pala_loppu - kohta >= time::Duration::MINUTE {
+                    taytteet.push((kohta, pala_loppu, TAYTE_NIMI.to_string(), Some(TAYTE_KUVAUS.to_string()), false));
+                }
+                kohta = pala_loppu;
+            }
+            kohta = kohta.max(*loppu);
+        }
+        ohjelmat.extend(taytteet);
+        ohjelmat.sort_by_key(|o| o.0);
+    }
     for (alku, loppu, nimi, kuvaus, suora) in &ohjelmat {
         let (Ok(a), Ok(l)) = (alku.to_offset(time::UtcOffset::UTC).format(XMLTV_AIKA), loppu.to_offset(time::UtcOffset::UTC).format(XMLTV_AIKA)) else {
             continue;
@@ -329,7 +363,8 @@ mod tests {
             ]
         }]);
         let x = xmltv(&v, 2026);
-        assert_eq!(x.matches("<programme ").count(), 5, "{x}");
+        let omat = x.matches("<programme ").count() - x.matches(TAYTE_NIMI).count();
+        assert_eq!(omat, 5, "{x}");
         assert!(x.contains("start=\"20261203100000 +0000\" stop=\"20261203101000 +0000\""), "kesto 0 → seuraavan alkuun");
         assert!(x.contains("start=\"20261203101000 +0000\" stop=\"20261203104000 +0000\""), "kesto 0, ei seuraavaa → 30 min");
         assert!(x.contains("start=\"20261203110000 +0000\" stop=\"20261203115821 +0000\""), "desimaalikesto");
@@ -343,6 +378,38 @@ mod tests {
         assert!(!x.contains("Luonnos"));
         assert_eq!(x.matches("<live/>").count(), 1);
         quick_xml::Reader::from_str(&x).read_event().expect("kelvollinen XML");
+    }
+
+    /// 0.7.1: koko päivä on katettu ilman aukkoja ja päällekkäisyyksiä; täyte tasatunnein.
+    #[test]
+    fn aukot_taytetaan() {
+        let v = json!([{
+            "date": "20261204",
+            "programs": [
+                { "startDatetime": "2026-12-04T00:00:00Z", "duration": 0, "status": "PUBLISHED", "titles": [{ "language": "EN", "content": "Yo" }] },
+                { "startDatetime": "2026-12-04T11:00:00Z", "duration": 0, "status": "PUBLISHED", "titles": [{ "language": "EN", "content": "Briefing" }] },
+                { "startDatetime": "2026-12-04T18:45:00Z", "duration": 1800, "status": "PUBLISHED", "titles": [{ "language": "EN", "content": "Ilta" }] }
+            ]
+        }]);
+        let x = xmltv(&v, 2026);
+        let aika = |s: &str| OffsetDateTime::parse(&format!("{}-{}-{}T{}:{}:{}Z", &s[0..4], &s[4..6], &s[6..8], &s[8..10], &s[10..12], &s[12..14]), &time::format_description::well_known::Rfc3339).unwrap();
+        let mut jaksot: Vec<(OffsetDateTime, OffsetDateTime)> = x
+            .match_indices("<programme start=\"")
+            .map(|(i, _)| {
+                let a = &x[i + 18..i + 32];
+                let j = x[i..].find("stop=\"").unwrap() + i + 6;
+                (aika(a), aika(&x[j..j + 14]))
+            })
+            .collect();
+        jaksot.sort();
+        assert_eq!(jaksot.first().unwrap().0, aika("20261204000000"));
+        assert_eq!(jaksot.last().unwrap().1, aika("20261205000000"));
+        for w in jaksot.windows(2) {
+            assert_eq!(w[0].1, w[1].0, "ei aukkoja eikä päällekkäisyyksiä: {w:?}");
+        }
+        assert!(x.contains(&format!("start=\"20261204003000 +0000\" stop=\"20261204010000 +0000\" channel=\"{TVG_ID}\"><title lang=\"en\">{}", escape(TAYTE_NIMI))), "täyte tasatuntiin");
+        assert!(x.contains("start=\"20261204184500 +0000\" stop=\"20261204191500 +0000\""));
+        assert!(jaksot.iter().all(|(a, l)| *l - *a <= time::Duration::HOUR), "täyte enintään tunnin paloina");
     }
 
     /// Todellinen komission aikataulu (tallennettu tiedosto): `DEPLEX_EBS_JSON=… cargo test -- --ignored todellinen`.

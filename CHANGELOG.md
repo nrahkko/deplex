@@ -3,6 +3,15 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
+## [0.7.1] — 2026-12-04
+
+### Fixed
+
+- **The example channel's guide was mostly empty.** The European Commission's schedule lists only the day's live
+  programmes (three or four), and EbS shows recordings and background footage in between. The gaps are now filled
+  hour by hour with *EbS – EU news and recorded events*, so the guide always shows something. The guide refreshes
+  within six hours of updating, or straight away from the guide's refresh in Jellyfin.
+
 ## [0.7.0] — 2026-12-04
 
 ### Added
