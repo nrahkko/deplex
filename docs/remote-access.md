@@ -96,6 +96,14 @@ flowchart LR
 Family members open `https://media.example.org` without a VPN. This publishes a sign-in page to the whole internet,
 so every item below matters.
 
+The installer asks how your address reaches Deplex:
+
+| Choice | What happens |
+|---|---|
+| **1. First time** (`--proxy edge`) | The installer sets up the [bundled reverse proxy](#the-bundled-reverse-proxy): Traefik with a free certificate from Let's Encrypt, and CrowdSec. You only set up the DNS and forward ports 80 and 443. |
+| **2. I already run Traefik** (`--proxy traefik`) | Deplex joins your Traefik's network ([Traefik](#traefik) below); it has no port of its own. |
+| **3. Another reverse proxy** (`--proxy other`) | Deplex listens only on this computer; point your proxy at `http://127.0.0.1:8080` ([Caddy](#caddy-on-the-same-computer) below). |
+
 **Checklist**
 
 - [ ] **Domain and DNS.** Point a name (an A record, and AAAA for IPv6) at your home connection. If your provider
@@ -117,6 +125,60 @@ so every item below matters.
 - [ ] **Administration only from home:** restrict `/api/admin` to your home network or VPN at the proxy if you can.
 - [ ] **Updates:** run the installer again when a new release comes out; the release notes say when an update fixes
   a security issue. See also [SECURITY.md](../SECURITY.md).
+
+### The bundled reverse proxy
+
+```mermaid
+flowchart LR
+  user["Browser or app"] -- "https:// (443)" --> router["Router: 80 and 443"]
+  subgraph pc["This computer"]
+    router --> edge["deplex-edge<br/>Traefik + bouncer"]
+    edge -- "ban list every minute" --> cs["deplex-crowdsec"]
+    edge -. "access log" .-> cs
+    edge --> deplex["Deplex"]
+  end
+  le(("Let's Encrypt")) -. "certificate (port 80)" .-> edge
+```
+
+`deploy/compose.edge.yaml` adds two containers:
+
+- **`deplex-edge`**: Traefik with the CrowdSec bouncer built into the image (`ghcr.io/nrahkko/deplex-edge`, versions
+  pinned and updated with each Deplex release). It gets the certificate from Let's Encrypt through port 80, redirects
+  http to https, sets HSTS and a rate limit, and passes requests to Deplex. It has **no access to Docker**: its routes
+  come from a file in the image.
+- **`deplex-crowdsec`**: reads Traefik's access log and bans addresses that scan, brute-force sign-in or try known
+  attacks (collections `crowdsecurity/traefik` and `crowdsecurity/http-cve`). A banned address gets *403* for as long
+  as the ban lasts. If CrowdSec is down, requests still pass, so a restart does not take the site down.
+
+The installer writes these to `.env`:
+
+| Variable | |
+|---|---|
+| `COMPOSE_FILE` | `compose.yaml:compose.edge.yaml` (Windows: `;` between the files) |
+| `DEPLEX_HOST` | Your domain |
+| `DEPLEX_EDGE_EMAIL` | Optional: Let's Encrypt warns this address about certificates that fail to renew |
+| `DEPLEX_EDGE_BOUNCER_KEY`, `DEPLEX_EDGE_READ_KEY` | Random keys: Traefik's bouncer bans; Deplex's key can only read the ban list |
+| `DEPLEX_CROWDSEC_OFFLINE` | `true` keeps CrowdSec fully local (see below); default `false` |
+
+At home Deplex also stays reachable on the home network at `http://<this computer>:8080`, so TVs work even when the
+router cannot reach your own domain from inside. On a machine with a public address (a rented server) the installer
+makes Deplex listen only on the computer itself.
+
+**Administration → Status → Security of your address** shows the certificate (issuer, expiry, whether browsers trust
+it) and CrowdSec (running, number of banned addresses). It only reads; nothing there changes the edge.
+
+**Privacy:** by default CrowdSec shares the addresses that attack you, and the scenario they triggered, with the
+CrowdSec community, and receives the community blocklist in return. It does not see your family's traffic or
+accounts. Set `DEPLEX_CROWDSEC_OFFLINE=true` in `.env` and run `docker compose up -d` to turn that off; local bans
+still work.
+
+**If the certificate does not arrive**, check that the domain's A record points to your public address, that ports
+80 and 443 reach this computer from outside (test from a phone on mobile data), and that your connection has a public
+address (not CGNAT). Then `docker compose restart deplex-edge`; `docker logs deplex-edge` shows Let's Encrypt's
+answer.
+
+**Updating** works as before: run the installer again. It fetches the overlay of the new release, checked against
+the release's `SHA256SUMS`, with the matching `deplex-edge` image.
 
 ### Traefik
 
@@ -144,7 +206,7 @@ Caddy gets the certificate itself. Set `DEPLEX_PROXY_HOST` to the gateway addres
 
 ### CrowdSec
 
-Install the [CrowdSec](https://www.crowdsec.net) agent with the collection for your proxy (`crowdsecurity/traefik`
+The bundled reverse proxy sets CrowdSec up for you. With your own proxy, install the [CrowdSec](https://www.crowdsec.net) agent with the collection for your proxy (`crowdsecurity/traefik`
 or `crowdsecurity/caddy`) and the matching *bouncer*, which blocks the addresses CrowdSec flags. The agent reads the
 proxy's access log; the bouncer runs in the proxy (a Traefik plugin or a Caddy module).
 

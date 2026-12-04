@@ -47,6 +47,10 @@ curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh
 | `--access LEVEL` / `-Access LEVEL` | `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)); asked on a first install, default `home`. On an update, changes the level |
 | `--bind ADDR` / `-Bind ADDR` | The address Deplex listens on: `0.0.0.0` (default), `127.0.0.1` with `domain` |
 | `--vpn-network CIDR` / `-VpnNetwork CIDR` | With `vpn`: networks that count as home, default `100.64.0.0/10` |
+| `--proxy KIND` / `-Proxy KIND` | With `domain`: `edge` (install the bundled Traefik + CrowdSec), `traefik` (your own Traefik) or `other` ([remote-access.md](remote-access.md#level-3-your-own-domain)) |
+| `--domain NAME` / `-Domain NAME` | With `domain`: your address, e.g. `media.example.org` |
+| `--email ADDR` / `-Email ADDR` | With `edge`: Let's Encrypt's renewal warnings (optional, `-` for none) |
+| `--traefik-network`, `--traefik-resolver`, `--traefik-entrypoint` | With `traefik`: defaults `traefik`, `letsencrypt`, `websecure` (PowerShell `-TraefikNetwork`, …) |
 
 **Updating:** run the same command again. It keeps your `.env` (password, media folder, port), moves
 `DEPLEX_VERSION` to the new release, keeps the previous `compose.yaml` as `compose.yaml.previous`, and restarts

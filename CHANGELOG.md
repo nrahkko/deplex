@@ -5,6 +5,24 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **A ready reverse proxy for your own domain.** On level 3 the installer now asks how your address reaches Deplex:
+  - *First time*: it sets up the bundled reverse proxy (`deploy/compose.edge.yaml`): Traefik with a free certificate
+    from Let's Encrypt, http → https, HSTS and a rate limit, and CrowdSec, which bans scanning and attacking addresses.
+    You only set up the DNS and forward ports 80 and 443. The installer checks that the ports are free, generates the
+    keys and waits for a trusted certificate.
+  - *I already run Traefik*: Deplex joins your Traefik's network (`compose.traefik.yaml`).
+  - *Another reverse proxy*: Deplex listens only on this computer, as before.
+
+  New options `--proxy`, `--domain`, `--email` and `--traefik-network|resolver|entrypoint` (PowerShell `-Proxy`, …).
+  The overlays are release files, checked against `SHA256SUMS` like `compose.yaml`.
+- **New image `deplex-edge`**: Traefik 3.7 with the CrowdSec bouncer plugin built in, so Traefik never downloads it
+  at start. Traefik has no access to Docker; its routes come from a file in the image.
+- **Administration → Status → Security of your address** (with the bundled proxy): the certificate's issuer, expiry
+  and whether browsers trust it, and CrowdSec's state and number of banned addresses. Read only: Deplex's CrowdSec key
+  cannot ban or unban.
+
 ### Changed
 
 - **The example channel is an ordinary channel source.** EbS is now a row in *Administration → Status → Channel

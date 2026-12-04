@@ -31,6 +31,12 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_PORT` *stack* | `8080` | Host port. Not used with the Traefik overlay. Never forward it to the internet: [remote-access.md](remote-access.md). |
 | `DEPLEX_BIND` *stack* | `0.0.0.0` | The host address the port listens on. `0.0.0.0` = every IPv4 address (home network, VPN); `127.0.0.1` = only this computer, for a reverse proxy on the same machine. |
 | `DEPLEX_ACCESS` *stack* | empty | How Deplex is reached: `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)). Written by the installer; the setup wizard shows the matching guide. Changes nothing else. |
+| `DEPLEX_PROXY` *stack* | empty | With `DEPLEX_ACCESS=domain`: `edge`, `traefik` or `other`. Written by the installer; changes nothing by itself. |
+| `DEPLEX_EDGE_EMAIL` *stack* | empty | Bundled reverse proxy (`compose.edge.yaml`): Let's Encrypt's renewal warnings go here. |
+| `DEPLEX_EDGE_BOUNCER_KEY`, `DEPLEX_EDGE_READ_KEY` *stack* | — | Bundled reverse proxy: two different random keys (`openssl rand -hex 24`). Traefik's bouncer bans with the first; Deplex only reads the ban list with the second. |
+| `DEPLEX_CROWDSEC_OFFLINE` *stack* | `false` | Bundled reverse proxy: `true` keeps CrowdSec fully local (no community blocklist, nothing shared). |
+| `DEPLEX_EDGE_HTTP_PORT`, `DEPLEX_EDGE_HTTPS_PORT` *stack* | `80`, `443` | Bundled reverse proxy: host ports. Let's Encrypt needs 80. |
+| `DEPLEX_EDGE_ACME_CA` *stack* | Let's Encrypt | Bundled reverse proxy: ACME directory, e.g. Let's Encrypt's staging server for testing. |
 | `DEPLEX_HOME_NETWORKS` *stack* | empty | Networks that count as *home*, comma separated CIDR (`192.168.1.0/24,10.8.0.0/24`). Used for home-only plugin cards, Chromecast and quality limits away from home. Behind a reverse proxy, also set `DEPLEX_PROXY_HOST`. |
 | `DEPLEX_PROXY_HOST` *stack* | empty (`traefik` with `compose.traefik.yaml`) | Container name of the reverse proxy whose `X-Real-Ip` header is trusted. Requests from any other address get their `X-Real-Ip` and `X-Forwarded-For` replaced with the connection's own address, so another container in the same network cannot pretend to be a device at home. Empty = no proxy is trusted. |
 | `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
