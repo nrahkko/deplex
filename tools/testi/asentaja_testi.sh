@@ -12,6 +12,7 @@
 #   T7 käyttöönotto jo tehty: ei tunnistetta, kerrotaan osoite
 #   T8 toisen kansion deplex-kontti: keskeytyy ja kertoo kansion
 #   T9 alle 4 prosessoria: DEPLEX_JELLYFIN_CPUS = prosessorien määrä (CI:n aito asennus löysi tämän)
+#   T12 lisälevyt (0.9.0): --media-extra → DEPLEX_MEDIA_PATH_2…4, päivityksessä lisäys, sama kansio kerran, enintään kolme
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -75,7 +76,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -217,6 +218,18 @@ if [ "$KIELI" = sh ] && [ "$(uname -s)" = Linux ]; then
   tarkista "julkinen osoite: varoitus ja turvallinen oletus" '[ "$(koodi)" = 0 ] && grep -q "public internet address (203.0.113.7)" "$T/tuloste" && [ "$(env_arvo DEPLEX_ACCESS)" = domain ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'
   tarkista "VPN- ja kotiosoitteet eivät ole julkisia" '! grep -q "100.101.5.6)" "$T/tuloste"'
 fi
+
+echo "T12. Lisälevyt (0.9.0)"
+rm -rf "$T/deplex"; mkdir -p "$T/levy2" "$T/levy3" "$T/levy4" "$T/levy5"
+aja --version v9.0.0 --yes --media "$T/media" --media-extra "$T/levy2"
+tarkista "ensiasennus: lisälevy paikkaan 2" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_MEDIA_PATH_2)" = "$(cd "$T/levy2" && pwd)" ] && grep -q "seen as /media2" "$T/tuloste"'
+aja --version v9.1.0 --yes --media-extra "$T/levy3,$T/levy2"
+tarkista "päivitys: uusi seuraavaan paikkaan, sama ei kahdesti" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_MEDIA_PATH_3)" = "$(cd "$T/levy3" && pwd)" ] && [ "$(grep -c "levy2" "$T/deplex/.env")" = 1 ]'
+aja --version v9.1.0 --yes --media-extra "$T/levy4,$T/levy5"
+tarkista "neljäs lisälevy ei mahdu" '[ "$(koodi)" != 0 ] && grep -q "at most three extra media folders" "$T/tuloste" && [ "$(env_arvo DEPLEX_MEDIA_PATH_4)" = "$(cd "$T/levy4" && pwd)" ]'
+aja --version v9.1.0 --yes --media-extra "$T/ei-ole"
+tarkista "puuttuva lisälevy: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -q "extra media folder does not exist" "$T/tuloste"'
+tarkista "compose liittää lisälevyt vain luku -tilassa" 'grep -q "DEPLEX_MEDIA_PATH_2:-deplex-media-2}:/media2:ro" "$T/deplex/compose.yaml"'
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

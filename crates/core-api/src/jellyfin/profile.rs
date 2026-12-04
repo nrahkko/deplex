@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::RatingLevel;
-use crate::db::Profile;
+use crate::{db::Profile, kirjastot::Nakyvyys};
 
 /// Luokittelemattomat sisältötyypit, jotka piilotetaan lapsiprofiileilta.
 ///
@@ -25,7 +25,8 @@ const UNRATED_FOR_CHILDREN: [&str; 8] = [
 pub struct PolicySpec {
     pub child: bool,
     pub max_rating: Option<(i64, Option<i64>)>,
-    pub folders: Vec<String>,
+    /// None = kaikki kirjastot (`EnableAllFolders`); muuten vain nämä (0.9.0: `Nakyvyys::kansiot`).
+    pub folders: Option<Vec<String>>,
     /// Suora TV (kanavat, opas, suora toisto).
     pub live_tv: bool,
     /// Tallennusten ajastus ja poisto.
@@ -33,7 +34,7 @@ pub struct PolicySpec {
 }
 
 impl PolicySpec {
-    pub fn from_profile(p: &Profile, ratings: &[RatingLevel]) -> Self {
+    pub fn from_profile(p: &Profile, ratings: &[RatingLevel], nakyvyys: &Nakyvyys) -> Self {
         let max_rating = p.max_rating.as_deref().map(|lvl| {
             ratings
                 .iter()
@@ -44,7 +45,7 @@ impl PolicySpec {
         Self {
             child: p.kind == "child",
             max_rating,
-            folders: p.allowed_libraries.clone(),
+            folders: nakyvyys.kansiot(p),
             live_tv: p.live_tv_allowed(),
             live_tv_manage: p.live_tv_manage(),
         }
@@ -105,13 +106,20 @@ impl PolicySpec {
             json!([])
         };
 
-        if self.folders.is_empty() && !self.child {
-            p["EnableAllFolders"] = json!(true);
-            p["EnabledFolders"] = json!([]);
-        } else {
+        match &self.folders {
+            None if !self.child => {
+                p["EnableAllFolders"] = json!(true);
+                p["EnabledFolders"] = json!([]);
+            }
             // Lapsiprofiili ilman valittuja kirjastoja ei näe mitään: turvallinen oletus.
-            p["EnableAllFolders"] = json!(false);
-            p["EnabledFolders"] = json!(self.folders);
+            None => {
+                p["EnableAllFolders"] = json!(false);
+                p["EnabledFolders"] = json!([]);
+            }
+            Some(list) => {
+                p["EnableAllFolders"] = json!(false);
+                p["EnabledFolders"] = json!(list);
+            }
         }
     }
 }
@@ -145,7 +153,7 @@ mod tests {
     #[test]
     fn lapsi_rajataan() {
         let ratings = vec![RatingLevel { level: "7", score: 7, sub_score: None }];
-        let spec = PolicySpec::from_profile(&profile("child", Some("7"), &["abc"]), &ratings);
+        let spec = PolicySpec::from_profile(&profile("child", Some("7"), &["abc"]), &ratings, &Nakyvyys::default());
         let mut p = json!({ "AuthenticationProviderId": "x", "PasswordResetProviderId": "y", "IsAdministrator": true });
         spec.apply(&mut p);
         assert_eq!(p["MaxParentalRating"], 7);
@@ -160,7 +168,7 @@ mod tests {
 
     #[test]
     fn lapsi_ilman_kirjastoja_ei_nae_mitaan() {
-        let spec = PolicySpec::from_profile(&profile("child", Some("S"), &[]), &[]);
+        let spec = PolicySpec::from_profile(&profile("child", Some("S"), &[]), &[], &Nakyvyys::default());
         let mut p = json!({});
         spec.apply(&mut p);
         assert_eq!(p["EnableAllFolders"], false);
@@ -171,13 +179,13 @@ mod tests {
     #[test]
     fn suora_tv_profiilityypin_mukaan() {
         // Aikuinen: oletuksena päällä, hallinta mukana.
-        let spec = PolicySpec::from_profile(&profile("adult", None, &[]), &[]);
+        let spec = PolicySpec::from_profile(&profile("adult", None, &[]), &[], &Nakyvyys::default());
         let mut p = json!({});
         spec.apply(&mut p);
         assert_eq!(p["EnableLiveTvAccess"], true);
         assert_eq!(p["EnableLiveTvManagement"], true);
         // Lapsi: oletuksena pois, eikä kanavia näytetä luokittelemattomina.
-        let spec = PolicySpec::from_profile(&profile("child", Some("7"), &["abc"]), &[]);
+        let spec = PolicySpec::from_profile(&profile("child", Some("7"), &["abc"]), &[], &Nakyvyys::default());
         let mut p = json!({});
         spec.apply(&mut p);
         assert_eq!(p["EnableLiveTvAccess"], false);
@@ -186,7 +194,7 @@ mod tests {
         // Lapsi, jolle suora TV on sallittu: katselu kyllä, hallinta ei.
         let mut child = profile("child", Some("7"), &["abc"]);
         child.live_tv = Some(true);
-        let spec = PolicySpec::from_profile(&child, &[]);
+        let spec = PolicySpec::from_profile(&child, &[], &Nakyvyys::default());
         let mut p = json!({});
         spec.apply(&mut p);
         assert_eq!(p["EnableLiveTvAccess"], true);
@@ -198,7 +206,7 @@ mod tests {
         // Aikuinen, jolta suora TV on otettu pois.
         let mut adult = profile("adult", None, &[]);
         adult.live_tv = Some(false);
-        let spec = PolicySpec::from_profile(&adult, &[]);
+        let spec = PolicySpec::from_profile(&adult, &[], &Nakyvyys::default());
         let mut p = json!({});
         spec.apply(&mut p);
         assert_eq!(p["EnableLiveTvAccess"], false);
@@ -207,7 +215,7 @@ mod tests {
 
     #[test]
     fn aikuinen_nakee_kaiken() {
-        let spec = PolicySpec::from_profile(&profile("adult", None, &[]), &[]);
+        let spec = PolicySpec::from_profile(&profile("adult", None, &[]), &[], &Nakyvyys::default());
         let mut p = json!({ "MaxParentalRating": 12 });
         spec.apply(&mut p);
         assert_eq!(p["EnableAllFolders"], true);

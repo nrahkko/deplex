@@ -20,6 +20,9 @@ pub struct LibrarySpec {
     /// `movies` tai `tvshows` (Jellyfinin CollectionTypeOptions).
     pub collection_type: String,
     pub paths: Vec<String>,
+    /// Ei verkkohakuja (0.9.0: kotivideot): ei metatieto- eikä kuvalähteitä internetistä.
+    #[serde(default)]
+    pub offline: bool,
 }
 
 /// Kenelle moduuli näytetään.
@@ -864,7 +867,7 @@ fn parse_libraries(spec: &str) -> Result<Vec<LibrarySpec>> {
         if paths.is_empty() || paths.iter().any(|p| !p.starts_with('/')) {
             bail!("DEPLEX_JELLYFIN_LIBRARIES: kirjaston {:?} polkujen pitää olla absoluuttisia", fields[0]);
         }
-        out.push(LibrarySpec { name: fields[0].to_string(), collection_type, paths });
+        out.push(LibrarySpec { name: fields[0].to_string(), collection_type, paths, offline: false });
     }
     Ok(out)
 }

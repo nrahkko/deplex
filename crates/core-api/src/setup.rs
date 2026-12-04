@@ -230,6 +230,11 @@ struct Folder {
     subfolders: usize,
 }
 
+/// Piilotetaan piste- ja NAS-järjestelmäkansiot (`@eaDir`, `#recycle`, `lost+found`).
+pub fn visible_dir(name: &str) -> bool {
+    !(name.starts_with('.') || name.starts_with('@') || name.starts_with('#') || name == "lost+found" || name == "$RECYCLE.BIN")
+}
+
 fn guess_type(name: &str, files: usize, subfolders: usize) -> &'static str {
     let n = name.to_ascii_lowercase();
     if ["movie", "film", "elokuv", "filme", "película", "电影"].iter().any(|k| n.contains(k)) {
@@ -249,17 +254,21 @@ pub async fn folders(State(state): State<AppState>, headers: HeaderMap, auth: Re
     allowed(&state, &headers, auth.as_ref().ok()).await?;
     // Deplex 0.3: mediakansio on liitetty vain Jellyfiniin (compose), joten kansiot luetaan Jellyfinin kautta.
     // Ytimen oma /media on varalla (kehitys ja vanhat asennukset).
+    // 0.9.0: myös lisälevyt /media2…/media4 (tyhjät ohitetaan).
     if state.jf.status().await.ready
-        && let Ok(dirs) = state.jf.dir_entries("/media", false).await
+        && let Ok(first) = state.jf.dir_entries("/media", false).await
     {
         let mut out = Vec::new();
-        let mut dirs: Vec<_> = dirs.into_iter().filter(|(n, _, d)| *d && !n.starts_with('.') && !n.starts_with('@') && n != "lost+found").collect();
-        dirs.sort();
-        for (name, path, _) in dirs.into_iter().take(50) {
-            let inner = state.jf.dir_entries(&path, true).await.unwrap_or_default();
-            let subfolders = inner.iter().filter(|(_, _, d)| *d).count();
-            let files = inner.len() - subfolders;
-            out.push(Folder { path, guess: guess_type(&name, files, subfolders), name, files, subfolders });
+        for root in MEDIA_ROOTS {
+            let dirs = if root == "/media" { first.clone() } else { state.jf.dir_entries(root, false).await.unwrap_or_default() };
+            let mut dirs: Vec<_> = dirs.into_iter().filter(|(n, _, d)| *d && visible_dir(n)).collect();
+            dirs.sort();
+            for (name, path, _) in dirs.into_iter().take(50) {
+                let inner = state.jf.dir_entries(&path, true).await.unwrap_or_default();
+                let subfolders = inner.iter().filter(|(_, _, d)| *d).count();
+                let files = inner.len() - subfolders;
+                out.push(Folder { path, guess: guess_type(&name, files, subfolders), name, files, subfolders });
+            }
         }
         return Ok(Json(json!({ "root": "/media", "mounted": true, "folders": out })).into_response());
     }
@@ -270,7 +279,7 @@ pub async fn folders(State(state): State<AppState>, headers: HeaderMap, auth: Re
         entries.sort_by_key(|e| e.file_name());
         for e in entries.into_iter().take(50) {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || name.starts_with('@') || name == "lost+found" {
+            if !visible_dir(&name) {
                 continue;
             }
             let (mut files, mut subfolders) = (0, 0);
@@ -285,29 +294,66 @@ pub async fn folders(State(state): State<AppState>, headers: HeaderMap, auth: Re
     Ok(Json(json!({ "root": "/media", "mounted": root.is_dir(), "folders": out })).into_response())
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+/// Mediakansioiden juuret Jellyfin-kontissa: pääkansio ja 0.9.0:n lisälevyt (`DEPLEX_MEDIA_PATH_2…4`).
+pub const MEDIA_ROOTS: [&str; 4] = ["/media", "/media2", "/media3", "/media4"];
+
+/// Onko polku jonkin mediajuuren alla (tai juuri itse, lisälevyillä koko levy voi olla kirjasto).
+pub fn media_path_ok(p: &str) -> bool {
+    if p.contains("..") || p.contains("//") || p.ends_with('/') {
+        return false;
+    }
+    MEDIA_ROOTS.iter().any(|r| p.strip_prefix(r).is_some_and(|rest| rest.starts_with('/') || (rest.is_empty() && *r != "/media")))
+}
+
+/// Kannassa oleva kirjasto (velho ja 0.9.0:n ylläpito).
+#[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct LibraryIn {
-    name: String,
+    pub name: String,
+    /// movies, tvshows, music tai homevideos (0.9.0: elokuvakirjasto ilman verkkohakuja).
     #[serde(rename = "type")]
-    kind: String,
-    paths: Vec<String>,
+    pub kind: String,
+    pub paths: Vec<String>,
+    /// 0.9.0 osa 3: yksityinen kirjasto (näkyy vain yksityisellä PIN-koodilla avattuna).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 
 impl LibraryIn {
-    fn into_spec(self) -> Result<LibrarySpec, &'static str> {
+    pub fn into_spec(self) -> Result<LibrarySpec, &'static str> {
         let name: String = self.name.trim().chars().take(60).collect();
         if name.is_empty() {
             return Err("kirjaston nimi puuttuu");
         }
-        if !["movies", "tvshows", "music"].contains(&self.kind.as_str()) {
-            return Err("kirjaston tyyppi: movies, tvshows tai music");
+        if name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')) {
+            return Err("kirjaston nimessä on kielletty merkki");
         }
-        let paths: Vec<String> = self.paths.into_iter().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect();
-        if paths.is_empty() || paths.iter().any(|p| !p.starts_with("/media/") || p.contains("..")) {
-            return Err("polkujen on oltava /media-kansion alla");
+        let (collection_type, offline) = match self.kind.as_str() {
+            "movies" | "tvshows" | "music" => (self.kind.clone(), false),
+            "homevideos" => ("movies".to_string(), true),
+            _ => return Err("kirjaston tyyppi: movies, tvshows, music tai homevideos"),
+        };
+        let mut paths: Vec<String> = self.paths.into_iter().map(|p| p.trim().trim_end_matches('/').to_string()).filter(|p| !p.is_empty()).collect();
+        paths.dedup();
+        if paths.is_empty() || paths.len() > 20 || paths.iter().any(|p| !media_path_ok(p)) {
+            return Err("polkujen on oltava mediakansion (/media tai /media2–/media4) alla");
         }
-        Ok(LibrarySpec { name, collection_type: self.kind, paths })
+        Ok(LibrarySpec { name, collection_type, paths, offline })
     }
+}
+
+/// Kannan kirjastot sellaisinaan (ylläpidon muokkauksia varten).
+pub async fn stored_library_list(state: &AppState) -> Vec<LibraryIn> {
+    db::setting_get(&state.db, SETTING_LIBRARIES)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| serde_json::from_value::<Vec<LibraryIn>>(v).ok())
+        .unwrap_or_default()
+}
+
+pub async fn store_library_list(state: &AppState, list: &[LibraryIn]) -> AppResult<()> {
+    db::setting_set(&state.db, SETTING_LIBRARIES, &serde_json::to_value(list).expect("json")).await?;
+    Ok(())
 }
 
 /// `POST /api/setup/libraries` (askel 3): tallentaa kirjastot ja luo ne Jellyfiniin. Tyhjä lista on sallittu.

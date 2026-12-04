@@ -53,6 +53,10 @@ x-jellyfin: &jellyfin
     - deplex-jellyfin-config:/config
     - deplex-jellyfin-cache:/cache
     - ${DEPLEX_MEDIA_PATH:?set DEPLEX_MEDIA_PATH to the host folder with your media}:/media:ro
+    # Extra media folders or disks (optional, read-only). Unset = an empty volume, nothing to see.
+    - ${DEPLEX_MEDIA_PATH_2:-deplex-media-2}:/media2:ro
+    - ${DEPLEX_MEDIA_PATH_3:-deplex-media-3}:/media3:ro
+    - ${DEPLEX_MEDIA_PATH_4:-deplex-media-4}:/media4:ro
     - ${DEPLEX_LIVETV_PATH:-deplex-livetv}:/livetv:ro
     - ${DEPLEX_RECORDINGS_PATH:-deplex-recordings}:/recordings
   networks:
@@ -94,7 +98,8 @@ services:
       DEPLEX_JELLYFIN_URL: http://deplex-jellyfin:8096
       # Empty = chosen in Settings → Integrations (the GPU overlays set it).
       DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-}
-      # Libraries: "Name|type|/media/subfolder;…" (types: movies, tvshows, music). Empty = set up in the wizard.
+      # Libraries: "Name|type|/media/subfolder;…" (types: movies, tvshows, music). Empty = set up in the wizard
+      # and in Administration → Libraries; libraries listed here are locked there.
       DEPLEX_JELLYFIN_LIBRARIES: ${DEPLEX_LIBRARIES:-}
       # Networks that count as "home" (CIDR, comma separated). Empty = only the Docker host.
       DEPLEX_HOME_NETWORKS: ${DEPLEX_HOME_NETWORKS:-}
@@ -206,6 +211,9 @@ volumes:
   deplex-jellyfin-cache:
   deplex-livetv:
   deplex-recordings:
+  deplex-media-2:
+  deplex-media-3:
+  deplex-media-4:
 
 networks:
   default:

@@ -58,7 +58,8 @@
 	let color = $state(initial?.avatarColor ?? COLORS[3]);
 	let rating = $state<Rating | ''>(initial?.maxRating ?? '');
 	let allLibraries = $state((initial?.allowedLibraries.length ?? 0) === 0 && initial?.kind !== 'child');
-	let selected = $state<string[]>([...(initial?.allowedLibraries ?? [])]);
+	// 0.9.0: 'none' = aikuinen ilman yhtään kirjastoa (tyhjä lista tarkoittaa kaikkia jaettuja).
+	let selected = $state<string[]>((initial?.allowedLibraries ?? []).filter((x) => x !== 'none'));
 	// Suora TV: lapselle vain erikseen sallittuna (päätös 19.10.2026), muille oletuksena päällä.
 	let liveTv = $state(initial ? (initial.kind === 'child' ? initial.liveTv === true : initial.liveTv !== false) : true);
 	// Pelit: lapselle oletuksena ikärajan mukaan (beta.44).
@@ -107,7 +108,7 @@
 			kind: profile ? undefined : kind,
 			avatarColor: color,
 			maxRating: isOwner ? null : rating === '' ? null : rating,
-			allowedLibraries: isOwner || allLibraries ? [] : selected,
+			allowedLibraries: isOwner || allLibraries ? [] : selected.length || kind === 'child' ? selected : ['none'],
 			// Tallennetaan vain poikkeama oletuksesta: lapselle sallittu tai aikuiselta pois.
 			liveTv: isOwner ? null : kind === 'child' ? (liveTv ? true : null) : liveTv ? null : false,
 			...(kind === 'child' && session.games ? { games } : {})

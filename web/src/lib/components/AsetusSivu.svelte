@@ -25,6 +25,7 @@
 	import JarjestelmaAdmin from '$lib/components/JarjestelmaAdmin.svelte';
 	import TiliAsetukset from '$lib/components/TiliAsetukset.svelte';
 	import KutsutAdmin from '$lib/components/KutsutAdmin.svelte';
+	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
 	import { livetv } from '$lib/livetv.svelte';
@@ -124,13 +125,13 @@
 
 	type Alue = 'asetukset' | 'yllapito';
 	type AOsio = 'profiili' | 'toisto' | 'laite' | 'turvallisuus' | 'perhe';
-	type YOsio = 'tila' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
+	type YOsio = 'tila' | 'kirjastot' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
 	type Osio = AOsio | YOsio;
 	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'laite', 'turvallisuus', 'perhe'];
-	const Y_OSIOT: YOsio[] = ['tila', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
+	const Y_OSIOT: YOsio[] = ['tila', 'kirjastot', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
 	const IKONIT: Record<Osio, string> = {
 		profiili: 'user', toisto: 'play', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
-		tila: 'grid', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
+		tila: 'grid', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva). */
 	const VANHAT: Record<string, [Alue, Osio | null]> = {
@@ -141,7 +142,7 @@
 	/** Ankkurit (Matrix-ilmoitusten linkit, esim. #kanavalahteet) → osio. */
 	const ANKKURIT: Record<string, [Alue, Osio]> = {
 		kanavalahteet: ['yllapito', 'sisalto'], vikailmoitukset: ['yllapito', 'tehtavat'], toiveet: ['yllapito', 'tehtavat'],
-		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'],
+		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'], kirjastot: ['yllapito', 'kirjastot'],
 		laitteet: ['asetukset', 'perhe'], profiilit: ['asetukset', 'perhe'], kieli: ['asetukset', 'laite'], sovellus: ['asetukset', 'laite'],
 		avaimet: ['asetukset', 'turvallisuus']
 	};
@@ -270,6 +271,7 @@
 		{ osio: 'tila', nimi: t.settings.server, sanat: 'jellyfin palvelin server skannaa scan kirjasto library' },
 		{ osio: 'tila', nimi: t.liitannaiset.title, sanat: 'palvelut services liitännäiset integrations chromecast' },
 		{ osio: 'tila', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
+		{ osio: 'kirjastot', nimi: t.asetukset.yOsiot.kirjastot, sanat: 'kirjasto library kansio folder levy disk elokuvat sarjat kotivideot jako share' },
 		{ osio: 'tehtavat', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish' },
 		{ osio: 'sisalto', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
 		{ osio: 'sisalto', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
@@ -987,6 +989,10 @@
 				<JellyfinTehtavat />
 				<LiitannaisetAdmin />
 				<SuoraTvAdmin onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'kirjastot'}
+				<KirjastotAdmin onnotice={(text) => (notice = text)} />
 			{/if}
 
 			{#if osio === 'tehtavat'}

@@ -352,7 +352,8 @@ pub async fn ensure_jf_user(state: &AppState, profile: &Profile) -> AppResult<(S
         Err(e) => return Err(e.into()),
     };
     let ratings = state.jf.ratings().await;
-    state.jf.apply_policy(&uid, &PolicySpec::from_profile(profile, &ratings)).await?;
+    let nakyvyys = crate::kirjastot::lue(state).await?;
+    state.jf.apply_policy(&uid, &PolicySpec::from_profile(profile, &ratings, &nakyvyys)).await?;
     let soitin = crate::asetukset::lue(&state.db, profile.id).await;
     state.jf.apply_user_configuration(&uid, &soitin).await?;
     let enc = state.keys.seal_at_rest(&secret_purpose(profile.id), password.as_bytes());

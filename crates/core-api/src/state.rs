@@ -219,6 +219,12 @@ impl SessionCache {
         self.visibility.lock().expect("välimuistin lukko").retain(|(p, _), _| *p != profile_id);
     }
 
+    /// 0.9.0: kirjaston näkyvyys tai poisto muuttaa kaikkien profiilien näkymää.
+    pub fn forget_all_profiles(&self) {
+        self.profiles.lock().expect("välimuistin lukko").clear();
+        self.visibility.lock().expect("välimuistin lukko").clear();
+    }
+
     pub fn visibility(&self, profile_id: Uuid, item: &str) -> Option<bool> {
         let map = self.visibility.lock().expect("välimuistin lukko");
         map.get(&(profile_id, item.to_string())).filter(|(_, at)| at.elapsed() < VISIBILITY_TTL).map(|(v, _)| *v)

@@ -318,16 +318,28 @@ pub struct ProfileBody {
     games: Option<String>,
 }
 
-async fn validate_libraries(state: &AppState, ids: &[String]) -> AppResult<()> {
+/// Kirjastovalinnan tarkistus. 0.9.0: `none` = aikuinen ilman yhtään kirjastoa (tyhjä lista tarkoittaa kaikkia);
+/// lapselle `none` on sama kuin tyhjä. Palauttaa tallennettavan listan.
+async fn validate_libraries(state: &AppState, kind: &str, ids: &[String]) -> AppResult<Vec<String>> {
+    use crate::kirjastot::EI_MITAAN;
+    let mut ids: Vec<String> = ids.to_vec();
+    ids.dedup();
+    if ids.iter().any(|x| x == EI_MITAAN) {
+        if ids.len() > 1 {
+            ids.retain(|x| x != EI_MITAAN);
+        } else {
+            return Ok(if kind == "child" { Vec::new() } else { ids });
+        }
+    }
     if ids.is_empty() {
-        return Ok(());
+        return Ok(ids);
     }
     let folders = state.jf.virtual_folders().await?;
     let known: Vec<&str> = folders.iter().filter_map(|f| f["ItemId"].as_str()).collect();
     if let Some(bad) = ids.iter().find(|id| !known.contains(&id.as_str())) {
         return Err(AppError::BadRequest(format!("tuntematon kirjasto {bad}")));
     }
-    Ok(())
+    Ok(ids)
 }
 
 pub async fn create(State(state): State<AppState>, auth: Auth, Json(b): Json<ProfileBody>) -> AppResult<Json<Value>> {
@@ -354,7 +366,7 @@ pub async fn create(State(state): State<AppState>, auth: Auth, Json(b): Json<Pro
         (_, Some(_)) => return Err(AppError::BadRequest("ikäraja on S, 7, 12, 16 tai 18".into())),
         (_, None) => None,
     };
-    validate_libraries(&state, &b.allowed_libraries).await?;
+    let libraries = validate_libraries(&state, kind, &b.allowed_libraries).await?;
     let p = db::insert_profile(
         &state.db,
         auth.account.id,
@@ -363,7 +375,7 @@ pub async fn create(State(state): State<AppState>, auth: Auth, Json(b): Json<Pro
             kind,
             avatar_color: color,
             max_rating: rating,
-            allowed_libraries: &b.allowed_libraries,
+            allowed_libraries: &libraries,
             live_tv: b.live_tv,
         },
     )
@@ -408,8 +420,8 @@ pub async fn update(
             None => None,
         }
     };
-    let libraries = if p.is_owner() { Vec::new() } else { b.allowed_libraries.clone() };
-    validate_libraries(&state, &libraries).await?;
+    // Pääprofiilin kirjastot päättää palvelimen ylläpito (Ylläpito → Kirjastot), ei profiilin omistaja.
+    let libraries = if p.is_owner() { p.allowed_libraries.clone() } else { validate_libraries(&state, &p.kind, &b.allowed_libraries).await? };
     db::update_profile(
         &state.db,
         p.id,
@@ -426,7 +438,8 @@ pub async fn update(
     let updated = db::get_profile(&state.db, auth.account.id, p.id).await?.ok_or(AppError::NotFound)?;
     if let Some(uid) = &updated.jf_user_id {
         let ratings = state.jf.ratings().await;
-        state.jf.apply_policy(uid, &PolicySpec::from_profile(&updated, &ratings)).await?;
+        let nakyvyys = crate::kirjastot::lue(&state).await?;
+        state.jf.apply_policy(uid, &PolicySpec::from_profile(&updated, &ratings, &nakyvyys)).await?;
     }
     // beta.43.2 (T3): ikärajan muutos astuu kuvareitillä voimaan heti, ei vasta välimuistin vanhennuttua.
     state.cache.forget_profile(p.id);
@@ -542,11 +555,19 @@ pub async fn sync_policies(state: &AppState) {
             return;
         }
     };
+    // Ilman näkyvyystietoa ei kirjoiteta mitään: oletus antaisi kaikki kirjastot kaikille.
+    let nakyvyys = match crate::kirjastot::lue(state).await {
+        Ok(n) => n,
+        Err(e) => {
+            tracing::warn!(virhe = %e, "kirjastojen näkyvyyttä ei voitu lukea, politiikat ennallaan");
+            return;
+        }
+    };
     let ratings = state.jf.ratings().await;
     let mut ok = 0;
     for p in &profiles {
         let Some(uid) = &p.jf_user_id else { continue };
-        match state.jf.apply_policy(uid, &PolicySpec::from_profile(p, &ratings)).await {
+        match state.jf.apply_policy(uid, &PolicySpec::from_profile(p, &ratings, &nakyvyys)).await {
             Ok(()) => ok += 1,
             Err(e) => tracing::warn!(profiili = %p.id, virhe = %e, "Jellyfin-politiikan päivitys epäonnistui"),
         }

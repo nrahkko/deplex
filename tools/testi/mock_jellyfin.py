@@ -1205,6 +1205,31 @@ class H(BaseHTTPRequestHandler):
                 ITEMS[pend["id"]].update(pend["fields"])
                 S["on_refresh"].remove(pend)
             return self.send(204)
+        if p == "/library/virtualfolders/name" and self.command == "POST":
+            # 0.9.0: nimen vaihto. Jellyfin siirtää kirjaston kansion, joten tunniste vaihtuu (tunniste polusta).
+            if not need_admin():
+                return
+            old = next((n for n in S["folders"] if n == q.get("name")), None)
+            new = q.get("newName") or ""
+            if not old or not new or (new.lower() in (n.lower() for n in S["folders"]) and new.lower() != old.lower()):
+                return self.send(400, {})
+            f = S["folders"].pop(old)
+            f["Name"], f["ItemId"] = new, gid("lib:" + new)
+            S["folders"][new] = f
+            for it in ITEMS.values():
+                if it.get("Library") == old:
+                    it["Library"] = new
+            S["lib_ops"].append({"op": "nimi", "name": old, "new": new})
+            return self.send(204)
+        if p == "/library/virtualfolders/paths" and self.command == "DELETE":
+            if not need_admin():
+                return
+            f = S["folders"].get(q.get("name") or "")
+            if not f or q.get("path") not in f["Locations"]:
+                return self.send(404, {})
+            f["Locations"].remove(q["path"])
+            S["lib_ops"].append({"op": "polku-pois", "name": f["Name"], "path": q["path"]})
+            return self.send(204)
         if p == "/library/virtualfolders/paths":
             if not need_admin():
                 return
@@ -1227,6 +1252,8 @@ class H(BaseHTTPRequestHandler):
                 kansiot = S.get("media_dirs", {"/media": ["elokuvat", "musiikki", "sarjat"]})
                 if hakemisto in kansiot:
                     return self.send(200, [{"Name": n, "Path": f"{hakemisto}/{n}", "Type": "Directory"} for n in kansiot[hakemisto]])
+                if hakemisto in ("/media2", "/media3", "/media4"):
+                    return self.send(200, [])  # lisälevyn paikka ilman levyä: tyhjä volyymi
                 return self.send(200, [{"Name": "a.mkv", "Path": f"{hakemisto}/a.mkv", "Type": "File"}])
             laitteet = [d for d in S.get("gpu", []) if d.rsplit("/", 1)[0] == hakemisto]
             return self.send(200, [{"Name": d.rsplit("/", 1)[1], "Path": d, "Type": "File"} for d in laitteet])
@@ -1814,6 +1841,10 @@ class H(BaseHTTPRequestHandler):
                     if t["Key"] == b["key"]:
                         t["Triggers"] = b["triggers"]
             return self.send(200, {"ok": True})
+        if path == "/_test/media-dirs":
+            # 0.9.0: mediakansioiden sisältö (kansio → alikansiot); muut /media-polut näyttävät yhden tiedoston.
+            S["media_dirs"] = body or {}
+            return self.send(200, S["media_dirs"])
         if path == "/_test/folder-options":
             b = body or {}
             f = S["folders"][b["name"]]

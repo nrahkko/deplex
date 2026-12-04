@@ -20,6 +20,7 @@
 # Options:
 #   --dir DIR          install folder (default ~/deplex)
 #   --media PATH       folder with your media in subfolders (movies/, shows/, music/ …)
+#   --media-extra PATH another folder or disk for media, seen as /media2 … /media4 (up to three; repeat the option)
 #   --port N           web port (default 8080)
 #   --version vX.Y.Z   a specific release instead of the latest
 #   --yes              no questions (needs --media on a first install)
@@ -41,7 +42,7 @@ REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""
+PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -51,6 +52,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR=$2; shift 2 ;;
     --media) MEDIA=$2; shift 2 ;;
+    --media-extra) EXTRAS="$EXTRAS,$2"; EXTRAS_SET=1; shift 2 ;;
     --port) PORT=$2; shift 2 ;;
     --version) VERSION=$2; shift 2 ;;
     --yes|-y) YES=1; shift ;;
@@ -66,7 +68,7 @@ while [ $# -gt 0 ]; do
     --traefik-network) TNET=$2; shift 2 ;;
     --traefik-resolver) TRES=$2; shift 2 ;;
     --traefik-entrypoint) TEP=$2; shift 2 ;;
-    -h|--help) sed -n '2,41p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,42p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -318,6 +320,10 @@ else
   case "$MEDIA" in "~"*) MEDIA="$HOME${MEDIA#\~}" ;; esac
   [ -d "$MEDIA" ] || die "the media folder does not exist: $MEDIA"
   MEDIA=$(cd "$MEDIA" && pwd)
+  if [ "$EXTRAS_SET" = 0 ] && [ "$YES" = 0 ]; then
+    ask "Other media folders or disks, e.g. a second drive (optional; up to three, separated by commas)" "" "--media-extra PATH"
+    EXTRAS=",$REPLY"
+  fi
   [ -n "$PORT" ] || PORT=8080
   if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
     die "port $PORT is in use; choose another with --port"
@@ -347,6 +353,33 @@ else
   umask 022
   say "Settings written to $ENV"
 fi
+# 0.9.0: extra media folders or disks → DEPLEX_MEDIA_PATH_2…4 (the first free place; one already there is kept).
+add_extras() {
+  main=$(sed -n 's/^DEPLEX_MEDIA_PATH=//p' "$ENV")
+  old_ifs=$IFS; IFS=,; set -f
+  # shellcheck disable=SC2086 # pilkuilla erotettu lista tarkoituksella sanoiksi (set -f estää laajennuksen)
+  set -- $EXTRAS
+  IFS=$old_ifs; set +f
+  for x in "$@"; do
+    x=$(printf '%s' "$x" | sed 's/^ *//; s/ *$//')
+    [ -n "$x" ] || continue
+    case "$x" in "~"*) x="$HOME${x#\~}" ;; esac
+    [ -d "$x" ] || die "the extra media folder does not exist: $x"
+    x=$(cd "$x" && pwd)
+    [ "$x" != "$main" ] || continue
+    free=""
+    for n in 2 3 4; do
+      cur=$(sed -n "s/^DEPLEX_MEDIA_PATH_$n=//p" "$ENV")
+      if [ "$cur" = "$x" ]; then free=same; break; fi
+      [ -n "$cur" ] || [ -n "$free" ] || free=$n
+    done
+    [ "$free" != same ] || continue
+    [ -n "$free" ] || die "at most three extra media folders (DEPLEX_MEDIA_PATH_2 … _4 are in use in $ENV)"
+    set_env "DEPLEX_MEDIA_PATH_$free" "$x"
+    say "Extra media folder: $x (seen as /media$free; pick it in Administration → Libraries)"
+  done
+}
+[ -z "$EXTRAS" ] || add_extras
 [ ! -f "$DIR/compose.yaml" ] || cmp -s "$DIR/compose.yaml" "$TMP/compose.yaml" || cp "$DIR/compose.yaml" "$DIR/compose.yaml.previous"
 cp "$TMP/compose.yaml" "$DIR/compose.yaml"
 # 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.

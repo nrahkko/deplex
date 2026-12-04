@@ -632,7 +632,7 @@ impl Jellyfin {
             enable_tmdb_for_tv(&mut type_options);
         }
         let paths: Vec<Value> = spec.paths.iter().map(|p| json!({ "Path": p })).collect();
-        Ok(json!({
+        let mut opts = json!({
             "Enabled": true,
             "EnablePhotos": false,
             "EnableRealtimeMonitor": false,
@@ -659,7 +659,11 @@ impl Jellyfin {
             "SubtitleDownloadLanguages": [],
             "PathInfos": paths,
             "TypeOptions": type_options,
-        }))
+        });
+        if spec.offline {
+            make_offline(&mut opts);
+        }
+        Ok(opts)
     }
 
     pub async fn virtual_folders(&self) -> JfResult<Vec<Value>> {
@@ -670,6 +674,40 @@ impl Jellyfin {
     /// Yhdistettyjen kirjastojen siirrot profiileille (tyhjentää listan).
     pub async fn take_library_moves(&self) -> Vec<LibraryMove> {
         std::mem::take(&mut *self.library_moves.write().await)
+    }
+
+    /// 0.9.0: uusi kirjasto ylläpidosta. Skannaus käynnistyy heti.
+    pub async fn create_library(&self, spec: &LibrarySpec, trickplay: bool) -> JfResult<()> {
+        let opts = self.library_options(spec, trickplay).await?;
+        let q = [("name", spec.name.clone()), ("collectionType", spec.collection_type.clone()), ("refreshLibrary", "true".to_string())];
+        self.admin(Method::POST, "/Library/VirtualFolders", &q, Some(&json!({ "LibraryOptions": opts }))).await?;
+        Ok(())
+    }
+
+    /// Nimeää kirjaston uudelleen. Jellyfin siirtää kirjaston kansion, joten tunniste voi vaihtua.
+    pub async fn rename_library(&self, name: &str, new_name: &str) -> JfResult<()> {
+        let q = [("name", name.to_string()), ("newName", new_name.to_string()), ("refreshLibrary", "false".to_string())];
+        self.admin(Method::POST, "/Library/VirtualFolders/Name", &q, None).await?;
+        Ok(())
+    }
+
+    pub async fn add_library_path(&self, name: &str, path: &str) -> JfResult<()> {
+        let body = json!({ "Name": name, "PathInfo": { "Path": path } });
+        self.admin(Method::POST, "/Library/VirtualFolders/Paths", &[("refreshLibrary", "false".into())], Some(&body)).await?;
+        Ok(())
+    }
+
+    pub async fn remove_library_path(&self, name: &str, path: &str) -> JfResult<()> {
+        let q = [("name", name.to_string()), ("path", path.to_string()), ("refreshLibrary", "false".to_string())];
+        self.admin(Method::DELETE, "/Library/VirtualFolders/Paths", &q, None).await?;
+        Ok(())
+    }
+
+    /// Poistaa kirjaston Jellyfinistä. Tiedostoihin ei kosketa (media on liitetty vain luku -tilassa).
+    pub async fn delete_library(&self, name: &str) -> JfResult<()> {
+        let q = [("name", name.to_string()), ("refreshLibrary", "true".to_string())];
+        self.admin(Method::DELETE, "/Library/VirtualFolders", &q, None).await?;
+        Ok(())
     }
 
     /// Luo puuttuvat kirjastot ja lisää puuttuvat polut. Poistaa vain kirjaston, jonka
@@ -759,7 +797,8 @@ impl Jellyfin {
             && opts.get_mut("TypeOptions").and_then(Value::as_array_mut).is_some_and(|types| enable_tmdb_for_tv(types));
         let kuvat = trickplay && trickplay_type(&spec.collection_type);
         let tp = set_trickplay(&mut opts, kuvat);
-        if !tmdb && !tp {
+        let offline = spec.offline && make_offline(&mut opts);
+        if !tmdb && !tp && !offline {
             return;
         }
         let body = json!({ "Id": id, "LibraryOptions": opts });
@@ -769,6 +808,9 @@ impl Jellyfin {
         }
         if tp {
             tracing::info!(kirjasto = %name, esikatselukuvat = kuvat, "kirjaston esikatselukuvat päivitetty");
+        }
+        if offline {
+            tracing::info!(kirjasto = %name, "kirjaston verkkohaut otettu pois (kotivideot)");
         }
         if !tmdb {
             return;
@@ -1105,6 +1147,36 @@ pub fn enable_tmdb_for_tv(types: &mut [Value]) -> bool {
     changed
 }
 
+/// Paikalliset kuvalähteet, jotka saavat olla päällä myös verkottomassa kirjastossa (kuva tiedostosta).
+const LOCAL_IMAGE_FETCHERS: [&str; 2] = ["Embedded Image Extractor", "Screen Grabber"];
+
+/// 0.9.0 (P3, kotivideot): kirjasto ilman verkkohakuja. Metatietolähteet pois, kuvalähteistä vain paikalliset,
+/// `EnableInternetProviders` pois. Nimet tulevat tiedostonimistä. Palauttaa `true`, jos jotain muuttui.
+pub fn make_offline(opts: &mut Value) -> bool {
+    let mut changed = false;
+    if opts.get("EnableInternetProviders").and_then(Value::as_bool) != Some(false) {
+        opts["EnableInternetProviders"] = json!(false);
+        changed = true;
+    }
+    if let Some(types) = opts.get_mut("TypeOptions").and_then(Value::as_array_mut) {
+        for t in types.iter_mut() {
+            if t["MetadataFetchers"].as_array().is_none_or(|a| !a.is_empty()) {
+                t["MetadataFetchers"] = json!([]);
+                changed = true;
+            }
+            let keep: Vec<Value> = t["ImageFetchers"]
+                .as_array()
+                .map(|a| a.iter().filter(|v| v.as_str().is_some_and(|n| LOCAL_IMAGE_FETCHERS.contains(&n))).cloned().collect())
+                .unwrap_or_default();
+            if t["ImageFetchers"].as_array().is_none_or(|a| a.len() != keep.len()) {
+                t["ImageFetchers"] = json!(keep);
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 /// Kirjastotyypit, joiden videoille tehdään esikatselukuvat (ei musiikkia).
 pub fn trickplay_type(kind: &str) -> bool {
     matches!(kind, "movies" | "tvshows" | "homevideos" | "mixed")
@@ -1221,7 +1293,7 @@ mod tests {
     }
 
     fn spec(name: &str, kind: &str, paths: &[&str]) -> LibrarySpec {
-        LibrarySpec { name: name.into(), collection_type: kind.into(), paths: paths.iter().map(|p| p.to_string()).collect() }
+        LibrarySpec { name: name.into(), collection_type: kind.into(), paths: paths.iter().map(|p| p.to_string()).collect(), offline: false }
     }
 
     #[test]
@@ -1267,5 +1339,18 @@ mod tests {
         assert!(!enable_tmdb_for_tv(&mut ilman));
         assert_eq!(ilman[0]["MetadataFetchers"], json!([]));
     }
+    #[test]
+    fn kotivideot_ilman_verkkoa() {
+        let mut o = json!({
+            "EnableInternetProviders": true,
+            "TypeOptions": [{ "Type": "Movie", "MetadataFetchers": ["TheMovieDb"], "ImageFetchers": ["TheMovieDb", "Screen Grabber", "Embedded Image Extractor"] }]
+        });
+        assert!(make_offline(&mut o));
+        assert_eq!(o["EnableInternetProviders"], false);
+        assert_eq!(o["TypeOptions"][0]["MetadataFetchers"], json!([]));
+        assert_eq!(o["TypeOptions"][0]["ImageFetchers"], json!(["Screen Grabber", "Embedded Image Extractor"]));
+        assert!(!make_offline(&mut o), "toinen kerta ei muuta mitään");
+    }
+
 }
 

@@ -22,6 +22,7 @@ mod invite;
 mod jarjestelma;
 mod jellyfin;
 mod kioski;
+mod kirjastot;
 mod laite;
 mod local;
 mod livetv;
@@ -319,6 +320,10 @@ fn router(state: AppState) -> Router {
         .route("/ratings", get(admin::ratings))
         .route("/admin/status", get(admin::status))
         .route("/admin/scan", post(admin::scan))
+        .route("/admin/kirjastot", get(kirjastot::lista).post(kirjastot::luo))
+        .route("/admin/kirjastot/kansiot", get(kirjastot::kansiot))
+        .route("/admin/kirjastot/{id}", axum::routing::put(kirjastot::muuta).delete(kirjastot::poista))
+        .route("/admin/kirjastot/{id}/nakyvyys", axum::routing::put(kirjastot::aseta_nakyvyys))
         .route("/admin/livetv", get(asetukset::admin_livetv))
         .route("/admin/livetv/opas", post(asetukset::admin_opas))
         .route("/admin/tehtavat", get(asetukset::admin_tehtavat))

@@ -17,7 +17,8 @@ Never forward Deplex's port to the internet. On a first install the script asks 
   domain  at your own https address behind a reverse proxy: Deplex then listens only on this computer (127.0.0.1)
 Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.md
 
-Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
+Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -MediaExtra PATH[,PATH…] (other folders or disks for media,
+seen as /media2 … /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
 -NoPull, -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
 127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10),
 -Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
@@ -27,6 +28,7 @@ another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warning
 param(
   [string]$Dir = $(if ($env:DEPLEX_DIR) { $env:DEPLEX_DIR } else { Join-Path $HOME 'deplex' }),
   [string]$Media = '',
+  [string[]]$MediaExtra = @(),
   [int]$Port = 0,
   [string]$Version = '',
   [switch]$Yes,
@@ -279,6 +281,10 @@ try {
     if (-not $Media) { Fail 'no media folder given' }
     if (-not (Test-Path -LiteralPath $Media -PathType Container)) { Fail "the media folder does not exist: $Media" }
     $Media = (Resolve-Path -LiteralPath $Media).Path -replace '\\', '/'
+    if (-not $PSBoundParameters.ContainsKey('MediaExtra') -and -not $Yes) {
+      $r = Ask 'Other media folders or disks, e.g. a second drive (optional; up to three, separated by commas)' '' '-MediaExtra PATH'
+      if ($r) { $MediaExtra = @($r -split ',') }
+    }
     if ($Port -eq 0) { $Port = 8080 }
     if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
       if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { Fail "port $Port is in use; choose another with -Port" }
@@ -306,6 +312,23 @@ try {
     [IO.File]::WriteAllLines($EnvFile, [string[]]$envLines)
     if ($Proxy) { Write-Proxy $EnvFile }
     Write-Host "Settings written to $EnvFile"
+  }
+  # 0.9.0: extra media folders or disks → DEPLEX_MEDIA_PATH_2…4 (the first free place; one already there is kept).
+  $main = Get-EnvLine $EnvFile 'DEPLEX_MEDIA_PATH'
+  foreach ($x in ($MediaExtra | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+    if (-not (Test-Path -LiteralPath $x -PathType Container)) { Fail "the extra media folder does not exist: $x" }
+    $x = (Resolve-Path -LiteralPath $x).Path -replace '\\', '/'
+    if ($x -eq $main) { continue }
+    $free = $null; $same = $false
+    foreach ($n in 2, 3, 4) {
+      $cur = Get-EnvLine $EnvFile "DEPLEX_MEDIA_PATH_$n"
+      if ($cur -eq $x) { $same = $true; break }
+      if (-not $cur -and -not $free) { $free = $n }
+    }
+    if ($same) { continue }
+    if (-not $free) { Fail "at most three extra media folders (DEPLEX_MEDIA_PATH_2 … _4 are in use in $EnvFile)" }
+    Set-EnvLine $EnvFile "DEPLEX_MEDIA_PATH_$free" $x
+    Write-Host "Extra media folder: $x (seen as /media$free; pick it in Administration → Libraries)"
   }
   $target = Join-Path $Dir 'compose.yaml'
   if ((Test-Path -LiteralPath $target) -and ((Sha256 $target) -ne (Sha256 $NewCompose))) {
