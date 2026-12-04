@@ -3,7 +3,7 @@
 All notable changes to Deplex. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor versions may change behaviour).
 
-## [0.9.0] — 2026-12-04
+## [Unreleased]
 
 ### Added
 
@@ -15,6 +15,10 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   ready-made GitHub issue in your browser, which you check and submit with your own account. Deplex holds no GitHub
   key and sends nothing itself; reports never leave your server unless you do this. `DEPLEX_FEEDBACK_REPO` points a
   fork to its own repository. Issue forms *Bug* and *Idea* in the repository.
+
+## [0.9.0] — 2026-12-04
+
+### Added
 
 - **Administration → Libraries.** Add, rename and remove libraries, and add or remove their folders, without the
   setup wizard. A folder browser shows your media folders; a folder belongs to one library. Libraries from
