@@ -9,8 +9,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 - **The example channel's guide was mostly empty.** The European Commission's schedule lists only the day's live
   programmes (three or four), and EbS shows recordings and background footage in between. The gaps are now filled
-  hour by hour with *EbS – EU news and recorded events*, so the guide always shows something. The guide refreshes
-  within six hours of updating, or straight away from the guide's refresh in Jellyfin.
+  hour by hour with *EbS – EU news and recorded events*, so the guide always shows something. The filled guide arrives
+  with the next nightly guide refresh.
 
 ## [0.7.0] — 2026-12-04
 
