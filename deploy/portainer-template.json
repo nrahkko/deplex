@@ -29,6 +29,11 @@
           "default": "/srv/media"
         },
         {
+          "name": "DEPLEX_MEDIA_PATH_2",
+          "label": "Extra media folder (optional)",
+          "description": "Another folder or disk, e.g. /mnt/disk2. Seen as an extra disk in Administration → Libraries."
+        },
+        {
           "name": "POSTGRES_PASSWORD",
           "label": "Database password",
           "description": "A long random string, e.g. from: openssl rand -hex 24"

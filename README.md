@@ -18,6 +18,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 
 - **Profiles like on a streaming service.** Each account has a main profile and as many family profiles as it needs.
   Kids' profiles have age limits and their own libraries; the main profile is protected by a PIN.
+- **Libraries your way.** Add, rename, share and remove libraries in the administration, from several disks; choose
+  who sees each one. Home videos without internet lookups, and private libraries that only open with a PIN
+  ([docs/libraries.md](docs/libraries.md)).
 - **Local accounts out of the box.** Passwords (Argon2id), optional two-factor codes (TOTP) and invite links for
   family members. Single sign-on through any OpenID Connect provider (Authentik, Keycloak, Pocket ID, Authelia, …)
   is optional.
@@ -101,6 +104,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
 | [Away from home](docs/remote-access.md) | Three levels (at home, VPN, your own domain) with diagrams; why never to forward port 8080 |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
+| [Libraries](docs/libraries.md) | Adding and sharing libraries, extra disks, home videos, private libraries |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
 | [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |
 | [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |

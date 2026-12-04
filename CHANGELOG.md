@@ -7,8 +7,30 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ### Added
 
+- **Administration → Libraries.** Add, rename and remove libraries, and add or remove their folders, without the
+  setup wizard. A folder browser shows your media folders; a folder belongs to one library. Libraries from
+  `DEPLEX_LIBRARIES` are shown locked. Removing never touches the files (the media is mounted read-only).
+  Guide: [docs/libraries.md](docs/libraries.md).
+- **Extra disks.** `DEPLEX_MEDIA_PATH_2`, `_3` and `_4` mount up to three more folders or disks read-only
+  (`/media2` … `/media4`); the installer asks for them and takes `--media-extra PATH` (PowerShell `-MediaExtra`).
+  Unset places are empty volumes, so existing installations and Portainer stacks work unchanged.
+- **Home videos** library type: a film library that looks nothing up on the internet; titles come from the file names.
+- **Who sees each library.** Per library: the profiles with *All shared libraries*, and each profile of every
+  account. A new library is visible only to administrators until you share it, so adding e.g. adult films does not
+  show them to the family. Another account's main profile is a ceiling for that account's other profiles.
+- **Private libraries.** A library can be marked private: it is left out of every profile's normal view (search,
+  Continue watching and recommendations never see it) and opens from the profile menu with the account's private PIN,
+  the same PIN as private channels. The private view has its own watching history, locks after 30 minutes, and is not
+  shown on TVs, in statistics or in bug reports. Child profiles cannot be given private libraries.
 - **The version in the profile menu.** The menu under your profile picture (settings, bug report, administration,
-  switch profile, sign out) now ends with *Deplex 0.8.1 · What's new*, which opens the release notes.
+  switch profile, sign out) now ends with *Deplex 0.9.0 · What's new*, which opens the release notes.
+
+### Changed
+
+- *All libraries* in a profile is now **All shared libraries**: every library shared with everyone, also later ones.
+  Before 0.9.0 nothing is restricted, so existing profiles see what they saw before.
+- Unticking every library of an adult profile now really hides them all (before, an empty selection meant all).
+- An account's main profile keeps the libraries the administration chose for it when the profile is edited.
 
 ## [0.8.0] — 2026-12-04
 

@@ -23,6 +23,7 @@ names the variable (`docker logs deplex`).
 |---|---|---|
 | `DEPLEX_PUBLIC_URL` *stack* | empty | The address people open, e.g. `https://media.example.org`. Usually set in the setup wizard or **Administration → Status**; set here to lock it. With `https://` the session cookies are `Secure`. |
 | `DEPLEX_MEDIA_PATH` *stack, required* | — | Host folder with your media, mounted read-only as `/media` in Jellyfin. |
+| `DEPLEX_MEDIA_PATH_2`, `_3`, `_4` *stack* | empty | More media folders or disks, mounted read-only as `/media2` … `/media4`. Pick their folders in **Administration → Libraries** ([libraries.md](libraries.md)). Empty = an empty volume. |
 | `POSTGRES_PASSWORD` *stack, required* | — | Database password, used by `deplex-db` and the core. |
 | `TZ` *stack* | `UTC` | Time zone (e.g. `Europe/Helsinki`), used for the guide and statistics. |
 | `DEPLEX_LANG` *stack* | `en` | Default language: `en`, `fi`, `se` (North Sámi), `sv`, `nb`, `de`, `zh`. Also Jellyfin's metadata language. Each browser and TV can pick its own. |
@@ -39,7 +40,7 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_EDGE_ACME_CA` *stack* | Let's Encrypt | Bundled reverse proxy: ACME directory, e.g. Let's Encrypt's staging server for testing. |
 | `DEPLEX_HOME_NETWORKS` *stack* | empty | Networks that count as *home*, comma separated CIDR (`192.168.1.0/24,10.8.0.0/24`). Used for home-only plugin cards, Chromecast and quality limits away from home. Behind a reverse proxy, also set `DEPLEX_PROXY_HOST`. |
 | `DEPLEX_PROXY_HOST` *stack* | empty (`traefik` with `compose.traefik.yaml`) | Container name of the reverse proxy whose `X-Real-Ip` header is trusted. Requests from any other address get their `X-Real-Ip` and `X-Forwarded-For` replaced with the connection's own address, so another container in the same network cannot pretend to be a device at home. Empty = no proxy is trusted. |
-| `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
+| `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard and **Administration → Libraries**. Libraries set here are locked there. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
 | `DEPLEX_LOG` *stack* | `info` | Log level (`warn`, `info`, `debug`, or a filter such as `info,sqlx=warn`). |
 | `DEPLEX_LOG_FORMAT` | `json` | `text` for human-readable logs. |
 | `DEPLEX_LOG_DIR` | empty | Also write the log to this folder (`deplex.log.YYYY-MM-DD`, 14 days kept). Survives re-creating the container. |

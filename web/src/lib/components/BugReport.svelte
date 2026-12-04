@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { yksityinen } from '$lib/yksityinen.svelte';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError, post } from '$lib/api';
@@ -95,7 +96,8 @@
 		const body: Record<string, unknown> = {};
 		if (length) body.message = message;
 		if (category) body.category = category;
-		if (attach) {
+		// 0.9.0: yksityisestä näkymästä ei liitetä sivua, kohdetta eikä toiston tietoja (ylläpito näkisi ne).
+		if (attach && !yksityinen.paalla) {
 			body.page = location.pathname;
 			if (bugReport.itemId) body.itemId = bugReport.itemId;
 			body.context = context();

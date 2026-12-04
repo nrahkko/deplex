@@ -20,7 +20,7 @@ Deplex is pre-1.0. Only the newest release receives security fixes; update with
 | Area | What it does |
 |---|---|
 | Accounts | Passwords hashed with Argon2id (at least 10 characters), optional TOTP two-factor sign-in, sign-in attempts rate limited, invite links valid once and for 7 days. Optional OpenID Connect with group-based access. |
-| Profiles | PIN codes hashed with a server-side pepper; the main profile locks again after 4 hours idle; kids' profiles get age limits and per-profile libraries, enforced on the server and in Jellyfin's user policies. |
+| Profiles | PIN codes hashed with a server-side pepper; the main profile locks again after 4 hours idle; kids' profiles get age limits and per-profile libraries, enforced on the server and in Jellyfin's user policies. Private libraries (0.9.0) are left out of every profile's normal Jellyfin user and open only through a separate hidden user after the account's private PIN, for 30 minutes per device; they are hidden, not encrypted. |
 | Sessions | Server-side sessions, CSRF tokens on every change, `Secure` + `__Host-` cookies under https. Paired TVs get their own revocable device tokens. |
 | Setup | The wizard needs a one-time token from the server log, so nobody else on the network can claim a fresh install. |
 | Containers | The core runs as an unprivileged user on a distroless image with a read-only root, no capabilities and `no-new-privileges`. Jellyfin and PostgreSQL have no published ports; the database network is internal. Media is mounted read-only. |

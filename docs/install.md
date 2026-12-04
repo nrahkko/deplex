@@ -40,6 +40,7 @@ curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh
 | Option (sh / PowerShell) | |
 |---|---|
 | `--media PATH` / `-Media PATH` | Your media folder; asked if not given |
+| `--media-extra PATH` / `-MediaExtra PATH` | Another folder or disk for media (up to three; comma separated), seen as an extra disk in **Administration → Libraries** ([libraries.md](libraries.md#more-disks-or-folders)). Asked on a first install; on an update, adds it |
 | `--dir DIR` / `-Dir DIR` | Install folder, default `~/deplex` (`%USERPROFILE%\deplex`) |
 | `--port N` / `-Port N` | Web port, default 8080 |
 | `--version vX.Y.Z` / `-Version vX.Y.Z` | A specific release instead of the latest |
@@ -108,7 +109,8 @@ Open `http://<server-ip>:8080` in a browser. A new installation shows **Hello �
 4. **Your sign-in:** a username and a password of at least 10 characters; email is optional.
 5. **Media engine:** Deplex checks that Jellyfin is up. On a first start this can take half a minute.
 6. **Your media:** the folders found under your media folder. Include or leave out each one, rename it and pick its
-   type (movies, shows, music). Jellyfin starts scanning right away; large libraries take a while.
+   type (movies, shows, music). Jellyfin starts scanning right away; large libraries take a while. Later you add,
+   rename, share and remove libraries in **Administration → Libraries** ([libraries.md](libraries.md)).
 7. **Your download services** (optional): connect Sonarr, Radarr and Seerr with their address and API key. Each is
    checked before it is saved. Seerr also asks which Seerr user family requests are sent as (pick one with only the
    *Request* permission). Skip this and do it later in **Administration → Status**.
