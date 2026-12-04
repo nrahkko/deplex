@@ -136,6 +136,18 @@
 						{/if}
 						<button role="menuitem" type="button" onclick={switchProfile}><Icon name="user" />{t.nav.switchProfile}</button>
 						<button role="menuitem" type="button" onclick={logout}><Icon name="logout" />{t.nav.logout}</button>
+						<!-- 0.8.1: versio näkyviin; linkki julkaisun muutoksiin. -->
+						{#if session.version}
+							<a
+								role="menuitem"
+								class="versio"
+								href={`https://github.com/nrahkko/deplex/releases/tag/v${session.version}`}
+								target="_blank"
+								rel="noopener"
+								onclick={() => (menuOpen = false)}
+								data-valikko-versio
+							><span>Deplex {session.version}</span><small>{t.nav.whatsNew} ↗</small></a>
+						{/if}
 					</div>
 				{/if}
 			</div>
@@ -324,6 +336,20 @@
 		padding-left: 0.8rem;
 		font-size: var(--fs-s);
 		color: var(--mist);
+	}
+
+	/* Versio alimpana, pienellä ja erotettuna. */
+	.menu .versio {
+		margin-top: 0.3rem;
+		border-top: 1px solid var(--line);
+		border-radius: 0 0 6px 6px;
+		font-size: var(--fs-s);
+		color: var(--mist);
+		justify-content: space-between;
+	}
+
+	.menu .versio small {
+		font-size: var(--fs-s);
 	}
 
 	/* Vikailmoitus ylimpänä, erotettuna muista kohdista. */

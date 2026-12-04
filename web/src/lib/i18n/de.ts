@@ -17,6 +17,7 @@ export const de: Dict = {
 		search: 'Suche',
 		settings: 'Einstellungen',
 		switchProfile: 'Profil wechseln',
+		whatsNew: 'Neuigkeiten',
 		logout: 'Abmelden',
 		games: 'Spiele',
 		menu: 'Menü',

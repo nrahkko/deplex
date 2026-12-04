@@ -20,6 +20,7 @@ export const se: Osittainen<Dict> = {
 		search: 'Oza',
 		settings: 'Ásahusat',
 		switchProfile: 'Molsso profiilla',
+		whatsNew: 'Mii lea ođđa',
 		logout: 'Čálit olggos',
 		games: 'Speallut',
 		menu: 'Fállu',

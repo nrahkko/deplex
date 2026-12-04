@@ -17,6 +17,7 @@ export const nb: Dict = {
 		search: 'Søk',
 		settings: 'Innstillinger',
 		switchProfile: 'Bytt profil',
+		whatsNew: 'Nyheter',
 		logout: 'Logg ut',
 		games: 'Spill',
 		menu: 'Meny',

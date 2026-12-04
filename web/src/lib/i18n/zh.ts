@@ -17,6 +17,7 @@ export const zh: Dict = {
 		search: '搜索',
 		settings: '设置',
 		switchProfile: '切换用户',
+		whatsNew: '更新内容',
 		logout: '退出登录',
 		games: '游戏',
 		menu: '菜单',

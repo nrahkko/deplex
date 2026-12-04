@@ -17,6 +17,7 @@ export const sv: Dict = {
 		search: 'Sök',
 		settings: 'Inställningar',
 		switchProfile: 'Byt profil',
+		whatsNew: 'Nyheter',
 		logout: 'Logga ut',
 		games: 'Spel',
 		menu: 'Meny',
