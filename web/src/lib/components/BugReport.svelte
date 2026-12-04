@@ -3,7 +3,8 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError, post } from '$lib/api';
-	import { bugReport, CATEGORY_SETS } from '$lib/bugreport.svelte';
+	import { bugReport, CATEGORY_SETS, IDEA_TOPICS } from '$lib/bugreport.svelte';
+	import { ti } from '$lib/i18n/idea';
 	import { deviceInfo, recent } from '$lib/diagnostics';
 	import { t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
@@ -27,7 +28,9 @@
 	let preview = $state('');
 
 	const length = $derived(message.trim().length);
-	const options = $derived(CATEGORY_SETS[bugReport.source] ?? CATEGORY_SETS.valikko);
+	const idea = $derived(bugReport.kind === 'idea');
+	const options = $derived(idea ? IDEA_TOPICS : (CATEGORY_SETS[bugReport.source] ?? CATEGORY_SETS.valikko));
+	const label = (code: string) => (idea ? (ti.topics[code] ?? code) : (t.bug.categories[code] ?? code));
 
 	$effect(() => {
 		if (bugReport.isOpen) prepare();
@@ -86,6 +89,11 @@
 	async function submit(e: SubmitEvent): Promise<void> {
 		e.preventDefault();
 		if (busy) return;
+		if (idea && !length) {
+			error = ti.empty;
+			field?.focus();
+			return;
+		}
 		if (!length && !category) {
 			error = t.bug.emptyOrPick;
 			chips?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
@@ -93,11 +101,11 @@
 		}
 		busy = true;
 		error = '';
-		const body: Record<string, unknown> = {};
+		const body: Record<string, unknown> = idea ? { kind: 'idea' } : {};
 		if (length) body.message = message;
 		if (category) body.category = category;
 		// 0.9.0: yksityisestä näkymästä ei liitetä sivua, kohdetta eikä toiston tietoja (ylläpito näkisi ne).
-		if (attach && !yksityinen.paalla) {
+		if (attach && !idea && !yksityinen.paalla) {
 			body.page = location.pathname;
 			if (bugReport.itemId) body.itemId = bugReport.itemId;
 			body.context = context();
@@ -154,20 +162,20 @@
 	{#if sent}
 		<div class="done" role="status">
 			<span class="badge" aria-hidden="true"><Icon name="check" size="1.6em" /></span>
-			<h2 id="vika-otsikko">{t.bug.thanks}</h2>
-			<p class="muted">{t.bug.thanksNote}</p>
+			<h2 id="vika-otsikko">{idea ? ti.thanks : t.bug.thanks}</h2>
+			<p class="muted">{idea ? ti.thanksNote : t.bug.thanksNote}</p>
 			<button class="btn primary" type="button" onclick={close} data-autofocus>{t.bug.close}</button>
 		</div>
 	{:else}
-		<form onsubmit={submit} novalidate>
+		<form onsubmit={submit} novalidate data-lomake={bugReport.kind}>
 			<header>
-				<span class="badge" aria-hidden="true"><Icon name="bug" size="1.5em" /></span>
-				<h2 id="vika-otsikko">{t.bug.title}</h2>
+				<span class="badge" aria-hidden="true"><Icon name={idea ? 'idea' : 'bug'} size="1.5em" /></span>
+				<h2 id="vika-otsikko">{idea ? ti.title : t.bug.title}</h2>
 			</header>
-			<p class="muted intro">{t.bug.intro}</p>
+			<p class="muted intro">{idea ? ti.intro : t.bug.intro}</p>
 
 			<div class="pick">
-				<span class="pick-title" id="vika-valinta">{t.bug.pick}</span>
+				<span class="pick-title" id="vika-valinta">{idea ? ti.topic : t.bug.pick}</span>
 				<!-- svelte-ignore a11y_interactive_supports_focus -->
 				<div class="chips" role="radiogroup" aria-labelledby="vika-valinta" bind:this={chips} onkeydown={chipKeys}>
 					{#each options as code, i (code)}
@@ -178,28 +186,29 @@
 							data-valinta={code}
 							aria-checked={category === code}
 							tabindex={(category ? category === code : i === 0) ? 0 : -1}
-							onclick={() => pick(code)}>{t.bug.categories[code] ?? code}</button
+							onclick={() => pick(code)}>{label(code)}</button
 						>
 					{/each}
 				</div>
-				<p class="hint" aria-live="polite">{category ? (t.bug.categoryHints[category] ?? '') : t.bug.pickHint}</p>
+				{#if !idea}<p class="hint" aria-live="polite">{category ? (t.bug.categoryHints[category] ?? '') : t.bug.pickHint}</p>{/if}
 			</div>
 
 			<label class="field">
-				<span>{category ? t.bug.more : t.bug.label}</span>
+				<span>{idea ? ti.label : category ? t.bug.more : t.bug.label}</span>
 				<textarea
 					class="input"
 					bind:this={field}
 					bind:value={message}
 					maxlength={MAX}
 					rows="5"
-					placeholder={t.bug.placeholder}
+					placeholder={idea ? ti.placeholder : t.bug.placeholder}
 					aria-describedby="vika-laskuri"
 					aria-invalid={!!error && !length && !category}
 				></textarea>
 			</label>
 			<p class="counter" id="vika-laskuri" aria-live="off">{t.bug.counter(message.length, MAX)}</p>
 
+			{#if !idea}
 			<div class="attach">
 				<label class="choice">
 					<input type="checkbox" bind:checked={attach} />
@@ -213,12 +222,13 @@
 					</details>
 				{/if}
 			</div>
+			{/if}
 
 			{#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
 			<div class="actions">
 				<button class="btn quiet" type="button" onclick={close}>{t.bug.cancel}</button>
-				<button class="btn primary" type="submit" disabled={busy}>{busy ? t.bug.sending : t.bug.send}</button>
+				<button class="btn primary" type="submit" disabled={busy}>{busy ? t.bug.sending : idea ? ti.send : t.bug.send}</button>
 			</div>
 		</form>
 	{/if}

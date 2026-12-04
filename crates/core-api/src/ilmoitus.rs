@@ -76,6 +76,36 @@ pub const CATEGORIES: [(&str, &str); 15] = [
     ("muu", "Jokin muu"),
 ];
 
+/// 0.10.0: kehitysidean aihe (vapaaehtoinen). Englanninkielinen nimi välitykseen (GitHub-issuen otsikko).
+pub const IDEA_TOPICS: [(&str, &str); 7] = [
+    ("katselu", "Watching and the player"),
+    ("suora_tv", "Live TV"),
+    ("profiilit", "Profiles and family"),
+    ("kirjastot", "Libraries and search"),
+    ("sovellukset", "TV and phone apps"),
+    ("yllapito", "Administration and installing"),
+    ("muu", "Something else"),
+];
+
+/// Vikojen valintojen englanninkieliset nimet välitykseen (samat koodit kuin `CATEGORIES`).
+const CATEGORY_EN: [(&str, &str); 15] = [
+    ("ei_ala", "Playback does not start"),
+    ("patkii", "Stutters or keeps loading"),
+    ("nykii", "Picture judders or skips"),
+    ("epatarkka", "Blurry or blocky picture"),
+    ("varit", "Wrong colours or too dark"),
+    ("aani", "Sound missing, wrong or crackling"),
+    ("tahdistus", "Sound and picture out of sync"),
+    ("tekstitys", "Subtitles missing or wrong"),
+    ("kelaus", "Seeking or resume position"),
+    ("kanava", "Channel or guide"),
+    ("kaatuu", "App crashes or freezes"),
+    ("hidas", "Slow or unresponsive"),
+    ("puuttuu", "Something is missing"),
+    ("kirjautuminen", "Sign-in, profile or PIN"),
+    ("muu", "Something else"),
+];
+
 /// Jellyfinin tilannekuvan aikaraja: ilmoitus ei saa jäädä odottamaan hidasta moottoria.
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -300,10 +330,27 @@ pub struct NewReport {
     /// Puuttuu, jos käyttäjä ei halunnut liittää teknisiä tietoja.
     #[serde(default)]
     context: Option<Value>,
+    /// 0.10.0: `vika` (oletus) tai `idea`.
+    #[serde(default)]
+    kind: Option<String>,
 }
 
 /// `POST /api/ilmoitukset`
-pub async fn create(State(state): State<AppState>, auth: Auth, headers: HeaderMap, Json(body): Json<NewReport>) -> AppResult<Json<Value>> {
+pub async fn create(State(state): State<AppState>, auth: Auth, headers: HeaderMap, Json(mut body): Json<NewReport>) -> AppResult<Json<Value>> {
+    let idea = match body.kind.as_deref().unwrap_or("vika") {
+        "vika" => false,
+        "idea" => true,
+        _ => return Err(AppError::BadRequest("tuntematon laji".into())),
+    };
+    if idea {
+        // Kehitysidea: teksti pakollinen, aihe vapaaehtoinen, ei teknisiä tietoja eikä sivua.
+        let topic = clean_idea_topic(body.category.as_deref())?;
+        let message = clean_message(body.message.as_deref().unwrap_or(""))?;
+        body.page = None;
+        body.item_id = None;
+        body.context = None;
+        return tallenna_idea(&state, &auth, &message, topic).await;
+    }
     let category = clean_category(body.category.as_deref())?;
     let message = report_message(body.message.as_deref(), category)?;
     // Tekniset tiedot liitetty = asiakas lähetti JSON-olion. Muu muoto ohitetaan kuten ennenkin
@@ -371,12 +418,56 @@ pub async fn create(State(state): State<AppState>, auth: Auth, headers: HeaderMa
     Ok(Json(json!({ "id": id })))
 }
 
+/// Kehitysidean aihe: puuttuva tai tyhjä = ei aihetta; tuntematon koodi on virhe.
+pub fn clean_idea_topic(raw: Option<&str>) -> AppResult<Option<&'static str>> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(c) => IDEA_TOPICS
+            .iter()
+            .find(|(code, _)| *code == c)
+            .map(|(code, _)| Some(*code))
+            .ok_or_else(|| AppError::BadRequest("tuntematon aihe".into())),
+    }
+}
+
+async fn tallenna_idea(state: &AppState, auth: &Auth, message: &str, topic: Option<&str>) -> AppResult<Json<Value>> {
+    let recent: i64 =
+        sqlx::query_scalar("select count(*) from bug_report where account_id = $1 and created_at > now() - interval '1 hour'")
+            .bind(auth.account.id)
+            .fetch_one(&state.db)
+            .await?;
+    if recent >= PER_HOUR {
+        return Err(AppError::TooMany("liian monta ilmoitusta tunnin sisällä"));
+    }
+    let id: Uuid = sqlx::query_scalar(
+        r#"insert into bug_report (account_id, profile_id, account_name, profile_name, client_kind,
+                                   message, app_version, category, kind)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, 'idea')
+           returning id"#,
+    )
+    .bind(auth.account.id)
+    .bind(auth.profile.as_ref().map(|p| p.id))
+    .bind(&auth.account.display_name)
+    .bind(auth.profile.as_ref().map(|p| p.name.clone()))
+    .bind(if auth.is_device() { "laite" } else { "selain" })
+    .bind(message)
+    .bind(env!("CARGO_PKG_VERSION"))
+    .bind(topic)
+    .fetch_one(&state.db)
+    .await?;
+    tracing::info!(tapahtuma = "kehitysidea", ilmoitus = %id, aihe = topic.unwrap_or("-"), "kehitysidea vastaanotettu");
+    Ok(Json(json!({ "id": id })))
+}
+
 // ------------------------------------------------------------------ ylläpito
 
 #[derive(Deserialize)]
 pub struct ListQuery {
     #[serde(default)]
     tila: Option<String>,
+    /// 0.10.0: `vika` (oletus) tai `idea`.
+    #[serde(default)]
+    laji: Option<String>,
 }
 
 /// `GET /api/admin/ilmoitukset?tila=avoimet|kaikki|<tila>`
@@ -384,18 +475,25 @@ pub async fn list(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Que
     // beta.20: vain pääprofiili (ylläpitäjätilin lapsiprofiili ei näe eikä muuta ilmoituksia).
     crate::toiveet::require_owner(&auth)?;
     let filter = list_filter(q.tila.as_deref())?;
+    let laji = match q.laji.as_deref().unwrap_or("vika") {
+        "vika" => "vika",
+        "idea" => "idea",
+        _ => return Err(AppError::BadRequest("tuntematon laji".into())),
+    };
     let rows = sqlx::query(
         r#"select id, created_at, account_name, profile_name, client_kind, message, page, item_id,
-                  app_version, user_agent, context, status, note, handled_at, category
+                  app_version, user_agent, context, status, note, handled_at, category, kind, forwarded_at
              from bug_report
-            where $1 = 'kaikki'
-               or ($1 = 'avoimet' and status in ('uusi', 'tutkitaan'))
-               or status = $1
+            where kind = $3
+              and ($1 = 'kaikki'
+                   or ($1 = 'avoimet' and status in ('uusi', 'tutkitaan'))
+                   or status = $1)
             order by created_at desc
             limit $2"#,
     )
     .bind(filter)
     .bind(LIST_LIMIT)
+    .bind(laji)
     .fetch_all(&state.db)
     .await?;
 
@@ -417,7 +515,11 @@ pub async fn list(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Que
         let note: Option<String> = r.try_get("note")?;
         let handled: Option<OffsetDateTime> = r.try_get("handled_at")?;
         let category: Option<String> = r.try_get("category")?;
+        let kind: String = r.try_get("kind")?;
+        let forwarded: Option<OffsetDateTime> = r.try_get("forwarded_at")?;
         reports.push(json!({
+            "kind": kind,
+            "forwardedAt": forwarded.and_then(rfc3339),
             "category": category,
             "id": id,
             "createdAt": rfc3339(created),
@@ -436,7 +538,8 @@ pub async fn list(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Que
         }));
     }
 
-    let counts: Vec<(String, i64)> = sqlx::query_as("select status, count(*) from bug_report group by status")
+    let counts: Vec<(String, i64)> = sqlx::query_as("select status, count(*) from bug_report where kind = $1 group by status")
+        .bind(laji)
         .fetch_all(&state.db)
         .await?;
     let mut by_status = Map::new();
@@ -444,7 +547,21 @@ pub async fn list(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Que
         let n = counts.iter().find(|(k, _)| k == s).map(|(_, n)| *n).unwrap_or(0);
         by_status.insert(s.to_string(), json!(n));
     }
-    Ok(Json(json!({ "reports": reports, "counts": by_status, "limit": LIST_LIMIT })))
+    // Avoimet lajeittain välilehtiä varten.
+    let open: Vec<(String, String, i64)> =
+        sqlx::query_as("select kind, status, count(*) from bug_report where status in ('uusi', 'tutkitaan') group by kind, status")
+            .fetch_all(&state.db)
+            .await?;
+    let avoimet = |k: &str| open.iter().filter(|(x, _, _)| x == k).map(|(_, _, n)| *n).sum::<i64>();
+    let uudet = |k: &str| open.iter().filter(|(x, st, _)| x == k && st == "uusi").map(|(_, _, n)| *n).sum::<i64>();
+    Ok(Json(json!({
+        "reports": reports,
+        "counts": by_status,
+        "open": { "vika": avoimet("vika"), "idea": avoimet("idea") },
+        "new": { "vika": uudet("vika"), "idea": uudet("idea") },
+        "limit": LIST_LIMIT,
+        "feedback": state.cfg.feedback_repo.is_some(),
+    })))
 }
 
 #[derive(Deserialize)]
@@ -491,6 +608,139 @@ pub async fn update(
     }
     db::audit(&state.db, Some(auth.account.id), None, "bug_report_status", json!({ "id": id, "status": body.status })).await;
     Ok(Json(json!({ "id": id, "status": body.status })))
+}
+
+// ------------------------------------------------------------------ välitys kehittäjille (0.10.0)
+
+/// Tekniset tiedot, jotka saa välittää: vain nämä ylimmän tason avaimet (ei sivun polkua, kohdetta,
+/// aikavyöhykettä, teemaa eikä nimiä).
+const VALITETTAVAT: [&str; 11] =
+    ["versio", "reitti", "naytto", "kieli", "verkossa", "istunto", "profiilityyppi", "laite", "soitin", "tapahtumat", "palvelin"];
+/// Avaimet, jotka poistetaan kaikilta tasoilta (nimet, nimikkeet, osoitteet, tunnisteet).
+const POISTETTAVAT: [&str; 18] = [
+    "nimi", "name", "title", "otsikko", "kohde", "item", "itemid", "seriesname", "kanava", "channel", "channelname",
+    "url", "osoite", "ip", "kayttaja", "user", "polku", "path",
+];
+const VALITYS_TEKSTI_MAX: usize = 1500;
+const VALITYS_TIEDOT_MAX: usize = 2500;
+
+fn peita_merkkijono(s: &str) -> String {
+    use std::sync::LazyLock;
+    static URL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\b(?:https?|wss?)://[^\s\x22]+").expect("regex"));
+    static UUID: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"(?i)\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b").expect("regex"));
+    static IP: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\b\d{1,3}(?:\.\d{1,3}){3}\b").expect("regex"));
+    let s = URL.replace_all(s, "<url>");
+    let s = UUID.replace_all(&s, "<id>");
+    IP.replace_all(&s, "<ip>").into_owned()
+}
+
+/// Rekursiivinen siivous: poistettavat avaimet pois, merkkijonoista osoitteet ja tunnisteet pois.
+fn siivoa(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| !POISTETTAVAT.contains(&k.to_lowercase().as_str()))
+                .map(|(k, v)| (k.clone(), siivoa(v)))
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(siivoa).collect()),
+        Value::String(s) => Value::String(peita_merkkijono(s)),
+        x => x.clone(),
+    }
+}
+
+/// Välitettävät tekniset tiedot ilman henkilötietoja (luettavana JSONina, katkaistuna).
+pub fn valitettavat_tiedot(context: &Value) -> String {
+    let mut out = Map::new();
+    if let Value::Object(m) = context {
+        for k in VALITETTAVAT {
+            if let Some(v) = m.get(k) {
+                out.insert(k.to_string(), siivoa(v));
+            }
+        }
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    let s = serde_json::to_string_pretty(&Value::Object(out)).unwrap_or_default();
+    if s.chars().count() > VALITYS_TIEDOT_MAX { format!("{}\n…", truncate(&s, VALITYS_TIEDOT_MAX)) } else { s }
+}
+
+fn kentta(s: &str, max: usize) -> String {
+    let s = peita_merkkijono(s);
+    if s.chars().count() > max { format!("{}…", truncate(&s, max)) } else { s }
+}
+
+/// Valmis GitHub-lomake: (otsikko, kentät). Kenttien tunnisteet ovat `.github/ISSUE_TEMPLATE/*.yml`:n `id`:t.
+pub fn valitys(kind: &str, category: Option<&str>, message: &str, version: &str, client: &str, context: &Value) -> (String, String, Vec<(&'static str, String)>) {
+    let ensimmainen = message.lines().next().unwrap_or("").trim();
+    let otsikon_teksti = |taulu: &[(&str, &str)]| -> String {
+        category
+            .and_then(|c| taulu.iter().find(|(k, _)| *k == c).map(|(_, en)| en.to_string()))
+            .unwrap_or_else(|| kentta(ensimmainen, 70))
+    };
+    if kind == "idea" {
+        let aihe = category.and_then(|c| IDEA_TOPICS.iter().find(|(k, _)| *k == c).map(|(_, en)| *en)).unwrap_or("");
+        let otsikko = format!("[Idea] {}", kentta(ensimmainen, 70));
+        let otsikko = if ensimmainen.is_empty() { format!("[Idea] {}", otsikon_teksti(&IDEA_TOPICS)) } else { otsikko };
+        let kentat = vec![("idea", kentta(message, VALITYS_TEKSTI_MAX)), ("area", aihe.to_string()), ("version", version.to_string())];
+        (otsikko, "idea.yml".into(), kentat)
+    } else {
+        let otsikko = format!("[Bug] {}", otsikon_teksti(&CATEGORY_EN));
+        let mut tiedot = format!("Client: {}", if client == "laite" { "TV app" } else { "browser" });
+        let tekniset = valitettavat_tiedot(context);
+        if !tekniset.is_empty() {
+            tiedot.push_str("\n\n```json\n");
+            tiedot.push_str(&tekniset);
+            tiedot.push_str("\n```");
+        }
+        let kentat = vec![("what", kentta(message, VALITYS_TEKSTI_MAX)), ("details", tiedot), ("version", version.to_string())];
+        (otsikko, "bug.yml".into(), kentat)
+    }
+}
+
+/// `GET /api/admin/ilmoitukset/{id}/kehittajille`: esikatselu ja GitHub-osoite. Ei lähetä mitään:
+/// ylläpitäjä tarkistaa ja lähettää itse omalla GitHub-tunnuksellaan.
+pub async fn kehittajille(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Path(id): Path<Uuid>) -> AppResult<Json<Value>> {
+    crate::toiveet::require_owner(&auth)?;
+    let repo = state.cfg.feedback_repo.clone().ok_or(AppError::NotFound)?;
+    let r = sqlx::query("select kind, category, message, app_version, client_kind, context from bug_report where id = $1")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let kind: String = r.try_get("kind")?;
+    let category: Option<String> = r.try_get("category")?;
+    let message: String = r.try_get("message")?;
+    let version: String = r.try_get("app_version")?;
+    let client: String = r.try_get("client_kind")?;
+    let context: Value = r.try_get("context")?;
+    let (title, template, fields) = valitys(&kind, category.as_deref(), &message, &version, &client, &context);
+    let mut url = reqwest::Url::parse(&format!("{repo}/issues/new")).map_err(|e| AppError::Internal(e.into()))?;
+    {
+        let mut q = url.query_pairs_mut();
+        q.append_pair("template", &template);
+        q.append_pair("title", &title);
+        for (k, v) in &fields {
+            if !v.is_empty() {
+                q.append_pair(k, v);
+            }
+        }
+    }
+    let fields: Vec<Value> = fields.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| json!({ "id": k, "value": v })).collect();
+    Ok(Json(json!({ "url": url.as_str(), "title": title, "fields": fields, "repo": repo })))
+}
+
+/// `POST /api/admin/ilmoitukset/{id}/kehittajille`: merkintä, että lomake avattiin.
+pub async fn merkitse_valitetyksi(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Path(id): Path<Uuid>) -> AppResult<Json<Value>> {
+    crate::toiveet::require_owner(&auth)?;
+    let r = sqlx::query("update bug_report set forwarded_at = coalesce(forwarded_at, now()) where id = $1").bind(id).execute(&state.db).await?;
+    if r.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    db::audit(&state.db, Some(auth.account.id), None, "bug_report_forward", json!({ "id": id })).await;
+    Ok(Json(json!({ "ok": true })))
 }
 
 #[cfg(test)]
@@ -614,4 +864,46 @@ mod tests {
         assert_eq!(clean_note(" korjattu beta.12:ssa ").unwrap().as_deref(), Some("korjattu beta.12:ssa"));
         assert!(clean_note(&"x".repeat(NOTE_MAX + 1)).is_err());
     }
+
+    #[test]
+    fn valitys_ilman_henkilotietoja() {
+        let ctx = json!({
+            "versio": "0.10.0",
+            "reitti": "/katso/[id]",
+            "aikavyohyke": "Europe/Helsinki",
+            "teema": "tumma",
+            "soitin": { "nimi": "Muumipeikko ja pyrstötähti", "virhe": "GET https://media.example.org/api/x failed", "kohde": "abc",
+                        "itemId": "0123456789abcdef0123456789abcdef", "koodekki": "hevc", "lahde": "192.168.1.20 vastasi" },
+            "tapahtumat": [{ "viesti": "id 3f2504e0-4f89-11d3-9a0c-0305e82c3301 ei löytynyt" }],
+        });
+        let (otsikko, pohja, kentat) = valitys("vika", Some("patkii"), "Pätkii illalla", "0.10.0", "selain", &ctx);
+        assert_eq!(otsikko, "[Bug] Stutters or keeps loading");
+        assert_eq!(pohja, "bug.yml");
+        let tiedot = &kentat.iter().find(|(k, _)| *k == "details").unwrap().1;
+        for kielletty in ["Muumipeikko", "Helsinki", "tumma", "media.example.org", "0123456789abcdef", "3f2504e0", "192.168.1.20", "\"abc\""] {
+            assert!(!tiedot.contains(kielletty), "{kielletty} vuoti: {tiedot}");
+        }
+        assert!(tiedot.contains("hevc") && tiedot.contains("/katso/[id]") && tiedot.contains("<url>") && tiedot.contains("<ip>"), "{tiedot}");
+    }
+
+    #[test]
+    fn idean_valitys() {
+        let (otsikko, pohja, kentat) = valitys("idea", Some("suora_tv"), "Kanavalle oma järjestys\nperustelu", "0.10.0", "selain", &json!({}));
+        assert_eq!(otsikko, "[Idea] Kanavalle oma järjestys");
+        assert_eq!(pohja, "idea.yml");
+        assert!(kentat.iter().any(|(k, v)| *k == "area" && v == "Live TV"));
+        assert!(clean_idea_topic(Some("eiole")).is_err());
+        assert_eq!(clean_idea_topic(Some(" ")).unwrap(), None);
+    }
+
+    #[test]
+    fn palauterepo() {
+        use crate::config::parse_feedback_repo;
+        assert_eq!(parse_feedback_repo(None).as_deref(), Some("https://github.com/nrahkko/deplex"));
+        assert_eq!(parse_feedback_repo(Some("")), None);
+        assert_eq!(parse_feedback_repo(Some("https://github.com/joku/haara/")).as_deref(), Some("https://github.com/joku/haara"));
+        assert_eq!(parse_feedback_repo(Some("https://evil.example/joku/haara")), None);
+        assert_eq!(parse_feedback_repo(Some("https://github.com/a/b/c")), None);
+    }
+
 }

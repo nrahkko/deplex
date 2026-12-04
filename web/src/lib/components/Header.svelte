@@ -14,6 +14,7 @@
 	import YksityinenPin from './YksityinenPin.svelte';
 	import { get } from '$lib/api';
 	import { tk } from '$lib/i18n/kirjastot';
+	import { ti } from '$lib/i18n/idea';
 	import { vaihdaYksityinen, yksityinen } from '$lib/yksityinen.svelte';
 
 	let menuOpen = $state(false);
@@ -93,6 +94,11 @@
 	function reportBug() {
 		menuOpen = false;
 		bugReport.open('valikko');
+	}
+
+	function suggestIdea() {
+		menuOpen = false;
+		bugReport.openIdea();
 	}
 
 	async function logout() {
@@ -181,6 +187,7 @@
 					<div class="menu" role="menu">
 						<p class="menu-name">{profile.name}</p>
 						<button role="menuitem" type="button" class="bug" onclick={reportBug} title={t.bug.button}><Icon name="bug" />{t.bug.button}</button>
+						<button role="menuitem" type="button" class="idea" onclick={suggestIdea} data-valikko-idea><Icon name="idea" />{ti.menu}</button>
 						<a role="menuitem" href="/asetukset" onclick={() => (menuOpen = false)}><Icon name="settings" />{t.nav.settings}</a>
 						<!-- beta.59: ylläpito omana näkymänään (ylläpitäjän pääprofiili). -->
 						{#if session.me?.account.isAdmin && session.me.kind !== 'laite' && session.me.profile?.kind === 'owner'}
@@ -427,15 +434,20 @@
 		font-size: var(--fs-s);
 	}
 
-	/* Vikailmoitus ylimpänä, erotettuna muista kohdista. */
+	/* Vikailmoitus ja kehitysidea ylimpänä, erotettuna muista kohdista. */
 	.menu .bug {
-		margin-bottom: 0.3rem;
-		border-bottom: 1px solid var(--line);
 		border-radius: 6px 6px 0 0;
 		color: var(--snow);
 	}
 
-	.menu .bug :global(svg) {
+	.menu .idea {
+		margin-bottom: 0.3rem;
+		border-bottom: 1px solid var(--line);
+		color: var(--snow);
+	}
+
+	.menu .bug :global(svg),
+	.menu .idea :global(svg) {
 		color: var(--sun);
 	}
 

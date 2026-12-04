@@ -530,13 +530,23 @@ export interface BugReportRow {
 	status: BugStatus;
 	note: string | null;
 	handledAt: string | null;
-	/** Valmis valinta (beta.13); vanhoissa ilmoituksissa null. */
+	/** Valmis valinta (beta.13); vanhoissa ilmoituksissa null. Idealla aihe (0.10.0). */
 	category: string | null;
+	/** 0.10.0: vika tai kehitysidea. */
+	kind: 'vika' | 'idea';
+	/** 0.10.0: ylläpitäjä avasi välityksen kehittäjille. */
+	forwardedAt: string | null;
 }
 
 export interface BugReportList {
 	reports: BugReportRow[];
 	counts: Record<BugStatus, number>;
+	/** 0.10.0: avoimet lajeittain. */
+	open: { vika: number; idea: number };
+	/** 0.10.0: uudet (käsittelemättömät) lajeittain. */
+	new: { vika: number; idea: number };
+	/** 0.10.0: onko välitys kehittäjille käytössä (DEPLEX_FEEDBACK_REPO). */
+	feedback: boolean;
 	limit: number;
 }
 

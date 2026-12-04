@@ -7,6 +7,15 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ### Added
 
+- **Suggest an idea.** A new item under *Report a bug* in the profile menu: write an idea and, if you like, what
+  it is about. No technical details are attached. Ideas appear in **Administration → Tasks → Ideas**, next to bug
+  reports, with the same statuses and notes.
+- **Send to the developers.** On a bug report or an idea in Administration → Tasks: Deplex shows what would be sent
+  (the text, the version and technical details without names, titles, addresses or identifiers) and opens a
+  ready-made GitHub issue in your browser, which you check and submit with your own account. Deplex holds no GitHub
+  key and sends nothing itself; reports never leave your server unless you do this. `DEPLEX_FEEDBACK_REPO` points a
+  fork to its own repository. Issue forms *Bug* and *Idea* in the repository.
+
 - **Administration → Libraries.** Add, rename and remove libraries, and add or remove their folders, without the
   setup wizard. A folder browser shows your media folders; a folder belongs to one library. Libraries from
   `DEPLEX_LIBRARIES` are shown locked. Removing never touches the files (the media is mounted read-only).

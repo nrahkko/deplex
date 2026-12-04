@@ -371,7 +371,8 @@ fn router(state: AppState) -> Router {
         // Vikailmoitukset (beta.12): kuka tahansa kirjautunut ilmoittaa, ylläpitäjä käsittelee.
         .route("/ilmoitukset", post(ilmoitus::create))
         .route("/admin/ilmoitukset", get(ilmoitus::list))
-        .route("/admin/ilmoitukset/{id}", axum::routing::patch(ilmoitus::update));
+        .route("/admin/ilmoitukset/{id}", axum::routing::patch(ilmoitus::update))
+        .route("/admin/ilmoitukset/{id}/kehittajille", get(ilmoitus::kehittajille).post(ilmoitus::merkitse_valitetyksi));
 
     Router::new()
         .route("/healthz", get(healthz))

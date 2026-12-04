@@ -205,7 +205,7 @@
 		// Ylläpidon odottavat tehtävät (vain kun ylläpitorajapinta vastaa; beta.28 CrowdSec).
 		if (alue !== 'yllapito' || !yllapitoAuki) return;
 		Promise.all([
-			get<BugReportList>('/api/admin/ilmoitukset?tila=avoimet').then((r) => r.counts?.uusi ?? 0).catch(() => 0),
+			get<BugReportList>('/api/admin/ilmoitukset?tila=avoimet').then((r) => (r.new ? r.new.vika + r.new.idea : (r.counts?.uusi ?? 0))).catch(() => 0),
 			get<AdminWishList>('/api/admin/toiveet?tila=odottaa').then((r) => r.counts?.odottaa ?? 0).catch(() => 0)
 		]).then(([ilmoitukset, toiveet]) => (odottavat = { ilmoitukset, toiveet }));
 	});
@@ -272,7 +272,7 @@
 		{ osio: 'tila', nimi: t.liitannaiset.title, sanat: 'palvelut services liitännäiset integrations chromecast' },
 		{ osio: 'tila', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
 		{ osio: 'kirjastot', nimi: t.asetukset.yOsiot.kirjastot, sanat: 'kirjasto library kansio folder levy disk elokuvat sarjat kotivideot jako share' },
-		{ osio: 'tehtavat', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish' },
+		{ osio: 'tehtavat', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish idea kehitysidea' },
 		{ osio: 'sisalto', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
 		{ osio: 'sisalto', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
 		{ osio: 'laitteet', nimi: t.asetukset.yKuvaus.laitteet, sanat: 'jakelu distribution päivitys update apk puhelin phone tv' },

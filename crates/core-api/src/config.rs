@@ -420,6 +420,9 @@ pub struct Config {
     pub access: Option<String>,
     pub listen: SocketAddr,
     pub app_name: String,
+    /// 0.10.0 `DEPLEX_FEEDBACK_REPO`: GitHub-repo, johon ylläpitäjä voi välittää vian tai idean
+    /// (oletus Deplexin oma). Tyhjä = ei välitysnappia (esim. oma haara ilman issueita).
+    pub feedback_repo: Option<String>,
     pub static_dir: PathBuf,
 
     pub db_host: String,
@@ -951,6 +954,26 @@ fn resolve_module_keys(modules: &mut [ModuleSpec]) -> Result<()> {
     Ok(())
 }
 
+/// `DEPLEX_FEEDBACK_REPO`: puuttuu = Deplexin oma repo; tyhjä = ei välitystä; muuten `https://github.com/<omistaja>/<repo>`.
+pub fn parse_feedback_repo(raw: Option<&str>) -> Option<String> {
+    const OLETUS: &str = "https://github.com/nrahkko/deplex";
+    let Some(v) = raw else { return Some(OLETUS.to_string()) };
+    let v = v.trim().trim_end_matches('/');
+    if v.is_empty() {
+        return None;
+    }
+    let polku = v.strip_prefix("https://github.com/")?;
+    let osat: Vec<&str> = polku.split('/').collect();
+    let ok = osat.len() == 2
+        && osat.iter().all(|o| !o.is_empty() && o.len() <= 100 && o.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)));
+    if ok {
+        Some(v.to_string())
+    } else {
+        tracing::warn!("DEPLEX_FEEDBACK_REPO ei ole muotoa https://github.com/<omistaja>/<repo>; välitys pois");
+        None
+    }
+}
+
 /// `DEPLEX_ACCESS`: vain tunnetut tasot kelpaavat, muuten `None` (velho ei esivalitse mitään).
 fn parse_access(v: Option<&str>) -> Option<String> {
     let v = v?.trim().to_ascii_lowercase();
@@ -1215,6 +1238,7 @@ impl Config {
             access: parse_access(env("DEPLEX_ACCESS").as_deref()),
             listen,
             app_name: env_or("DEPLEX_APP_NAME", "Deplex"),
+            feedback_repo: parse_feedback_repo(std::env::var("DEPLEX_FEEDBACK_REPO").ok().as_deref()),
             static_dir: PathBuf::from(env_or("DEPLEX_STATIC_DIR", "/app/web")),
             db_host: env_or("DEPLEX_DB_HOST", "deplex-db"),
             db_port: env_or("DEPLEX_DB_PORT", "5432").parse().context("DEPLEX_DB_PORT")?,

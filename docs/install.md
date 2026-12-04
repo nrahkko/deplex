@@ -255,3 +255,16 @@ folder is never written to.
 
 Server log messages, configuration errors included, are mostly in Finnish for now; an error always names the
 variable it is about. The setup token line is in English. Translating the logs is planned.
+
+## Bug reports and ideas
+
+Everyone on your server can report a problem (profile menu → *Report a bug*, and the players' bug button) or
+suggest an idea (profile menu → *Suggest an idea*). Both stay on your server: you see them in
+**Administration → Tasks**, under *Bug reports* and *Ideas*. Deplex never sends them anywhere by itself.
+
+To pass one on to Deplex's developers, open it and choose **Send to the developers**. Deplex shows what would be
+sent — the text, the version and, for bugs, technical details without names, titles, addresses or identifiers — and
+then opens a ready-made issue on GitHub in your browser. Read it, remove anything private, and submit it with your
+own GitHub account. A fork can point the button to its own repository with `DEPLEX_FEEDBACK_REPO`
+([configuration.md](configuration.md)). Security problems go privately through [SECURITY.md](../SECURITY.md), not as
+issues.

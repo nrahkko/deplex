@@ -235,6 +235,58 @@ def main():
     cats = [r.get("category") for r in js["reports"]]
     check("ylläpidon listassa valinta (tai null vanhoissa)", st == 200 and "patkii" in cats and "tekstitys" in cats and None in cats, cats)
 
+    print("V9. Kehitysidea ja välitys kehittäjille (0.10.0)")
+    i, ime = login("testi-sub-idea", "Ilmari Idea", ["role-user"])
+    ic = ime["csrf"]
+    st, js, _ = i.api("POST", "/api/ilmoitukset", {"kind": "idea", "category": "suora_tv",
+                                                   "message": "Kanaville oma järjestys\nkoska katson kolmea", "page": "/katso/x",
+                                                   "itemId": "x", "context": {"soitin": {"a": 1}}}, csrf=ic)
+    check("idea tallentuu", st == 200, (st, js))
+    idea_id = js["id"]
+    row = psql(f"select kind, category, page is null, item_id is null, context::text, user_agent is null from bug_report where id = '{idea_id}'")
+    check("idealla ei sivua, kohdetta, teknisiä tietoja eikä selaimen tunnistetta", row == "idea|suora_tv|t|t|{}|t", row)
+    st, js, _ = i.api("POST", "/api/ilmoitukset", {"kind": "idea", "category": "suora_tv"}, csrf=ic)
+    check("idea ilman tekstiä: 400", st == 400, (st, js))
+    st, js, _ = i.api("POST", "/api/ilmoitukset", {"kind": "idea", "message": "x", "category": "patkii"}, csrf=ic)
+    check("idean aihe vain aiheista: 400", st == 400, (st, js))
+    st, js, _ = i.api("POST", "/api/ilmoitukset", {"kind": "ehdotus", "message": "x"}, csrf=ic)
+    check("tuntematon laji: 400", st == 400, (st, js))
+    st, js, _ = i.api("GET", f"/api/admin/ilmoitukset/{idea_id}/kehittajille")
+    check("perheenjäsen ei välitä (403)", st == 403, st)
+
+    st, js, _ = a.api("GET", "/api/admin/ilmoitukset?tila=kaikki&laji=idea")
+    check("ideat omalla listallaan", st == 200 and [r["id"] for r in js["reports"]] == [idea_id] and js["reports"][0]["kind"] == "idea", js)
+    check("laskurit: avoimet ja uudet lajeittain, välitys käytössä", js["open"]["idea"] == 1 and js["new"]["idea"] == 1 and js["feedback"] is True, js)
+    st, vj, _ = a.api("GET", "/api/admin/ilmoitukset?tila=kaikki")
+    check("vikojen lista ei sisällä ideaa", idea_id not in [r["id"] for r in vj["reports"]] and all(r["kind"] == "vika" for r in vj["reports"]))
+
+    st, f, _ = a.api("GET", f"/api/admin/ilmoitukset/{idea_id}/kehittajille")
+    kentat = {k["id"]: k["value"] for k in f.get("fields", [])}
+    check("idean välitys: idea.yml, otsikko ensimmäiseltä riviltä, aihe englanniksi",
+          st == 200 and f["title"] == "[Idea] Kanaville oma järjestys" and kentat.get("area") == "Live TV"
+          and f["url"].startswith("https://github.com/nrahkko/deplex/issues/new?template=idea.yml&title="), f)
+    check("ei tilin eikä profiilin nimeä", "Ilmari" not in json.dumps(f), f)
+
+    st, js, _ = i.api("POST", "/api/ilmoitukset", {"category": "patkii", "message": "Pätkii",
+                                                   "context": {"reitti": "/katso/[id]", "aikavyohyke": "Europe/Helsinki",
+                                                               "soitin": {"nimi": "Salainen elokuva", "virhe": "https://media.example.org/api/x 502",
+                                                                          "kohde": "0123456789abcdef0123456789abcdef", "koodekki": "hevc"}}}, csrf=ic)
+    vika_id = js["id"]
+    st, f, _ = a.api("GET", f"/api/admin/ilmoitukset/{vika_id}/kehittajille")
+    teksti = json.dumps(f, ensure_ascii=False)
+    check("vian välitys: bug.yml, otsikko valinnasta englanniksi", st == 200 and f["title"] == "[Bug] Stutters or keeps loading"
+          and "template=bug.yml" in f["url"], f)
+    for kielletty in ("Salainen elokuva", "Helsinki", "media.example.org", "0123456789abcdef", "Ilmari"):
+        check(f"välityksessä ei: {kielletty}", kielletty not in teksti, teksti)
+    tiedot = {k["id"]: k["value"] for k in f["fields"]}["details"]
+    check("välityksessä tekninen tieto mukana", "hevc" in tiedot and "/katso/[id]" in tiedot, f["fields"])
+
+    st, _, _ = a.api("POST", f"/api/admin/ilmoitukset/{idea_id}/kehittajille", {}, csrf=csrf)
+    st2, js, _ = a.api("GET", "/api/admin/ilmoitukset?tila=kaikki&laji=idea")
+    check("merkintä välitetyksi", st == 200 and js["reports"][0]["forwardedAt"], js["reports"][0])
+    st, _, _ = a.api("GET", "/api/admin/ilmoitukset/00000000-0000-0000-0000-000000000000/kehittajille")
+    check("tuntematon ilmoitus: 404", st == 404, st)
+
     print()
     if FAILS:
         print(f"EPÄONNISTUI {len(FAILS)}: " + ", ".join(FAILS))

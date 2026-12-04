@@ -278,6 +278,42 @@ def main():
         check("Kaikki näyttää myös korjatun", sec.locator("li.report").count() == 3 and sec.locator("li.report.st-korjattu").count() == 1)
         shot(page, "B4-kaikki")
 
+        print("B6. Kehitysidea (0.10.0)")
+        page.goto(BASE + "/")
+        page.locator("header button.who").click()
+        page.locator("[data-valikko-idea]").click()
+        lomake = page.locator("form[data-lomake=idea]")
+        expect(lomake).to_be_visible()
+        check("idealomakkeessa ei teknisiä tietoja", lomake.locator(".attach").count() == 0)
+        lomake.locator("button[type=submit]").click()
+        check("tyhjä idea: virhe", page.get_by_text("Kirjoita ensin ideasi").is_visible())
+        lomake.locator("[data-valinta=suora_tv]").click()
+        lomake.locator("textarea").fill("Kanaville oma järjestys")
+        shot(page, "B6-idea")
+        lomake.locator("button[type=submit]").click()
+        expect(page.get_by_text("Kiitos ideasta!")).to_be_visible()
+        page.keyboard.press("Escape")
+        row = psql("select kind, category, message from bug_report order by created_at desc limit 1")
+        check("idea tallessa", row == "idea|suora_tv|Kanaville oma järjestys", row)
+
+        print("B7. Ideat ylläpidossa ja välitys kehittäjille")
+        page.goto(BASE + "/yllapito?osio=tehtavat")
+        page.locator("[data-laji=idea]").click()
+        idea = page.locator("li[data-ilmoitus=idea]")
+        expect(idea).to_have_count(1)
+        # GitHubia ei avata testissä: window.open talteen.
+        page.evaluate("window.__avattu = []; window.open = (u) => { window.__avattu.push(u); return null; }")
+        idea.locator("[data-valita]").click()
+        dlg = page.locator("dialog[data-valitys]")
+        expect(dlg).to_be_visible()
+        check("esikatselussa otsikko ja aihe", "[Idea] Kanaville oma järjestys" in dlg.inner_text() and "Live TV" in dlg.inner_text(), dlg.inner_text())
+        shot(page, "B7-valitys")
+        dlg.locator("[data-avaa-github]").click()
+        avattu = [u for u in page.evaluate("window.__avattu") if isinstance(u, str)]
+        check("GitHub-lomake avattiin", len(avattu) == 1 and avattu[0].startswith("https://github.com/nrahkko/deplex/issues/new?template=idea.yml"), avattu)
+        expect(idea.locator("[data-valitetty]")).to_be_visible()
+        check("merkitty lähetetyksi", True)
+
         browser.close()
 
     serious = [e for e in console_errors if "favicon" not in e and "401" not in e and "403" not in e and "409" not in e]

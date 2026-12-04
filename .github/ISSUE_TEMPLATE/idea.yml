@@ -1,0 +1,25 @@
+name: Idea
+description: A wish or an idea for Deplex. From Deplex itself, use Administration → Tasks → Ideas → "Send to the developers".
+title: "[Idea] "
+labels: ["idea"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you! Please remove anything private before you submit.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What would you like Deplex to do, and why would it help?
+    validations:
+      required: true
+  - type: input
+    id: area
+    attributes:
+      label: Area
+      placeholder: "Live TV, profiles, libraries, …"
+  - type: input
+    id: version
+    attributes:
+      label: Deplex version
+      placeholder: "0.10.0"
