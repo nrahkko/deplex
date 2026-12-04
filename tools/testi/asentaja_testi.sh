@@ -27,7 +27,8 @@ PORTTI=18431
 mkdir -p "$T/bin" "$T/media/movies" "$T/julkaisu/download/v9.0.0" "$T/julkaisu/download/v9.1.0" "$T/julkaisu/download/v9.2.0"
 for v in v9.0.0 v9.1.0; do
   sed "s/^name: deplex/name: deplex # $v/" "$JUURI/deploy/compose.yaml" > "$T/julkaisu/download/$v/compose.yaml"
-  (cd "$T/julkaisu/download/$v" && sha256sum compose.yaml > SHA256SUMS)
+  cp "$JUURI/deploy/compose.edge.yaml" "$JUURI/deploy/compose.traefik.yaml" "$T/julkaisu/download/$v/"
+  (cd "$T/julkaisu/download/$v" && sha256sum compose.yaml compose.edge.yaml compose.traefik.yaml > SHA256SUMS)
 done
 cp "$JUURI/deploy/compose.yaml" "$T/julkaisu/download/v9.2.0/compose.yaml"
 echo "0000000000000000000000000000000000000000000000000000000000000000  compose.yaml" > "$T/julkaisu/download/v9.2.0/SHA256SUMS"
@@ -40,6 +41,7 @@ echo "docker \$*" >> "$T/kutsut"
 case "\$1" in
   info) case "\$*" in *NCPU*) echo "\${NCPU:-8}" ;; *) echo ok ;; esac ;;
   inspect) [ -n "\${VIERAS:-}" ] && [ "\$4" = deplex ] && echo "\$VIERAS" || exit 1 ;;
+  network) [ -z "\${EI_VERKKOA:-}" ] || exit 1 ;;
   logs) echo '{"fields":{"message":"ASENNUS KESKEN: Setup token: Tunniste_123-abc"}}' ;;
   compose)
     case "\$2" in
@@ -69,9 +71,11 @@ chmod +x "$T/bin/ip"
 PATH="$T/bin:$PATH"; export PATH
 lopeta_palvelin() { pkill -f asentaja_vale_palvelin 2>/dev/null; sleep 0.2; }
 KIELI=${KIELI:-sh}
+# COMPOSE_FILE-erotin (Linux ja macOS ':'; PowerShell-asentaja käyttää Windowsilla ';').
+EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -174,6 +178,37 @@ aja --version v9.0.0 --yes --media "$T/media" --access kaikille
 tarkista "tuntematon taso hylätään" '[ "$(koodi)" != 0 ] && grep -q "home, vpn or domain" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
 aja --version v9.0.0 --yes --media "$T/media" --access domain --bind 0.0.0.0
 tarkista "--bind ohittaa tason oletuksen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
+echo "T11. Oma verkkotunnus: valmis reuna, oma Traefik, muu välityspalvelin (0.8.0)"
+export DEPLEX_EDGE_WAIT=0
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy edge --domain media.example.org --email minä@example.org
+tarkista "valmis reuna: asetukset" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_PROXY)" = edge ] && [ "$(env_arvo DEPLEX_HOST)" = media.example.org ] && [ "$(env_arvo DEPLEX_PUBLIC_URL)" = https://media.example.org ] && [ "$(env_arvo DEPLEX_EDGE_EMAIL)" = minä@example.org ]'
+tarkista "valmis reuna: kaksi eri satunnaista avainta" 'a=$(env_arvo DEPLEX_EDGE_BOUNCER_KEY); b=$(env_arvo DEPLEX_EDGE_READ_KEY); [ ${#a} -ge 40 ] && [ ${#b} -ge 40 ] && [ "$a" != "$b" ]'
+tarkista "valmis reuna: lisätiedosto käyttöön ja tarkistettuna paikalleen" '[ "$(env_arvo COMPOSE_FILE)" = "compose.yaml$EROTIN""compose.edge.yaml" ] && cmp -s "$T/deplex/compose.edge.yaml" "$JUURI/deploy/compose.edge.yaml"'
+tarkista "valmis reuna kotona: kotiverkko säilyy (0.0.0.0)" '[ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = domain ]'
+tarkista "valmis reuna: loppuohje porteista ja DNS:stä" 'grep -q "forwards ports 80 and 443" "$T/tuloste" && grep -q "A record" "$T/tuloste"'
+a1=$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)
+aja --version v9.1.0 --yes
+tarkista "päivitys säilyttää reunan ja avaimet, uusi lisätiedosto" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(env_arvo DEPLEX_PROXY)" = edge ] && [ -f "$T/deplex/compose.edge.yaml" ]'
+aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email -
+tarkista "--proxy päivityksessä vaihtaa verkkotunnuksen, avaimet säilyvät" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_HOST)" = toinen.example.org ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(grep -c "^DEPLEX_HOST=" "$T/deplex/.env")" = 1 ]'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy traefik --domain media.example.org --traefik-network verkko
+tarkista "oma Traefik: asetukset ja lisätiedosto" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_TRAEFIK_NETWORK)" = verkko ] && [ "$(env_arvo COMPOSE_FILE)" = "compose.yaml$EROTIN""compose.traefik.yaml" ] && [ -f "$T/deplex/compose.traefik.yaml" ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'
+rm -rf "$T/deplex"
+EI_VERKKOA=1 aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy traefik --domain media.example.org
+tarkista "oma Traefik: puuttuva verkko pysäyttää ennen asetuksia" '[ "$(koodi)" != 0 ] && grep -qiE "traefik-?network" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy other --domain media.example.org
+tarkista "muu välityspalvelin: vain tämä kone, ei lisätiedostoa" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && grep -q "Point your reverse proxy" "$T/tuloste"'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy edge
+tarkista "verkkotunnus vaaditaan" '[ "$(koodi)" != 0 ] && grep -qi "domain" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --access vpn --proxy edge --domain media.example.org
+tarkista "--proxy vain verkkotunnustasolla" '[ "$(koodi)" != 0 ] && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --proxy edge --domain "media example"
+tarkista "virheellinen verkkotunnus hylätään" '[ "$(koodi)" != 0 ] && [ ! -f "$T/deplex/.env" ]'
+unset DEPLEX_EDGE_WAIT
+
 if [ "$KIELI" = sh ] && [ "$(uname -s)" = Linux ]; then
   rm -rf "$T/deplex"
   JULKINEN_IP=203.0.113.7 aja --version v9.0.0 --yes --media "$T/media"

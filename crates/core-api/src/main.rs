@@ -39,6 +39,7 @@ mod avain;
 mod playback;
 mod profiles;
 mod proxy;
+mod reuna;
 mod ilme;
 mod segmentit;
 mod pelit;
@@ -306,6 +307,8 @@ fn router(state: AppState) -> Router {
         .route("/livetv/omat/yksityisyys/pin/poista", post(omat::poista_pin))
         .route("/livetv/omat/yksityisyys/avaa", post(omat::avaa))
         .route("/livetv/omat/yksityisyys/lukitse", post(omat::lukitse))
+        // 0.8.0: valmiin reunan suojauskortti (vain luku).
+        .route("/admin/reuna", get(reuna::tila))
         .route("/admin/kanavalahteet", get(omat::admin_lista))
         .route("/admin/kanavalahteet/{palvelin}/hyvaksy", post(omat::admin_hyvaksy))
         .route("/admin/kanavalahteet/{palvelin}/hylkaa", post(omat::admin_hylkaa))

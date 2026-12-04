@@ -488,6 +488,8 @@ pub struct Config {
     /// ottaa ne käyttöön video- ja sarjakirjastoissa ja ajastaa Jellyfinin yöajon; `0` = pois myös Jellyfinistä (paluu).
     pub trickplay: bool,
     pub matrix: Option<MatrixConfig>,
+    /// 0.8.0: valmis reuna (Traefik + CrowdSec, `deploy/compose.edge.yaml`) ylläpidon suojauskorttiin. `None` = ei reunaa.
+    pub edge: Option<EdgeConfig>,
     /// beta.39: tekstitysten haku ja lisäys. `None` = pois.
     pub subtitles: Option<SubtitlesConfig>,
     pub dev_mode: bool,
@@ -635,6 +637,46 @@ fn parse_osoitepalvelu(dev_mode: bool) -> Result<(Option<Url>, Option<String>)> 
         bail!("DEPLEX_OSOITEPALVELU: https-osoite, esim. https://osoite.example.org/v1/osoite");
     }
     Ok((Some(url), Some(secret("DEPLEX_OSOITE_AVAIN", dev_mode)?)))
+}
+
+/// Valmiin reunan tiedot suojauskorttiin (0.8.0, vain luku).
+#[derive(Clone)]
+pub struct EdgeConfig {
+    /// Julkinen verkkotunnus, jolle varmenne on (`DEPLEX_EDGE_HOST`).
+    pub host: String,
+    /// Reunan https-portti sisäverkossa (`DEPLEX_EDGE_TLS`, oletus `deplex-edge:8443`).
+    pub tls: String,
+    /// CrowdSecin paikallinen rajapinta (`DEPLEX_EDGE_CROWDSEC_URL`).
+    pub crowdsec_url: Url,
+    /// Deplexin oma bouncer-avain: voi vain lukea estot (`DEPLEX_EDGE_CROWDSEC_KEY`).
+    pub crowdsec_key: String,
+}
+
+impl fmt::Debug for EdgeConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EdgeConfig").field("host", &self.host).field("tls", &self.tls).field("crowdsec_url", &self.crowdsec_url.as_str()).finish_non_exhaustive()
+    }
+}
+
+/// `DEPLEX_EDGE_HOST` puuttuu = ei valmista reunaa. Muuten CrowdSecin osoite ja avain ovat pakollisia.
+fn parse_edge() -> Result<Option<EdgeConfig>> {
+    let Some(host) = env("DEPLEX_EDGE_HOST") else {
+        return Ok(None);
+    };
+    let host = host.to_ascii_lowercase();
+    if host.split('.').count() < 2 || !host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') {
+        bail!("DEPLEX_EDGE_HOST: verkkotunnus, esim. media.example.org");
+    }
+    let tls = env("DEPLEX_EDGE_TLS").unwrap_or_else(|| "deplex-edge:8443".into());
+    if !tls.rsplit_once(':').is_some_and(|(h, p)| !h.is_empty() && p.parse::<u16>().is_ok()) {
+        bail!("DEPLEX_EDGE_TLS: nimi:portti, esim. deplex-edge:8443");
+    }
+    let crowdsec_url = Url::parse(&require("DEPLEX_EDGE_CROWDSEC_URL")?).context("DEPLEX_EDGE_CROWDSEC_URL")?;
+    if !matches!(crowdsec_url.scheme(), "http" | "https") {
+        bail!("DEPLEX_EDGE_CROWDSEC_URL: http(s)-osoite");
+    }
+    let crowdsec_key = require("DEPLEX_EDGE_CROWDSEC_KEY")?;
+    Ok(Some(EdgeConfig { host, tls, crowdsec_url, crowdsec_key }))
 }
 
 /// `DEPLEX_MATRIX_URL` puuttuu = Matrix-ilmoitukset pois. Jos osoite on annettu, pääsytunnus ja
@@ -1265,6 +1307,7 @@ impl Config {
                 _ => bail!("DEPLEX_TRICKPLAY: 1 tai 0"),
             },
             matrix: parse_matrix(dev_mode)?,
+            edge: parse_edge()?,
             subtitles: parse_subtitles(dev_mode)?,
             dev_mode,
         })

@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '$lib/api';
 	import { ts } from '$lib/i18n/setup';
+	import { dateLocale } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import PalveluYhteys from './PalveluYhteys.svelte';
 
@@ -38,7 +39,27 @@
 		kyt = { ...data.ominaisuudet };
 	}
 
-	onMount(load);
+	// 0.8.0: valmiin reunan suojauskortti (vain luku).
+	type Reuna = {
+		kaytossa: boolean;
+		verkkotunnus?: string;
+		varmenne?: { ok: boolean; luotettu?: boolean; myontaja?: string; voimassaAsti?: string; paivia?: number; virhe?: string };
+		crowdsec?: { ok: boolean; estetyt?: number; virhe?: string };
+	};
+	let reuna = $state<Reuna | null>(null);
+	async function lataaReuna() {
+		try {
+			reuna = await api<Reuna>('GET', '/api/admin/reuna');
+		} catch {
+			reuna = null;
+		}
+	}
+	const pvm = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'numeric', year: 'numeric' }) : '');
+
+	onMount(() => {
+		load();
+		lataaReuna();
+	});
 
 	function selitys(err: unknown): string {
 		if (err instanceof ApiError) return (typeof err.data?.message === 'string' ? err.data.message : null) ?? err.code;
@@ -112,6 +133,33 @@
 				<p>{ts.adm.restartNeeded}</p>
 				<button class="btn" type="button" disabled={restarting} onclick={restart}>{restarting ? ts.adm.restarting : ts.adm.restart}</button>
 			</div>
+		{/if}
+
+		{#if reuna?.kaytossa}
+			<!-- 0.8.0: valmis reuna -->
+			<article data-reuna>
+				<h3>{ts.adm.edgeTitle}</h3>
+				<p class="muted small">{ts.adm.edgeIntro(reuna.verkkotunnus ?? '')}</p>
+				<ul class="reuna small">
+					<li class:ok={reuna.varmenne?.ok} class:varo={!reuna.varmenne?.ok} data-reuna-varmenne>
+						<strong>{ts.adm.edgeCert}</strong>
+						{#if reuna.varmenne?.virhe}
+							{ts.adm.edgeCertError(reuna.varmenne.virhe)}
+						{:else if reuna.varmenne}
+							{ts.adm.edgeCertInfo(reuna.varmenne.myontaja ?? '', pvm(reuna.varmenne.voimassaAsti), reuna.varmenne.paivia ?? 0)}
+							{#if !reuna.varmenne.luotettu}<br />{ts.adm.edgeCertUntrusted}{/if}
+						{/if}
+					</li>
+					<li class:ok={reuna.crowdsec?.ok} class:varo={!reuna.crowdsec?.ok} data-reuna-crowdsec>
+						<strong>CrowdSec</strong>
+						{reuna.crowdsec?.ok ? ts.adm.edgeBans(reuna.crowdsec.estetyt ?? 0) : (reuna.crowdsec?.virhe ?? '')}
+					</li>
+				</ul>
+				<div class="row">
+					<button class="btn quiet" type="button" onclick={lataaReuna} data-reuna-paivita>{ts.adm.edgeRefresh}</button>
+					<a class="small" href={`${ts.ob.accessGuideUrl}#level-3-your-own-domain`} target="_blank" rel="noopener">{ts.ob.accessGuide} ↗</a>
+				</div>
+			</article>
 		{/if}
 
 		<!-- Osoite -->
@@ -319,6 +367,28 @@
 	.row input {
 		flex: 1;
 		min-width: 14rem;
+	}
+	.reuna {
+		list-style: none;
+		padding: 0;
+		margin: 0.4rem 0;
+		display: grid;
+		gap: 0.4rem;
+	}
+	.reuna li {
+		padding: 0.5rem 0.7rem;
+		border-radius: 10px;
+		border-left: 4px solid var(--border, rgba(127, 127, 127, 0.4));
+		background: color-mix(in srgb, currentColor 4%, transparent);
+	}
+	.reuna li.ok {
+		border-left-color: #16a34a;
+	}
+	.reuna li.varo {
+		border-left-color: #c2410c;
+	}
+	.reuna strong {
+		margin-right: 0.4rem;
 	}
 	.esimerkki {
 		border: 1px solid var(--border, rgba(127, 127, 127, 0.3));

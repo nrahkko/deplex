@@ -29,12 +29,19 @@
 #   --access LEVEL     home, vpn or domain (asked on a first install; given on an update, it changes the level)
 #   --bind ADDR        the address Deplex listens on (default 0.0.0.0; 127.0.0.1 with --access domain)
 #   --vpn-network CIDR VPN addresses that count as home (with --access vpn; default 100.64.0.0/10)
+#   --proxy KIND       with --access domain: edge (install the bundled Traefik + CrowdSec), traefik (your own
+#                      Traefik) or other (another reverse proxy)
+#   --domain NAME      with --access domain: your address, e.g. media.example.org
+#   --email ADDR       with --proxy edge: Let's Encrypt warns this address about certificates that fail to renew
+#   --traefik-network NAME, --traefik-resolver NAME, --traefik-entrypoint NAME
+#                      with --proxy traefik (defaults traefik, letsencrypt, websecure)
 set -eu
 
 REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
+PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -53,7 +60,13 @@ while [ $# -gt 0 ]; do
     --access) ACCESS=$2; shift 2 ;;
     --bind) BIND=$2; shift 2 ;;
     --vpn-network) VPNNET=$2; shift 2 ;;
-    -h|--help) sed -n '2,34p' "$0" 2>/dev/null || true; exit 0 ;;
+    --proxy) PROXY=$2; shift 2 ;;
+    --domain) DOMAIN=$2; shift 2 ;;
+    --email) EMAIL=$2; shift 2 ;;
+    --traefik-network) TNET=$2; shift 2 ;;
+    --traefik-resolver) TRES=$2; shift 2 ;;
+    --traefik-entrypoint) TEP=$2; shift 2 ;;
+    -h|--help) sed -n '2,41p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -77,6 +90,14 @@ esac
 case "$ACCESS" in ""|home|vpn|domain) ;; *) die "--access is home, vpn or domain" ;; esac
 case "$BIND" in *[!0-9.]*) die "--bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0" ;; esac
 case "$VPNNET" in *[!0-9a-fA-F.:/,]*) die "--vpn-network is a network such as 100.64.0.0/10" ;; esac
+case "$PROXY" in ""|edge|traefik|other) ;; *) die "--proxy is edge, traefik or other" ;; esac
+[ -z "$PROXY" ] || [ -z "$ACCESS" ] || [ "$ACCESS" = domain ] || die "--proxy goes with --access domain"
+[ -z "$PROXY" ] || ACCESS=domain
+valid_domain() { case "$1" in *.*) ;; *) return 1 ;; esac; case "$1" in *[!a-zA-Z0-9.-]*|.*|*.|-*) return 1 ;; esac; }
+[ -z "$DOMAIN" ] || valid_domain "$DOMAIN" || die "--domain is a name such as media.example.org"
+case "$EMAIL" in ""|-|?*@?*.?*) ;; *) die "--email is an address such as you@example.org (or - for none)" ;; esac
+EMAIL_SET=0; [ -z "$EMAIL" ] || EMAIL_SET=1; [ "$EMAIL" != - ] || EMAIL=""
+for v in "$TNET" "$TRES" "$TEP"; do case "$v" in *[!a-zA-Z0-9_.-]*) die "Traefik names are letters, digits, . _ -" ;; esac; done
 
 # A public IPv4 address on this machine (a rented server): Deplex's port would be open to the whole internet.
 public_ip() {
@@ -116,6 +137,7 @@ choose_access() {
     ask "Choose 1, 2 or 3" "$def" "--access home|vpn|domain"
     case "$REPLY" in 1|home) ACCESS=home ;; 2|vpn) ACCESS=vpn ;; 3|domain) ACCESS=domain ;; *) die "choose 1, 2 or 3" ;; esac
   fi
+  [ "$ACCESS" != domain ] || { say ""; choose_proxy; }
   if [ -z "$BIND" ]; then if [ "$ACCESS" = domain ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; fi
   if [ "$ACCESS" = vpn ] && [ -z "$VPNNET" ]; then
     say "Networks that count as home (full quality, home-only links): your VPN, and comma separated your home"
@@ -124,6 +146,80 @@ choose_access() {
     case "$REPLY" in -) VPNNET="" ;; *[!0-9a-fA-F.:/,]*) die "not a network: $REPLY" ;; *) VPNNET=$REPLY ;; esac
   fi
   say ""
+}
+
+port_busy() {
+  if command -v lsof >/dev/null 2>&1; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif command -v ss >/dev/null 2>&1; then ss -ltnH "sport = :$1" 2>/dev/null | grep -q .
+  else return 1
+  fi
+}
+random_key() { if command -v openssl >/dev/null 2>&1; then openssl rand -hex 24; else od -An -tx1 -N24 /dev/urandom | tr -d ' \n'; fi; }
+
+# Level 3: how the address reaches Deplex (0.8.0).
+choose_proxy() {
+  # Without questions and without a domain (e.g. --yes on a rented server): only listen on this machine.
+  if [ -z "$PROXY" ] && [ "$YES" = 1 ] && [ -z "$DOMAIN" ]; then PROXY=other; fi
+  if [ -z "$PROXY" ]; then
+    say "How will your address reach Deplex?"
+    say "  1  First time: install a ready reverse proxy here (Traefik with a free https certificate from"
+    say "     Let's Encrypt, and CrowdSec, which bans attacking addresses)"
+    say "  2  I already run Traefik"
+    say "  3  I use another reverse proxy (Caddy, Nginx Proxy Manager, ...)"
+    ask "Choose 1, 2 or 3" "1" "--proxy edge|traefik|other"
+    case "$REPLY" in 1|edge) PROXY=edge ;; 2|traefik) PROXY=traefik ;; 3|other) PROXY=other ;; *) die "choose 1, 2 or 3" ;; esac
+  fi
+  if [ -z "$DOMAIN" ] && { [ "$PROXY" != other ] || [ "$YES" = 0 ]; }; then
+    if [ "$PROXY" = other ]; then def="-"; else def=""; fi
+    ask "Your address (domain name, e.g. media.example.org${def:+; - to skip})" "$def" "--domain NAME"
+    DOMAIN=$REPLY; [ "$DOMAIN" != - ] || DOMAIN=""
+  fi
+  [ -n "$DOMAIN" ] || [ "$PROXY" = other ] || die "no domain name given (--domain NAME)"
+  [ -z "$DOMAIN" ] || valid_domain "$DOMAIN" || die "not a domain name: $DOMAIN"
+  case "$PROXY" in
+    edge)
+      for p in 80 443; do
+        docker inspect deplex-edge >/dev/null 2>&1 || ! port_busy "$p" || die "port $p is already in use on this computer, probably by another reverse proxy. Use it instead: --proxy traefik or --proxy other"
+      done
+      if [ "$EMAIL_SET" = 0 ]; then
+        ask "Email for Let's Encrypt's renewal warnings (optional, - to skip)" "-" "--email ADDR"
+        case "$REPLY" in -) EMAIL="" ;; ?*@?*.?*) EMAIL=$REPLY ;; *) die "not an email address: $REPLY" ;; esac
+      fi
+      # P1: at home Deplex stays reachable on the home network too (TVs need no hairpin NAT); on a machine with a
+      # public address only through the edge.
+      if [ -z "$BIND" ]; then if [ -n "${PUB:-}" ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; fi ;;
+    traefik)
+      [ -n "$TNET" ] || TNET=traefik
+      [ -n "$TRES" ] || TRES=letsencrypt
+      [ -n "$TEP" ] || TEP=websecure
+      docker network inspect "$TNET" >/dev/null 2>&1 || die "Docker network '$TNET' not found: give your Traefik's network with --traefik-network NAME"
+      [ -n "$BIND" ] || BIND=127.0.0.1 ;;
+    other)
+      [ -n "$BIND" ] || BIND=127.0.0.1 ;;
+  esac
+}
+
+# Settings for the chosen proxy into .env (first install and --proxy on an update).
+write_proxy() {
+  set_env DEPLEX_PROXY "$PROXY"
+  if [ -n "$DOMAIN" ]; then
+    set_env DEPLEX_HOST "$DOMAIN"
+    set_env DEPLEX_PUBLIC_URL "https://$DOMAIN"
+  fi
+  case "$PROXY" in
+    edge)
+      set_env COMPOSE_FILE "compose.yaml:compose.edge.yaml"
+      grep -q '^DEPLEX_EDGE_BOUNCER_KEY=.' "$ENV" || set_env DEPLEX_EDGE_BOUNCER_KEY "$(random_key)"
+      grep -q '^DEPLEX_EDGE_READ_KEY=.' "$ENV" || set_env DEPLEX_EDGE_READ_KEY "$(random_key)"
+      set_env DEPLEX_EDGE_EMAIL "$EMAIL" ;;
+    traefik)
+      set_env COMPOSE_FILE "compose.yaml:compose.traefik.yaml"
+      set_env DEPLEX_TRAEFIK_NETWORK "$TNET"
+      set_env DEPLEX_TRAEFIK_RESOLVER "$TRES"
+      set_env DEPLEX_TRAEFIK_ENTRYPOINT "$TEP" ;;
+    other)
+      set_env COMPOSE_FILE "compose.yaml" ;;
+  esac
 }
 
 say "Deplex installer"
@@ -181,6 +277,13 @@ if [ -f "$ENV" ]; then
     case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) ;; *) die "cancelled, nothing changed" ;; esac
   fi
   set_env DEPLEX_VERSION "$TAG"
+  if [ -n "$PROXY" ]; then
+    PUB=$(public_ip)
+    [ -n "$DOMAIN" ] || DOMAIN=$(sed -n 's/^DEPLEX_HOST=//p' "$ENV")
+    choose_proxy
+    write_proxy
+    say "Reverse proxy: $PROXY for https://$DOMAIN"
+  fi
   if [ -n "$ACCESS" ] || [ -n "$BIND" ]; then
     [ -n "$ACCESS" ] || ACCESS=$(sed -n 's/^DEPLEX_ACCESS=//p' "$ENV")
     [ -n "$ACCESS" ] || ACCESS=home
@@ -191,6 +294,8 @@ if [ -f "$ENV" ]; then
     say "Access level: $ACCESS (listening on $BIND)"
   fi
   ACCESS=$(sed -n 's/^DEPLEX_ACCESS=//p' "$ENV"); BIND=$(sed -n 's/^DEPLEX_BIND=//p' "$ENV")
+  PROXY=$(sed -n 's/^DEPLEX_PROXY=//p' "$ENV"); DOMAIN=$(sed -n 's/^DEPLEX_HOST=//p' "$ENV")
+  TNET=$(sed -n 's/^DEPLEX_TRAEFIK_NETWORK=//p' "$ENV")
   PORT=$(sed -n 's/^DEPLEX_PORT=//p' "$ENV"); PORT=${PORT:-8080}
 else
   # Containers named deplex* that belong to another folder would block this one.
@@ -233,11 +338,30 @@ else
     [ -z "$NCPU" ] || [ "$NCPU" -ge 4 ] || say "DEPLEX_JELLYFIN_CPUS=$NCPU.0"
     [ -z "${DEPLEX_IMAGE_BASE:-}" ] || say "DEPLEX_IMAGE_BASE=$DEPLEX_IMAGE_BASE"
   } > "$ENV"
+  [ -z "$PROXY" ] || write_proxy
   umask 022
   say "Settings written to $ENV"
 fi
 [ ! -f "$DIR/compose.yaml" ] || cmp -s "$DIR/compose.yaml" "$TMP/compose.yaml" || cp "$DIR/compose.yaml" "$DIR/compose.yaml.previous"
 cp "$TMP/compose.yaml" "$DIR/compose.yaml"
+# 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
+overlay_file() {
+  if [ -n "$COMPOSE_SRC" ]; then
+    src="$(dirname "$COMPOSE_SRC")/$1"
+    [ -f "$src" ] || die "no such file: $src"
+    cp "$src" "$TMP/$1"
+  else
+    fetch "$base/$1" "$TMP/$1" || die "could not download $1 for $VERSION"
+    want=$(awk -v f="$1" '$2 == f {print $1}' "$TMP/SHA256SUMS")
+    [ -n "$want" ] || die "$1 is not listed in the release's SHA256SUMS (the bundled reverse proxy needs Deplex 0.8.0 or later)"
+    [ "$(sha256 "$TMP/$1")" = "$want" ] || die "$1 does not match SHA256SUMS: the download is damaged or altered"
+  fi
+  cp "$TMP/$1" "$DIR/$1"
+}
+case "$PROXY" in
+  edge) overlay_file compose.edge.yaml ;;
+  traefik) overlay_file compose.traefik.yaml ;;
+esac
 
 # 4. Start
 cd "$DIR"
@@ -246,8 +370,16 @@ docker compose up -d
 say ""
 say "Waiting for Deplex to start (up to 3 minutes)…"
 URL="http://localhost:$PORT"
+# With your own Traefik, Deplex has no port on this computer: read its state from Docker instead.
+[ "$PROXY" != traefik ] || URL="https://$DOMAIN"
 i=0; T=""; ST=""
 while [ $i -lt 90 ]; do
+  if [ "$PROXY" = traefik ]; then
+    T=$(docker logs deplex 2>&1 | sed -n 's/.*Setup token: \([A-Za-z0-9_-]*\).*/\1/p' | tail -1)
+    [ -z "$T" ] || { ST='"needsSetup":true'; break; }
+    [ "$(docker inspect -f '{{.State.Health.Status}}' deplex 2>/dev/null || true)" != healthy ] || { ST='"needsSetup":false'; break; }
+    sleep 2; i=$((i + 1)); continue
+  fi
   ST=$(curl -fsS "$URL/api/setup/status" 2>/dev/null || true)
   case "$ST" in
     *'"needsSetup":true'*)
@@ -288,11 +420,38 @@ else
   exit 1
 fi
 say ""
-case "$ACCESS" in
-  domain)
+case "$ACCESS:$PROXY" in
+  domain:edge)
+    say "Your address: https://$DOMAIN    Bundled reverse proxy: Traefik (deplex-edge) and CrowdSec (deplex-crowdsec)."
+    say "For the certificate, two things must be ready:"
+    say "  - the domain's DNS (an A record) points to your home connection's public address;"
+    say "  - your router forwards ports 80 and 443 (only those, never $PORT) to this computer."
+    WAIT=${DEPLEX_EDGE_WAIT:-120}
+    case "$WAIT" in ''|*[!0-9]*) WAIT=120 ;; esac
+    if [ "$WAIT" -gt 0 ]; then
+      say "Checking https://$DOMAIN (up to $WAIT seconds)…"
+      j=0; okhttps=""
+      while [ $((j * 5)) -lt "$WAIT" ]; do
+        if curl -fsS -o /dev/null --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" 2>/dev/null; then okhttps=1; break; fi
+        sleep 5; j=$((j + 1))
+      done
+      if [ -n "$okhttps" ]; then
+        say "https://$DOMAIN works with a trusted certificate."
+      else
+        say "No trusted certificate yet. Let's Encrypt retries by itself; Administration → Status shows the state."
+        say "Most often the DNS or the port forwarding is not ready, or your connection has no public address (CGNAT)."
+        docker logs deplex-edge 2>&1 | grep -iE 'acme|certificate' | tail -3 || true
+      fi
+    fi
+    if [ "$BIND" = 0.0.0.0 ]; then say "At home Deplex also answers at http://<this computer's IP>:$PORT."; fi
+    say "Guide: $GUIDE#level-3-your-own-domain" ;;
+  domain:traefik)
+    say "Deplex is connected to your Traefik (network $TNET) at https://$DOMAIN; it has no port of its own."
+    say "Guide: $GUIDE#traefik" ;;
+  domain:*)
     say "Deplex listens only on this computer ($BIND:$PORT). Point your reverse proxy at http://127.0.0.1:$PORT"
     say "and read the guide (https, CrowdSec, port forwarding, sign-in): $GUIDE#level-3-your-own-domain" ;;
-  vpn)
+  vpn:*)
     say "At home: http://<this computer's IP>:$PORT    On your VPN: http://<this computer's VPN address>:$PORT"
     say "VPN guide: $GUIDE#level-2-vpn" ;;
   *)

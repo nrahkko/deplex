@@ -19,7 +19,10 @@ Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.m
 
 Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
 -NoPull, -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
-127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10).
+127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10),
+-Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
+another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
+-TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure).
 #>
 param(
   [string]$Dir = $(if ($env:DEPLEX_DIR) { $env:DEPLEX_DIR } else { Join-Path $HOME 'deplex' }),
@@ -32,7 +35,13 @@ param(
   [string]$Compose = '',
   [string]$Access = '',
   [string]$Bind = '',
-  [string]$VpnNetwork = ''
+  [string]$VpnNetwork = '',
+  [string]$Proxy = '',
+  [string]$Domain = '',
+  [string]$Email = '',
+  [string]$TraefikNetwork = '',
+  [string]$TraefikResolver = '',
+  [string]$TraefikEntrypoint = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -63,6 +72,86 @@ function Set-EnvLine($file, $key, $value) {
 function Get-EnvLine($file, $key) {
   ((Get-Content -LiteralPath $file) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1) -replace "^$key=", ''
 }
+function Random-Key {
+  $bytes = New-Object byte[] 24
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+function Test-Domain($d) { $d -match '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$' }
+function Port-Busy($p) {
+  if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) { return [bool](Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) }
+  return $false
+}
+# COMPOSE_FILE separator: ';' on Windows, ':' elsewhere (Docker Compose's default).
+$Sep = if ($env:OS -eq 'Windows_NT') { ';' } else { ':' }
+$EmailSet = [bool]$Email
+if ($Email -eq '-') { $Email = '' }
+
+# Level 3: how the address reaches Deplex (0.8.0).
+function Choose-Proxy {
+  if (-not $script:Proxy -and $Yes -and -not $script:Domain) { $script:Proxy = 'other' }
+  if (-not $script:Proxy) {
+    Write-Host 'How will your address reach Deplex?'
+    Write-Host '  1  First time: install a ready reverse proxy here (Traefik with a free https certificate from'
+    Write-Host "     Let's Encrypt, and CrowdSec, which bans attacking addresses)"
+    Write-Host '  2  I already run Traefik'
+    Write-Host '  3  I use another reverse proxy (Caddy, Nginx Proxy Manager, ...)'
+    $r = Ask 'Choose 1, 2 or 3' '1' '-Proxy edge|traefik|other'
+    switch -Regex ($r) { '^(1|edge)$' { $script:Proxy = 'edge' } '^(2|traefik)$' { $script:Proxy = 'traefik' } '^(3|other)$' { $script:Proxy = 'other' } default { Fail 'choose 1, 2 or 3' } }
+  }
+  if (-not $script:Domain -and ($script:Proxy -ne 'other' -or -not $Yes)) {
+    $def = if ($script:Proxy -eq 'other') { '-' } else { '' }
+    $r = Ask "Your address (domain name, e.g. media.example.org$(if ($def) { '; - to skip' }))" $def '-Domain NAME'
+    $script:Domain = if ($r -eq '-') { '' } else { $r }
+  }
+  if (-not $script:Domain -and $script:Proxy -ne 'other') { Fail 'no domain name given (-Domain NAME)' }
+  if ($script:Domain -and -not (Test-Domain $script:Domain)) { Fail "not a domain name: $($script:Domain)" }
+  switch ($script:Proxy) {
+    'edge' {
+      docker inspect deplex-edge *> $null
+      if ($LASTEXITCODE -ne 0) {
+        foreach ($p in 80, 443) { if (Port-Busy $p) { Fail "port $p is already in use on this computer, probably by another reverse proxy. Use it instead: -Proxy traefik or -Proxy other" } }
+      }
+      if (-not $script:EmailSet) {
+        $r = Ask "Email for Let's Encrypt's renewal warnings (optional, - to skip)" '-' '-Email ADDR'
+        if ($r -eq '-') { $script:Email = '' } elseif ($r -match '^[^@\s]+@[^@\s]+\.[^@\s]+$') { $script:Email = $r } else { Fail "not an email address: $r" }
+      }
+      # P1: at home Deplex stays reachable on the home network too (TVs need no hairpin NAT).
+      if (-not $script:Bind) { $script:Bind = '0.0.0.0' }
+    }
+    'traefik' {
+      if (-not $script:TraefikNetwork) { $script:TraefikNetwork = 'traefik' }
+      if (-not $script:TraefikResolver) { $script:TraefikResolver = 'letsencrypt' }
+      if (-not $script:TraefikEntrypoint) { $script:TraefikEntrypoint = 'websecure' }
+      docker network inspect $script:TraefikNetwork *> $null
+      if ($LASTEXITCODE -ne 0) { Fail "Docker network '$($script:TraefikNetwork)' not found: give your Traefik's network with -TraefikNetwork NAME" }
+      if (-not $script:Bind) { $script:Bind = '127.0.0.1' }
+    }
+    default { if (-not $script:Bind) { $script:Bind = '127.0.0.1' } }
+  }
+}
+function Write-Proxy($file) {
+  Set-EnvLine $file 'DEPLEX_PROXY' $script:Proxy
+  if ($script:Domain) {
+    Set-EnvLine $file 'DEPLEX_HOST' $script:Domain
+    Set-EnvLine $file 'DEPLEX_PUBLIC_URL' "https://$($script:Domain)"
+  }
+  switch ($script:Proxy) {
+    'edge' {
+      Set-EnvLine $file 'COMPOSE_FILE' "compose.yaml${Sep}compose.edge.yaml"
+      if (-not (Get-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY' (Random-Key) }
+      if (-not (Get-EnvLine $file 'DEPLEX_EDGE_READ_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_READ_KEY' (Random-Key) }
+      Set-EnvLine $file 'DEPLEX_EDGE_EMAIL' $script:Email
+    }
+    'traefik' {
+      Set-EnvLine $file 'COMPOSE_FILE' "compose.yaml${Sep}compose.traefik.yaml"
+      Set-EnvLine $file 'DEPLEX_TRAEFIK_NETWORK' $script:TraefikNetwork
+      Set-EnvLine $file 'DEPLEX_TRAEFIK_RESOLVER' $script:TraefikResolver
+      Set-EnvLine $file 'DEPLEX_TRAEFIK_ENTRYPOINT' $script:TraefikEntrypoint
+    }
+    default { Set-EnvLine $file 'COMPOSE_FILE' 'compose.yaml' }
+  }
+}
 function Choose-Access {
   Write-Host "Before you start: Deplex holds your family's accounts and decides what children may watch."
   Write-Host 'Never forward its port to the internet. To use Deplex away from home, use a VPN or a reverse proxy'
@@ -76,6 +165,7 @@ function Choose-Access {
     $r = Ask 'Choose 1, 2 or 3' '1' '-Access home|vpn|domain'
     switch -Regex ($r) { '^(1|home)$' { $script:Access = 'home' } '^(2|vpn)$' { $script:Access = 'vpn' } '^(3|domain)$' { $script:Access = 'domain' } default { Fail 'choose 1, 2 or 3' } }
   }
+  if ($script:Access -eq 'domain') { Write-Host ''; Choose-Proxy }
   if (-not $script:Bind) { $script:Bind = if ($script:Access -eq 'domain') { '127.0.0.1' } else { '0.0.0.0' } }
   if ($script:Access -eq 'vpn' -and -not $script:VpnNetwork) {
     Write-Host 'Networks that count as home (full quality, home-only links): your VPN, and comma separated your home'
@@ -89,6 +179,12 @@ function Choose-Access {
 if ($Access -and $Access -notin 'home', 'vpn', 'domain') { Fail '-Access is home, vpn or domain' }
 if ($Bind -and $Bind -notmatch '^[0-9.]+$') { Fail '-Bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0' }
 if ($VpnNetwork -and $VpnNetwork -notmatch '^[0-9a-fA-F.:/,]+$') { Fail '-VpnNetwork is a network such as 100.64.0.0/10' }
+if ($Proxy -and $Proxy -notin 'edge', 'traefik', 'other') { Fail '-Proxy is edge, traefik or other' }
+if ($Proxy -and $Access -and $Access -ne 'domain') { Fail '-Proxy goes with -Access domain' }
+if ($Proxy) { $Access = 'domain' }
+if ($Domain -and -not (Test-Domain $Domain)) { Fail '-Domain is a name such as media.example.org' }
+if ($Email -and $Email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Fail '-Email is an address such as you@example.org (or - for none)' }
+foreach ($v in $TraefikNetwork, $TraefikResolver, $TraefikEntrypoint) { if ($v -and $v -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'Traefik names are letters, digits, . _ -' } }
 
 Write-Host 'Deplex installer'
 Write-Host ''
@@ -147,6 +243,12 @@ try {
     foreach ($l in $lines) { if ($l -like 'DEPLEX_VERSION=*') { $out += "DEPLEX_VERSION=$Tag"; $done = $true } else { $out += $l } }
     if (-not $done) { $out += "DEPLEX_VERSION=$Tag" }
     [IO.File]::WriteAllLines($EnvFile, [string[]]$out)
+    if ($Proxy) {
+      if (-not $Domain) { $Domain = Get-EnvLine $EnvFile 'DEPLEX_HOST' }
+      Choose-Proxy
+      Write-Proxy $EnvFile
+      Write-Host "Reverse proxy: $Proxy for https://$Domain"
+    }
     if ($Access -or $Bind) {
       if (-not $Access) { $Access = Get-EnvLine $EnvFile 'DEPLEX_ACCESS' }
       if (-not $Access) { $Access = 'home' }
@@ -157,6 +259,7 @@ try {
       Write-Host "Access level: $Access (listening on $Bind)"
     }
     $Access = Get-EnvLine $EnvFile 'DEPLEX_ACCESS'; $Bind = Get-EnvLine $EnvFile 'DEPLEX_BIND'
+    $Proxy = Get-EnvLine $EnvFile 'DEPLEX_PROXY'; $Domain = Get-EnvLine $EnvFile 'DEPLEX_HOST'; $TraefikNetwork = Get-EnvLine $EnvFile 'DEPLEX_TRAEFIK_NETWORK'
     $p = Get-EnvLine $EnvFile 'DEPLEX_PORT'
     $Port = if ($p) { [int]$p } else { 8080 }
   } else {
@@ -196,6 +299,7 @@ try {
     if ($ncpu -gt 0 -and $ncpu -lt 4) { $envLines += "DEPLEX_JELLYFIN_CPUS=$ncpu.0" }
     if ($env:DEPLEX_IMAGE_BASE) { $envLines += "DEPLEX_IMAGE_BASE=$($env:DEPLEX_IMAGE_BASE)" }
     [IO.File]::WriteAllLines($EnvFile, [string[]]$envLines)
+    if ($Proxy) { Write-Proxy $EnvFile }
     Write-Host "Settings written to $EnvFile"
   }
   $target = Join-Path $Dir 'compose.yaml'
@@ -203,6 +307,22 @@ try {
     Copy-Item -LiteralPath $target -Destination (Join-Path $Dir 'compose.yaml.previous') -Force
   }
   Copy-Item -LiteralPath $NewCompose -Destination $target -Force
+  # 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
+  $overlay = switch ($Proxy) { 'edge' { 'compose.edge.yaml' } 'traefik' { 'compose.traefik.yaml' } default { '' } }
+  if ($overlay) {
+    $new = Join-Path $Tmp $overlay
+    if ($Compose) {
+      $src = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Compose).Path) $overlay
+      if (-not (Test-Path -LiteralPath $src)) { Fail "no such file: $src" }
+      Copy-Item -LiteralPath $src -Destination $new
+    } else {
+      try { Fetch "$base/$overlay" $new } catch { Fail "could not download $overlay for $Version" }
+      $w = (Get-Content -LiteralPath $sums | Where-Object { $_ -match ('^\s*([0-9a-fA-F]{64})\s+\*?' + [regex]::Escape($overlay) + '\s*$') } | Select-Object -First 1)
+      if (-not $w) { Fail "$overlay is not listed in the release's SHA256SUMS (the bundled reverse proxy needs Deplex 0.8.0 or later)" }
+      if ((Sha256 $new) -ne ($w.Trim() -split '\s+')[0].ToLowerInvariant()) { Fail "$overlay does not match SHA256SUMS: the download is damaged or altered" }
+    }
+    Copy-Item -LiteralPath $new -Destination (Join-Path $Dir $overlay) -Force
+  }
 } finally {
   Remove-Item -Recurse -Force -LiteralPath $Tmp -ErrorAction SilentlyContinue
 }
@@ -222,8 +342,16 @@ try {
 Write-Host ''
 Write-Host 'Waiting for Deplex to start (up to 3 minutes)...'
 $Url = "http://localhost:$Port"
+# With your own Traefik, Deplex has no port on this computer: read its state from Docker instead.
+if ($Proxy -eq 'traefik') { $Url = "https://$Domain" }
 $token = ''; $needs = $null
 for ($i = 0; $i -lt 90; $i++) {
+  if ($Proxy -eq 'traefik') {
+    $m = (docker logs deplex 2>&1 | Out-String) | Select-String -Pattern 'Setup token: ([A-Za-z0-9_-]+)' -AllMatches
+    if ($m -and $m.Matches.Count -gt 0) { $token = $m.Matches[$m.Matches.Count - 1].Groups[1].Value; $needs = $true; break }
+    if (((docker inspect -f '{{.State.Health.Status}}' deplex 2>$null) | Out-String).Trim() -eq 'healthy') { $needs = $false; break }
+    Start-Sleep -Seconds 2; continue
+  }
   try { $st = Invoke-RestMethod -UseBasicParsing -TimeoutSec 5 "$Url/api/setup/status"; $needs = [bool]$st.needsSetup } catch { $needs = $null }
   if ($needs -eq $true) {
     $m = (docker logs deplex 2>&1 | Out-String) | Select-String -Pattern 'Setup token: ([A-Za-z0-9_-]+)' -AllMatches
@@ -255,8 +383,35 @@ if ($token) {
 Write-Host ''
 switch ($Access) {
   'domain' {
-    Write-Host "Deplex listens only on this computer (${Bind}:$Port). Point your reverse proxy at http://127.0.0.1:$Port"
-    Write-Host "and read the guide (https, CrowdSec, port forwarding, sign-in): $Guide#level-3-your-own-domain"
+    if ($Proxy -eq 'edge') {
+      Write-Host "Your address: https://$Domain    Bundled reverse proxy: Traefik (deplex-edge) and CrowdSec (deplex-crowdsec)."
+      Write-Host 'For the certificate, two things must be ready:'
+      Write-Host "  - the domain's DNS (an A record) points to your home connection's public address;"
+      Write-Host "  - your router forwards ports 80 and 443 (only those, never $Port) to this computer."
+      $wait = 120; if ($env:DEPLEX_EDGE_WAIT -match '^[0-9]+$') { $wait = [int]$env:DEPLEX_EDGE_WAIT }
+      if ($wait -gt 0) {
+        Write-Host "Checking https://$Domain (up to $wait seconds)..."
+        $okHttps = $false
+        for ($j = 0; $j * 5 -lt $wait; $j++) {
+          curl.exe -fsS -o NUL --max-time 5 --resolve "${Domain}:443:127.0.0.1" "https://$Domain/api/health" 2>$null
+          if ($LASTEXITCODE -eq 0) { $okHttps = $true; break }
+          Start-Sleep -Seconds 5
+        }
+        if ($okHttps) { Write-Host "https://$Domain works with a trusted certificate." }
+        else {
+          Write-Host "No trusted certificate yet. Let's Encrypt retries by itself; Administration -> Status shows the state."
+          Write-Host 'Most often the DNS or the port forwarding is not ready, or your connection has no public address (CGNAT).'
+        }
+      }
+      if ($Bind -eq '0.0.0.0') { Write-Host "At home Deplex also answers at http://<this computer's IP>:$Port." }
+      Write-Host "Guide: $Guide#level-3-your-own-domain"
+    } elseif ($Proxy -eq 'traefik') {
+      Write-Host "Deplex is connected to your Traefik (network $TraefikNetwork) at https://$Domain; it has no port of its own."
+      Write-Host "Guide: $Guide#traefik"
+    } else {
+      Write-Host "Deplex listens only on this computer (${Bind}:$Port). Point your reverse proxy at http://127.0.0.1:$Port"
+      Write-Host "and read the guide (https, CrowdSec, port forwarding, sign-in): $Guide#level-3-your-own-domain"
+    }
   }
   'vpn' {
     Write-Host "At home: http://<this computer's IP>:$Port    On your VPN: http://<this computer's VPN address>:$Port"
