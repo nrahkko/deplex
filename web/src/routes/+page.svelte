@@ -10,6 +10,7 @@
 	import Hero from '$lib/components/Hero.svelte';
 	import Poster from '$lib/components/Poster.svelte';
 	import Row from '$lib/components/Row.svelte';
+	import { yksityinen } from '$lib/yksityinen.svelte';
 	import Services from '$lib/components/Services.svelte';
 	import Thumb from '$lib/components/Thumb.svelte';
 	import WishNotices from '$lib/components/WishNotices.svelte';
@@ -45,7 +46,8 @@
 	// (Asetukset → Yleiset → Etusivu). Palvelut on nyt rivi muiden joukossa; jos ydin ei lähetä
 	// `services`-riviä eikä profiililla ole omaa määritystä (vanha ydin), Palvelut näytetään kuten ennen.
 	const hasServices = $derived(rows.some((r) => r.kind === 'services'));
-	const servicesFallback = $derived(!hasServices && !custom);
+	// 0.9.0: yksityisessä näkymässä ei palveluita (vain yksityiset kirjastot).
+	const servicesFallback = $derived(!hasServices && !custom && !yksityinen.paalla);
 	// beta.43.1: jos profiili on valinnut Oma lista -rivin mutta lista on tyhjä, kerrotaan miten se täyttyy.
 	const favoritesEmpty = $derived(custom && hidden.some((h) => h.row.kind === 'favorites' && h.reason === 'empty'));
 
@@ -143,7 +145,7 @@
 		</section>
 	{/if}
 	<!-- beta.59 (vaihtoehto C): etusivun muokkaus etusivulta, ei asetuksista. -->
-	{#if session.me?.profile}
+	{#if session.me?.profile && !yksityinen.paalla}
 		<p class="muokkaa"><a class="btn quiet" href="/etusivu" data-muokkaa-etusivua>{t.asetukset.etusivuMuokkaa}</a></p>
 	{/if}
 	<div class="end"></div>

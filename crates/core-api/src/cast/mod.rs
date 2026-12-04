@@ -630,6 +630,7 @@ fn claims_for(v: &Viewer, item_id: &str, cast_id: Uuid, upstream: Option<String>
         e: OffsetDateTime::now_utc().unix_timestamp() + CAST_URL_TTL_SECS.max(stream_ttl_secs()),
         u: upstream,
         c: Some(cast_id),
+        y: false,
     }
 }
 
@@ -941,6 +942,10 @@ pub async fn status(State(state): State<AppState>, v: Viewer, headers: HeaderMap
 
 /// Toisto televisiossa: elokuva tai jakso (`itemId`) tai kanava (`channelId`).
 pub async fn play(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<PlayBody>) -> AppResult<Json<Value>> {
+    // 0.9.0: yksityisen kirjaston sisältöä ei toisteta televisioon (nimi näkyisi laitteen tilassa).
+    if v.yksityinen {
+        return Err(AppError::Forbidden("yksityistä sisältöä ei voi toistaa televisiossa"));
+    }
     if id.starts_with(crate::etatoisto::HANDLE_PREFIX) {
         if b.fallback {
             return Err(AppError::BadRequest("varakanava vain Chromecastiin".into()));

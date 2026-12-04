@@ -84,6 +84,13 @@ async fn visible_for_session(state: &AppState, session_id: Uuid, item: &str) -> 
     };
     let ctx = UserCtx { user_id: user_id.clone(), token, device_id };
     let q = [("userId", user_id)];
+    // 0.9.0: avatussa yksityisessä tilassa myös yksityisten kirjastojen kuvat (ei välimuistiin: lukitus sulkee heti).
+    if let Some(y) = crate::yksityinen::muistista(state, session_id, profile_id) {
+        let qy = [("userId", y.user_id.clone())];
+        if state.jf.user(&y, Method::GET, &format!("/Items/{item}"), &qy, None).await.is_ok() {
+            return true;
+        }
+    }
     let visible = match state.jf.user(&ctx, Method::GET, &format!("/Items/{item}"), &q, None).await {
         Ok(_) => true,
         Err(JfError::NotFound) | Err(JfError::Status(_)) => false,

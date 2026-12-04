@@ -196,6 +196,16 @@ async fn kirjastot(state: &AppState, v: &Viewer) -> Vec<Kirjasto> {
 
 /// `GET /api/me/etusivu`
 pub async fn hae(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
+    // 0.9.0: yksityisessä näkymässä vain yksityiset kirjastot oletusjärjestyksessä (ei palveluita eikä pelejä).
+    if v.yksityinen {
+        let libs = kirjastot(&state, &v).await;
+        let mut rivit = oletus(&libs, false);
+        rivit.retain(|r| !matches!(r, Rivi::Services));
+        let mut out = vastaus(Some(&rivit), &libs, &v.profile, false);
+        out["custom"] = json!(false);
+        out["options"]["liveTv"] = json!(false);
+        return Ok(Json(out));
+    }
     let rivit = lue(&state.db, v.profile.id).await;
     let libs = kirjastot(&state, &v).await;
     let pelit = crate::pelit::kaytossa(&state, &v.auth, &v.profile).await;
@@ -209,6 +219,9 @@ pub struct Muutos {
 
 /// `PUT /api/me/etusivu`: koko lista järjestyksessä.
 pub async fn aseta(State(state): State<AppState>, v: Viewer, Json(b): Json<Muutos>) -> AppResult<Json<Value>> {
+    if v.yksityinen {
+        return Err(AppError::Forbidden("etusivua ei muokata yksityisessä näkymässä"));
+    }
     let p = &v.profile;
     let rivit: Vec<Rivi> = b
         .rows
@@ -238,6 +251,9 @@ pub async fn aseta(State(state): State<AppState>, v: Viewer, Json(b): Json<Muuto
 
 /// `DELETE /api/me/etusivu`: takaisin oletukseen.
 pub async fn palauta(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
+    if v.yksityinen {
+        return Err(AppError::Forbidden("etusivua ei muokata yksityisessä näkymässä"));
+    }
     let p = &v.profile;
     sqlx::query("delete from profile_home where profile_id = $1").bind(p.id).execute(&state.db).await?;
     tracing::info!(tapahtuma = "etusivu", profiili = %p.id, "etusivun rivit palautettu oletukseen");

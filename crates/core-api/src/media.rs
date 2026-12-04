@@ -51,6 +51,12 @@ pub async fn call(
     match state.jf.user(&v.jf, method.clone(), path, query, body).await {
         // Etätoiston tunniste on etätoiston oma: sitä ei uusita television istuntoon (beta.23).
         Err(JfError::Unauthorized) if v.etatoisto.is_some() => Err(AppError::Forbidden("etätoisto on päättynyt")),
+        // 0.9.0: yksityisen tilan tunniste uusitaan varjokäyttäjälle, ei tavalliselle profiilille.
+        Err(JfError::Unauthorized) if v.yksityinen => {
+            let ctx = crate::yksityinen::uusi(state, v.auth.session.id, &v.profile, Some(&v.jf.token)).await?;
+            Ok(state.jf.user(&ctx, method, path, query, body).await?)
+        }
+        Err(JfError::Status(s)) if s == reqwest::StatusCode::FORBIDDEN && v.yksityinen => Err(AppError::Forbidden("ei oikeutta kohteeseen")),
         Err(JfError::Unauthorized) => {
             // B15: uusinta vain, jos profiili on yhä istunnon aktiivinen (muuten 409 profile_changed).
             let ctx: UserCtx = uusi_jf_tunniste(state, v.auth.session.id, &v.profile, Some(&v.jf.token)).await?;
@@ -393,10 +399,14 @@ pub async fn home(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
     use crate::etusivu::Rivi;
 
     let libs = home_libraries(&state, &v).await?;
-    let maaritys = crate::etusivu::lue(&state.db, v.profile.id).await;
+    // 0.9.0: yksityisessä näkymässä oletusrivit yksityisistä kirjastoista, ei palveluita, pelejä eikä suoraa TV:tä.
+    let maaritys = if v.yksityinen { None } else { crate::etusivu::lue(&state.db, v.profile.id).await };
     let custom = maaritys.is_some();
-    let pelit_kaytossa = crate::pelit::kaytossa(&state, &v.auth, &v.profile).await;
-    let rivit = maaritys.unwrap_or_else(|| crate::etusivu::oletus(&libs, pelit_kaytossa));
+    let pelit_kaytossa = !v.yksityinen && crate::pelit::kaytossa(&state, &v.auth, &v.profile).await;
+    let mut rivit = maaritys.unwrap_or_else(|| crate::etusivu::oletus(&libs, pelit_kaytossa));
+    if v.yksityinen {
+        rivit.retain(|r| !matches!(r, Rivi::Services));
+    }
     let (vidx, vview) = state.versions.view(&state, &v).await;
 
     // Karuselli on aina ensimmäisen elokuvakirjaston uusimmat, riippumatta riveistä (beta.15).

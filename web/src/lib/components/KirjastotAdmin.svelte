@@ -3,7 +3,8 @@
 	import { onMount } from 'svelte';
 	import { api, ApiError } from '$lib/api';
 	import { tk } from '$lib/i18n/kirjastot';
-	import { login } from '$lib/session.svelte';
+	import { login, session } from '$lib/session.svelte';
+	import YksityinenPin from './YksityinenPin.svelte';
 
 	type Library = {
 		id: string;
@@ -42,6 +43,10 @@
 	let fType = $state('movies');
 	let fPaths = $state<string[]>([]);
 	let fAll = $state(false);
+	let fPrivate = $state(false);
+	let initialPrivate = false;
+	let pinSet = $state<boolean | null>(null);
+	let pinDialog = $state<YksityinenPin>();
 	let desired = $state<Record<string, boolean>>({});
 	let initial: Record<string, boolean> = {};
 	let initialAll = false;
@@ -54,6 +59,7 @@
 	async function load() {
 		try {
 			data = await api<Data>('GET', '/api/admin/kirjastot');
+			api<{ pinSet: boolean }>('GET', '/api/yksityinen').then((r) => (pinSet = r.pinSet)).catch(() => (pinSet = null));
 		} catch (e) {
 			fail(e);
 		}
@@ -84,7 +90,27 @@
 
 	/** Seuraako profiili "Kaikki jaetut kirjastot" -valintaa (ei omaa listaa). */
 	function followsAll(p: ProfileRow): boolean {
-		return p.all && p.kind !== 'child' && !p.adminOwner;
+		return !fPrivate && p.all && p.kind !== 'child' && !p.adminOwner;
+	}
+
+	/** Rivi lukittu: ylläpitäjä näkee tavallisen kirjaston aina; yksityistä ei lapselle. */
+	function rowLocked(p: ProfileRow): boolean {
+		return fPrivate ? p.kind === 'child' : p.adminOwner;
+	}
+
+	function setPrivate(on: boolean) {
+		fPrivate = on;
+		const d: Record<string, boolean> = {};
+		const t = new Set<string>();
+		for (const p of data?.profiles ?? []) {
+			if (on) {
+				// Yksityiseksi: vain oma pääprofiili, muut valitaan erikseen.
+				d[p.id] = p.id === session.me?.ownerId;
+				if (p.kind !== 'child') t.add(p.id);
+			} else d[p.id] = initial[p.id] || p.adminOwner;
+		}
+		desired = d;
+		touched = on ? t : new Set();
 	}
 
 	function open(lib: Library | null) {
@@ -98,16 +124,19 @@
 			fType = lib.type ?? 'movies';
 			fPaths = [...lib.paths];
 			fAll = lib.shared;
+			fPrivate = lib.private;
 		} else {
 			editing = 'uusi';
 			fName = '';
 			fType = 'movies';
 			fPaths = [];
 			fAll = false;
+			fPrivate = false;
 		}
 		initialAll = fAll;
+		initialPrivate = fPrivate;
 		const d: Record<string, boolean> = {};
-		for (const p of data?.profiles ?? []) d[p.id] = p.adminOwner || (lib ? p.sees.includes(lib.id) : false);
+		for (const p of data?.profiles ?? []) d[p.id] = lib?.private ? p.sees.includes(lib.id) : p.adminOwner || (lib ? p.sees.includes(lib.id) : false);
 		desired = d;
 		initial = { ...d };
 	}
@@ -132,7 +161,7 @@
 
 	/** Tilin pääprofiili (muu kuin ylläpitäjä) ei näe kirjastoa: tilin muut profiilit eivät voi nähdä sitä. */
 	function capped(p: ProfileRow): boolean {
-		if (p.kind === 'owner') return false;
+		if (fPrivate || p.kind === 'owner') return false;
 		const owner = data?.profiles.find((x) => x.account === p.account && x.kind === 'owner');
 		return !!owner && !owner.adminOwner && !desired[owner.id];
 	}
@@ -183,9 +212,14 @@
 			}
 			const profiilit: Record<string, boolean> = {};
 			for (const pid of touched) if (desired[pid] !== initial[pid]) profiilit[pid] = desired[pid];
-			const allChanged = fAll !== initialAll;
-			if (id && (allChanged || Object.keys(profiilit).length)) {
-				await api('PUT', `/api/admin/kirjastot/${encodeURIComponent(id)}/nakyvyys`, { kaikille: allChanged ? fAll : undefined, profiilit });
+			const allChanged = !fPrivate && fAll !== initialAll;
+			const privateChanged = fPrivate !== initialPrivate;
+			if (id && (allChanged || privateChanged || Object.keys(profiilit).length)) {
+				await api('PUT', `/api/admin/kirjastot/${encodeURIComponent(id)}/nakyvyys`, {
+					kaikille: allChanged ? fAll : undefined,
+					yksityinen: privateChanged ? fPrivate : undefined,
+					profiilit
+				});
 			}
 			onnotice?.(editing === 'uusi' ? tk.created : tk.saved);
 			close();
@@ -239,7 +273,7 @@
 							</span><br />
 							<span class="muted small">
 								{#if lib.source === 'env'}{tk.locked}{:else if lib.source === 'jellyfin'}{tk.external} · {/if}
-								{#if lib.source !== 'env'}{lib.shared ? tk.sharedAll : tk.sharedSome}{/if}
+								{#if lib.private}{tk.privateBadge}{:else if lib.source !== 'env'}{lib.shared ? tk.sharedAll : tk.sharedSome}{/if}
 							</span>
 						</p>
 						{#if editing !== lib.id}
@@ -264,10 +298,12 @@
 	{/if}
 </section>
 
+<YksityinenPin bind:this={pinDialog} rajapinta="/api/yksityinen" paluu="/yllapito?osio=kirjastot" ondone={() => (pinSet = true)} />
+
 {#snippet editor()}
 	{@const locked = current?.source === 'env'}
 	<form class="form" onsubmit={save} data-kirjasto-lomake>
-		<label class="field"><span>{tk.name}</span><input type="text" required maxlength="60" bind:value={fName} disabled={locked} data-kirjasto-nimi /></label>
+		<label class="field"><span>{tk.name}</span><input class="input" type="text" required maxlength="60" bind:value={fName} disabled={locked} data-kirjasto-nimi /></label>
 		<label class="field">
 			<span>{tk.type}</span>
 			<select class="input" bind:value={fType} disabled={editing !== 'uusi'} data-kirjasto-tyyppi>
@@ -329,20 +365,36 @@
 			{/if}
 		</fieldset>
 
+		{#if !locked && fType !== 'music'}
+			<label class="check"><input type="checkbox" checked={fPrivate} onchange={(e) => setPrivate(e.currentTarget.checked)} data-yksityinen-kirjasto /> {tk.private}</label>
+			{#if fPrivate}
+				<p class="muted small">{tk.privateHint}</p>
+				{#if pinSet === false}
+					<p class="notice" data-yksityinen-pin-puuttuu>{tk.privatePinMissing}
+						<button class="btn quiet" type="button" onclick={() => pinDialog?.open('aseta')}>{tk.setPrivatePin}</button></p>
+				{:else if pinSet}
+					<p class="muted small">{tk.privatePinOk}</p>
+				{/if}
+			{/if}
+		{/if}
+
 		<fieldset data-kuka-nakee>
-			<legend>{tk.whoSees}</legend>
-			{#if editing === 'uusi' || !current?.shared}<p class="muted small">{tk.whoSeesHint}</p>{/if}
-			<label class="check"><input type="checkbox" checked={fAll} onchange={(e) => setAll(e.currentTarget.checked)} data-kaikille /> {tk.allRow}</label>
+			<legend>{fPrivate ? tk.privateWho : tk.whoSees}</legend>
+			{#if !fPrivate}
+				{#if editing === 'uusi' || !current?.shared}<p class="muted small">{tk.whoSeesHint}</p>{/if}
+				<label class="check"><input type="checkbox" checked={fAll} onchange={(e) => setAll(e.currentTarget.checked)} data-kaikille /> {tk.allRow}</label>
+			{/if}
 			{#each accounts as a (a.id)}
 				<p class="account">{a.name}</p>
 				{#each a.rows as p (p.id)}
 					{@const cap = capped(p)}
-					<label class="check" class:dim={p.adminOwner || cap}>
-						<input type="checkbox" checked={!cap && desired[p.id]} disabled={p.adminOwner || cap} onchange={(e) => setProfile(p, e.currentTarget.checked)} data-nakee={p.name} />
+					{@const lukko = rowLocked(p)}
+					<label class="check" class:dim={lukko || cap}>
+						<input type="checkbox" checked={!cap && desired[p.id] && !(fPrivate && p.kind === 'child')} disabled={lukko || cap} onchange={(e) => setProfile(p, e.currentTarget.checked)} data-nakee={p.name} />
 						<span class="dot" style:background={p.color}></span>
 						{p.name}
 						<span class="muted small">
-							{#if p.adminOwner}· {tk.adminOwner}{:else if p.kind === 'owner'}· {tk.owner}{:else if p.kind === 'child'}· {tk.child}{/if}
+							{#if p.adminOwner && !fPrivate}· {tk.adminOwner}{:else if p.kind === 'owner'}· {tk.owner}{:else if p.kind === 'child'}· {tk.child}{/if}
 							{#if cap}· {tk.capped}{/if}
 						</span>
 					</label>

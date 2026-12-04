@@ -11,8 +11,49 @@
 	import type { Me } from '$lib/types';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
+	import YksityinenPin from './YksityinenPin.svelte';
+	import { get } from '$lib/api';
+	import { tk } from '$lib/i18n/kirjastot';
+	import { vaihdaYksityinen, yksityinen } from '$lib/yksityinen.svelte';
 
 	let menuOpen = $state(false);
+	// 0.9.0: yksityiset kirjastot (haetaan, kun valikko avataan).
+	type YTila = { available: boolean; pinSet: boolean; unlocked: boolean; canSetPin: boolean };
+	let ytila = $state<YTila | null>(null);
+	let ypin = $state<YksityinenPin>();
+	let yviesti = $state('');
+
+	async function haeYksityinen() {
+		if (!profile || profile.kind === 'child' || session.me?.kind === 'laite') return;
+		try {
+			ytila = await get<YTila>('/api/yksityinen');
+		} catch {
+			ytila = null;
+		}
+	}
+
+	function avaaYksityinen() {
+		yviesti = '';
+		if (!ytila) return;
+		if (ytila.unlocked) {
+			menuOpen = false;
+			vaihdaYksityinen(true);
+		} else if (ytila.pinSet) {
+			menuOpen = false;
+			ypin?.open('avaa');
+		} else if (ytila.canSetPin) {
+			menuOpen = false;
+			ypin?.open('aseta');
+		} else yviesti = tk.noPin;
+	}
+
+	async function lukitseYksityinen() {
+		try {
+			await post('/api/yksityinen/lukitse');
+		} finally {
+			vaihdaYksityinen(false);
+		}
+	}
 	let appsOpen = $state(false);
 	let scrolled = $state(false);
 	let menuEl = $state<HTMLDivElement>();
@@ -34,6 +75,12 @@
 
 	async function switchProfile() {
 		menuOpen = false;
+		if (yksityinen.paalla) {
+			// Profiilin vaihto lukitsee yksityisen tilan; sovellus ladataan tavallisena.
+			await del('/api/session/profile').catch(() => {});
+			vaihdaYksityinen(false);
+			return;
+		}
 		music.stop();
 		const me = await del<Me>('/api/session/profile');
 		catalog.reset();
@@ -70,13 +117,17 @@
 		{#each catalog.libraries as lib (lib.id)}
 			<a href={`/kirjasto/${lib.id}`} class:active={path === `/kirjasto/${lib.id}`}>{lib.name}</a>
 		{/each}
-		{#if livetv.enabled}
+		{#if livetv.enabled && !yksityinen.paalla}
 			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>
 		{/if}
 	</nav>
 	<div class="tools">
+		{#if yksityinen.paalla}
+			<span class="yksityinen" data-yksityinen-tila><Icon name="lock" />{tk.banner}
+				<button type="button" class="btn quiet" onclick={lukitseYksityinen} data-yksityinen-lukitse>{tk.lock}</button></span>
+		{/if}
 		<a class="icon-btn" href="/haku" aria-label={t.nav.search} class:active={path === '/haku'}><Icon name="search" size="1.35em" /></a>
-		{#if catalog.modules.length}
+		{#if catalog.modules.length && !yksityinen.paalla}
 			<div class="apps" bind:this={appsEl}>
 				<button
 					type="button"
@@ -121,6 +172,7 @@
 						e.stopPropagation();
 						appsOpen = false;
 						menuOpen = !menuOpen;
+						if (menuOpen) haeYksityinen();
 					}}
 				>
 					<Avatar name={profile.name} color={profile.avatarColor} image={profile.avatar} size="2.3rem" />
@@ -133,6 +185,12 @@
 						<!-- beta.59: ylläpito omana näkymänään (ylläpitäjän pääprofiili). -->
 						{#if session.me?.account.isAdmin && session.me.kind !== 'laite' && session.me.profile?.kind === 'owner'}
 							<a role="menuitem" href="/yllapito" onclick={() => (menuOpen = false)} data-valikko-yllapito><Icon name="grid" />{t.asetukset.yllapito}</a>
+						{/if}
+						{#if yksityinen.paalla}
+							<button role="menuitem" type="button" onclick={() => vaihdaYksityinen(false)} data-valikko-yksityinen-pois><Icon name="lock" />{tk.menuLeave}</button>
+						{:else if ytila?.available}
+							<button role="menuitem" type="button" onclick={avaaYksityinen} data-valikko-yksityinen><Icon name="lock" />{tk.menuPrivate}</button>
+							{#if yviesti}<p class="yviesti" role="status">{yviesti}</p>{/if}
 						{/if}
 						<button role="menuitem" type="button" onclick={switchProfile}><Icon name="user" />{t.nav.switchProfile}</button>
 						<button role="menuitem" type="button" onclick={logout}><Icon name="logout" />{t.nav.logout}</button>
@@ -154,8 +212,25 @@
 		{/if}
 	</div>
 </header>
+<YksityinenPin bind:this={ypin} rajapinta="/api/yksityinen" paluu="/" unohtui={!!ytila?.canSetPin} ondone={() => vaihdaYksityinen(true)} />
 
 <style>
+	.yksityinen {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.2rem 0.3rem 0.2rem 0.7rem;
+		border-radius: 999px;
+		background: color-mix(in oklab, var(--accent, #d9a441) 22%, transparent);
+		font-size: var(--fs-s);
+		white-space: nowrap;
+	}
+	.yviesti {
+		margin: 0;
+		padding: 0.3rem 0.9rem;
+		font-size: var(--fs-s);
+		max-width: 16rem;
+	}
 	header {
 		position: sticky;
 		top: 0;

@@ -187,6 +187,10 @@ fn paikka(state: &AppState, v: &Viewer, headers: &HeaderMap, etalaite: Option<&s
 #[allow(clippy::too_many_arguments)]
 pub fn kirjaa_toisto(state: &AppState, v: &Viewer, headers: &HeaderMap, event: &str, item_id: &str, position_ticks: Option<i64>, paused: bool, etalaite: Option<&str>) {
     let Some(tapahtuma) = Tapahtuma::parse(event) else { return };
+    // 0.9.0: yksityisten kirjastojen katselu ei näy tilastoissa (nimi ja kohde jäisivät ylläpidon näkyviin).
+    if v.yksityinen {
+        return;
+    }
     let (laite, koti, ip) = paikka(state, v, headers, etalaite);
     spawn(
         state,

@@ -46,6 +46,8 @@ pub struct Nakyvyys {
     pub yllapitajat: HashSet<Uuid>,
     /// Tilin pääprofiilin kansiot muille saman tilin profiileille (vain rajatut pääprofiilit).
     pub katot: HashMap<Uuid, Vec<String>>,
+    /// Osa 3: profiili → sille sallitut yksityiset kirjastot (`yksityinen_oikeus`).
+    pub oikeudet: HashMap<Uuid, Vec<String>>,
 }
 
 impl Nakyvyys {
@@ -146,7 +148,12 @@ pub async fn lue_kansioista(state: &AppState, folders: &[Value]) -> AppResult<Na
         sqlx::query_scalar::<_, Uuid>("select id from account where 'admin' = any(roles)").fetch_all(&state.db).await?.into_iter().collect();
     let owners: Vec<(Uuid, Vec<String>)> =
         sqlx::query_as("select account_id, allowed_libraries from profile where kind = 'owner'").fetch_all(&state.db).await?;
-    let mut n = Nakyvyys { kaikki, rajatut: rajatut(state).await, yksityiset, yllapitajat, katot: HashMap::new() };
+    let mut oikeudet: HashMap<Uuid, Vec<String>> = HashMap::new();
+    let rivit: Vec<(Uuid, String)> = sqlx::query_as("select profile_id, library_id from yksityinen_oikeus").fetch_all(&state.db).await?;
+    for (p, l) in rivit {
+        oikeudet.entry(p).or_default().push(l);
+    }
+    let mut n = Nakyvyys { kaikki, rajatut: rajatut(state).await, yksityiset, yllapitajat, katot: HashMap::new(), oikeudet };
     n.laske_katot(&owners);
     Ok(n)
 }
@@ -273,7 +280,13 @@ pub async fn lista(State(state): State<AppState>, AdminAuth(_auth): AdminAuth) -
         .await?
         .into_iter()
         .map(|(id, account, name, kind, color, list, account_name, admin)| {
-            let sees = nak.kansiot_for(&kind, account, &list).unwrap_or_else(|| nak.kaikki.clone());
+            let mut sees = nak.kansiot_for(&kind, account, &list).unwrap_or_else(|| nak.kaikki.clone());
+            if !nak.yksityiset.is_empty() {
+                sees.retain(|x| !nak.yksityiset.contains(x));
+                if kind != "child" {
+                    sees.extend(nak.oikeudet.get(&id).into_iter().flatten().filter(|x| nak.yksityiset.contains(*x)).cloned());
+                }
+            }
             json!({
                 "id": id,
                 "name": name,
@@ -434,6 +447,7 @@ pub async fn muuta(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Pa
     let uusi_id = if nimetty { id_nimella(&state.jf.virtual_folders().await?, &spec.name) } else { Some(id.clone()) };
     if let Some(uusi) = uusi_id.as_ref().filter(|u| **u != id) {
         db::replace_library(&state.db, &id, uusi).await?;
+        sqlx::query("update yksityinen_oikeus set library_id = $2 where library_id = $1").bind(&id).bind(uusi).execute(&state.db).await?;
         let mut r = rajatut(&state).await;
         if r.remove(&id) {
             r.insert(uusi.clone());
@@ -468,6 +482,7 @@ pub async fn poista(State(state): State<AppState>, AdminAuth(auth): AdminAuth, P
     list.retain(|l| !l.name.eq_ignore_ascii_case(&name));
     setup::store_library_list(&state, &list).await?;
     let profiileja = poista_profiileilta(&state, &id).await?;
+    sqlx::query("delete from yksityinen_oikeus where library_id = $1").bind(&id).execute(&state.db).await?;
     let mut r = rajatut(&state).await;
     if r.remove(&id) {
         tallenna_rajatut(&state, &r).await?;
@@ -482,6 +497,8 @@ pub async fn poista(State(state): State<AppState>, AdminAuth(auth): AdminAuth, P
 pub struct NakyvyysMuutos {
     /// Kuuluuko kirjasto "Kaikki kirjastot" -valintaan.
     kaikille: Option<bool>,
+    /// Osa 3: yksityinen kirjasto (näkyy vain yksityisellä PIN-koodilla avattuna, oikeudet erikseen).
+    yksityinen: Option<bool>,
     /// Profiilikohtaiset muutokset: tunniste → näkyykö.
     #[serde(default)]
     profiilit: HashMap<Uuid, bool>,
@@ -517,7 +534,7 @@ fn uusi_lista(kind: &str, list: &[String], lib: &str, nakyy: bool, oletus: Optio
     Some(ids)
 }
 
-/// `PUT /api/admin/kirjastot/{id}/nakyvyys`: kuka näkee kirjaston.
+/// `PUT /api/admin/kirjastot/{id}/nakyvyys`: kuka näkee kirjaston ja onko se yksityinen.
 pub async fn aseta_nakyvyys(
     State(state): State<AppState>,
     AdminAuth(auth): AdminAuth,
@@ -527,12 +544,19 @@ pub async fn aseta_nakyvyys(
     tuore(&auth)?;
     let _lukko = LUKKO.lock().await;
     let folders = state.jf.virtual_folders().await?;
-    loyda(&folders, &id)?;
+    let f = loyda(&folders, &id)?;
+    let name = f["Name"].as_str().unwrap_or_default().to_string();
     let mut nak = lue_kansioista(&state, &folders).await?;
-    if nak.yksityiset.contains(&id) && b.kaikille == Some(true) {
+    let oli_yksityinen = nak.yksityiset.contains(&id);
+    if let Some(y) = b.yksityinen.filter(|y| *y != oli_yksityinen) {
+        aseta_yksityinen(&state, &auth, f, &name, &id, y).await?;
+        nak = lue_kansioista(&state, &folders).await?;
+    }
+    let yksityinen = nak.yksityiset.contains(&id);
+    if yksityinen && b.kaikille == Some(true) {
         return Err(AppError::BadRequest("yksityistä kirjastoa ei voi lisätä kaikille".into()));
     }
-    if let Some(k) = b.kaikille {
+    if let Some(k) = b.kaikille.filter(|_| !yksityinen) {
         let muuttui = if k { nak.rajatut.remove(&id) } else { nak.rajatut.insert(id.clone()) };
         if muuttui {
             tallenna_rajatut(&state, &nak.rajatut).await?;
@@ -545,11 +569,28 @@ pub async fn aseta_nakyvyys(
         let Some((_, _, _, kind, _, list, _, admin)) = rivit.iter().find(|r| r.0 == *pid) else {
             return Err(AppError::BadRequest(format!("tuntematon profiili {pid}")));
         };
-        if *admin && kind == "owner" {
+        if yksityinen {
+            // Yksityiset oikeudet erikseen; myös ylläpitäjän pääprofiili tarvitsee oman oikeutensa.
+            if kind == "child" {
+                if *nakyy {
+                    return Err(AppError::BadRequest("yksityistä kirjastoa ei voi jakaa lapsiprofiilille".into()));
+                }
+                continue;
+            }
+            let r = if *nakyy {
+                sqlx::query("insert into yksityinen_oikeus (profile_id, library_id) values ($1, $2) on conflict do nothing")
+            } else {
+                sqlx::query("delete from yksityinen_oikeus where profile_id = $1 and library_id = $2")
+            }
+            .bind(pid)
+            .bind(&id)
+            .execute(&state.db)
+            .await?;
+            muutettu += r.rows_affected();
             continue;
         }
-        if *nakyy && kind == "child" && nak.yksityiset.contains(&id) {
-            return Err(AppError::BadRequest("yksityistä kirjastoa ei voi jakaa lapsiprofiilille".into()));
+        if *admin && kind == "owner" {
+            continue;
         }
         if let Some(uusi) = uusi_lista(kind, list, &id, *nakyy, oletus.as_deref(), &nak.kaikki) {
             aseta_lista(&state, *pid, &uusi).await?;
@@ -557,8 +598,73 @@ pub async fn aseta_nakyvyys(
         }
     }
     kirjastot_muuttuivat(&state).await;
-    db::audit(&state.db, Some(auth.account.id), None, "library_visibility", json!({ "all": b.kaikille, "profiles": muutettu })).await;
+    db::audit(
+        &state.db,
+        Some(auth.account.id),
+        None,
+        "library_visibility",
+        json!({ "all": b.kaikille, "private": b.yksityinen, "profiles": muutettu }),
+    )
+    .await;
     Ok(Json(json!({ "ok": true })))
+}
+
+/// Yksityiseksi: tavalliset valinnat pois (kirjasto ei kuulu enää kenenkään tavalliseen näkymään), kirjasto rajattujen
+/// joukkoon (jos yksityisyys myöhemmin poistetaan, se ei ilmesty kaikille) ja oikeus muutoksen tekijän pääprofiilille.
+/// Tavalliseksi: yksityiset oikeudet muuttuvat tavallisiksi valinnoiksi samoille profiileille.
+async fn aseta_yksityinen(state: &AppState, auth: &crate::auth::session::Auth, f: &Value, name: &str, id: &str, y: bool) -> AppResult<()> {
+    let mut list = setup::stored_library_list(state).await;
+    let idx = match list.iter().position(|l| l.name.eq_ignore_ascii_case(name)) {
+        Some(i) => i,
+        None => {
+            let ctype = f["CollectionType"].as_str().unwrap_or_default();
+            if !matches!(ctype, "movies" | "tvshows" | "music") {
+                return Err(AppError::BadRequest("tämän kirjaston yksityisyyttä ei voi muuttaa (tuntematon tyyppi)".into()));
+            }
+            list.push(LibraryIn { name: name.to_string(), kind: ctype.to_string(), paths: locations(f), private: false });
+            list.len() - 1
+        }
+    };
+    if lukittu(state, name) {
+        return Err(AppError::Conflict("kirjasto_lukittu"));
+    }
+    list[idx].private = y;
+    setup::store_library_list(state, &list).await?;
+    let mut r = rajatut(state).await;
+    if y {
+        poista_profiileilta(state, id).await?;
+        if r.insert(id.to_string()) {
+            tallenna_rajatut(state, &r).await?;
+        }
+        let owner: Option<Uuid> = sqlx::query_scalar("select id from profile where account_id = $1 and kind = 'owner'")
+            .bind(auth.account.id)
+            .fetch_optional(&state.db)
+            .await?;
+        if let Some(o) = owner {
+            sqlx::query("insert into yksityinen_oikeus (profile_id, library_id) values ($1, $2) on conflict do nothing")
+                .bind(o)
+                .bind(id)
+                .execute(&state.db)
+                .await?;
+        }
+    } else {
+        let saajat: Vec<Uuid> = sqlx::query_scalar("delete from yksityinen_oikeus where library_id = $1 returning profile_id")
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?;
+        let nak = lue(state).await?;
+        let oletus = nak.oletus();
+        for (pid, _, _, kind, _, plist, _, admin) in profiilit(state).await? {
+            if !saajat.contains(&pid) || (admin && kind == "owner") {
+                continue;
+            }
+            if let Some(uusi) = uusi_lista(&kind, &plist, id, true, oletus.as_deref(), &nak.kaikki) {
+                aseta_lista(state, pid, &uusi).await?;
+            }
+        }
+    }
+    tracing::info!(kirjasto = %name, yksityinen = y, "kirjaston yksityisyys muutettu");
+    Ok(())
 }
 
 #[cfg(test)]

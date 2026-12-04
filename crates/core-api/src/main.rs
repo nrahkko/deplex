@@ -57,6 +57,7 @@ mod tvpaivitys;
 mod osoite;
 mod versiot;
 mod web;
+mod yksityinen;
 
 use std::{process::ExitCode, time::Duration};
 
@@ -320,6 +321,10 @@ fn router(state: AppState) -> Router {
         .route("/ratings", get(admin::ratings))
         .route("/admin/status", get(admin::status))
         .route("/admin/scan", post(admin::scan))
+        .route("/yksityinen", get(yksityinen::tila))
+        .route("/yksityinen/avaa", post(yksityinen::avaa))
+        .route("/yksityinen/lukitse", post(yksityinen::lukitse))
+        .route("/yksityinen/pin", post(yksityinen::aseta_pin))
         .route("/admin/kirjastot", get(kirjastot::lista).post(kirjastot::luo))
         .route("/admin/kirjastot/kansiot", get(kirjastot::kansiot))
         .route("/admin/kirjastot/{id}", axum::routing::put(kirjastot::muuta).delete(kirjastot::poista))

@@ -356,6 +356,10 @@ async fn authorize(state: &AppState, claims: &StreamClaims) -> Option<UserCtx> {
         // Profiili vaihtui tai lukittui: vanhat striimiosoitteet lakkaavat toimimasta.
         return None;
     }
+    if claims.y {
+        // 0.9.0: yksityinen tila; lukitus katkaisee toiston.
+        return crate::yksityinen::muistista(state, claims.s, claims.p);
+    }
     let (Some(token), Some(device_id)) = (session.jf_token, session.jf_device_id) else {
         return None;
     };

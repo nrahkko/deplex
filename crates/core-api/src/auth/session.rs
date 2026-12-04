@@ -259,6 +259,8 @@ pub struct Viewer {
     /// beta.23: Media TV toistaa pyytäjän profiililla (`X-Media-Etatoisto`). Striimin
     /// allekirjoitus sidotaan etätoistoon, ja Jellyfin-tunnistetta ei uusita istuntoon.
     pub etatoisto: Option<Uuid>,
+    /// 0.9.0: yksityinen tila (`X-Deplex-Yksityinen: 1`): `jf` on profiilin yksityisten kirjastojen käyttäjä.
+    pub yksityinen: bool,
 }
 
 impl FromRequestParts<AppState> for Viewer {
@@ -272,8 +274,12 @@ impl FromRequestParts<AppState> for Viewer {
             return crate::etatoisto::viewer(state, auth, h, parts.uri.path());
         }
         let profile = auth.profile.clone().ok_or(AppError::ProfileRequired)?;
+        if parts.headers.get(crate::yksityinen::HEADER).is_some_and(|v| v.as_bytes() == b"1") {
+            let jf = crate::yksityinen::konteksti(state, auth.session.id, &profile).await?;
+            return Ok(Viewer { auth, profile, jf, etatoisto: None, yksityinen: true });
+        }
         let jf = jf_ctx(state, &auth.session, &profile).await?;
-        Ok(Viewer { auth, profile, jf, etatoisto: None })
+        Ok(Viewer { auth, profile, jf, etatoisto: None, yksityinen: false })
     }
 }
 
@@ -443,8 +449,9 @@ pub async fn clear_active_profile(state: &AppState, session: &Session) -> AppRes
     db::set_session_profile(&state.db, session.id, None, None, None, None).await?;
     revoke_jf_token(state, session.id, session.jf_token.clone(), session.jf_device_id.clone());
     state.cache.invalidate(session.id);
-    // beta.31: profiilivalintaan palaaminen lukitsee yksityiset kanavat.
+    // beta.31: profiilivalintaan palaaminen lukitsee yksityiset kanavat (0.9.0: ja kirjastot).
     state.omat.lukitse(session.id);
+    crate::yksityinen::unohda_istunto(state, session.id);
     Ok(())
 }
 
@@ -456,4 +463,5 @@ pub async fn end_session(state: &AppState, session_id: Uuid) {
     }
     state.cache.invalidate(session_id);
     state.omat.lukitse(session_id);
+    crate::yksityinen::unohda_istunto(state, session_id);
 }

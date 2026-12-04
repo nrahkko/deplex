@@ -469,6 +469,7 @@ pub async fn delete(State(state): State<AppState>, auth: Auth, Path(profile_id):
         state.cache.invalidate(s.id);
         revoke_jf_token(&state, s.id, s.jf_token, s.jf_device_id);
     }
+    crate::yksityinen::poista_profiililta(&state, p.id).await;
     if let Some(uid) = &p.jf_user_id {
         if let Err(e) = state.jf.delete_user(uid).await {
             tracing::warn!(virhe = %e, "Jellyfin-käyttäjän poisto epäonnistui; poistetaan profiili silti");
@@ -572,5 +573,6 @@ pub async fn sync_policies(state: &AppState) {
             Err(e) => tracing::warn!(profiili = %p.id, virhe = %e, "Jellyfin-politiikan päivitys epäonnistui"),
         }
     }
+    crate::yksityinen::synkronoi(state, &nakyvyys).await;
     tracing::info!(profiileja = profiles.len(), paivitetty = ok, "Jellyfin-käyttäjien politiikat ajan tasalla");
 }

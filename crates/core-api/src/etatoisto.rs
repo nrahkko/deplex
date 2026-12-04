@@ -466,6 +466,7 @@ pub fn viewer(state: &AppState, auth: Auth, header: &str, path: &str) -> AppResu
         profile,
         jf: s.jf.clone(),
         etatoisto: Some(s.id),
+        yksityinen: false,
     })
 }
 

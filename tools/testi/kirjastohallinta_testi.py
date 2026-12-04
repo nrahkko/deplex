@@ -226,6 +226,76 @@ def main():
     check("kirjastot ennallaan", sorted(s["folders"]) == ["Elokuvat", "Kotivideot", "Sarjat"], sorted(s["folders"]))
     check("näkyvyys säilyi", nakyy("Veli", koti) is True and nakyy("Veli", lib["Elokuvat"]) is False and nakyy("Lapsi", koti) is True)
 
+    print("11. Yksityinen kirjasto")
+    b, me = kayttaja("testi-sub-aino", "Aino Testi", ["role-admin"])
+    csrf = me["csrf"]
+    b.api("POST", "/api/session/profile", {"profileId": owner, "pin": "2468"}, csrf=csrf)
+    st, js, _ = b.api("POST", "/api/admin/kirjastot", {"name": "Salainen", "type": "movies", "paths": ["/media/aikuiset"]}, csrf=csrf)
+    sal = js["id"]
+    st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{sal}/nakyvyys", {"yksityinen": True}, csrf=csrf)
+    check("merkitty yksityiseksi", st == 200, st)
+    check("ylläpitäjän tavallinen näkymä ei näe yksityistä", nakyy("Aino", sal) is False, politiikka("Aino"))
+    check("ylläpitäjä näkee yhä tavalliset", nakyy("Aino", lib["Elokuvat"]) is True and nakyy("Aino", koti) is True, politiikka("Aino"))
+    st, data, _ = b.api("GET", "/api/admin/kirjastot")
+    sl = next(x for x in data["libraries"] if x["name"] == "Salainen")
+    aino = next(x for x in data["profiles"] if x["id"] == owner)
+    check("listassa yksityinen, oikeus muutoksen tekijälle", sl["private"] and sal in aino["sees"], (sl, aino["sees"]))
+    st, js, _ = b.api("PUT", f"/api/admin/kirjastot/{sal}/nakyvyys", {"profiilit": {lapsi["id"]: True}}, csrf=csrf)
+    check("ei lapselle", st == 400, (st, js))
+    st, js, _ = b.api("PUT", f"/api/admin/kirjastot/{sal}/nakyvyys", {"kaikille": True}, csrf=csrf)
+    check("ei kaikille", st == 400, (st, js))
+    st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{sal}/nakyvyys", {"profiilit": {aik["id"]: True}}, csrf=csrf)
+    check("oikeus aikuiselle, tavallinen näkymä ennallaan", st == 200 and nakyy("Aikuinen", sal) is False)
+
+    print("12. Yksityinen tila")
+    Y = {"X-Deplex-Yksityinen": "1"}
+    st, y, _ = b.api("GET", "/api/yksityinen")
+    check("tila: saatavilla, ei PIN-koodia, lukossa", st == 200 and y["available"] and not y["pinSet"] and not y["unlocked"] and y["libraries"] == [], y)
+    st, js, _ = b.api("GET", "/api/libraries", extra=Y)
+    check("lukossa otsake ei auta (403 yksityinen_lukittu)", st == 403 and js.get("message") == "yksityinen_lukittu", (st, js))
+    st, y, _ = b.api("POST", "/api/yksityinen/pin", {"pin": "8642"}, csrf=csrf)
+    check("PIN asetettu ja tila auki", st == 200 and y["unlocked"], (st, y))
+    st, js, _ = b.api("GET", "/api/libraries", extra=Y)
+    check("yksityisessä tilassa vain yksityinen kirjasto", st == 200 and [x["name"] for x in js["libraries"]] == ["Salainen"], (st, js))
+    st, js, _ = b.api("GET", "/api/libraries")
+    check("tavallisessa näkymässä ei yksityistä", "Salainen" not in [x["name"] for x in js["libraries"]], js)
+    varjo = [u for u in jf_state()["users"].values() if u["Name"] == "y-" + owner.replace("-", "")[:12]]
+    check("varjokäyttäjä: vain yksityinen kirjasto, piilotettu, ei suoraa TV:tä",
+          len(varjo) == 1 and varjo[0]["Policy"]["EnableAllFolders"] is False and varjo[0]["Policy"]["EnabledFolders"] == [sal]
+          and varjo[0]["Policy"]["IsHidden"] and not varjo[0]["Policy"]["EnableLiveTvAccess"], varjo and varjo[0]["Policy"])
+    st, y, _ = b.api("GET", "/api/yksityinen")
+    check("tila auki: kirjaston nimi näkyy", y["unlocked"] and [x["name"] for x in y["libraries"]] == ["Salainen"], y)
+    b.api("POST", "/api/yksityinen/lukitse", {}, csrf=csrf)
+    st, js, _ = b.api("GET", "/api/libraries", extra=Y)
+    check("lukitse sulkee", st == 403, (st, js))
+    st, js, _ = b.api("POST", "/api/yksityinen/avaa", {"pin": "0000"}, csrf=csrf)
+    check("väärä PIN", st == 403 and js.get("error") == "wrong_pin", (st, js))
+    st, js, _ = b.api("POST", "/api/yksityinen/avaa", {"pin": "8642"}, csrf=csrf)
+    check("oikea PIN avaa", st == 200 and js["unlocked"], (st, js))
+    st, js, _ = b.api("GET", "/api/libraries", extra=Y)
+    check("auki taas", st == 200 and len(js["libraries"]) == 1, (st, js))
+    b.api("POST", "/api/session/profile", {"profileId": lapsi["id"]}, csrf=csrf)
+    st, js, _ = b.api("POST", "/api/yksityinen/avaa", {"pin": "8642"}, csrf=csrf)
+    check("lapsiprofiili ei avaa", st == 403, (st, js))
+    st, y, _ = b.api("GET", "/api/yksityinen")
+    check("lapselle ei saatavilla", st == 200 and not y["available"], y)
+    b.api("POST", "/api/session/profile", {"profileId": owner, "pin": "2468"}, csrf=csrf)
+    st, js, _ = b.api("GET", "/api/libraries", extra=Y)
+    check("profiilin vaihto lukitsi", st == 403, (st, js))
+
+    print("13. Yksityisen nimi, yksityisyyden poisto ja poisto")
+    st, js, _ = b.api("PUT", f"/api/admin/kirjastot/{sal}", {"name": "Salaisempi"}, csrf=csrf)
+    sal2 = js["id"]
+    varjo = [u for u in jf_state()["users"].values() if u["Name"] == "y-" + owner.replace("-", "")[:12]]
+    check("nimen vaihto: varjokäyttäjän oikeus seurasi", st == 200 and varjo[0]["Policy"]["EnabledFolders"] == [sal2], (st, varjo[0]["Policy"]))
+    st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{sal2}/nakyvyys", {"yksityinen": False}, csrf=csrf)
+    check("tavalliseksi: oikeudet muuttuivat tavallisiksi valinnoiksi", st == 200 and nakyy("Aikuinen", sal2) is True, politiikka("Aikuinen"))
+    check("tavalliseksi: muut eivät näe", nakyy("Veli", sal2) is False)
+    varjo = [u for u in jf_state()["users"].values() if u["Name"] == "y-" + owner.replace("-", "")[:12]]
+    check("varjokäyttäjällä ei enää kirjastoja", varjo[0]["Policy"]["EnabledFolders"] == [], varjo[0]["Policy"])
+    st, _, _ = b.api("DELETE", f"/api/admin/kirjastot/{sal2}", csrf=csrf)
+    check("poisto", st == 200 and "Salaisempi" not in jf_state()["folders"])
+
     print()
     if FAILS:
         print(f"EPÄONNISTUI {len(FAILS)}: " + "; ".join(FAILS))

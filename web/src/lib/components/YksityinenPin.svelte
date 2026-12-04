@@ -15,7 +15,8 @@
 	let {
 		ondone,
 		paluu = '/tv?nakyma=omat&yksityinenpin=1',
-		unohtui = true
+		unohtui = true,
+		rajapinta = '/api/livetv/omat/yksityisyys'
 	}: {
 		/** Onnistui: vastaus (avaus: `{unlocked, until}`, muut: omien kanavien tila). */
 		ondone: (tila: Tila, vastaus: unknown) => void;
@@ -23,6 +24,8 @@
 		paluu?: string;
 		/** Näytetäänkö "Unohditko PIN-koodin?" (vain pääprofiili voi asettaa uuden). */
 		unohtui?: boolean;
+		/** 0.9.0: yksityiset kirjastot käyttävät samaa PIN-koodia omien reittiensä kautta (`/api/yksityinen`). */
+		rajapinta?: string;
 	} = $props();
 
 	let dialog = $state<HTMLDialogElement>();
@@ -96,13 +99,13 @@
 	function submit(pin: string): void {
 		error = '';
 		if (tila === 'avaa') {
-			laheta('/api/livetv/omat/yksityisyys/avaa', { pin });
+			laheta(`${rajapinta}/avaa`, { pin });
 		} else if (tila === 'poista') {
-			laheta('/api/livetv/omat/yksityisyys/pin/poista', { nykyinen: pin });
+			laheta(`${rajapinta}/pin/poista`, { nykyinen: pin });
 		} else if (vaihe === 'nykyinen') {
 			// Vaihto: nykyinen PIN tarkistetaan heti (avaus), ettei uutta syötetä turhaan kahdesti.
 			busy = true;
-			post('/api/livetv/omat/yksityisyys/avaa', { pin })
+			post(`${rajapinta}/avaa`, { pin })
 				.then(() => {
 					nykyinen = pin;
 					vaihe = 'uusi';
@@ -119,7 +122,7 @@
 		} else {
 			const body: Record<string, string> = { pin };
 			if (nykyinen) body.nykyinen = nykyinen;
-			laheta('/api/livetv/omat/yksityisyys/pin', body);
+			laheta(`${rajapinta}/pin`, body);
 		}
 	}
 </script>

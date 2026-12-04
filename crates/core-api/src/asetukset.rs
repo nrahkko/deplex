@@ -326,6 +326,10 @@ pub async fn aseta(State(state): State<AppState>, auth: Auth, Json(b): Json<Muut
             return Err(AppError::Upstream("kieliasetukset eivät tallentuneet mediamoottoriin: yritä hetken kuluttua uudelleen".into()));
         }
     }
+    // 0.9.0: samat kielet yksityisten kirjastojen käyttäjälle, jos profiililla on sellainen.
+    if kielet_muuttuivat {
+        crate::yksityinen::kielet(&state, p.id, &s).await;
+    }
     tracing::info!(tapahtuma = "soitinasetukset", profiili = %p.id, kielet = kielet_muuttuivat, "profiilin soitinasetukset tallennettu");
     Ok(Json(vastaus(&state, &p, &s).await))
 }

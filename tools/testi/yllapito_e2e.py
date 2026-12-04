@@ -123,7 +123,7 @@ def main():
         page.goto(BASE + "/yllapito")
         expect(page.locator("[data-yleiskuva]")).to_be_visible(timeout=8000)
         y = page.locator(".sivupalkki nav a").evaluate_all("els => els.map(e => e.dataset.osio)")
-        check("ylläpidon osiot", y == ["tila", "tehtavat", "sisalto", "laitteet", "tilastot"], y)
+        check("ylläpidon osiot", y == ["tila", "kirjastot", "tehtavat", "sisalto", "laitteet", "tilastot"], y)
         page.locator(".sivupalkki a[data-osio=tilastot]").click()
         page.wait_for_url("**/yllapito?osio=tilastot", timeout=5000)
         expect(page.locator("section[data-stats]")).to_be_visible(timeout=8000)

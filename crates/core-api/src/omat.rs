@@ -758,7 +758,7 @@ pub fn palvelin_sallittu(state: &AppState, palvelin: &str) -> bool {
 // ------------------------------------------------------------ yksityisyys
 
 /// Onko tilillä yksityinen PIN (eli voiko kanavia merkitä yksityisiksi ja onko hallinta lukossa).
-async fn pin_asetettu(state: &AppState, account: Uuid) -> AppResult<bool> {
+pub(crate) async fn pin_asetettu(state: &AppState, account: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar::<_, bool>("select exists (select 1 from oma_yksityisyys where account_id = $1)")
         .bind(account)
         .fetch_one(&state.db)
@@ -784,7 +784,7 @@ pub(crate) async fn vaadi_hallinta(state: &AppState, v: &Viewer) -> AppResult<()
 
 /// Tarkistaa yksityisen PIN-koodin rivilukon alla: 5 väärää yritystä lukitsee kuten profiileissa
 /// (15 min, 30 min, 1 h, … enintään vuorokausi).
-async fn tarkista_pin(state: &AppState, v: &Viewer, koodi: &str) -> AppResult<()> {
+pub(crate) async fn tarkista_pin(state: &AppState, v: &Viewer, koodi: &str) -> AppResult<()> {
     if !pin::is_valid_pin(koodi) {
         return Err(AppError::BadRequest("PIN on 4–6 numeroa".into()));
     }
@@ -843,16 +843,23 @@ pub struct PinPyynto {
 /// uudelleenkirjautumisen selaimessa (unohtunut PIN). Avaa yksityiset kanavat tällä laitteella.
 pub async fn aseta_pin(State(state): State<AppState>, v: Viewer, Json(b): Json<PinPyynto>) -> AppResult<Json<Value>> {
     vaadi_paa(&state, &v)?;
-    if !pin::is_valid_pin(&b.pin) {
+    tallenna_pin(&state, &v, &b.pin, b.nykyinen.as_deref()).await?;
+    Ok(Json(yhteenveto(&state, &v).await?))
+}
+
+/// Tilin yksityisen PIN-koodin asetus tai vaihto (0.9.0: myös yksityiset kirjastot ilman suoraa TV:tä).
+/// Vaihto vaatii nykyisen PIN-koodin tai tuoreen uudelleenkirjautumisen. Avaa yksityisen tilan tällä laitteella.
+pub(crate) async fn tallenna_pin(state: &AppState, v: &Viewer, uusi: &str, nykyinen: Option<&str>) -> AppResult<()> {
+    if !pin::is_valid_pin(uusi) {
         return Err(AppError::BadRequest("PIN on 4–6 numeroa".into()));
     }
-    let vaihto = pin_asetettu(&state, v.auth.account.id).await?;
+    let vaihto = pin_asetettu(state, v.auth.account.id).await?;
     if vaihto && !v.auth.reauth_is_fresh() {
-        let nykyinen = b.nykyinen.as_deref().ok_or(AppError::PinRequired)?;
-        tarkista_pin(&state, &v, nykyinen).await?;
+        let nykyinen = nykyinen.ok_or(AppError::PinRequired)?;
+        tarkista_pin(state, v, nykyinen).await?;
     }
     let pepper = state.cfg.pin_pepper.clone();
-    let code = b.pin.clone();
+    let code = uusi.to_string();
     let hash = tokio::task::spawn_blocking(move || pin::hash_pin(&pepper, &code)).await.map_err(|e| AppError::Internal(e.into()))??;
     sqlx::query(
         r#"insert into oma_yksityisyys (account_id, pin_hash) values ($1, $2)
@@ -865,8 +872,8 @@ pub async fn aseta_pin(State(state): State<AppState>, v: Viewer, Json(b): Json<P
     .await?;
     state.omat.avaa(v.auth.session.id, v.profile.id);
     crate::db::audit(&state.db, Some(v.auth.account.id), Some(v.profile.id), "oma_yksityinen_pin", json!({ "vaihto": vaihto })).await;
-    tracing::info!(tapahtuma = "oma_yksityinen", vaihto, "omat kanavat: yksityinen PIN asetettu");
-    Ok(Json(yhteenveto(&state, &v).await?))
+    tracing::info!(tapahtuma = "oma_yksityinen", vaihto, "yksityinen PIN asetettu");
+    Ok(())
 }
 
 #[derive(Deserialize)]

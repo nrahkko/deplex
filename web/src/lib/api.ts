@@ -1,5 +1,6 @@
 import { note, shortPath } from './diagnostics';
 import { session } from './session.svelte';
+import { vaihdaYksityinen, yksityinen } from './yksityinen.svelte';
 
 export class ApiError extends Error {
 	constructor(
@@ -20,6 +21,8 @@ export async function api<T = unknown>(
 	const headers: Record<string, string> = { Accept: 'application/json', ...(opts.headers ?? {}) };
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 	if (method !== 'GET' && session.me?.csrf) headers['X-CSRF-Token'] = session.me.csrf;
+	// 0.9.0: yksityinen tila (ei tilan omiin reitteihin: avaus ja lukitus tehdään tavallisena profiilina).
+	if (yksityinen.paalla && !path.startsWith('/api/yksityinen')) headers['X-Deplex-Yksityinen'] = '1';
 	let res: Response;
 	try {
 		res = await fetch(path, {
@@ -61,6 +64,8 @@ async function handle<T>(res: Response, method: string, path: string): Promise<T
 		if (res.status === 409 && code === 'profile_required') session.profileLost();
 		// B15 (beta.43.6): pyyntö kuului edelliselle profiilille (vaihto toisessa välilehdessä tai kesken latauksen).
 		if (res.status === 409 && code === 'profile_changed') session.refresh();
+		// 0.9.0: yksityinen tila lukittui (aika umpeen, toinen välilehti, profiilin vaihto): takaisin tavalliseen näkymään.
+		if (res.status === 403 && data?.message === 'yksityinen_lukittu' && yksityinen.paalla) vaihdaYksityinen(false);
 		throw new ApiError(res.status, code, data);
 	}
 	return data as T;
