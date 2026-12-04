@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-04
+
 ### Added
 
 - **Suggest an idea.** A new item under *Report a bug* in the profile menu: write an idea and, if you like, what
