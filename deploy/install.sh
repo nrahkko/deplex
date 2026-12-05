@@ -278,6 +278,17 @@ fi
 TAG=${VERSION#v}
 
 # 3. Settings
+# 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
+# reused with this install's new password, and Deplex would not start. Stop before writing anything.
+# Checked before the folder is made; a container from another folder gets its own message below.
+if [ ! -f "$DIR/.env" ] && ! docker inspect deplex >/dev/null 2>&1 && docker volume inspect deplex_deplex-db >/dev/null 2>&1; then
+  say "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
+  say "A new installation would find it with a new password, and Deplex would not start."
+  say "  To keep that data: run this script with the folder that has its .env file: --dir FOLDER"
+  say "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
+  say "    docker volume rm \$(docker volume ls -q --filter label=com.docker.compose.project=deplex)"
+  die "an earlier installation's data is still here; nothing was changed"
+fi
 mkdir -p "$DIR"
 ENV="$DIR/.env"
 if [ -f "$ENV" ]; then
@@ -321,16 +332,6 @@ else
     p=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c" 2>/dev/null || true)
     [ -z "$p" ] || [ "$p" = "$DIR" ] || die "a Deplex container ($c) from $p already runs here. Use that folder (--dir \"$p\"), or stop it first: docker compose --project-directory \"$p\" down"
   done
-  # 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
-  # reused with this install's new password, and Deplex would not start. Stop before writing anything.
-  if docker volume inspect deplex_deplex-db >/dev/null 2>&1; then
-    say "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
-    say "A new installation would find it with a new password, and Deplex would not start."
-    say "  To keep that data: run this script with the folder that has its .env file: --dir FOLDER"
-    say "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
-    say "    docker volume rm \$(docker volume ls -q --filter label=com.docker.compose.project=deplex)"
-    die "an earlier installation's data is still here; nothing was changed"
-  fi
   choose_access
   if [ -z "$MEDIA" ]; then
     case "$OS" in Darwin) def="$HOME/Movies" ;; *) def="" ;; esac

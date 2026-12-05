@@ -239,7 +239,7 @@ tarkista "compose liittää lisälevyt vain luku -tilassa" 'grep -q "DEPLEX_MEDI
 echo "T13. Aiemman asennuksen levyt (0.10.1)"
 rm -rf "$T/deplex"
 VANHA_LEVY=1 aja --version v9.0.0 --yes --media "$T/media"
-tarkista "ensiasennus pysähtyy ja neuvoo" '[ "$(koodi)" != 0 ] && grep -q "An earlier Deplex installation left its data" "$T/tuloste" && grep -q "com.docker.compose.project=deplex" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+tarkista "ensiasennus pysähtyy ja neuvoo" '[ "$(koodi)" != 0 ] && grep -q "An earlier Deplex installation left its data" "$T/tuloste" && grep -q "com.docker.compose.project=deplex" "$T/tuloste" && [ ! -e "$T/deplex" ]'
 aja --version v9.0.0 --yes --media "$T/media"
 tarkista "ilman vanhaa levyä asennus onnistuu" '[ "$(koodi)" = 0 ]'
 VANHA_LEVY=1 aja --version v9.1.0 --yes

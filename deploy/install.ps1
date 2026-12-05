@@ -237,6 +237,22 @@ try {
   $Tag = $Version -replace '^v', ''
 
   # 3. Settings
+  # 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
+  # reused with this install's new password, and Deplex would not start. Stop before writing anything.
+  # Checked before the folder is made; a container from another folder gets its own message below.
+  $vanha = $false
+  if (-not (Test-Path -LiteralPath (Join-Path $Dir '.env'))) {
+    docker inspect deplex *> $null; $kontti = ($LASTEXITCODE -eq 0)
+    docker volume inspect deplex_deplex-db *> $null; $vanha = (-not $kontti) -and ($LASTEXITCODE -eq 0)
+  }
+  if ($vanha) {
+    Write-Host "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
+    Write-Host "A new installation would find it with a new password, and Deplex would not start."
+    Write-Host "  To keep that data: run this script with the folder that has its .env file: -Dir FOLDER"
+    Write-Host "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
+    Write-Host "    docker volume ls -q --filter label=com.docker.compose.project=deplex | ForEach-Object { docker volume rm `$_ }"
+    Fail "an earlier installation's data is still here; nothing was changed"
+  }
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
   $Dir = (Resolve-Path -LiteralPath $Dir).Path
   $EnvFile = Join-Path $Dir '.env'
@@ -284,17 +300,6 @@ try {
       if ($LASTEXITCODE -eq 0 -and $wd -and ($wd.Trim() -ne $Dir)) {
         Fail "a Deplex container ($c) from $($wd.Trim()) already runs here. Use that folder (-Dir), or stop it first: docker compose --project-directory `"$($wd.Trim())`" down"
       }
-    }
-    # 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
-    # reused with this install's new password, and Deplex would not start. Stop before writing anything.
-    docker volume inspect deplex_deplex-db *> $null
-    if ($LASTEXITCODE -eq 0) {
-      Write-Host "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
-      Write-Host "A new installation would find it with a new password, and Deplex would not start."
-      Write-Host "  To keep that data: run this script with the folder that has its .env file: -Dir FOLDER"
-      Write-Host "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
-      Write-Host "    docker volume ls -q --filter label=com.docker.compose.project=deplex | ForEach-Object { docker volume rm `$_ }"
-      Fail "an earlier installation's data is still here; nothing was changed"
     }
     Choose-Access
     if (-not $Media) { $Media = Ask 'Your media folder (with subfolders such as movies, shows, music)' '' '-Media PATH' }
