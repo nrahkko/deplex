@@ -27,6 +27,7 @@ Found in a clean installation test on a new computer (5 December 2026):
 - Children's profiles no longer list home videos libraries (they have no age rating, so a child sees nothing in
   them); the profile editor does not offer them for children.
 - The examples under Radarr, Seerr and RomM show their own addresses, not Sonarr's.
+- The warning never to forward Deplex's port shows the port in use, not always 8080.
 - "1 elokuva", "1 film", "1 kirjasto": singular forms.
 - The setup token step says the installer printed the token and copied it to the clipboard.
 - The idea forwarding marker says *Opened on GitHub*, since Deplex cannot know whether the issue was submitted.

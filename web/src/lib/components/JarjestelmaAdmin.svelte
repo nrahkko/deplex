@@ -172,7 +172,7 @@
 					<input type="url" required bind:value={osoite} aria-label={ts.adm.address} />
 					<button class="btn" type="submit" disabled={busy === 'osoite'}>{ts.adm.save}</button>
 				</form>
-				<p class="muted small">{ts.ob.accessWarn} <a href={ts.ob.accessGuideUrl} target="_blank" rel="noopener">{ts.ob.accessGuide} ↗</a></p>
+				<p class="muted small">{ts.ob.accessWarn(location.port || '8080')} <a href={ts.ob.accessGuideUrl} target="_blank" rel="noopener">{ts.ob.accessGuide} ↗</a></p>
 			{/if}
 			{@render tila('osoite')}
 		</article>

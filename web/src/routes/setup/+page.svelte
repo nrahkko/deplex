@@ -530,7 +530,7 @@
 					<div class="icon" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
 					<h1>{ts.ob.addrTitle}</h1>
 					<p class="lead">{ts.ob.addrLead}</p>
-					<p class="varoitus" role="note" data-varoitus>{ts.ob.accessWarn}</p>
+					<p class="varoitus" role="note" data-varoitus>{ts.ob.accessWarn(location.port || '8080')}</p>
 					<h2 class="sub">{ts.ob.accessTitle}</h2>
 					<div class="tasot" role="radiogroup" aria-label={ts.ob.accessTitle}>
 						{#each TASOT as t (t)}

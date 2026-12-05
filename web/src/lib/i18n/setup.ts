@@ -81,7 +81,7 @@ const en = {
 			{ t: 'Ports', d: 'Forward only 443 (and 80 for the certificate) from the router, and only to the proxy. Never forward 8080 directly to Deplex.' },
 			{ t: 'Sign-in', d: 'Two-factor sign-in for every account. Single sign-on (Authentik, Pocket ID) is recommended through OpenID Connect in Deplex, not as forward-auth in front of it: the TV and phone apps cannot pass a sign-in page.' }
 		],
-		accessWarn: 'Never forward Deplex’s port (8080) from your router to the internet. Deplex holds your family’s accounts and decides what children may watch; an open port is found by automated scanners within hours.',
+		accessWarn: (port: string) => `Never forward Deplex’s port (${port}) from your router to the internet. Deplex holds your family’s accounts and decides what children may watch; an open port is found by automated scanners within hours.`,
 		accessTitle: 'How will you use Deplex?',
 		accessFromInstaller: 'The installer set this level (DEPLEX_ACCESS). Choosing another level here only changes the guidance; to change which address Deplex listens on, run the installer again with --access.',
 		access: {
@@ -427,7 +427,7 @@ const fi: SetupDict = {
 			{ t: 'Portit', d: 'Ohjaa reitittimestä vain 443 (ja varmenteelle 80), ja vain välityspalvelimelle. Älä koskaan ohjaa porttia 8080 suoraan Deplexiin.' },
 			{ t: 'Kirjautuminen', d: 'Kaksivaiheinen kirjautuminen kaikille tileille. Kertakirjautuminen (Authentik, Pocket ID) kannattaa ottaa Deplexin OpenID Connectin kautta, ei forward-authina sen eteen: TV- ja puhelinsovellukset eivät pääse kirjautumissivun läpi.' }
 		],
-		accessWarn: 'Älä koskaan ohjaa Deplexin porttia (8080) reitittimestä internetiin. Deplexissä ovat perheesi tilit ja lasten katselurajat; avoimen portin automaattiset haravat löytävät tunneissa.',
+		accessWarn: (port: string) => `Älä koskaan ohjaa Deplexin porttia (${port}) reitittimestä internetiin. Deplexissä ovat perheesi tilit ja lasten katselurajat; avoimen portin automaattiset haravat löytävät tunneissa.`,
 		accessTitle: 'Miten käytät Deplexiä?',
 		accessFromInstaller: 'Asentaja asetti tämän tason (DEPLEX_ACCESS). Toinen valinta tässä vaihtaa vain ohjeen; jos haluat vaihtaa osoitteen, jota Deplex kuuntelee, aja asentaja uudelleen valinnalla --access.',
 		access: {
