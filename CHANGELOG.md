@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.10.1] — 2026-12-05
+
 ### Fixed
 
 Found in a clean installation test on a new computer (5 December 2026):
