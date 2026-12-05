@@ -57,7 +57,7 @@
 </script>
 
 <Vaalea kieli>
-	<main class="sivu">
+	<div class="sivu">
 		<div class="pino" in:fly={{ y: 12, duration: 380, easing: cubicOut }}>
 			{#if notFound || (info && !info.valid)}
 				<div class="icon" aria-hidden="true">
@@ -85,7 +85,7 @@
 				{#if info.httpWarning}<p class="hint">{ts.login.httpWarning}</p>{/if}
 			{/if}
 		</div>
-	</main>
+	</div>
 </Vaalea>
 
 <style>

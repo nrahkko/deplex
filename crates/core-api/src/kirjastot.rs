@@ -185,6 +185,16 @@ fn lukittu(state: &AppState, name: &str) -> bool {
     state.cfg.jellyfin_libraries.iter().any(|l| l.name.eq_ignore_ascii_case(name))
 }
 
+/// Suoran TV:n tallenteiden kansio (Jellyfin tekee sen itse). Deplex hoitaa sen: ei muokata eikä poisteta käsin.
+fn tallenteet(state: &AppState, f: &Value) -> bool {
+    tallennekansio(state.cfg.livetv.recording_path.as_deref(), &locations(f))
+}
+
+fn tallennekansio(recording_path: Option<&str>, l: &[String]) -> bool {
+    let rp = recording_path.map(trim).filter(|r| !r.is_empty()).unwrap_or("/recordings");
+    !l.is_empty() && l.iter().all(|x| x == rp || x.starts_with(&format!("{rp}/")))
+}
+
 fn tuore(auth: &crate::auth::session::Auth) -> AppResult<()> {
     if auth.auth_is_fresh() { Ok(()) } else { Err(AppError::ReauthRequired) }
 }
@@ -267,6 +277,8 @@ pub async fn lista(State(state): State<AppState>, AdminAuth(_auth): AdminAuth) -
             let tallennettu = stored.iter().find(|l| l.name.eq_ignore_ascii_case(name));
             let source = if lukittu(&state, name) {
                 "env"
+            } else if tallenteet(&state, f) {
+                "recordings"
             } else if tallennettu.is_some() {
                 "deplex"
             } else {
@@ -399,7 +411,7 @@ pub async fn muuta(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Pa
     let folders = state.jf.virtual_folders().await?;
     let f = loyda(&folders, &id)?;
     let name = f["Name"].as_str().unwrap_or_default().to_string();
-    if lukittu(&state, &name) {
+    if lukittu(&state, &name) || tallenteet(&state, f) {
         return Err(AppError::Conflict("kirjasto_lukittu"));
     }
     let mut list = setup::stored_library_list(&state).await;
@@ -490,8 +502,9 @@ pub async fn poista(State(state): State<AppState>, AdminAuth(auth): AdminAuth, P
     tuore(&auth)?;
     let _lukko = LUKKO.lock().await;
     let folders = state.jf.virtual_folders().await?;
-    let name = loyda(&folders, &id)?["Name"].as_str().unwrap_or_default().to_string();
-    if lukittu(&state, &name) {
+    let f = loyda(&folders, &id)?;
+    let name = f["Name"].as_str().unwrap_or_default().to_string();
+    if lukittu(&state, &name) || tallenteet(&state, f) {
         return Err(AppError::Conflict("kirjasto_lukittu"));
     }
     state.jf.delete_library(&name).await?;
@@ -642,7 +655,7 @@ async fn aseta_yksityinen(state: &AppState, auth: &crate::auth::session::Auth, f
             list.len() - 1
         }
     };
-    if lukittu(state, name) {
+    if lukittu(state, name) || tallenteet(state, f) {
         return Err(AppError::Conflict("kirjasto_lukittu"));
     }
     list[idx].private = y;
@@ -687,6 +700,16 @@ async fn aseta_yksityinen(state: &AppState, auth: &crate::auth::session::Auth, f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tallenteiden_kansio() {
+        // Puhdas asennustesti 5.12.2026: Jellyfinin "Recordings" näkyi poistettavana kirjastona.
+        assert!(tallennekansio(None, &["/recordings".to_string()]));
+        assert!(tallennekansio(Some("/tallenteet"), &["/tallenteet/sarjat".to_string()]));
+        assert!(!tallennekansio(None, &["/recordings2".to_string()]));
+        assert!(!tallennekansio(None, &["/recordings".to_string(), "/media/elokuvat".to_string()]));
+        assert!(!tallennekansio(None, &[]));
+    }
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()

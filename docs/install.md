@@ -243,12 +243,18 @@ deplex-….dump`, start `deplex`. Then test one login, one profile PIN and one p
 Remove the stack. Docker keeps the volumes until you delete them (`docker volume ls | grep deplex`). Your media
 folder is never written to.
 
+**Installing again from scratch** on the same computer: the old volumes would be found with the new installation's
+new database password, so the installer stops and tells you (0.10.1). Either run it with the old folder
+(`--dir`, the one with the `.env` file) to keep the data, or delete the old data for good first:
+`docker volume rm $(docker volume ls -q --filter label=com.docker.compose.project=deplex)`.
+
 ## Troubleshooting
 
 | Symptom | Check |
 |---|---|
 | The stack does not start: "set DEPLEX_MEDIA_PATH" or similar | A required variable is missing. |
 | `deplex` restarts in a loop | `docker logs deplex`. A configuration error names the variable. |
+| Log says `password authentication failed for user "deplex"` | The database volume is from an earlier installation. See *Installing again from scratch* above. |
 | Setup token not found | `docker logs deplex 2>&1 \| grep -i token`. The token is only printed while setup is pending. |
 | "Engine" step waits | `docker logs deplex-jellyfin`. The first start can take a minute. |
 | Libraries are empty | Is `DEPLEX_MEDIA_PATH` the folder that contains the subfolders? Inside Jellyfin it is `/media`. |

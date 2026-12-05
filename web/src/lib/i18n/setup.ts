@@ -41,7 +41,7 @@ const en = {
 		tvLocked: 'Channel sources are set in the server\'s configuration.',
 		tvRestarting: 'Turning on live TV…',
 		svcUrl: 'Address the server can reach',
-		svcUrlHint: 'e.g. http://sonarr:8989 in the same Docker network, or http://192.168.1.10:8989',
+		svcUrlHint: (example: string) => `e.g. ${example} in the same Docker network, or http://192.168.1.10:${example.split(':').pop()}`,
 		svcPublic: 'Address for your browser (optional)',
 		svcKey: 'API key',
 		svcKeyHint: 'Sonarr/Radarr: Settings → General → API Key. Seerr: Settings → General → API Key.',
@@ -69,6 +69,10 @@ const en = {
 		addrSave: 'Save address',
 		addrLocked: 'The address is set in the stack (DEPLEX_PUBLIC_URL).',
 		addrIpNote: 'An IP address and port work inside your home network without anything else.',
+		addrLocalhostWarn: (lan: string | null) =>
+			lan
+				? `This address works only on this computer: TVs and phones cannot reach it. Use this computer's address in your home network, ${lan}.`
+				: "This address works only on this computer: TVs and phones cannot reach it. Use this computer's address in your home network, for example http://192.168.1.20:8080 (System settings → Network shows it).",
 		addrDomainTitle: 'Using a domain name',
 		addrDomain: [
 			{ t: 'Name', d: 'Point the name (A/AAAA record) at your home connection or at the reverse proxy. A dynamic address needs a DDNS service.' },
@@ -269,7 +273,7 @@ const en = {
 		welcome: {
 			intro: 'Deplex is a family media server that keeps your films, shows, music, accounts and watch history at home. Jellyfin runs underneath as the engine; Deplex adds accounts, profiles, PIN codes and the family-friendly interface.',
 			token: 'Setup token',
-			tokenHint: 'Find it in the container log (Portainer → deplex → Logs, line "Setup token:") or in the file /data/secrets/setup-token. This makes sure nobody else can claim this server before you.',
+			tokenHint: 'The installer printed it at the end and copied it to your clipboard. You also find it in the container log (Portainer → deplex → Logs, line "Setup token:") or in the file /data/secrets/setup-token. This makes sure nobody else can claim this server before you.',
 			language: 'Language',
 			httpWarning: 'The address is plain http. That is fine on a home network; for access from outside, the address step at the end explains domains, certificates and reverse proxies.',
 			invalid: 'The token is wrong. Copy it again from the log.'
@@ -299,7 +303,10 @@ const en = {
 			none: 'No folders found. Check that DEPLEX_MEDIA_PATH points to the folder that holds your media, then restart the stack.',
 			notMounted: 'The media folder is not mounted. Set DEPLEX_MEDIA_PATH in the stack and redeploy.',
 			type: 'Type',
-			types: { movies: 'Films', tvshows: 'Series', music: 'Music' },
+			types: { movies: 'Films', tvshows: 'Series', music: 'Music', homevideos: 'Home videos' },
+			homevideosHint: 'Home videos look nothing up on the internet: titles come from the file names. Children\'s profiles do not see them.',
+			extraDisk: (name: string, n: number) => `${name} (extra disk ${n})`,
+			duplicate: (name: string) => `Two libraries are named “${name}”. Give one of them another name.`,
 			name: 'Library name',
 			files: (n: number, d: number) => `${n} files, ${d} folders`,
 			firstScan: 'The first scan is the heaviest moment for the server: metadata and images are fetched for every item. It runs in the background.'
@@ -323,7 +330,7 @@ const en = {
 			db: 'Database',
 			admin: 'Administrator account',
 			jellyfin: 'Media engine',
-			libraries: (n: number) => `${n} libraries`,
+			libraries: (n: number) => (n === 1 ? '1 library' : `${n} libraries`),
 			https: 'Secure connection (https)',
 			ok: 'ok',
 			pending: 'starting',
@@ -380,7 +387,7 @@ const fi: SetupDict = {
 		tvLocked: 'Kanavalähteet on asetettu palvelimen asetuksissa.',
 		tvRestarting: 'Otetaan suora TV käyttöön…',
 		svcUrl: 'Osoite, josta palvelin tavoittaa palvelun',
-		svcUrlHint: 'esim. http://sonarr:8989 samassa Docker-verkossa tai http://192.168.1.10:8989',
+		svcUrlHint: (example: string) => `esim. ${example} samassa Docker-verkossa tai http://192.168.1.10:${example.split(':').pop()}`,
 		svcPublic: 'Selaimen osoite (valinnainen)',
 		svcKey: 'API-avain',
 		svcKeyHint: 'Sonarr/Radarr: Settings → General → API Key. Seerr: Settings → General → API Key.',
@@ -408,6 +415,10 @@ const fi: SetupDict = {
 		addrSave: 'Tallenna osoite',
 		addrLocked: 'Osoite on asetettu pinon muuttujissa (DEPLEX_PUBLIC_URL).',
 		addrIpNote: 'IP-osoite ja portti toimivat kotiverkossa ilman muuta.',
+		addrLocalhostWarn: (lan: string | null) =>
+			lan
+				? `Tämä osoite toimii vain tällä koneella: televisiot ja puhelimet eivät tavoita sitä. Käytä koneen kotiverkko-osoitetta ${lan}.`
+				: 'Tämä osoite toimii vain tällä koneella: televisiot ja puhelimet eivät tavoita sitä. Käytä koneen kotiverkko-osoitetta, esimerkiksi http://192.168.1.20:8080 (näkyy koneen verkkoasetuksista).',
 		addrDomainTitle: 'Oma verkkotunnus',
 		addrDomain: [
 			{ t: 'Nimi', d: 'Osoita nimi (A/AAAA-tietue) kotiliittymääsi tai välityspalvelimeen. Vaihtuva osoite tarvitsee DDNS-palvelun.' },
@@ -608,7 +619,7 @@ const fi: SetupDict = {
 		welcome: {
 			intro: 'Deplex on perheen mediapalvelin, jossa elokuvat, sarjat, musiikki, tunnukset ja katseluhistoria pysyvät kotona. Moottorina on Jellyfin; Deplex tuo tilit, profiilit, PIN-koodit ja perheelle sopivan käyttöliittymän.',
 			token: 'Asennustunniste',
-			tokenHint: 'Löydät sen kontin lokista (Portainer → deplex → Logs, rivi "Setup token:") tai tiedostosta /data/secrets/setup-token. Näin kukaan muu ei voi ottaa palvelinta haltuunsa ennen sinua.',
+			tokenHint: 'Asennusohjelma tulosti sen lopuksi ja kopioi leikepöydälle. Löydät sen myös kontin lokista (Portainer → deplex → Logs, rivi "Setup token:") tai tiedostosta /data/secrets/setup-token. Näin kukaan muu ei voi ottaa palvelinta haltuunsa ennen sinua.',
 			language: 'Kieli',
 			httpWarning: 'Osoite on salaamaton http. Kotiverkossa se riittää; ulkopuolista käyttöä varten velhon lopun osoitevaihe kertoo verkkotunnuksista, varmenteista ja välityspalvelimista.',
 			invalid: 'Tunniste on väärä. Kopioi se uudelleen lokista.'
@@ -638,7 +649,10 @@ const fi: SetupDict = {
 			none: 'Kansioita ei löytynyt. Tarkista, että DEPLEX_MEDIA_PATH osoittaa kansioon, jossa media on, ja käynnistä stack uudelleen.',
 			notMounted: 'Mediakansiota ei ole liitetty. Aseta DEPLEX_MEDIA_PATH stackiin ja ota se uudelleen käyttöön.',
 			type: 'Tyyppi',
-			types: { movies: 'Elokuvat', tvshows: 'Sarjat', music: 'Musiikki' },
+			types: { movies: 'Elokuvat', tvshows: 'Sarjat', music: 'Musiikki', homevideos: 'Kotivideot' },
+			homevideosHint: 'Kotivideoille ei haeta mitään internetistä: nimet tulevat tiedostonimistä. Lapsiprofiilit eivät näe niitä.',
+			extraDisk: (name: string, n: number) => `${name} (lisälevy ${n})`,
+			duplicate: (name: string) => `Kahdella kirjastolla on sama nimi ”${name}”. Anna toiselle eri nimi.`,
 			name: 'Kirjaston nimi',
 			files: (n: number, d: number) => `${n} tiedostoa, ${d} kansiota`,
 			firstScan: 'Ensimmäinen skannaus on palvelimen raskain hetki: jokaiselle kohteelle haetaan metatiedot ja kuvat. Se tehdään taustalla.'
@@ -662,7 +676,7 @@ const fi: SetupDict = {
 			db: 'Tietokanta',
 			admin: 'Pääkäyttäjän tili',
 			jellyfin: 'Mediamoottori',
-			libraries: (n: number) => `${n} kirjastoa`,
+			libraries: (n: number) => (n === 1 ? '1 kirjasto' : `${n} kirjastoa`),
 			https: 'Suojattu yhteys (https)',
 			ok: 'ok',
 			pending: 'käynnistyy',

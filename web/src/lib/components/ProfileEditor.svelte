@@ -108,7 +108,13 @@
 			kind: profile ? undefined : kind,
 			avatarColor: color,
 			maxRating: isOwner ? null : rating === '' ? null : rating,
-			allowedLibraries: isOwner || allLibraries ? [] : selected.length || kind === 'child' ? selected : ['none'],
+			allowedLibraries: isOwner || allLibraries
+				? []
+				: kind === 'child'
+					? selected.filter((id) => libraries.find((l) => l.id === id)?.type !== 'homevideos')
+					: selected.length
+						? selected
+						: ['none'],
 			// Tallennetaan vain poikkeama oletuksesta: lapselle sallittu tai aikuiselta pois.
 			liveTv: isOwner ? null : kind === 'child' ? (liveTv ? true : null) : liveTv ? null : false,
 			...(kind === 'child' && session.games ? { games } : {})
@@ -201,7 +207,7 @@
 							<span>{t.settings.allLibraries}</span>
 						</label>
 					{/if}
-					{#each libraries as lib (lib.id)}
+					{#each libraries.filter((l) => kind !== 'child' || l.type !== 'homevideos') as lib (lib.id)}
 						<label class="choice" class:dim={allLibraries}>
 							<input
 								type="checkbox"

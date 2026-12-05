@@ -607,7 +607,7 @@
 		{/if}
 	</aside>
 
-	<main class="sisalto">
+	<div class="sisalto">
 		{#if odotetaan}
 			<p class="muted">{t.app.loading}</p>
 		{:else if alue === 'yllapito' && !me?.account.isAdmin}
@@ -1016,7 +1016,7 @@
 				<StatsAdmin />
 			{/if}
 		{/if}
-	</main>
+	</div>
 </div>
 
 <p class="toast" class:shown={!!notice} role="status" aria-live="polite">{notice}</p>

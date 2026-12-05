@@ -113,6 +113,17 @@ public_ip() {
   done
 }
 
+# 0.10.1: this computer's address in the home network (a private IPv4 address), for the setup wizard and the
+# messages below. Finding the route does not send anything.
+lan_ip() {
+  a=""
+  case "$OS" in
+    Darwin) for i in en0 en1 en2 en3; do a=$(ipconfig getifaddr "$i" 2>/dev/null || true); [ -z "$a" ] || break; done ;;
+    *) command -v ip >/dev/null 2>&1 && a=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}') ;;
+  esac
+  case "$a" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) echo "$a" ;; esac
+}
+
 set_env() {
   awk -v k="$1" -v v="$2" 'BEGIN{d=0} index($0, k "=")==1 {print k "=" v; d=1; next} {print} END{if(!d) print k "=" v}' "$ENV" > "$TMP/env"
   cat "$TMP/env" > "$ENV"
@@ -310,6 +321,16 @@ else
     p=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c" 2>/dev/null || true)
     [ -z "$p" ] || [ "$p" = "$DIR" ] || die "a Deplex container ($c) from $p already runs here. Use that folder (--dir \"$p\"), or stop it first: docker compose --project-directory \"$p\" down"
   done
+  # 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
+  # reused with this install's new password, and Deplex would not start. Stop before writing anything.
+  if docker volume inspect deplex_deplex-db >/dev/null 2>&1; then
+    say "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
+    say "A new installation would find it with a new password, and Deplex would not start."
+    say "  To keep that data: run this script with the folder that has its .env file: --dir FOLDER"
+    say "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
+    say "    docker volume rm \$(docker volume ls -q --filter label=com.docker.compose.project=deplex)"
+    die "an earlier installation's data is still here; nothing was changed"
+  fi
   choose_access
   if [ -z "$MEDIA" ]; then
     case "$OS" in Darwin) def="$HOME/Movies" ;; *) def="" ;; esac
@@ -353,6 +374,12 @@ else
   umask 022
   say "Settings written to $ENV"
 fi
+# 0.10.1: the home network address for the wizard (not with level 3: the address there is the domain).
+LAN=""
+if [ "$ACCESS" != domain ]; then LAN=$(lan_ip); fi
+if [ -n "$LAN" ]; then set_env DEPLEX_LAN_URL "http://$LAN:$PORT"; elif grep -q '^DEPLEX_LAN_URL=' "$ENV"; then set_env DEPLEX_LAN_URL ""; fi
+PLACE="<this computer's IP>"
+HOMEURL="http://${LAN:-$PLACE}:$PORT"
 # 0.9.0: extra media folders or disks → DEPLEX_MEDIA_PATH_2…4 (the first free place; one already there is kept).
 add_extras() {
   main=$(sed -n 's/^DEPLEX_MEDIA_PATH=//p' "$ENV")
@@ -491,10 +518,10 @@ case "$ACCESS:$PROXY" in
     say "Deplex listens only on this computer ($BIND:$PORT). Point your reverse proxy at http://127.0.0.1:$PORT"
     say "and read the guide (https, CrowdSec, port forwarding, sign-in): $GUIDE#level-3-your-own-domain" ;;
   vpn:*)
-    say "At home: http://<this computer's IP>:$PORT    On your VPN: http://<this computer's VPN address>:$PORT"
+    say "At home: $HOMEURL    On your VPN: http://<this computer's VPN address>:$PORT"
     say "VPN guide: $GUIDE#level-2-vpn" ;;
   *)
-    say "Other devices at home: http://<this computer's IP>:$PORT"
+    say "Other devices at home: $HOMEURL"
     say "Never forward port $PORT to the internet. Away from home: $GUIDE" ;;
 esac
 say "Folder: $DIR    Update later: run this script again.    Stop: cd \"$DIR\" && docker compose stop"

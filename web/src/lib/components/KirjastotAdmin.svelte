@@ -11,7 +11,7 @@
 		name: string;
 		type: string | null;
 		paths: string[];
-		source: 'env' | 'deplex' | 'jellyfin';
+		source: 'env' | 'deplex' | 'jellyfin' | 'recordings';
 		shared: boolean;
 		private: boolean;
 		refreshStatus: string | null;
@@ -272,11 +272,11 @@
 								{#if lib.refreshStatus === 'Active'} · {tk.scanning}{/if}
 							</span><br />
 							<span class="muted small">
-								{#if lib.source === 'env'}{tk.locked}{:else if lib.source === 'jellyfin'}{tk.external} · {/if}
-								{#if lib.private}{tk.privateBadge}{:else if lib.source !== 'env'}{lib.shared ? tk.sharedAll : tk.sharedSome}{/if}
+								{#if lib.source === 'env'}{tk.locked}{:else if lib.source === 'recordings'}{tk.recordings}{:else if lib.source === 'jellyfin'}{tk.external} · {/if}
+								{#if lib.private}{tk.privateBadge}{:else if lib.source !== 'env' && lib.source !== 'recordings'}{lib.shared ? tk.sharedAll : tk.sharedSome}{/if}
 							</span>
 						</p>
-						{#if editing !== lib.id}
+						{#if editing !== lib.id && lib.source !== 'recordings'}
 							<div class="row">
 								<button class="btn quiet" type="button" disabled={busy} onclick={() => open(lib)} data-muokkaa-kirjasto>{tk.edit}</button>
 								{#if lib.source !== 'env'}

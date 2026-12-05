@@ -5,6 +5,35 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Fixed
+
+Found in a clean installation test on a new computer (5 December 2026):
+
+- **Installing again on the same computer** no longer leaves Deplex failing to start. The old database would be
+  found with the new installation's new password; the installer now stops before changing anything and tells you
+  how to keep the old data (`--dir` with the old folder) or delete it. Same in `install.ps1`.
+- **Home videos in the setup wizard.** The wizard offers the *Home videos* type and picks it for folders named like
+  `kotivideot` or `home videos`. Before, such a folder became a series library, and own videos were matched to
+  unrelated titles on the internet. The type guess also looks one folder deeper (season folders → series, files →
+  films).
+- **Two libraries with the same name** (the same folder name on the main media folder and an extra disk) no longer
+  end up as an unrecognised "Films2": the wizard names the extra disk's library "Films (extra disk 2)", and the
+  server refuses two libraries with the same name.
+- **The live TV recordings folder** is shown as locked in *Administration → Libraries*, no longer as a library you
+  could edit or delete.
+- **The server address in the wizard** no longer stays `localhost`, which TVs and phones cannot reach: the installer
+  passes this computer's home network address (`DEPLEX_LAN_URL`), the wizard suggests it and warns if the address
+  would only work on this computer. The installer's last lines show the real address.
+- Children's profiles no longer list home videos libraries (they have no age rating, so a child sees nothing in
+  them); the profile editor does not offer them for children.
+- The examples under Radarr, Seerr and RomM show their own addresses, not Sonarr's.
+- "1 elokuva", "1 film", "1 kirjasto": singular forms.
+- The setup token step says the installer printed the token and copied it to the clipboard.
+- The idea forwarding marker says *Opened on GitHub*, since Deplex cannot know whether the issue was submitted.
+- Texts about live TV fallbacks and kiosk tuners no longer mention one Finnish broadcaster.
+- Accessibility: the settings page, the setup wizard, the login page and the invitation page no longer have a
+  landmark `main` inside another.
+
 ## [0.10.0] — 2026-12-04
 
 ### Added

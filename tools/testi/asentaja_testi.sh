@@ -13,6 +13,8 @@
 #   T8 toisen kansion deplex-kontti: keskeytyy ja kertoo kansion
 #   T9 alle 4 prosessoria: DEPLEX_JELLYFIN_CPUS = prosessorien määrä (CI:n aito asennus löysi tämän)
 #   T12 lisälevyt (0.9.0): --media-extra → DEPLEX_MEDIA_PATH_2…4, päivityksessä lisäys, sama kansio kerran, enintään kolme
+#   T13 aiemman asennuksen levyt (0.10.1): ensiasennus pysähtyy ennen .env:iä, päivitys ei
+#   T14 lähiverkko-osoite (0.10.1): DEPLEX_LAN_URL ja loppuohje (Linux), ei verkkotunnustasolla
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -34,7 +36,8 @@ done
 cp "$JUURI/deploy/compose.yaml" "$T/julkaisu/download/v9.2.0/compose.yaml"
 echo "0000000000000000000000000000000000000000000000000000000000000000  compose.yaml" > "$T/julkaisu/download/v9.2.0/SHA256SUMS"
 
-# Jäljitelmä: TILA=asennus|valmis, VIERAS=<kansio> (toisen asennuksen kontti), EI_DOCKERIA, EI_AJOSSA, EI_COMPOSEA
+# Jäljitelmä: TILA=asennus|valmis, VIERAS=<kansio> (toisen asennuksen kontti), VANHA_LEVY (aiemman asennuksen levy),
+# EI_DOCKERIA, EI_AJOSSA, EI_COMPOSEA
 cat > "$T/bin/docker" <<EOF
 #!/bin/sh
 echo "docker \$*" >> "$T/kutsut"
@@ -43,6 +46,7 @@ case "\$1" in
   info) case "\$*" in *NCPU*) echo "\${NCPU:-8}" ;; *) echo ok ;; esac ;;
   inspect) [ -n "\${VIERAS:-}" ] && [ "\$4" = deplex ] && echo "\$VIERAS" || exit 1 ;;
   network) [ -z "\${EI_VERKKOA:-}" ] || exit 1 ;;
+  volume) [ -n "\${VANHA_LEVY:-}" ] || exit 1 ;;
   logs) echo '{"fields":{"message":"ASENNUS KESKEN: Setup token: Tunniste_123-abc"}}' ;;
   compose)
     case "\$2" in
@@ -64,6 +68,7 @@ chmod +x "$T/bin/docker"
 # ip-jäljitelmä: koneen osoite on yksityinen, JULKINEN_IP=<osoite> lisää julkisen (vuokrapalvelin).
 cat > "$T/bin/ip" <<'EOF2'
 #!/bin/sh
+case "$*" in *route*) echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 1000"; exit 0 ;; esac
 echo "2: eth0    inet 192.168.1.20/24 brd 192.168.1.255 scope global eth0"
 echo "3: tailscale0    inet 100.101.5.6/32 scope global tailscale0"
 [ -z "${JULKINEN_IP:-}" ] || echo "4: ens3    inet $JULKINEN_IP/24 scope global ens3"
@@ -230,6 +235,35 @@ tarkista "neljäs lisälevy ei mahdu" '[ "$(koodi)" != 0 ] && grep -q "at most t
 aja --version v9.1.0 --yes --media-extra "$T/ei-ole"
 tarkista "puuttuva lisälevy: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -q "extra media folder does not exist" "$T/tuloste"'
 tarkista "compose liittää lisälevyt vain luku -tilassa" 'grep -q "DEPLEX_MEDIA_PATH_2:-deplex-media-2}:/media2:ro" "$T/deplex/compose.yaml"'
+
+echo "T13. Aiemman asennuksen levyt (0.10.1)"
+rm -rf "$T/deplex"
+VANHA_LEVY=1 aja --version v9.0.0 --yes --media "$T/media"
+tarkista "ensiasennus pysähtyy ja neuvoo" '[ "$(koodi)" != 0 ] && grep -q "An earlier Deplex installation left its data" "$T/tuloste" && grep -q "com.docker.compose.project=deplex" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media"
+tarkista "ilman vanhaa levyä asennus onnistuu" '[ "$(koodi)" = 0 ]'
+VANHA_LEVY=1 aja --version v9.1.0 --yes
+tarkista "päivitys omassa kansiossa ei pysähdy levyyn" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_VERSION)" = 9.1.0 ]'
+
+echo "T14. Lähiverkko-osoite (0.10.1)"
+if [ "$KIELI" = sh ] && [ "$(uname -s)" = Linux ]; then
+  rm -rf "$T/deplex"
+  aja --version v9.0.0 --yes --media "$T/media"
+  tarkista "koti: DEPLEX_LAN_URL koneen osoitteesta" '[ "$(env_arvo DEPLEX_LAN_URL)" = "http://192.168.1.20:$PORTTI" ]'
+  tarkista "koti: loppuohjeessa oikea osoite" 'grep -q "Other devices at home: http://192.168.1.20:$PORTTI" "$T/tuloste"'
+  aja --version v9.0.0
+  tarkista "uudelleenajo: osoite kerran" '[ "$(grep -c "^DEPLEX_LAN_URL=" "$T/deplex/.env")" = 1 ]'
+  rm -rf "$T/deplex"
+  aja --version v9.0.0 --yes --media "$T/media" --access vpn
+  tarkista "VPN: kotiosoite loppuohjeessa" 'grep -q "At home: http://192.168.1.20:$PORTTI" "$T/tuloste"'
+  rm -rf "$T/deplex"
+  aja --version v9.0.0 --yes --media "$T/media" --access domain
+  tarkista "verkkotunnus: ei lähiverkko-osoitetta" '[ -z "$(env_arvo DEPLEX_LAN_URL)" ]'
+else
+  rm -rf "$T/deplex"
+  aja --version v9.0.0 --yes --media "$T/media"
+  tarkista "ilman tunnistettavaa osoitetta: paikkamerkki loppuohjeessa" '[ "$(koodi)" = 0 ] && grep -q "this computer.s IP" "$T/tuloste"'
+fi
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

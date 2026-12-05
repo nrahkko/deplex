@@ -87,7 +87,11 @@ def main():
         nxt(page)  # moottori
         expect(page.locator("select.type").first).to_be_visible(timeout=10000)
         tyypit = page.locator("select.type").evaluate_all("els => els.map(e => [...e.options].map(o => o.value))")
-        check("kansiolle valittavissa elokuvat, sarjat ja musiikki", tyypit and all(sorted(t) == ["movies", "music", "tvshows"] for t in tyypit), tyypit)
+        check("kansiolle valittavissa elokuvat, sarjat, musiikki ja kotivideot (0.10.1)", tyypit and all(sorted(t) == ["homevideos", "movies", "music", "tvshows"] for t in tyypit), tyypit)
+        alku = page.locator("select.type").first.input_value()
+        page.locator("select.type").first.select_option("homevideos")
+        check("kotivideoista ohje (ei verkkohakuja)", "internet" in page.locator("#sisalto").inner_text().lower())
+        page.locator("select.type").first.select_option(alku)
         shot(page, "1_kansiot")
         nxt(page)
 
@@ -140,6 +144,7 @@ def main():
         expect(osoite).to_be_visible(timeout=10000)
         check("oletuksena nykyinen osoite", osoite.input_value() == BASE, osoite.input_value())
         check("IP/localhost: ei verkkotunnusohjetta", page.locator("[data-osoite-ohje]").count() == 0)
+        check("localhost: varoitus, ettei toimi muilla laitteilla (0.10.1)", page.locator("[data-osoite-localhost]").count() == 1)
         varoitus = page.locator("[data-varoitus]").inner_text()
         check("varoitus porttiohjauksesta näkyy", "8080" in varoitus and ("internet" in varoitus.lower()), varoitus)
         check("kolme käyttötasoa", page.locator("[data-taso]").count() == 3)

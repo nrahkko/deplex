@@ -20,6 +20,7 @@
 		lang: string;
 		publicUrl: string | null;
 		publicUrlLocked?: boolean;
+		lanUrl?: string | null;
 		access?: 'home' | 'vpn' | 'domain' | null;
 		httpWarning: boolean;
 		oidcConfigured: boolean;
@@ -27,8 +28,9 @@
 		jellyfin: { ready: boolean; version: string | null; error: string | null };
 		db: string;
 	};
-	type Folder = { name: string; path: string; guess: 'movies' | 'tvshows' | 'music'; files: number; subfolders: number };
-	type Lib = { path: string; name: string; type: 'movies' | 'tvshows' | 'music'; use: boolean };
+	type LibType = 'movies' | 'tvshows' | 'music' | 'homevideos';
+	type Folder = { name: string; path: string; guess: LibType; files: number; subfolders: number };
+	type Lib = { path: string; name: string; type: LibType; use: boolean };
 
 	// Ruudut järjestyksessä. Pisteissä näkyvät vain "oikeat" askeleet (hello ja done eivät ole pisteitä).
 	const SCREENS = ['hello', 'token', 'language', 'name', 'account', 'engine', 'libraries', 'services', 'livetv', 'address', 'done'] as const;
@@ -119,10 +121,26 @@
 		try {
 			jarjestelma = await api('GET', '/api/admin/jarjestelma');
 			osoite = jarjestelma?.osoite?.url ?? status?.publicUrl ?? location.origin;
+			// 0.10.1: localhost toimii vain tällä koneella. Asentajan kertoma lähiverkko-osoite on parempi oletus.
+			if (vainTamaKone(osoite) && !jarjestelma?.osoite?.locked) {
+				if (status?.lanUrl) osoite = status.lanUrl;
+				else if (!vainTamaKone(location.origin)) osoite = location.origin;
+			}
 		} catch (err) {
 			fail(err);
 		}
 	}
+
+	/** Osoite, joka toimii vain tällä koneella (perheen muut laitteet eivät tavoita sitä). */
+	function vainTamaKone(url: string): boolean {
+		try {
+			const h = new URL(url).hostname.replace(/^\[|\]$/g, '');
+			return h === 'localhost' || h.endsWith('.localhost') || h.startsWith('127.') || h === '::1' || h === '0.0.0.0';
+		} catch {
+			return false;
+		}
+	}
+	const vainKone = $derived(vainTamaKone(osoite));
 
 	// IP-osoite tai localhost = kotiverkko; muuten verkkotunnus (näytetään ohje).
 	const onVerkkotunnus = $derived.by(() => {
@@ -253,7 +271,17 @@
 		try {
 			const r = await api<{ mounted: boolean; folders: Folder[] }>('GET', '/api/setup/folders', undefined, { headers });
 			mounted = r.mounted;
-			libs = r.folders.map((f) => ({ path: f.path, name: f.name.charAt(0).toUpperCase() + f.name.slice(1), type: f.guess, use: true }));
+			// 0.10.1: lisälevyn kansio saa yksilöllisen nimen, jos sama nimi on jo käytössä (puhdas asennustesti 5.12.2026:
+			// kaksi "Elokuvat"-kirjastoa → Jellyfin teki "Elokuvat2", jota Deplex ei tunnistanut omakseen).
+			const used = new Set<string>();
+			libs = r.folders.map((f) => {
+				let name = f.name.charAt(0).toUpperCase() + f.name.slice(1);
+				const disk = /^\/media(\d)\//.exec(f.path)?.[1];
+				if (used.has(name.toLowerCase()) && disk) name = ts.setup.libraries.extraDisk(name, Number(disk));
+				for (let i = 2; used.has(name.toLowerCase()); i++) name = `${name} ${i}`;
+				used.add(name.toLowerCase());
+				return { path: f.path, name, type: f.guess, use: true };
+			});
 		} catch (err) {
 			fail(err);
 		} finally {
@@ -265,7 +293,13 @@
 		busy = true;
 		error = null;
 		try {
-			const body = libs.filter((l) => l.use).map((l) => ({ name: l.name, type: l.type, paths: [l.path] }));
+			const body = libs.filter((l) => l.use).map((l) => ({ name: l.name.trim(), type: l.type, paths: [l.path] }));
+			const seen = new Set<string>();
+			const dup = body.find((l) => (seen.has(l.name.toLowerCase()) ? true : (seen.add(l.name.toLowerCase()), false)));
+			if (dup) {
+				error = ts.setup.libraries.duplicate(dup.name);
+				return;
+			}
 			await api('POST', '/api/setup/libraries', body, { headers });
 			go('services');
 		} catch (err) {
@@ -328,7 +362,7 @@
 </script>
 
 <Vaalea>
-<main class="ob">
+<div class="ob">
 	<div class="ikkuna" class:keskitetty={screen === 'hello' || screen === 'done'}>
 	<header class="ikkuna-yla">
 		<span class="tunnus"><img src="/icon-192.png" alt="" width="22" height="22" />{ts.setup.title}</span>
@@ -425,6 +459,7 @@
 										<option value="movies">{ts.setup.libraries.types.movies}</option>
 										<option value="tvshows">{ts.setup.libraries.types.tvshows}</option>
 										<option value="music">{ts.setup.libraries.types.music}</option>
+										<option value="homevideos">{ts.setup.libraries.types.homevideos}</option>
 									</select>
 									<span class="tick">{#if l.use}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7" /></svg>{/if}</span>
 								</button>
@@ -432,6 +467,7 @@
 						{/each}
 					</ul>
 					{#if error}<p class="err" role="alert">{error}</p>{/if}
+					{#if libs.some((l) => l.use && l.type === 'homevideos')}<p class="hint">{ts.setup.libraries.homevideosHint}</p>{/if}
 					<p class="hint">{ts.setup.libraries.firstScan}</p>
 					<div class="muut">
 						<button class="link" type="button" onclick={() => go('services')}>{ts.setup.skip}</button>
@@ -514,6 +550,7 @@
 					{:else}
 						<form class="form" id="f-addr" onsubmit={(e) => { e.preventDefault(); saveAddress(); }}>
 							<label class="f"><span>{ts.ob.addrLabel}</span><input class="big" type="url" required bind:value={osoite} data-osoite /></label>
+							{#if vainKone}<p class="varoitus" data-osoite-localhost>{ts.ob.addrLocalhostWarn(status?.lanUrl ?? null)}</p>{/if}
 							{#if taso === 'domain' || onVerkkotunnus}
 								{#if httpVerkkotunnus}<p class="err">{ts.ob.addrHttpsWarn}</p>{/if}
 								<h2 class="sub">{ts.ob.addrDomainTitle}</h2>
@@ -602,7 +639,7 @@
 	{/if}
 	</div>
 	<footer class="foot">{status ? `Deplex ${status.version}` : ''}</footer>
-</main>
+</div>
 </Vaalea>
 
 <style>

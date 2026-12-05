@@ -26,7 +26,7 @@ const en = {
 	ideasIntro: 'Ideas from the people using this server. Pass good ones on to the developers.',
 	noneIdeas: 'No ideas yet.',
 	forward: 'Send to the developers',
-	forwarded: (when: string) => `Sent to the developers ${when}`,
+	forwarded: (when: string) => `Opened on GitHub ${when}`,
 	forwardTitle: 'Send to the developers',
 	forwardIntro:
 		'This opens a ready-made issue on GitHub in a new tab. Names, titles, addresses and identifiers have been left out, but read the text: remove anything private before you submit it with your own GitHub account. Nothing is sent from Deplex.',
@@ -63,7 +63,7 @@ const fi: IdeaDict = {
 	ideasIntro: 'Tämän palvelimen käyttäjien ideat. Välitä hyvät eteenpäin kehittäjille.',
 	noneIdeas: 'Ei vielä ideoita.',
 	forward: 'Lähetä kehittäjille',
-	forwarded: (when: string) => `Lähetetty kehittäjille ${when}`,
+	forwarded: (when: string) => `Avattu GitHubissa ${when}`,
 	forwardTitle: 'Lähetä kehittäjille',
 	forwardIntro:
 		'Tämä avaa uuteen välilehteen valmiin GitHub-ilmoituksen. Nimet, nimikkeet, osoitteet ja tunnisteet on jätetty pois, mutta lue teksti: poista kaikki yksityinen ennen kuin lähetät sen omalla GitHub-tunnuksellasi. Deplex ei lähetä mitään.',

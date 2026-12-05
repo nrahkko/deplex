@@ -113,7 +113,7 @@
 		<label class="f"><span>{ts.ob.svcUrl}</span>
 			<input class="big" type="url" required placeholder={paikka[ryhma]} bind:value={url} />
 		</label>
-		<p class="hint">{romm ? ts.ob.svcRommUrlHint : ts.ob.svcUrlHint}</p>
+		<p class="hint">{romm ? ts.ob.svcRommUrlHint : ts.ob.svcUrlHint(paikka[ryhma])}</p>
 		<label class="f"><span>{romm ? ts.ob.svcRommPublic : ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
 		{#if romm}<p class="hint">{ts.ob.svcRommPublicHint}</p>{/if}
 		<label class="f"><span>{romm ? ts.ob.svcRommKey : ts.ob.svcKey}</span>

@@ -418,6 +418,9 @@ pub struct Config {
     /// `DEPLEX_ACCESS`: miten Deplexiin päästään (`home`, `vpn`, `domain`); asentaja kirjoittaa,
     /// velho näyttää vastaavan ohjeen. Ei vaikuta toimintaan. Tuntematon arvo = ei asetettu.
     pub access: Option<String>,
+    /// `DEPLEX_LAN_URL` (0.10.1): koneen lähiverkko-osoite asentajalta. Velho ehdottaa sitä, kun osoite olisi
+    /// muuten `localhost`, jota perheen muut laitteet eivät tavoita. Vain http(s)-osoite kelpaa.
+    pub lan_url: Option<String>,
     pub listen: SocketAddr,
     pub app_name: String,
     /// 0.10.0 `DEPLEX_FEEDBACK_REPO`: GitHub-repo, johon ylläpitäjä voi välittää vian tai idean
@@ -980,6 +983,13 @@ fn parse_access(v: Option<&str>) -> Option<String> {
     matches!(v.as_str(), "home" | "vpn" | "domain").then_some(v)
 }
 
+/// `DEPLEX_LAN_URL`: http(s)-osoite, jossa on isäntä (ei polkua eikä kyselyä); muuten `None`.
+fn parse_lan_url(v: Option<&str>) -> Option<String> {
+    let u = Url::parse(v?.trim()).ok()?;
+    let ok = matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty()) && u.query().is_none() && matches!(u.path(), "" | "/");
+    ok.then(|| u.as_str().trim_end_matches('/').to_string())
+}
+
 /// `DEPLEX_HOME_NETWORKS`: `10.20.0.0/22, 100.64.0.0/10, 172.29.8.1/32` (pilkuin).
 /// Pelkkä osoite ilman etuliitettä tarkoittaa yhtä osoitetta.
 fn parse_networks(spec: &str) -> Result<Vec<IpNet>> {
@@ -1236,6 +1246,7 @@ impl Config {
             public_url,
             public_url_env,
             access: parse_access(env("DEPLEX_ACCESS").as_deref()),
+            lan_url: parse_lan_url(env("DEPLEX_LAN_URL").as_deref()),
             listen,
             app_name: env_or("DEPLEX_APP_NAME", "Deplex"),
             feedback_repo: parse_feedback_repo(std::env::var("DEPLEX_FEEDBACK_REPO").ok().as_deref()),
@@ -1348,6 +1359,17 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn lan_url() {
+        assert_eq!(parse_lan_url(Some("http://192.168.1.20:8080")).as_deref(), Some("http://192.168.1.20:8080"));
+        assert_eq!(parse_lan_url(Some(" http://192.168.1.20:8080/ ")).as_deref(), Some("http://192.168.1.20:8080"));
+        assert_eq!(parse_lan_url(Some("192.168.1.20:8080")), None);
+        assert_eq!(parse_lan_url(Some("javascript:alert(1)")), None);
+        assert_eq!(parse_lan_url(Some("http://x/y")), None);
+        assert_eq!(parse_lan_url(Some("")), None);
+        assert_eq!(parse_lan_url(None), None);
+    }
     use super::*;
 
     #[test]

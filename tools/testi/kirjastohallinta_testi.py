@@ -149,6 +149,14 @@ def main():
     check("kaikille jaettu ei näy lapselle ilman valintaa", nakyy("Lapsi", koti) is False)
     st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{koti}/nakyvyys", {"profiilit": {lapsi["id"]: True}}, csrf=csrf)
     check("lapselle erikseen", st == 200 and nakyy("Lapsi", koti) is True, politiikka("Lapsi"))
+    # 0.10.1: kotivideot kerrotaan käyttöliittymälle omana tyyppinään, ja lapsen valikosta ne jäävät pois
+    # (niillä ei ole ikärajaa, joten lapselle ne olisivat aina tyhjiä).
+    st, js, _ = b.api("GET", "/api/libraries")
+    check("ylläpitäjälle tyyppi homevideos", st == 200 and any(l["id"] == koti and l["type"] == "homevideos" for l in js["libraries"]), js)
+    b.api("POST", "/api/session/profile", {"profileId": lapsi["id"]}, csrf=csrf)
+    st, js, _ = b.api("GET", "/api/libraries")
+    check("lapsen valikossa ei kotivideoita", st == 200 and all(l["id"] != koti for l in js["libraries"]) and js["libraries"], js)
+    b.api("POST", "/api/session/profile", {"profileId": owner, "pin": "2468"}, csrf=csrf)
     st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{aikuis}/nakyvyys", {"profiilit": {owner: False}}, csrf=csrf)
     check("ylläpitäjän pääprofiilia ei voi rajata", st == 200 and nakyy("Aino", aikuis) is True)
     st, _, _ = b.api("PUT", f"/api/admin/kirjastot/{aikuis}/nakyvyys", {"profiilit": {"00000000-0000-0000-0000-000000000000": True}}, csrf=csrf)

@@ -71,6 +71,15 @@ function Set-EnvLine($file, $key, $value) {
   if (-not $done) { $out += "$key=$value" }
   [IO.File]::WriteAllLines($file, [string[]]$out)
 }
+# 0.10.1: this computer's private IPv4 address in the home network (the interface with a default gateway).
+function Get-LanIp {
+  try {
+    $cfg = Get-NetIPConfiguration -ErrorAction Stop | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1
+    $a = "$($cfg.IPv4Address.IPAddress)".Trim()
+    if ($a -match '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)') { return $a }
+  } catch {}
+  return ''
+}
 function Get-EnvLine($file, $key) {
   ((Get-Content -LiteralPath $file) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1) -replace "^$key=", ''
 }
@@ -276,6 +285,17 @@ try {
         Fail "a Deplex container ($c) from $($wd.Trim()) already runs here. Use that folder (-Dir), or stop it first: docker compose --project-directory `"$($wd.Trim())`" down"
       }
     }
+    # 0.10.1: an earlier installation's database (the Compose project is "deplex" whatever the folder) would be
+    # reused with this install's new password, and Deplex would not start. Stop before writing anything.
+    docker volume inspect deplex_deplex-db *> $null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host "An earlier Deplex installation left its data on this computer (Docker volume deplex_deplex-db)."
+      Write-Host "A new installation would find it with a new password, and Deplex would not start."
+      Write-Host "  To keep that data: run this script with the folder that has its .env file: -Dir FOLDER"
+      Write-Host "  To start over, delete the old data for good (accounts, profiles, watching history; your media files stay):"
+      Write-Host "    docker volume ls -q --filter label=com.docker.compose.project=deplex | ForEach-Object { docker volume rm `$_ }"
+      Fail "an earlier installation's data is still here; nothing was changed"
+    }
     Choose-Access
     if (-not $Media) { $Media = Ask 'Your media folder (with subfolders such as movies, shows, music)' '' '-Media PATH' }
     if (-not $Media) { Fail 'no media folder given' }
@@ -313,6 +333,11 @@ try {
     if ($Proxy) { Write-Proxy $EnvFile }
     Write-Host "Settings written to $EnvFile"
   }
+  # 0.10.1: the home network address for the wizard (not with level 3: the address there is the domain).
+  $Lan = if ($Access -ne 'domain') { Get-LanIp } else { '' }
+  if ($Lan) { Set-EnvLine $EnvFile 'DEPLEX_LAN_URL' "http://${Lan}:$Port" }
+  elseif (Get-EnvLine $EnvFile 'DEPLEX_LAN_URL') { Set-EnvLine $EnvFile 'DEPLEX_LAN_URL' '' }
+  $HomeUrl = if ($Lan) { "http://${Lan}:$Port" } else { "http://<this computer's IP>:$Port" }
   # 0.9.0: extra media folders or disks → DEPLEX_MEDIA_PATH_2…4 (the first free place; one already there is kept).
   $main = Get-EnvLine $EnvFile 'DEPLEX_MEDIA_PATH'
   foreach ($x in ($MediaExtra | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
@@ -443,11 +468,11 @@ switch ($Access) {
     }
   }
   'vpn' {
-    Write-Host "At home: http://<this computer's IP>:$Port    On your VPN: http://<this computer's VPN address>:$Port"
+    Write-Host "At home: $HomeUrl    On your VPN: http://<this computer's VPN address>:$Port"
     Write-Host "(allow Docker through the firewall)    VPN guide: $Guide#level-2-vpn"
   }
   default {
-    Write-Host "Other devices at home: http://<this computer's IP>:$Port (allow Docker through the firewall)"
+    Write-Host "Other devices at home: $HomeUrl (allow Docker through the firewall)"
     Write-Host "Never forward port $Port to the internet. Away from home: $Guide"
   }
 }

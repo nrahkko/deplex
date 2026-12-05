@@ -87,6 +87,8 @@ services:
       DEPLEX_PUBLIC_URL: ${DEPLEX_PUBLIC_URL:-}
       # How Deplex is reached: home, vpn or domain (the installer asks; the setup wizard shows the matching guide).
       DEPLEX_ACCESS: ${DEPLEX_ACCESS:-}
+      # This computer's address in the home network (the installer writes it); the setup wizard suggests it.
+      DEPLEX_LAN_URL: ${DEPLEX_LAN_URL:-}
       DEPLEX_APP_NAME: ${DEPLEX_APP_NAME:-Deplex}
       DEPLEX_LANG: ${DEPLEX_LANG:-en}
       DEPLEX_LOG: ${DEPLEX_LOG:-info}

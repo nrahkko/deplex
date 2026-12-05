@@ -330,19 +330,33 @@ pub(crate) fn uid(v: &Viewer) -> (&'static str, String) {
 
 pub async fn libraries(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
     let views = call(&state, &v, Method::GET, "/UserViews", &[uid(&v)], None).await?;
+    // 0.10.1: Deplexin kotivideot ovat Jellyfinissä elokuvakirjastoja ilman verkkohakuja. Tyyppi kerrotaan
+    // käyttöliittymälle, ja lapselta ne jätetään pois: niillä ei ole ikärajaa, joten ne olisivat lapselle aina tyhjiä.
+    let kotivideot: Vec<String> = crate::setup::stored_library_list(&state)
+        .await
+        .into_iter()
+        .filter(|l| l.kind == "homevideos")
+        .map(|l| l.name.to_lowercase())
+        .collect();
+    let lapsi = v.profile.kind == "child";
     let libs: Vec<Value> = views
         .get("Items")
         .and_then(Value::as_array)
         .map(|a| {
             a.iter()
                 .filter(|i| matches!(i["CollectionType"].as_str(), Some("movies" | "tvshows" | "music" | "homevideos")))
-                .map(|i| {
-                    json!({
+                .filter_map(|i| {
+                    let koti = i["CollectionType"].as_str() == Some("homevideos")
+                        || i["Name"].as_str().is_some_and(|n| kotivideot.contains(&n.to_lowercase()));
+                    if koti && lapsi {
+                        return None;
+                    }
+                    Some(json!({
                         "id": i.get("Id"),
                         "name": i.get("Name"),
-                        "type": i.get("CollectionType"),
+                        "type": if koti { json!("homevideos") } else { i.get("CollectionType").cloned().unwrap_or(Value::Null) },
                         "image": str_of(&i["ImageTags"], "Primary").map(|t| img(i["Id"].as_str().unwrap_or(""), "Primary", t)),
-                    })
+                    }))
                 })
                 .collect()
         })

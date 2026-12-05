@@ -133,9 +133,9 @@
 {:else if session.status === 'loading'}
 	<div class="splash" aria-busy="true" aria-label={t.app.loading}></div>
 {:else if session.status === 'offline'}
-	<Login offline />
+	<main id="sisalto" tabindex="-1"><Login offline /></main>
 {:else if session.status === 'anon' || !me}
-	<Login />
+	<main id="sisalto" tabindex="-1"><Login /></main>
 {:else if pairing}
 	<main id="sisalto" tabindex="-1">{@render children()}</main>
 {:else if pinReset && !profile}
