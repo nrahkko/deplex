@@ -71,6 +71,7 @@ mod tvpaivitys;
 mod osoite;
 mod versiot;
 mod web;
+mod paivitykset;
 mod yksityinen;
 mod yksityisyys;
 
@@ -393,6 +394,8 @@ fn router(state: AppState) -> Router {
         .route("/cast/{device}/control", post(cast::control))
         .route("/ratings", get(admin::ratings))
         .route("/admin/status", get(admin::status))
+        // 0.18.0: päivitysten tarkistus vain pyynnöstä (ei taustahakua, ei itsepäivitystä).
+        .route("/admin/paivitykset", get(paivitykset::admin_paivitykset))
         .route("/admin/scan", post(admin::scan))
         .route("/yksityinen", get(yksityinen::tila))
         .route("/yksityinen/avaa", post(yksityinen::avaa))

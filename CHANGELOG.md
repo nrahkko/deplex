@@ -5,6 +5,32 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-06
+
+### Added
+
+- **Check for updates** in *Administration → Status → Updates*. It shows the installed and the newest release, the
+  kind of update (fix, new features, new major version) and its size: **big** when a release in between changes the
+  database, removes something, changes how media is handled or needs you to do something; those are listed with
+  the release they come from. It also shows what changes in each release, links to the release notes, the full
+  changelog and backups, and the command that updates your installation (the installer's way first, with your
+  folder; also Windows and Compose/Portainer), ready to copy. Deplex asks github.com only when you press the button,
+  and it never updates itself: it has no access to Docker. `DEPLEX_UPDATE_CHECK=off` hides it.
+- **Release impact** in `docs/releases.json`, published with each release as `releases.json`. CI fails a release
+  that adds a database migration, or removes an overlay or an installer option, without saying so there.
+- **A database backup before every update** with the installer: saved in `backups/` next to `.env` before the
+  version changes (the five newest are kept, readable only by you). If the backup fails, nothing is changed.
+  `--no-backup` (Windows: `-NoBackup`) skips it. The installer also writes `DEPLEX_INSTALL_METHOD` and
+  `DEPLEX_INSTALL_DIR` for the update check.
+
+### Fixed
+
+- **`--add-overlay` works with a real release.** Releases only carried the reverse proxy's and Radiopaja's overlays,
+  so adding e.g. `nvidia` or `livetv` (0.16.0) stopped with "no such file". Every overlay is now part of the release
+  and its checksums, and CI checks that each name the installer accepts is there. If such a failed run left the name
+  in `COMPOSE_FILE`, running the installer of this release fixes it; a missing overlay file now also puts
+  `COMPOSE_FILE` back as it was.
+
 ## [0.17.0] — 2026-12-06
 
 ### Fixed

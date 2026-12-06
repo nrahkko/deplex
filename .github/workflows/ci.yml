@@ -32,6 +32,11 @@ jobs:
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 0.18.0: the release impact check compares with the previous release tag.
+          fetch-depth: 0
+      - name: Release impact (docs/releases.json)
+        run: python3 tools/julkaisu/tarkista_julkaisutiedot.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Rust tests
@@ -396,9 +401,14 @@ jobs:
           done
           # 0.5: yhden komennon asennus lataa nämä julkaisusta ja tarkistaa compose.yaml:n SHA256SUMSia vasten.
           cp deploy/compose.yaml deploy/install.sh deploy/install.ps1 out/
-          # 0.8.0: reverse proxy overlays for the installer (bundled edge, your own Traefik).
-          cp deploy/compose.edge.yaml deploy/compose.traefik.yaml deploy/compose.radio.yaml out/
-          (cd out && sha256sum *.apk compose.yaml compose.edge.yaml compose.traefik.yaml compose.radio.yaml install.sh install.ps1 > SHA256SUMS)
+          # 0.8.0: overlays for the installer. 0.18.0: every overlay (--add-overlay needs them; before, only the reverse
+          # proxy's and Radiopaja's were here) and releases.json for the update check.
+          cp deploy/compose.*.yaml docs/releases.json out/
+          for n in $(sed -n 's/^OVERLAYS="\(.*\)"$/\1/p' deploy/install.sh); do
+            [ -f "out/compose.$n.yaml" ] || { echo "::error::overlay compose.$n.yaml (install.sh OVERLAYS) missing from the release"; exit 1; }
+          done
+          python3 -c "import json,sys; d=json.load(open('out/releases.json')); sys.exit(0 if d['releases'][0]['version']=='$V' else 'releases.json: newest entry is not $V')"
+          (cd out && sha256sum *.apk compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2

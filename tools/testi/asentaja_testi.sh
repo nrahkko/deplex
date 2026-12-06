@@ -18,6 +18,8 @@
 #   T15 Radiopaja (0.15.0): muistutus, kolme osaa (--radio-recording/-live/-podcasts), avain, COMPOSE_FILE
 #   T16 lisäosat jälkikäteen (0.16.0): --add-overlay/--remove-overlay, käsin lisätyt säilyvät päivityksessä ja
 #       Radiopajan vaihdossa, tiedostot päivittyvät julkaisusta, oma tiedosto säilyy, asetusta vaativa lisäys perutaan
+#   T17 päivitys (0.18.0): tietokannan varmuuskopio ennen version vaihtoa (5 uusinta, --no-backup, virhe ei muuta
+#       mitään, sammunut kanta käynnistetään), asennustapa ja -kansio .enviin, puuttuva lisätiedosto palauttaa COMPOSE_FILEn
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -55,6 +57,9 @@ case "\$1" in
     case "\$2" in
       version) [ -z "\${EI_COMPOSEA:-}" ] || exit 1; echo "Docker Compose version v2" ;;
       config) [ -z "\${CONFIG_VIRHE:-}" ] || { echo "required variable DEPLEX_TEKSTI_LAHDE is missing a value" >&2; exit 1; } ;;
+      ps) [ -n "\${KANTA_SEIS:-}" ] || echo abc123 ;;
+      exec) case "\$*" in *pg_dump*) [ -z "\${VARMISTUS_VIRHE:-}" ] || exit 1 ;; esac ;;
+      cp) eval "kohde=\\\${\$#}"; printf 'PGDMP-testi' > "\$kohde" ;;
       up) TILA=\${TILA:-asennus} python3 -c 'import http.server,os,sys
 t=os.environ["TILA"]
 class H(http.server.BaseHTTPRequestHandler):
@@ -85,7 +90,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -318,6 +323,40 @@ aja --version v9.1.0 --yes --access domain --proxy edge --domain media.esimerkki
 tarkista "välityspalvelimen vaihto säilyttää lisäosat" '[ "$(env_arvo COMPOSE_FILE)" = compose.yaml${EROTIN}compose.edge.yaml${EROTIN}compose.oma.yaml${EROTIN}compose.arr.yaml${EROTIN}compose.sonarr.yaml ]'
 aja --version v9.1.0 --yes --access home
 tarkista "tasolta 3 poistuminen säilyttää lisäosat" '[ "$(env_arvo COMPOSE_FILE)" = compose.yaml${EROTIN}compose.oma.yaml${EROTIN}compose.arr.yaml${EROTIN}compose.sonarr.yaml ]'
+
+echo "T17. Päivitys: varmuuskopio ja asennustieto (0.18.0)"
+rm -rf "$T/deplex"
+: > "$T/kutsut"
+aja --version v9.0.0 --yes --media "$T/media"
+TAPA=sh; [ "$KIELI" = ps ] && TAPA=ps1
+tarkista "asennustapa ja kansio .envissä" '[ "$(env_arvo DEPLEX_INSTALL_METHOD)" = "$TAPA" ] && [ "$(env_arvo DEPLEX_INSTALL_DIR)" = "$(cd "$T/deplex" && pwd)" ]'
+tarkista "ensiasennus: ei varmuuskopiota" '[ ! -d "$T/deplex/backups" ] && ! grep -q pg_dump "$T/kutsut"'
+aja --version v9.0.0 --yes
+tarkista "sama versio: ei varmuuskopiota" '[ ! -d "$T/deplex/backups" ]'
+mkdir -p "$T/deplex/backups"
+for i in 1 2 3 4 5 6; do echo vanha > "$T/deplex/backups/deplex-db-v8.0.$i-20260101-00000$i.dump"; touch -d "2026-01-0$i" "$T/deplex/backups/deplex-db-v8.0.$i-20260101-00000$i.dump"; done
+: > "$T/kutsut"
+aja --version v9.1.0 --yes
+UUSI=$(ls "$T/deplex/backups" | grep "^deplex-db-9.0.0-" | head -1)
+tarkista "päivitys: varmuuskopio ennen version vaihtoa (pg_dump, kopio, siivous)" '[ "$(koodi)" = 0 ] && [ -n "$UUSI" ] && [ "$(cat "$T/deplex/backups/$UUSI")" = PGDMP-testi ] && grep -q "pg_dump -U deplex -Fc" "$T/kutsut" && grep -q "compose cp deplex-db:/tmp/deplex-backup.dump" "$T/kutsut" && [ "$(env_arvo DEPLEX_VERSION)" = 9.1.0 ]'
+tarkista "varmuuskopio ennen käynnistystä" '[ "$(grep -n "pg_dump" "$T/kutsut" | head -1 | cut -d: -f1)" -lt "$(grep -n "compose up -d --remove-orphans" "$T/kutsut" | head -1 | cut -d: -f1)" ]'
+tarkista "viisi uusinta säilyy" '[ "$(ls "$T/deplex/backups" | wc -l)" = 5 ] && [ -f "$T/deplex/backups/$UUSI" ] && [ ! -f "$T/deplex/backups/deplex-db-v8.0.1-20260101-000001.dump" ] && [ ! -f "$T/deplex/backups/deplex-db-v8.0.2-20260101-000002.dump" ]'
+[ "$KIELI" = ps ] || tarkista "varmuuskopion oikeudet 600" '[ "$(stat -c %a "$T/deplex/backups/$UUSI")" = 600 ]'
+VARMISTUS_VIRHE=1 aja --version v9.0.0 --yes
+tarkista "epäonnistunut varmuuskopio: virhe, versio ennallaan" '[ "$(koodi)" != 0 ] && grep -q "backup failed" "$T/tuloste" && [ "$(env_arvo DEPLEX_VERSION)" = 9.1.0 ]'
+VARMISTUS_VIRHE=1 aja --version v9.0.0 --yes --no-backup
+tarkista "--no-backup ohittaa" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_VERSION)" = 9.0.0 ] && grep -q "No database backup" "$T/tuloste"'
+: > "$T/kutsut"
+KANTA_SEIS=1 aja --version v9.1.0 --yes
+tarkista "sammunut kanta käynnistetään varmuuskopiota varten" '[ "$(koodi)" = 0 ] && grep -q "compose up -d deplex-db" "$T/kutsut" && ls "$T/deplex/backups" | grep -q "^deplex-db-9.0.0-"'
+mv "$T/julkaisu/download/v9.1.0/compose.intel.yaml" "$T/intel.tallessa"
+grep -v "compose.intel.yaml" "$T/julkaisu/download/v9.1.0/SHA256SUMS" > "$T/s" && cp "$T/julkaisu/download/v9.1.0/SHA256SUMS" "$T/sums.tallessa" && mv "$T/s" "$T/julkaisu/download/v9.1.0/SHA256SUMS"
+ENNEN=$(env_arvo COMPOSE_FILE)
+aja --version v9.1.0 --yes --add-overlay intel
+tarkista "puuttuva lisätiedosto: virhe ja COMPOSE_FILE ennallaan" '[ "$(koodi)" != 0 ] && grep -q "no such file" "$T/tuloste" && [ "$(env_arvo COMPOSE_FILE)" = "$ENNEN" ]'
+mv "$T/intel.tallessa" "$T/julkaisu/download/v9.1.0/compose.intel.yaml"; mv "$T/sums.tallessa" "$T/julkaisu/download/v9.1.0/SHA256SUMS"
+aja --version v9.1.0 --yes
+tarkista "seuraava ajo toimii" '[ "$(koodi)" = 0 ]'
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

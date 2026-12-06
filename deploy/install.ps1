@@ -19,7 +19,8 @@ Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.m
 
 Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -MediaExtra PATH[,PATH…] (other folders or disks for media,
 seen as /media2 … /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
--NoPull, -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
+-NoPull, -NoBackup (update without the database backup saved in backups\ before the version changes),
+-Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
 127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10),
 -Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
 another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
@@ -38,6 +39,7 @@ param(
   [switch]$Yes,
   [switch]$NoBrowser,
   [switch]$NoPull,
+  [switch]$NoBackup,
   [string]$Compose = '',
   [string]$Access = '',
   [string]$Bind = '',
@@ -63,6 +65,44 @@ $Releases = if ($env:DEPLEX_RELEASES_URL) { $env:DEPLEX_RELEASES_URL } else { "h
 
 # throw, not exit: run from the web as a scriptblock, exit would close the whole PowerShell window.
 function Fail($msg) { Write-Host ''; throw "Error: $msg" }
+
+# 0.18.0: a database backup before the version changes, in backups\ next to .env (the five newest are kept). Deplex
+# migrates its database when the new version starts, and going back to an earlier version needs this backup.
+function Backup-Db($from) {
+  if ($NoBackup) { Write-Host 'No database backup (-NoBackup)'; return }
+  Push-Location $Dir
+  try {
+    $id = docker compose ps -q deplex-db 2>$null
+    if (-not $id) {
+      Write-Host 'Starting the database for the backup…'
+      docker compose up -d deplex-db *> $null
+      if ($LASTEXITCODE -ne 0) { Fail 'the database did not start for the backup; nothing was changed (-NoBackup updates without one)' }
+    }
+    $n = 0
+    while ($true) {
+      docker compose exec -T deplex-db pg_isready -U deplex -d deplex *> $null
+      if ($LASTEXITCODE -eq 0) { break }
+      $n++
+      if ($n -ge 30) { Fail 'the database is not ready for the backup; nothing was changed (-NoBackup updates without one)' }
+      Start-Sleep -Seconds 2
+    }
+    $b = Join-Path $Dir 'backups'
+    New-Item -ItemType Directory -Force -Path $b | Out-Null
+    $f = Join-Path $b ("deplex-db-$from-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.dump')
+    Write-Host "Backing up the database to $f"
+    docker compose exec -T deplex-db pg_dump -U deplex -Fc -f /tmp/deplex-backup.dump deplex
+    $ok = $LASTEXITCODE -eq 0
+    if ($ok) { docker compose cp deplex-db:/tmp/deplex-backup.dump $f *> $null; $ok = $LASTEXITCODE -eq 0 }
+    docker compose exec -T deplex-db rm -f /tmp/deplex-backup.dump *> $null
+    if (-not $ok -or -not (Test-Path -LiteralPath $f) -or (Get-Item -LiteralPath $f).Length -eq 0) {
+      Remove-Item -LiteralPath $f -ErrorAction SilentlyContinue
+      Fail 'the database backup failed; nothing was changed (-NoBackup updates without one)'
+    }
+    Get-ChildItem -LiteralPath $b -Filter 'deplex-db-*.dump' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 5 | Remove-Item -Force
+  } finally {
+    Pop-Location
+  }
+}
 function Ask($question, $default, $flag) {
   if ($Yes) { return $default }
   $q = if ($default) { "$question [$default]" } else { $question }
@@ -287,6 +327,7 @@ try {
       Write-Host "Updating $Dir from $(if ($old) { $old } else { '?' }) to $Tag"
       $r = Ask 'Continue' 'yes' '-Yes'
       if ($r -notmatch '^(y|yes|k|kyllä)$') { Fail 'cancelled, nothing changed' }
+      if ($old) { Backup-Db $old }
     }
     $out = @(); $done = $false
     foreach ($l in $lines) { if ($l -like 'DEPLEX_VERSION=*') { $out += "DEPLEX_VERSION=$Tag"; $done = $true } else { $out += $l } }
@@ -436,6 +477,9 @@ try {
     $files += $x
   }
   Set-EnvLine $EnvFile 'COMPOSE_FILE' ($files -join $Sep)
+  # 0.18.0: how and where Deplex was installed, for the update command in Administration → Status → Updates.
+  Set-EnvLine $EnvFile 'DEPLEX_INSTALL_METHOD' 'ps1'
+  Set-EnvLine $EnvFile 'DEPLEX_INSTALL_DIR' (Resolve-Path -LiteralPath $Dir).Path
   $extra = @($files | ForEach-Object { if ($_ -match '^compose\.(.+)\.yaml$') { $Matches[1] } } | Where-Object { $_ -notin 'edge', 'traefik', 'radio' })
   if ($extra.Count -or $OvAdd.Count -or $OvDel.Count) {
     $shown = if ($extra.Count) { $extra -join ' ' } else { 'none' }
@@ -457,7 +501,10 @@ try {
       [bool](Get-Content -LiteralPath $sums | Where-Object { $_ -match ('^\s*[0-9a-fA-F]{64}\s+\*?' + [regex]::Escape($overlay) + '\s*$') })
     }
     if (-not $inRelease) {
-      if (-not (Test-Path -LiteralPath (Join-Path $Dir $overlay))) { Fail "COMPOSE_FILE in $EnvFile lists $overlay, but there is no such file in $Dir or in release $Version" }
+      if (-not (Test-Path -LiteralPath (Join-Path $Dir $overlay))) {
+        if ($OvAdd.Count -or $OvDel.Count) { Set-EnvLine $EnvFile 'COMPOSE_FILE' $OvOld }
+        Fail "COMPOSE_FILE in $EnvFile lists $overlay, but there is no such file in $Dir or in release $Version"
+      }
       Write-Host "Kept your own $overlay (not part of the release)"
       continue
     }

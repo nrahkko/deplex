@@ -26,6 +26,7 @@
 #   --yes              no questions (needs --media on a first install)
 #   --no-browser       do not open the browser
 #   --no-pull          use images already on this machine
+#   --no-backup        update without the database backup (normally saved in backups/ before the version changes)
 #   --compose FILE     use a local compose.yaml instead of downloading (testing, offline)
 #   --access LEVEL     home, vpn or domain (asked on a first install; given on an update, it changes the level)
 #   --bind ADDR        the address Deplex listens on (default 0.0.0.0; 127.0.0.1 with --access domain)
@@ -51,7 +52,7 @@ RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
 PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
-OV_ADD=""; OV_DEL=""
+OV_ADD=""; OV_DEL=""; BACKUP=1
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -67,6 +68,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1; shift ;;
     --no-browser) BROWSER=0; shift ;;
     --no-pull) PULL=0; shift ;;
+    --no-backup) BACKUP=0; shift ;;
     --compose) COMPOSE_SRC=$2; shift 2 ;;
     --access) ACCESS=$2; shift 2 ;;
     --bind) BIND=$2; shift 2 ;;
@@ -83,7 +85,7 @@ while [ $# -gt 0 ]; do
     --radio-podcasts) RADIO_POD=$2; shift 2 ;;
     --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
     --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
-    -h|--help) sed -n '2,46p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,47p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -257,6 +259,34 @@ write_proxy() {
   esac
 }
 
+# 0.18.0: a database backup before the version changes, in backups/ next to .env (the five newest are kept). Deplex
+# migrates its database when the new version starts, and going back to an earlier version needs this backup.
+backup_db() {
+  if [ "$BACKUP" = 0 ]; then say "No database backup (--no-backup)"; return 0; fi
+  if [ -z "$(cd "$DIR" && docker compose ps -q deplex-db 2>/dev/null)" ]; then
+    say "Starting the database for the backup…"
+    (cd "$DIR" && docker compose up -d deplex-db >/dev/null 2>&1) || die "the database did not start for the backup; nothing was changed (--no-backup updates without one)"
+  fi
+  n=0
+  until (cd "$DIR" && docker compose exec -T deplex-db pg_isready -U deplex -d deplex >/dev/null 2>&1); do
+    n=$((n + 1)); [ "$n" -lt 30 ] || die "the database is not ready for the backup; nothing was changed (--no-backup updates without one)"
+    sleep 2
+  done
+  b="$DIR/backups"
+  (umask 077 && mkdir -p "$b")
+  f="$b/deplex-db-$1-$(date +%Y%m%d-%H%M%S).dump"
+  say "Backing up the database to $f"
+  if (cd "$DIR" && docker compose exec -T deplex-db pg_dump -U deplex -Fc -f /tmp/deplex-backup.dump deplex \
+      && docker compose cp deplex-db:/tmp/deplex-backup.dump "$f" >/dev/null \
+      && docker compose exec -T deplex-db rm -f /tmp/deplex-backup.dump) && [ -s "$f" ]; then
+    chmod 600 "$f"
+    ls -1t "$b"/deplex-db-*.dump 2>/dev/null | tail -n +6 | while IFS= read -r x; do rm -f "$x"; done
+  else
+    rm -f "$f"
+    die "the database backup failed; nothing was changed (--no-backup updates without one)"
+  fi
+}
+
 # The overlays in use: the reverse proxy's and Radiopaja's from .env (0.15.0), and since 0.16.0 every other overlay
 # already in COMPOSE_FILE (GPU, live TV, Sonarr …), with --add-overlay / --remove-overlay applied.
 compose_files() {
@@ -394,6 +424,7 @@ if [ -f "$ENV" ]; then
     say "Updating $DIR from ${old:-?} to $TAG"
     ask "Continue" "yes" "--yes"
     case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) ;; *) die "cancelled, nothing changed" ;; esac
+    [ -z "$old" ] || backup_db "$old"
   fi
   set_env DEPLEX_VERSION "$TAG"
   if [ -n "$PROXY" ]; then
@@ -504,6 +535,9 @@ add_extras() {
 [ -z "$EXTRAS" ] || add_extras
 choose_radio
 compose_files
+# 0.18.0: how and where Deplex was installed, for the update command in Administration → Status → Updates.
+set_env DEPLEX_INSTALL_METHOD sh
+set_env DEPLEX_INSTALL_DIR "$(cd "$DIR" && pwd)"
 [ ! -f "$DIR/compose.yaml" ] || cmp -s "$DIR/compose.yaml" "$TMP/compose.yaml" || cp "$DIR/compose.yaml" "$DIR/compose.yaml.previous"
 cp "$TMP/compose.yaml" "$DIR/compose.yaml"
 # 0.8.0: the overlays, from the same release and checked the same way.
@@ -530,7 +564,10 @@ for x in $(sed -n 's/^COMPOSE_FILE=//p' "$ENV" | tr ':' ' '); do
   if in_release "$x"; then
     overlay_file "$x"
   else
-    [ -f "$DIR/$x" ] || die "COMPOSE_FILE in $ENV lists $x, but there is no such file in $DIR or in release $VERSION"
+    if [ ! -f "$DIR/$x" ]; then
+      [ -z "$OV_ADD$OV_DEL" ] || set_env COMPOSE_FILE "$OV_OLD"
+      die "COMPOSE_FILE in $ENV lists $x, but there is no such file in $DIR or in release $VERSION"
+    fi
     say "Kept your own $x (not part of the release)"
   fi
 done

@@ -3,6 +3,41 @@
 import { locale } from '../i18n';
 
 const en = {
+	// 0.18.0: Administration → Status → Updates (Deplex does not update itself; Niila's choice C, 6 Dec 2026).
+	upd: {
+		title: 'Updates',
+		lead: 'Deplex does not update itself. Check here whether a newer release exists; you update with the command shown.',
+		check: 'Check for updates',
+		checking: 'Checking…',
+		again: 'Check again',
+		privacy: 'Checking asks github.com for the newest release. Nothing is checked in the background.',
+		current: 'Installed',
+		latest: 'Newest',
+		upToDate: 'You have the newest release.',
+		types: { fix: 'Fix', feature: 'New features', major: 'New major version' } as Record<string, string>,
+		sizes: { small: 'small update', large: 'big update' } as Record<string, string>,
+		largeLead: 'Read what changes before you update.',
+		smallLead: 'Nothing in it needs special care.',
+		notCovered: 'Your version is older than the release information covers: read the full changelog before updating.',
+		kinds: { database: 'Database', removed: 'Removed', media: 'Media handling', action: 'Action needed', changed: 'Changed' } as Record<string, string>,
+		effects: 'What changes',
+		readNotes: 'Release notes',
+		changelog: 'Full changelog',
+		backupLink: 'Backups',
+		backupSh: 'The installer saves a database backup before it changes the version.',
+		backupCompose: 'With Compose or Portainer, take a database backup yourself first.',
+		command: 'To update, run this in a terminal on the server:',
+		methods: { sh: 'macOS and Linux', ps1: 'Windows (PowerShell)', compose: 'Docker Compose or Portainer' } as Record<string, string>,
+		yours: 'your installation',
+		copy: 'Copy',
+		copied: 'Copied',
+		off: 'The update check is turned off (DEPLEX_UPDATE_CHECK=off).',
+		errors: {
+			unreachable: 'Could not reach GitHub. Check the server\'s internet connection and try again.',
+			bad_response: 'The release information could not be read. Try again later.'
+		} as Record<string, string>,
+		failed: 'The check failed.'
+	},
 	ob: {
 		hello: 'Hello',
 		helloLead: 'Let\'s set up your family\'s media server. It takes about five minutes.',
@@ -349,6 +384,40 @@ const en = {
 type SetupDict = typeof en;
 
 const fi: SetupDict = {
+	upd: {
+		title: 'Päivitykset',
+		lead: 'Deplex ei päivitä itseään. Tarkista täältä, onko uudempi versio julkaistu; päivität näytetyllä komennolla.',
+		check: 'Tarkista päivitykset',
+		checking: 'Tarkistetaan…',
+		again: 'Tarkista uudelleen',
+		privacy: 'Tarkistus kysyy uusinta versiota github.comista. Taustalla ei tarkisteta mitään.',
+		current: 'Asennettu',
+		latest: 'Uusin',
+		upToDate: 'Sinulla on uusin versio.',
+		types: { fix: 'Korjaus', feature: 'Uusia ominaisuuksia', major: 'Uusi pääversio' } as Record<string, string>,
+		sizes: { small: 'pieni päivitys', large: 'suuri päivitys' } as Record<string, string>,
+		largeLead: 'Lue muutokset ennen päivittämistä.',
+		smallLead: 'Siinä ei ole mitään erityistä huomioitavaa.',
+		notCovered: 'Versiosi on vanhempi kuin julkaisutiedot kattavat: lue koko muutosloki ennen päivittämistä.',
+		kinds: { database: 'Tietokanta', removed: 'Poistuu', media: 'Median käsittely', action: 'Vaatii toimenpiteitä', changed: 'Muuttuu' } as Record<string, string>,
+		effects: 'Mikä muuttuu',
+		readNotes: 'Julkaisutiedote',
+		changelog: 'Koko muutosloki',
+		backupLink: 'Varmuuskopiot',
+		backupSh: 'Asennusohjelma tallentaa tietokannan varmuuskopion ennen version vaihtoa.',
+		backupCompose: 'Composella tai Portainerilla ota tietokannasta varmuuskopio itse ensin.',
+		command: 'Päivitä ajamalla tämä palvelimen päätteessä:',
+		methods: { sh: 'macOS ja Linux', ps1: 'Windows (PowerShell)', compose: 'Docker Compose tai Portainer' } as Record<string, string>,
+		yours: 'asennuksesi',
+		copy: 'Kopioi',
+		copied: 'Kopioitu',
+		off: 'Päivitysten tarkistus on pois käytöstä (DEPLEX_UPDATE_CHECK=off).',
+		errors: {
+			unreachable: 'GitHubiin ei saatu yhteyttä. Tarkista palvelimen internetyhteys ja yritä uudelleen.',
+			bad_response: 'Julkaisutietoja ei voitu lukea. Yritä myöhemmin uudelleen.'
+		} as Record<string, string>,
+		failed: 'Tarkistus epäonnistui.'
+	},
 	ob: {
 		hello: 'Hei',
 		helloLead: 'Otetaan perheen mediapalvelin käyttöön. Siihen menee noin viisi minuuttia.',

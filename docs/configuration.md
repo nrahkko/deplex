@@ -34,6 +34,8 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_BIND` *stack* | `0.0.0.0` | The host address the port listens on. `0.0.0.0` = every IPv4 address (home network, VPN); `127.0.0.1` = only this computer, for a reverse proxy on the same machine. |
 | `DEPLEX_ACCESS` *stack* | empty | How Deplex is reached: `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)). Written by the installer; the setup wizard shows the matching guide. Changes nothing else. |
 | `DEPLEX_LAN_URL` *stack* | empty | This computer's address in the home network, e.g. `http://192.168.1.20:8080`. Written by the installer (not with `DEPLEX_ACCESS=domain`); the setup wizard suggests it instead of `localhost`, which other devices cannot reach. Changes nothing else. |
+| `DEPLEX_UPDATE_CHECK` *stack* | `on` | *Administration → Status → Check for updates*: asks github.com for the newest release only when pressed. `off` hides it. |
+| `DEPLEX_INSTALL_METHOD`, `DEPLEX_INSTALL_DIR` *stack* | empty | Written by the installer (`sh` or `ps1`, and the folder), so the update check shows the command for your installation first. |
 | `DEPLEX_PROXY` *stack* | empty | With `DEPLEX_ACCESS=domain`: `edge`, `traefik` or `other`. Written by the installer; changes nothing by itself. |
 | `DEPLEX_EDGE_EMAIL` *stack* | empty | Bundled reverse proxy (`compose.edge.yaml`): Let's Encrypt's renewal warnings go here. |
 | `DEPLEX_EDGE_BOUNCER_KEY`, `DEPLEX_EDGE_READ_KEY` *stack* | — | Bundled reverse proxy: two different random keys (`openssl rand -hex 24`). Traefik's bouncer bans with the first; Deplex only reads the ban list with the second. |

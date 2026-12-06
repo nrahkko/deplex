@@ -28,6 +28,7 @@
 	import SuoraTvAdmin from '$lib/components/SuoraTvAdmin.svelte';
 	import LiitannaisetAdmin from '$lib/components/LiitannaisetAdmin.svelte';
 	import JarjestelmaAdmin from '$lib/components/JarjestelmaAdmin.svelte';
+	import PaivityksetAdmin from '$lib/components/PaivityksetAdmin.svelte';
 	import TiliAsetukset from '$lib/components/TiliAsetukset.svelte';
 	import KutsutAdmin from '$lib/components/KutsutAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
@@ -1028,6 +1029,7 @@
 					<p class="muted">{t.app.loading}</p>
 				{/if}
 			</section>
+				<PaivityksetAdmin />
 				<JellyfinTehtavat />
 				<LiitannaisetAdmin />
 				<SuoraTvAdmin onnotice={(text) => (notice = text)} />

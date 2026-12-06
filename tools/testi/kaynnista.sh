@@ -84,6 +84,9 @@ export DEPLEX_PIN_PEPPER=f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff000102030405060708090a0
 export DEPLEX_JELLYFIN_URL=http://127.0.0.1:9200 DEPLEX_JELLYFIN_ADMIN_PASSWORD=yllapitajan-testisalasana
 export DEPLEX_JELLYFIN_LIBRARIES="${TESTI_KIRJASTOT:-Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki}"
 export DEPLEX_JELLYFIN_HWACCEL=nvenc
+# 0.18.0: päivitysten tarkistus testipalvelimelta, ei koskaan GitHubista; asennustapa komentoa varten.
+export DEPLEX_UPDATE_URL="${DEPLEX_UPDATE_URL:-http://127.0.0.1:9200/_julkaisut/releases.json}"
+export DEPLEX_INSTALL_METHOD="${DEPLEX_INSTALL_METHOD:-sh}" DEPLEX_INSTALL_DIR="${DEPLEX_INSTALL_DIR:-/srv/deplex kotona}"
 # Moduulit: kuvat (pääprofiili, terve), pilvi (pääprofiili, alhaalla), pelit (kaikki, terve).
 export DEPLEX_MODULES="${TESTI_MODULES:-kuvat|Kuvat|http://127.0.0.1:9200/kuvat|http://127.0.0.1:9200/_test/moduuli/ok|paaprofiili;pilvi|Pilvi|http://127.0.0.1:9200/pilvi|http://127.0.0.1:9200/_test/moduuli/alas|paaprofiili;pelit|Pelit|http://127.0.0.1:9200/pelit|http://127.0.0.1:9200/_test/moduuli/ok|kaikki|koti:Pelit toimivat kotiverkossa, tulossa myöhemmin myös kodin ulkopuolelle.}"
 # Kotiverkko (26.10.2026): pelit linkkinä vain näistä osoitteista (X-Real-Ip).

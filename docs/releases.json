@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
+  "releases": [
+    {
+      "version": "0.18.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Check for updates in the administration. The installer backs up the database before an update. Every optional overlay is now part of the release.",
+        "fi": "Päivitysten tarkistus ylläpidossa. Asennusohjelma varmuuskopioi tietokannan ennen päivitystä. Kaikki lisätiedostot ovat nyt julkaisussa."
+      },
+      "warnings": [
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "The installer now saves a database backup in the backups folder next to .env before it changes the version (the five newest are kept). --no-backup skips it.",
+          "fi": "Asennusohjelma tallentaa nyt tietokannan varmuuskopion .env-tiedoston viereen backups-kansioon ennen version vaihtoa (viisi uusinta säilyy). --no-backup ohittaa sen."
+        }
+      ]
+    },
+    {
+      "version": "0.17.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "ASS/SSA subtitles are drawn in the browser instead of burned into the picture, so 4K films with them no longer stall. The subtitle menu shows more.",
+        "fi": "ASS/SSA-tekstitykset piirretään selaimessa eikä polteta kuvaan, joten niitä sisältävät 4K-elokuvat eivät enää jumita. Tekstitysvalikko kertoo enemmän."
+      },
+      "warnings": [
+        {
+          "kind": "media",
+          "level": "notice",
+          "en": "Films with ASS/SSA subtitles now play without server-side conversion in Chrome, Edge and Safari; the TV and phone apps show those subtitles as plain text instead of a burned-in picture.",
+          "fi": "ASS/SSA-tekstitetyt elokuvat toistuvat nyt Chromessa, Edgessä ja Safarissa ilman palvelimen muunnosta; TV- ja puhelinsovellukset näyttävät nämä tekstitykset tavallisena tekstinä kuvaan polton sijaan."
+        }
+      ]
+    },
+    {
+      "version": "0.16.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Optional parts can be turned on later with the installer (--add-overlay). Overlays you added by hand are no longer dropped on update. An example podcast in Radiopaja.",
+        "fi": "Lisäosat voi ottaa käyttöön myöhemmin asennusohjelmalla (--add-overlay). Käsin lisättyjä lisätiedostoja ei enää pudoteta päivityksessä. Radiopajaan esimerkkipodcast."
+      },
+      "warnings": []
+    },
+    {
+      "version": "0.15.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Radiopaja's song recorder, live radio and podcasts are chosen separately.",
+        "fi": "Radiopajan kappalenauhoitin, live-radio ja podcastit valitaan erikseen."
+      },
+      "warnings": [
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "Radiopaja's song recorder is off by default for new installations. An existing installation keeps its own setting.",
+          "fi": "Radiopajan kappalenauhoitin on uusissa asennuksissa oletuksena pois. Olemassa oleva asennus pitää oman asetuksensa."
+        }
+      ]
+    },
+    {
+      "version": "0.14.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Radiopaja (optional), missing episodes through Sonarr, subtitle timing, the TV remote and Read more.",
+        "fi": "Radiopaja (valinnainen), puuttuvat jaksot Sonarrin kautta, tekstityksen ajoitus, TV:n kaukosäädin ja Lue lisää."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "Database changes (0035–0036). To go back to an earlier version you need the database backup taken before the update.",
+          "fi": "Tietokantamuutoksia (0035–0036). Paluu aiempaan versioon vaatii ennen päivitystä otetun tietokannan varmuuskopion."
+        }
+      ]
+    },
+    {
+      "version": "0.13.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Extras, scenes and merging copies of the same series.",
+        "fi": "Lisämateriaalit, kohtaukset ja saman sarjan kopioiden yhdistäminen."
+      },
+      "warnings": []
+    },
+    {
+      "version": "0.12.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "New for you and phone notifications, your own ratings, recommendations and privacy settings.",
+        "fi": "Uutta sinulle ja puhelinilmoitukset, omat arviot, suositukset ja yksityisyysasetukset."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "Database changes (0033–0034). To go back to an earlier version you need the database backup taken before the update.",
+          "fi": "Tietokantamuutoksia (0033–0034). Paluu aiempaan versioon vaatii ennen päivitystä otetun tietokannan varmuuskopion."
+        }
+      ]
+    },
+    {
+      "version": "0.11.0",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Fixing wrong matches, person pages, filters, collections and the Live view.",
+        "fi": "Väärien tunnistusten korjaus, henkilösivut, suodattimet, kokoelmat ja Live-näkymä."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "Database changes (0031–0032). To go back to an earlier version you need the database backup taken before the update.",
+          "fi": "Tietokantamuutoksia (0031–0032). Paluu aiempaan versioon vaatii ennen päivitystä otetun tietokannan varmuuskopion."
+        }
+      ]
+    },
+    {
+      "version": "0.10.2",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Fixes: interlaced recordings no longer stop after about six minutes, E-AC-3 audio, seeking on the timeline.",
+        "fi": "Korjauksia: lomitetut tallenteet eivät enää pysähdy noin kuuden minuutin kohdalla, E-AC-3-ääni, aikajanan kelaus."
+      },
+      "warnings": []
+    },
+    {
+      "version": "0.10.1",
+      "date": "2026-12-05",
+      "summary": {
+        "en": "Fixes from a clean installation test: installing again on the same computer, home videos in the setup wizard, two libraries with the same name, the server address in the wizard.",
+        "fi": "Puhtaan asennustestin korjauksia: uudelleenasennus samalle koneelle, kotivideot ohjatussa käyttöönotossa, kaksi samannimistä kirjastoa, palvelimen osoite ohjatussa käyttöönotossa."
+      },
+      "warnings": []
+    }
+  ]
+}

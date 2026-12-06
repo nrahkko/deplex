@@ -91,6 +91,11 @@ services:
       DEPLEX_LAN_URL: ${DEPLEX_LAN_URL:-}
       DEPLEX_APP_NAME: ${DEPLEX_APP_NAME:-Deplex}
       DEPLEX_LANG: ${DEPLEX_LANG:-en}
+      # 0.18.0: Administration → Status → Check for updates (only when pressed; off = hidden). The installer writes how
+      # and where Deplex was installed, so the update command can be shown ready to copy.
+      DEPLEX_UPDATE_CHECK: ${DEPLEX_UPDATE_CHECK:-on}
+      DEPLEX_INSTALL_METHOD: ${DEPLEX_INSTALL_METHOD:-}
+      DEPLEX_INSTALL_DIR: ${DEPLEX_INSTALL_DIR:-}
       DEPLEX_LOG: ${DEPLEX_LOG:-info}
       DEPLEX_DATA_DIR: /data
       DEPLEX_DB_HOST: deplex-db

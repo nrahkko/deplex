@@ -233,14 +233,25 @@ RomM games rows are connected in the setup wizard or in Administration → Statu
 
 ## Updating
 
+**Check for updates:** *Administration → Status → Updates → Check for updates* shows the installed and the newest
+release, the kind of update (fix, new features, new major version) and its size (small, or big when a release in
+between changes the database, removes something, changes how media is handled or needs you to do something), what
+changes in each release, and the command that updates your installation. Deplex asks github.com only when you press
+the button and never updates itself: it has no access to Docker. `DEPLEX_UPDATE_CHECK=off` hides the check.
+
+**With the installer** (`install.sh`, `install.ps1`), run it again, or copy the command from the update check. Before
+it changes the version it saves a database backup in `backups/` next to `.env` (the five newest are kept;
+`--no-backup` / `-NoBackup` skips it). To go back: run the installer with `--version` of the earlier release and
+restore that backup (*Restore* below).
+
 Images are tagged `latest` (newest release), `X.Y.Z` / `X.Y` / `X` (releases) and `main` (newest build). Set
 `DEPLEX_VERSION` to pin one.
 
 - **Portainer:** open the stack, **Pull and redeploy** (tick *Re-pull image*).
 - **Compose:** `docker compose pull && docker compose up -d`.
 
-Deplex migrates its database on start. Read [CHANGELOG.md](../CHANGELOG.md) before upgrading across versions and
-take a backup first.
+Deplex migrates its database on start. With Compose or Portainer, read the update check or
+[CHANGELOG.md](../CHANGELOG.md) before upgrading across versions and take a backup first.
 
 ## Backups
 

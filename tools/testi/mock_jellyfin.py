@@ -73,6 +73,10 @@ S = {
     "eac3_items": [],
     # 0.17.0: kohteet, joissa on animen tapaan kaksi ASS-tekstitystä (Signs pakotettu, Full oletus) ja fonttiliite.
     "ass_items": [],
+    # 0.18.0: julkaisutiedot päivitysten tarkistukselle (GitHubin releases.json:n tilalla) ja hakulaskuri.
+    "julkaisut": None,
+    "julkaisut_tila": 200,
+    "julkaisut_haut": 0,
     "item_refreshes": [],
     "on_refresh": [],
     "excludes": [],
@@ -1112,6 +1116,13 @@ class H(BaseHTTPRequestHandler):
                 S["leaks"].append({"p": path, "m": self.command})
         if path.startswith("/_test/"):
             return self.test_api(path, body)
+        if path == "/_julkaisut/releases.json":
+            # 0.18.0: GitHubin julkaisun releases.json (päivitysten tarkistus).
+            with LOCK:
+                S["julkaisut_haut"] += 1
+            if S["julkaisut_tila"] != 200 or S["julkaisut"] is None:
+                return self.send(S["julkaisut_tila"] if S["julkaisut_tila"] != 200 else 404, {})
+            return self.send(200, S["julkaisut"])
         if path.startswith("/_yle/"):
             return self.yle(path)
         if path.startswith("/_muu/"):
@@ -2178,6 +2189,13 @@ class H(BaseHTTPRequestHandler):
             elif b["id"] in S["remux_items"]:
                 S["remux_items"].remove(b["id"])
             return self.send(200, {"remux": S["remux_items"]})
+        if path == "/_test/julkaisut":
+            b = body or {}
+            if "data" in b:
+                S["julkaisut"] = b["data"]
+            if "status" in b:
+                S["julkaisut_tila"] = b["status"]
+            return self.send(200, {"haut": S["julkaisut_haut"]})
         if path == "/_test/ass":
             b = body or {}
             if b.get("on"):
