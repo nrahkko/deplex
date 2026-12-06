@@ -95,6 +95,8 @@ def main():
         expect(tip).to_have_count(0, timeout=3000)
         toistot = page.locator("[data-live-kaavio=toistot]")
         toistot.locator("summary").click()
+        # Taulukko piirtyy vasta avauksen jälkeen: odotetaan ensimmäistä riviä ennen laskemista.
+        expect(toistot.locator("tbody tr").first).to_be_visible(timeout=5000)
         check("taulukko: rivit näytteistä", toistot.locator("tbody tr").count() >= 1 and toistot.locator("thead th").count() == 3,
               toistot.locator("tbody tr").count())
         toistot.locator("summary").click()
