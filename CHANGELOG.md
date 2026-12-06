@@ -5,6 +5,38 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-06
+
+### Added
+
+- **Radiopaja** (optional, `deploy/compose.radio.yaml`, new image `deplex-radio`; see [docs/radio.md](docs/radio.md)):
+  a *Radiopaja* page with **live radio** and a guide (now playing and the last 7 days), **podcasts** as RSS
+  subscriptions with the listening position remembered per profile, and **songs recorded from the radio**: a wished
+  song is recorded into the music library *Radiopaja* when it plays on one of your channels. Adults add channels and
+  podcasts; a new server waits for the administrator's approval. Kids' profiles do not see Radiopaja.
+  - **Recording is a switch you can turn off** (`DEPLEX_RADIO_RECORDING=0`, installer `--radio-recording off`):
+    live radio and podcasts stay. Before recording is turned on, the installer reminds you to check the laws and
+    regulations where you live about recording broadcasts; you are responsible for how you use your own server.
+  - No internet download: songs are only ever recorded from your own channels. Song recognition with Shazam is off by
+    default (`DEPLEX_RADIO_SHAZAM=1` turns it on); the channels' own *now playing* information is used.
+  - Installer: `--radio on|off` and `--radio-recording on|off` (Windows: `-Radio`, `-RadioRecording`); the key
+    between the core and Radiopaja is generated, and only the core can reach Radiopaja.
+- **Missing episodes** on series pages (optional, `deploy/compose.sonarr.yaml` with `compose.arr.yaml`): aired,
+  monitored episodes that are not in the library show dimmed in the episode list, and **Request missing episodes**
+  starts Sonarr's search. The bridge holds Sonarr's key and passes only four calls; kids' profiles cannot request.
+- **Subtitle timing** in the player's subtitle menu: earlier or later in 0.25-second steps, remembered for this
+  device and title. In the browser, the TV app, the phone app and the lightweight Samsung app.
+- **Remote control for the Android TV app** when you play to it from the browser or the phone: pause, play, seek,
+  subtitles and audio track (older TV app versions: stop only).
+- Long descriptions on the title page show three lines with **Read more**.
+
+### Changed
+
+- Database migrations 0035 (song wishes) and 0036 (Radiopaja sources, servers and podcast positions).
+- `deplex-arr-bridge` also listens on port 8989 (Sonarr), answering only the core's network and only with a key file;
+  without `compose.sonarr.yaml` it answers 503 there and nothing else changes.
+- Android TV app, phone app and the lightweight Samsung app: subtitle timing, missing episodes, remote control.
+
 ## [0.13.0] — 2026-12-06
 
 ### Added
