@@ -773,6 +773,10 @@ pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap
         "Failed": b.failed.unwrap_or(false),
     });
     call(&state, &v, Method::POST, path, &[], Some(&body)).await?;
+    // beta.69: Live-tilanne (käynnissä / tauolla / muunnettu; vain määrät näkyvät).
+    if let Some(tapahtuma) = crate::tilastot::Tapahtuma::parse(&b.event) {
+        state.live.raportti(v.auth.session.id, &b.item_id, tapahtuma, b.is_paused.unwrap_or(false), Some(play_method == "Transcode"));
+    }
     // beta.22: katseluloki (tilastot). Taustalla, ei hidasta vastausta.
     crate::tilastot::kirjaa_toisto(&state, &v, &headers, &b.event, &b.item_id, b.position_ticks, b.is_paused.unwrap_or(false), b.etalaite.as_deref());
     if b.event == "stop" {

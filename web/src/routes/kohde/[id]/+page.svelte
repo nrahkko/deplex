@@ -5,7 +5,7 @@
 	import { ApiError, del, get, post, sized } from '$lib/api';
 	import { blurhashUrl } from '$lib/blurhash';
 	import { bytes, clock, episodeCode, language, runtime, ticksToSeconds } from '$lib/format';
-	import { t } from '$lib/i18n';
+	import { dateLocale, t } from '$lib/i18n';
 	import { lataaTiedostona } from '$lib/lataus';
 	import { isResumable, pickEpisode } from '$lib/nextup';
 	import { session } from '$lib/session.svelte';
@@ -19,6 +19,7 @@
 	import Row from '$lib/components/Row.svelte';
 	import TrailerDialog from '$lib/components/TrailerDialog.svelte';
 	import TallenneTunnistus from '$lib/components/TallenneTunnistus.svelte';
+	import TunnistusKorjaus from '$lib/components/TunnistusKorjaus.svelte';
 
 	const id = $derived(page.params.id ?? '');
 
@@ -33,6 +34,53 @@
 	let trailerDialog = $state<TrailerDialog>();
 	/** beta.61: TV-tallenteen tunnistuksen korjaus. */
 	let tunnistusDialog = $state<TallenneTunnistus>();
+	/** 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili; palvelin päättää). */
+	let korjausDialog = $state<TunnistusKorjaus>();
+	let korjausVirhe = $state('');
+	let korjausHidas = $state(false);
+	let korjausKierros = 0;
+	const KORJAUS_ODOTUS_MS = 180_000;
+	const pvm = (iso: string): string => new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'numeric', year: 'numeric' });
+	const nimiVuosi = (n: string | null, y: number | null): string => (y ? `${n ?? ''} (${y})` : (n ?? ''));
+	/** Näytetään 30 vrk, sen jälkeen vain Väärä elokuva? -linkki. */
+	const tuore = (iso: string): boolean => Date.now() - new Date(iso).getTime() < 30 * 86_400_000;
+
+	/** Korjaus tai peruminen alkoi: seurataan, kunnes Jellyfin on valmis, sitten sivu uudelleen (uudet tiedot ja kuvat). */
+	async function seuraaKorjausta(itemId: string): Promise<void> {
+		const kierros = ++korjausKierros;
+		korjausHidas = false;
+		const loppu = Date.now() + KORJAUS_ODOTUS_MS;
+		for (let ensimmainen = true; kierros === korjausKierros && itemId === id; ensimmainen = false) {
+			if (!ensimmainen) await new Promise((r) => setTimeout(r, 3000));
+			if (kierros !== korjausKierros || itemId !== id) return;
+			try {
+				const d = await get<ItemDetail>(`/api/items/${itemId}`);
+				if (kierros !== korjausKierros || itemId !== id) return;
+				if (d.tunnistus?.viimeisin?.tila !== 'kaynnissa') {
+					await load(itemId);
+					return;
+				}
+				if (item?.id === d.id) item = { ...item, tunnistus: d.tunnistus };
+			} catch {
+				/* yritetään uudelleen */
+			}
+			if (Date.now() > loppu) {
+				korjausHidas = true;
+				return;
+			}
+		}
+	}
+
+	async function peruKorjaus(): Promise<void> {
+		const itemId = id;
+		korjausVirhe = '';
+		try {
+			await del(`/api/items/${itemId}/tunnistus`);
+			seuraaKorjausta(itemId);
+		} catch (e) {
+			korjausVirhe = e instanceof ApiError && e.status === 409 ? t.tunnistus.jo : t.tunnistus.perumisVirhe;
+		}
+	}
 
 	/** beta.39: tekstitysten haku (aikuisprofiilit; palvelin päättää). */
 	let subTila = $state<TekstitysTila | null>(null);
@@ -85,8 +133,8 @@
 	const resume = $derived(isResumable(target));
 	const backdrop = $derived(item ? sized(item.images.backdrop, 1920) : undefined);
 	const placeholder = $derived(item ? blurhashUrl(item.images.backdropHash, 32, 18) : undefined);
-	const directors = $derived(item?.people?.filter((p) => p.type === 'Director').map((p) => p.name) ?? []);
-	const writers = $derived(item?.people?.filter((p) => p.type === 'Writer').map((p) => p.name) ?? []);
+	const directors = $derived(item?.people?.filter((p) => p.type === 'Director') ?? []);
+	const writers = $derived(item?.people?.filter((p) => p.type === 'Writer') ?? []);
 	const cast = $derived(item?.people?.filter((p) => p.type === 'Actor' || p.type === 'GuestStar').slice(0, 12) ?? []);
 
 	async function load(itemId: string): Promise<void> {
@@ -111,6 +159,8 @@
 				return;
 			}
 			item = detail;
+			// 1.1: korjaus kesken (esim. sivu avattiin uudelleen): seurataan, kunnes valmis.
+			if (detail.tunnistus?.viimeisin?.tila === 'kaynnissa') seuraaKorjausta(itemId);
 			if ((detail.type === 'movie' || detail.type === 'series') && session.me?.profile?.kind !== 'child') {
 				loadTrailer(itemId);
 			}
@@ -252,6 +302,30 @@
 					{/if}
 				</p>
 			{/if}
+			{#if item.tunnistus}
+				{@const k = item.tunnistus.viimeisin}
+				<p class="tallenne korjaus" data-tunnistus-tila={k?.tila ?? 'ei'}>
+					{#if k?.tila === 'kaynnissa'}
+						<span class="muted" role="status">{k.peruminen ? t.tunnistus.peruttaessa : t.tunnistus.kaynnissa}</span>
+						{#if korjausHidas}<span class="muted">{t.tunnistus.hidas}</span>{/if}
+					{:else if k && k.tila === 'epaonnistui'}
+						<span class="err" role="alert">{k.peruminen ? t.tunnistus.perumisVirhe : t.tunnistus.virhe}</span>
+					{:else if k && !k.peruminen && !k.peruttu && tuore(k.aika)}
+						<span class="muted" data-tunnistus-korjattu>{t.tunnistus.korjattu(pvm(k.aika), k.tekija, nimiVuosi(k.vanhaNimi, k.vanhaVuosi))}</span>
+					{:else if k && k.peruminen && tuore(k.aika)}
+						<span class="muted" data-tunnistus-peruttu>{t.tunnistus.peruttu(pvm(k.aika), k.tekija)}</span>
+					{/if}
+					{#if k?.voiPerua && (k.tila === 'epaonnistui' || tuore(k.aika))}
+						<button class="linkki" type="button" onclick={peruKorjaus} data-korjaus-peru>{t.tunnistus.peru}</button>
+					{/if}
+					{#if item.tunnistus.voiKorjata && k?.tila !== 'kaynnissa'}
+						<button class="linkki" type="button" onclick={() => korjausDialog?.show()} data-korjaus-avaa>
+							{item.type === 'series' ? t.tunnistus.vaaraSarja : t.tunnistus.vaaraElokuva}
+						</button>
+					{/if}
+					{#if korjausVirhe}<span class="err" role="alert">{korjausVirhe}</span>{/if}
+				</p>
+			{/if}
 			{#if item.tagline}<p class="tagline title-font">{item.tagline}</p>{/if}
 			{#if item.overview}<p class="overview">{item.overview}</p>{/if}
 
@@ -386,15 +460,18 @@
 		<section class="page facts">
 			{#if directors.length || writers.length || cast.length || item.studios?.length}
 				<dl>
-					{#if directors.length}<div><dt>{t.item.director}</dt><dd>{directors.join(', ')}</dd></div>{/if}
-					{#if writers.length}<div><dt>{t.item.writer}</dt><dd>{writers.join(', ')}</dd></div>{/if}
+					{#snippet nimet(lista: typeof directors)}
+						{#each lista as p, i (p.name + i)}{#if i > 0}, {/if}{#if p.id}<a class="henkilolinkki" href={`/henkilo/${p.id}`} data-henkilo-linkki={p.id}>{p.name}</a>{:else}{p.name}{/if}{/each}
+					{/snippet}
+					{#if directors.length}<div><dt>{t.item.director}</dt><dd>{@render nimet(directors)}</dd></div>{/if}
+					{#if writers.length}<div><dt>{t.item.writer}</dt><dd>{@render nimet(writers)}</dd></div>{/if}
 					{#if cast.length}
 						<div class="cast">
 							<dt>{t.item.cast}</dt>
 							<dd>
 								<ul>
 									{#each cast as p (p.name + (p.role ?? ''))}
-										<li><span class="person">{p.name}</span>{#if p.role}<span class="role">{p.role}</span>{/if}</li>
+										<li>{#if p.id}<a class="person henkilolinkki" href={`/henkilo/${p.id}`} data-henkilo-linkki={p.id}>{p.name}</a>{:else}<span class="person">{p.name}</span>{/if}{#if p.role}<span class="role">{p.role}</span>{/if}</li>
 									{/each}
 								</ul>
 							</dd>
@@ -474,6 +551,9 @@
 	{#if item.tallenne?.voiKorjata}
 		<TallenneTunnistus bind:this={tunnistusDialog} itemId={item.id} nykyinen={item.tallenne.tmdbId} tila={item.tallenne.tila} onvalmis={() => load(id)} />
 	{/if}
+	{#if item.tunnistus?.voiKorjata && (item.type === 'movie' || item.type === 'series')}
+		<TunnistusKorjaus bind:this={korjausDialog} itemId={item.id} laji={item.type} onkaynnissa={() => seuraaKorjausta(id)} />
+	{/if}
 {/if}
 
 <style>
@@ -489,6 +569,24 @@
 		padding: 0.1rem 0.5rem;
 		border: 1px solid var(--line);
 		border-radius: 999px;
+	}
+	.korjaus {
+		font-size: 0.85rem;
+	}
+	/* 1.2: henkilöt linkkeinä henkilösivulle. */
+	.henkilolinkki {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		text-underline-offset: 0.18em;
+	}
+	.henkilolinkki:hover,
+	.henkilolinkki:focus-visible {
+		color: var(--sun);
+		text-decoration-color: currentColor;
+	}
+	.korjaus .err {
+		color: var(--lingon);
 	}
 	.tallenne .linkki {
 		padding: 0;

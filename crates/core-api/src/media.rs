@@ -297,6 +297,8 @@ pub fn map_detail(v: &Value) -> Value {
                 .filter(|p| matches!(p["Type"].as_str(), Some("Actor" | "Director" | "Writer" | "GuestStar")))
                 .take(24)
                 .map(|p| json!({
+                    // 1.2: henkilösivun linkki (Jellyfinin henkilökohde).
+                    "id": str_of(p, "Id").map(crate::versiot::norm),
                     "name": p.get("Name"),
                     "role": p.get("Role"),
                     "type": p.get("Type"),
@@ -614,8 +616,72 @@ pub struct ItemsQuery {
     order: Option<String>,
     start: Option<u32>,
     limit: Option<u32>,
+    /// Yksi tai useampi lajityyppi (`|`-eroteltu, jokin niistä).
     genre: Option<String>,
     unplayed: Option<bool>,
+    /// 1.2: vuosikymmen (esim. 1990) tai yksittäinen vuosi.
+    vuosikymmen: Option<i32>,
+    vuosi: Option<i32>,
+    /// 1.2: enintään tämä ikäraja (S, 7, 12, 16, 18).
+    ikaraja: Option<String>,
+    /// 1.2: `4k` tai `hd`.
+    laatu: Option<String>,
+    /// 1.2: tekstityksen ja ääniraidan kieli (ISO 639-2, esim. fin).
+    tekstitys: Option<String>,
+    aani: Option<String>,
+    /// 1.2: studio tai TV-kanava (Jellyfinin studiokohde).
+    studio: Option<String>,
+}
+
+fn kielikoodi(s: &str) -> AppResult<String> {
+    let s = s.trim().to_ascii_lowercase();
+    if s.len() == 3 && s.bytes().all(|b| b.is_ascii_lowercase()) { Ok(s) } else { Err(AppError::BadRequest("kielikoodi kolmella kirjaimella".into())) }
+}
+
+/// 1.2: kirjaston suodattimet Jellyfinin kyselyyn. Virheellinen arvo = 400.
+async fn suodattimet_kyselyyn(state: &AppState, q: &ItemsQuery, query: &mut Vec<(&'static str, String)>) -> AppResult<()> {
+    if let Some(g) = q.genre.as_deref() {
+        let lista: Vec<&str> = g.split('|').map(str::trim).filter(|x| !x.is_empty()).collect();
+        if lista.len() > 10 || lista.iter().any(|x| x.chars().count() > 100) {
+            return Err(AppError::BadRequest("enintään 10 lajityyppiä".into()));
+        }
+        if !lista.is_empty() {
+            query.push(("genres", lista.join("|")));
+        }
+    }
+    match (q.vuosi, q.vuosikymmen) {
+        (Some(y), _) if (1870..=2100).contains(&y) => query.push(("years", y.to_string())),
+        (Some(_), _) => return Err(AppError::BadRequest("virheellinen vuosi".into())),
+        (None, Some(d)) if (1870..=2100).contains(&d) && d % 10 == 0 => {
+            query.push(("years", (d..d + 10).map(|y| y.to_string()).collect::<Vec<_>>().join(",")));
+        }
+        (None, Some(_)) => return Err(AppError::BadRequest("virheellinen vuosikymmen".into())),
+        (None, None) => {}
+    }
+    if let Some(r) = q.ikaraja.as_deref().filter(|r| !r.is_empty()) {
+        if !crate::jellyfin::FINNISH_LEVELS.contains(&r) {
+            return Err(AppError::BadRequest("ikäraja S, 7, 12, 16 tai 18".into()));
+        }
+        let nimi = state.jf.rating_name(r).await.unwrap_or_else(|| if r == "S" { "FI-S".into() } else { format!("FI-K-{r}") });
+        query.push(("maxOfficialRating", nimi));
+    }
+    match q.laatu.as_deref() {
+        None | Some("") => {}
+        Some("4k") => query.push(("is4K", "true".into())),
+        Some("hd") => query.push(("isHd", "true".into())),
+        Some(_) => return Err(AppError::BadRequest("laatu 4k tai hd".into())),
+    }
+    if let Some(k) = q.tekstitys.as_deref().filter(|k| !k.is_empty()) {
+        query.push(("subtitleLanguages", kielikoodi(k)?));
+    }
+    if let Some(k) = q.aani.as_deref().filter(|k| !k.is_empty()) {
+        query.push(("audioLanguages", kielikoodi(k)?));
+    }
+    if let Some(st) = q.studio.as_deref().filter(|s| !s.is_empty()) {
+        check_id(st)?;
+        query.push(("studioIds", st.to_string()));
+    }
+    Ok(())
 }
 
 pub async fn items(State(state): State<AppState>, v: Viewer, Query(q): Query<ItemsQuery>) -> AppResult<Json<Value>> {
@@ -653,9 +719,7 @@ pub async fn items(State(state): State<AppState>, v: Viewer, Query(q): Query<Ite
     let default_order = if q.sort.as_deref() == Some("name") { "asc" } else { "desc" };
     let order = if q.order.as_deref().unwrap_or(default_order) == "asc" { "Ascending" } else { "Descending" };
     query.push(("sortOrder", order.into()));
-    if let Some(g) = q.genre.as_deref().filter(|g| !g.is_empty() && g.len() < 100) {
-        query.push(("genres", g.to_string()));
-    }
+    suodattimet_kyselyyn(&state, &q, &mut query).await?;
     if q.unplayed == Some(true) {
         query.push(("isPlayed", "false".into()));
     }
@@ -716,6 +780,9 @@ pub async fn item(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
     if let Some(r) = crate::tallenne::rivi(&state, &id).await {
         crate::tallenne::sovita(&mut out, Some(&r), true);
         out["tallenne"] = crate::tallenne::tila_json(&r, &v);
+    } else if let Some(t) = crate::tunnistus::tila_json(&state, &v, &id, out["type"].as_str().unwrap_or("")).await {
+        // 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili).
+        out["tunnistus"] = t;
     }
     out["similar"] = json!(similar);
     out["collection"] = json!(collection);
@@ -873,10 +940,12 @@ pub async fn search(State(state): State<AppState>, v: Viewer, Query(s): Query<Se
         ("imageTypeLimit", "1".to_string()),
         ("enableImageTypes", "Primary,Backdrop".to_string()),
     ];
-    let (video, music, artists) = tokio::join!(
+    let (video, music, artists, people) = tokio::join!(
         call(&state, &v, Method::GET, "/Items", &video_q, None),
         call(&state, &v, Method::GET, "/Items", &music_q, None),
         call(&state, &v, Method::GET, "/Artists", &artist_q, None),
+        // 1.2: henkilöt, joilla on profiilille näkyviä nimikkeitä.
+        crate::henkilot::hae(&state, &v, term),
     );
     let music = music.map(|r| items_of(&r)).unwrap_or_default();
     let (albums, tracks): (Vec<Value>, Vec<Value>) = music.into_iter().partition(|i| i["type"] == "album");
@@ -885,6 +954,68 @@ pub async fn search(State(state): State<AppState>, v: Viewer, Query(s): Query<Se
         "albums": albums,
         "tracks": tracks,
         "artists": artists.map(|r| items_of(&r)).unwrap_or_default(),
+        "people": people,
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuodatinQuery {
+    parent_id: Option<String>,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+/// 1.2: `GET /api/suodattimet?parentId=&type=`: kirjaston suodattimien vaihtoehdot profiilin näkymästä
+/// (vuodet, ikärajat, lajityypit, studiot ja kanavat). Kielet ovat käyttöliittymässä kiinteänä listana.
+pub async fn suodattimet(State(state): State<AppState>, v: Viewer, Query(s): Query<SuodatinQuery>) -> AppResult<Json<Value>> {
+    let tyyppi = match s.kind.as_deref() {
+        Some("series") => "Series",
+        Some("movie") | None => "Movie",
+        Some(_) => return Err(AppError::BadRequest("tyyppi movie tai series".into())),
+    };
+    let mut fq = vec![uid(&v), ("includeItemTypes", tyyppi.to_string())];
+    let mut sq = vec![
+        uid(&v),
+        ("includeItemTypes", tyyppi.to_string()),
+        ("enableImages", "false".to_string()),
+        ("enableTotalRecordCount", "false".to_string()),
+        ("limit", "1000".to_string()),
+    ];
+    if let Some(p) = &s.parent_id {
+        check_id(p)?;
+        fq.push(("parentId", p.clone()));
+        sq.push(("parentId", p.clone()));
+    }
+    let (f, st) = tokio::join!(
+        call(&state, &v, Method::GET, "/Items/Filters", &fq, None),
+        call(&state, &v, Method::GET, "/Studios", &sq, None),
+    );
+    let f = f?;
+    let mut vuodet: Vec<i64> = f.get("Years").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
+    vuodet.sort_unstable_by(|a, b| b.cmp(a));
+    vuodet.dedup();
+    let mut vuosikymmenet: Vec<i64> = vuodet.iter().map(|y| y - y.rem_euclid(10)).collect();
+    vuosikymmenet.dedup();
+    let genret: Vec<Value> = f.get("Genres").cloned().and_then(|g| g.as_array().cloned()).unwrap_or_default();
+    let studiot: Vec<Value> = st
+        .map(|r| {
+            r.get("Items")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| Some(json!({ "id": crate::versiot::norm(str_of(x, "Id")?), "name": str_of(x, "Name")? })))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    Ok(Json(json!({
+        "years": vuodet,
+        "decades": vuosikymmenet,
+        "ratings": crate::jellyfin::FINNISH_LEVELS,
+        "genres": genret,
+        "studios": studiot,
     })))
 }
 

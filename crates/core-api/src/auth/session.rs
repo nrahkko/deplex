@@ -228,6 +228,8 @@ impl FromRequestParts<AppState> for Auth {
             // Profiili ei lukitu tyhjäkäynnillä (ei PIN-koodia kioskissa); profiilin poisto päättää istunnon.
             let p = db::get_profile(&state.db, account.id, kp).await?.ok_or(AppError::Unauthorized)?;
             state.cache.remember_token(cred.cache_key(), session.id);
+            // beta.69: Live-tilanne (käyttäjiä ja laitteita paikalla; vain määrä näkyy).
+            state.live.nahty(account.id, session.id);
             return Ok(Auth { session, account, profile: Some(p), kioski });
         }
         if let Some(pid) = session.active_profile_id {
@@ -247,6 +249,7 @@ impl FromRequestParts<AppState> for Auth {
             }
         }
         state.cache.remember_token(cred.cache_key(), session.id);
+        state.live.nahty(account.id, session.id);
         Ok(Auth { session, account, profile, kioski })
     }
 }

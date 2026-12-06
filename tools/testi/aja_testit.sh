@@ -52,9 +52,25 @@ echo "== Tilastot (beta.22)"
 uusi_kanta
 python3 tools/testi/tilasto_testi.py
 
-echo "== Ääni, jota laite ei osaa: suoran toiston esto (0.10.2)"
+echo "== Live: toistot, käyttäjät ja datavirta (beta.69)"
+uusi_kanta
+python3 tools/testi/live_testi.py
+
+echo "== Ääni, jota laite ei osaa: suoran toiston esto (beta.69, vikailmoitus 93a14056)"
 uusi_kanta
 python3 tools/testi/eac3_testi.py
+
+echo "== Tunnistuksen korjaus (1.1)"
+uusi_kanta
+python3 tools/testi/tunnistus_testi.py
+uusi_kanta
+python3 tools/testi/tunnistus_e2e.py "$KUVAT"
+
+echo "== Henkilösivut, suodattimet ja kokoelmat (1.2)"
+uusi_kanta
+python3 tools/testi/henkilot_testi.py
+uusi_kanta
+python3 tools/testi/henkilot_e2e.py "$KUVAT"
 
 echo "== Omat kanavat (beta.27)"
 uusi_kanta
@@ -234,7 +250,10 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Tilastot selaimessa (beta.22)"
   uusi_kanta
   python3 tools/testi/tilasto_e2e.py "$KUVAT"
-  echo "== Aikajanan klikkaus ja veto (0.10.2)"
+  echo "== Live selaimessa (beta.69)"
+  uusi_kanta
+  python3 tools/testi/live_e2e.py "$KUVAT"
+  echo "== Aikajanan klikkaus ja veto (beta.69, vikailmoitus 7bbd2bf7)"
   uusi_kanta
   python3 tools/testi/kelaus_e2e.py "$KUVAT"
   echo "== Etätoisto selaimessa (beta.23)"

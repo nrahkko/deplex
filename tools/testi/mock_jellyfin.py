@@ -222,6 +222,115 @@ def build_music():
 build_items()
 
 
+# ---------------------------------------------------------------- 1.2: henkilöt ja studiot
+#
+# Henkilöt ovat Jellyfinin Person-kohteita (eivät kirjastossa). Oletuksena jokaisessa elokuvassa, sarjassa ja
+# jaksossa on p1 pääosassa (kuten ennen 1.2:ta); PEOPLE_OF poikkeaa siitä. p3 esiintyy vain K-18-elokuvassa.
+PEOPLE = {}
+for _k, _n, _b, _d, _pl, _o, _t in [
+    ("p1", "Testi Näyttelijä", "1970-05-01T00:00:00Z", None, ["Inari, Suomi"], "Testinäyttelijän esittely.", "pp"),
+    ("p2", "Testi Ohjaaja", "1955-01-01T00:00:00Z", "2020-03-01T00:00:00Z", [], "Ohjaajan esittely.", "po"),
+    ("p3", "Aikuisnäyttelijä", "1980-01-01T00:00:00Z", None, [], "Vain aikuisille.", None),
+]:
+    PEOPLE[gid(_k)] = {"Id": gid(_k), "Name": _n, "Type": "Person", "PremiereDate": _b, "EndDate": _d, "ProductionLocations": _pl,
+                       "Overview": _o, "Tag": _t}
+PEOPLE_OF = {
+    gid("m1"): [("p1", "Actor", "Pääosa"), ("p2", "Director", None)],
+    gid("m2"): [("p1", "Actor", "Sivuosa"), ("p2", "Writer", None)],
+    gid("m3"): [("p3", "Actor", "Pääosa"), ("p1", "Actor", "Cameo")],
+    gid("s1"): [("p1", "Actor", "Kertoja")],
+}
+STUDIOS = {gid("st1"): "Testistudio", gid("st2"): "Toinen studio", gid("st3"): "Yle"}
+STUDIOS_OF = {gid("m2"): [gid("st2")], gid("s1"): [gid("st3")]}
+
+
+def people_of(item):
+    if item["Id"] in PEOPLE_OF:
+        return PEOPLE_OF[item["Id"]]
+    if item["Type"] in ("Movie", "Series", "Episode"):
+        return [("p1", "Actor", "Pääosa")]
+    return []
+
+
+def people_dto(item):
+    out = []
+    for k, t, r in people_of(item):
+        pr = PEOPLE[gid(k)]
+        d = {"Name": pr["Name"], "Role": r, "Type": t, "Id": gid(k)}
+        if pr.get("Tag"):
+            d["PrimaryImageTag"] = pr["Tag"]
+        out.append(d)
+    return out
+
+
+def studios_of(item):
+    if item["Type"] not in ("Movie", "Series"):
+        return []
+    return STUDIOS_OF.get(item["Id"], [gid("st1")])
+
+
+def person_dto(pr):
+    d = {k: v for k, v in pr.items() if k != "Tag"}
+    d["ServerId"] = "testipalvelin"
+    d["ImageTags"] = {"Primary": pr["Tag"]} if pr.get("Tag") else {}
+    return d
+
+
+def langs(item, kind):
+    """1.2: ääni- (Audio) tai tekstityskielet (Subtitle): kohteen kenttä AudioLangs/SubLangs tai mediatiedoston virrat."""
+    key = "AudioLangs" if kind == "Audio" else "SubLangs"
+    if key in item:
+        return item[key]
+    streams = item.get("MediaStreams") or (media_source(item, "x").get("MediaStreams", []) if item.get("Media") else [])
+    return [x.get("Language") for x in streams if x.get("Type") == kind and x.get("Language")]
+
+
+def width_of(item):
+    if "Width" in item:
+        return item["Width"]
+    streams = item.get("MediaStreams") or (media_source(item, "x").get("MediaStreams", []) if item.get("Media") else [])
+    return max([x.get("Width") or 0 for x in streams if x.get("Type") == "Video"] or [0])
+
+
+# ---------------------------------------------------------------- 1.1: tunnistus (RemoteSearch)
+#
+# Testiluettelo TMDb:n tapaan. Haku nimellä (osa nimestä riittää, oikea vuosi ensin) tai tunnisteella.
+# Toinen tarjoaja (OMDb) palauttaa saman elokuvan vain IMDb-tunnisteella: ydin ei saa näyttää sitä kahdesti.
+REMOTE = {
+    "Movie": [
+        {"Name": "Revontulten yö", "ProductionYear": 2024, "ProviderIds": {"Tmdb": "700001", "Imdb": "tt7000001"},
+         "Overview": "Oikea revontulielokuva.", "ImageUrl": "https://image.tmdb.org/t/p/original/rev1.jpg"},
+        {"Name": "Revontulten yö", "ProductionYear": 1987, "ProviderIds": {"Tmdb": "700002", "Imdb": "tt7000002"},
+         "Overview": "Vanha kauhuelokuva samalla nimellä.", "ImageUrl": "https://image.tmdb.org/t/p/original/rev2.jpg"},
+        {"Name": "Vanha elokuva", "ProductionYear": 1999, "ProviderIds": {"Tmdb": "700003", "Imdb": "tt7000003"},
+         "Overview": "Oikea vanha elokuva.", "ImageUrl": None},
+        {"Name": "Aikuisten elokuva", "ProductionYear": 2010, "ProviderIds": {"Tmdb": "700004"}, "Overview": "K-18."},
+    ],
+    "Series": [
+        {"Name": "Tunturin tarinat", "ProductionYear": 2025, "ProviderIds": {"Tmdb": "800001", "Tvdb": "900001"},
+         "Overview": "Oikea sarja.", "ImageUrl": "https://image.tmdb.org/t/p/original/tun1.jpg"},
+        {"Name": "Tunturin tarinat", "ProductionYear": 1979, "ProviderIds": {"Tmdb": "800002"}, "Overview": "Vanha sarja."},
+    ],
+}
+
+
+def remote_search(kind, info):
+    ids = {k: v for k, v in (info.get("ProviderIds") or {}).items() if v}
+    rows = REMOTE.get(kind, [])
+    if ids:
+        out = [r for r in rows if any(r["ProviderIds"].get(k) == v for k, v in ids.items())]
+    else:
+        name = (info.get("Name") or "").lower()
+        out = [r for r in rows if name and name in r["Name"].lower()]
+        year = info.get("Year")
+        out.sort(key=lambda r: (r.get("ProductionYear") != year, -(r.get("ProductionYear") or 0)))
+    res = [{**r, "SearchProviderName": "TheMovieDb"} for r in out]
+    # Toinen tarjoaja: sama elokuva IMDb-tunnisteella.
+    res += [{"Name": r["Name"], "ProductionYear": r.get("ProductionYear"), "ProviderIds": {"Imdb": r["ProviderIds"]["Imdb"]},
+             "SearchProviderName": "The Open Movie Database"} for r in out if r["ProviderIds"].get("Imdb")]
+    return res
+
+
 # ---------------------------------------------------------------- suora TV
 #
 # Kanavat näkyvät, kun niiden viritin on asetuksissa (ytimen DEPLEX_LIVETV_TUNERS):
@@ -1096,6 +1205,9 @@ class H(BaseHTTPRequestHandler):
         if self.livetv(p, q, lowq, body, a, tok, user, admin):
             return
         m = re.fullmatch(r"/items/([0-9a-f]+)(/playbackinfo)?", p)
+        if m and m.group(1) in PEOPLE and self.command == "GET":
+            # 1.2: henkilö (Jellyfinin Person-kohde), näkyy kaikille.
+            return self.send(200, person_dto(PEOPLE[m.group(1)]))
         if m and m.group(1) in CHANNEL_BY_ID:
             ch = CHANNEL_BY_ID[m.group(1)]
             if not lt_access(user) or ch not in live_channels() or not lt_visible(user, ch, "LiveTvChannel"):
@@ -1201,6 +1313,41 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {})
             f["LibraryOptions"] = body["LibraryOptions"]
             S["lib_ops"].append({"op": "asetukset", "name": f["Name"]})
+            return self.send(204)
+        # 1.1: tunnistus. Haku ja Apply vaativat ylläpitäjän (kuten Jellyfinissä).
+        m = re.fullmatch(r"/items/remotesearch/(movie|series)", p)
+        if m and self.command == "POST":
+            if not need_admin():
+                return
+            b = body or {}
+            S.setdefault("tunnistus_haut", []).append(b)
+            return self.send(200, remote_search(m.group(1).capitalize(), b.get("SearchInfo") or {}))
+        m = re.fullmatch(r"/items/remotesearch/apply/([0-9a-f]+)", p)
+        if m and self.command == "POST":
+            if not need_admin():
+                return
+            b = body or {}
+            ohjaus = S.get("tunnistus_ohjaus") or {}
+            S.setdefault("tunnistus_apply", []).append({"id": m.group(1), "body": b, "q": q})
+            if ohjaus.get("tila") == "virhe":
+                return self.send(500, {"error": "testivirhe"})
+            if ohjaus.get("viive"):
+                time.sleep(float(ohjaus["viive"]))
+            item = ITEMS.get(m.group(1))
+            if not item:
+                return self.send(404, {})
+            ids = {k: v for k, v in (b.get("ProviderIds") or {}).items() if v}
+            kind = item["Type"]
+            if not ids:
+                # Ei tunnisteita: Jellyfin tunnistaa nimestä ja vuodesta.
+                hit = remote_search(kind, {"Name": b.get("Name"), "Year": b.get("ProductionYear")})
+                ids = dict(hit[0]["ProviderIds"]) if hit else {}
+            with LOCK:
+                item["ProviderIds"] = ids
+                hit = next((r for r in REMOTE.get(kind, []) if any(r["ProviderIds"].get(k) == v for k, v in ids.items())), None)
+                if hit:
+                    item.update(Name=hit["Name"], ProductionYear=hit.get("ProductionYear"), Overview=hit.get("Overview"))
+                    item["ProviderIds"] = {**hit["ProviderIds"], **ids}
             return self.send(204)
         m = re.fullmatch(r"/items/([0-9a-f]+)/refresh", p)
         if m and self.command == "POST":
@@ -1384,8 +1531,29 @@ class H(BaseHTTPRequestHandler):
         }
 
         def query_items(parent=None, types=None, term=None, sort=None, order=None, played=None, album_artists=None, artists=None, genres=None,
-                        ids=None, exclude=None):
+                        ids=None, exclude=None, extra=None):
             out = [i for i in ITEMS.values() if visible(user, i)]
+            x = extra or {}
+            # 1.2: henkilöt (jokin annetuista), vuodet, ikäraja, laatu, kielet ja studiot kuten Jellyfin.
+            if x.get("personIds"):
+                wanted_p = {y.replace("-", "").lower() for y in x["personIds"].split(",")}
+                out = [i for i in out if any(gid(k) in wanted_p for k, _, _ in people_of(i))]
+            if x.get("years"):
+                ys = {int(y) for y in x["years"].split(",")}
+                out = [i for i in out if i.get("ProductionYear") in ys]
+            if x.get("maxOfficialRating"):
+                mx = SCORES.get(x["maxOfficialRating"].replace("FI-", ""))
+                out = [i for i in out if mx is not None and score_of(i) is not None and score_of(i) <= mx]
+            if x.get("is4K") == "true":
+                out = [i for i in out if width_of(i) >= 3800]
+            if x.get("isHd") == "true":
+                out = [i for i in out if width_of(i) >= 1200]
+            if x.get("subtitleLanguages"):
+                out = [i for i in out if x["subtitleLanguages"] in langs(i, "Subtitle")]
+            if x.get("audioLanguages"):
+                out = [i for i in out if x["audioLanguages"] in langs(i, "Audio")]
+            if x.get("studioIds"):
+                out = [i for i in out if x["studioIds"] in studios_of(i)]
             if ids:
                 wanted_ids = {x.replace("-", "").lower() for x in ids.split(",")}
                 out = [i for i in out if i["Id"] in wanted_ids]
@@ -1436,9 +1604,10 @@ class H(BaseHTTPRequestHandler):
             n = sum(1 for i in ITEMS.values() if i.get("SeriesId") == q.get("parentId"))
             return self.send(200, {"Items": [], "TotalRecordCount": n})
         if p == "/items":
+            S.setdefault("item_queries", []).append({k: v for k, v in q.items() if k not in ("userId", "fields", "enableImageTypes")})
             lst = query_items(q.get("parentId"), q.get("includeItemTypes"), q.get("searchTerm"), q.get("sortBy"), q.get("sortOrder"),
                               {"false": False, "true": True}.get(q.get("isPlayed")), q.get("albumArtistIds"), q.get("artistIds"), q.get("genres"),
-                              q.get("ids"), q.get("excludeItemIds"))
+                              q.get("ids"), q.get("excludeItemIds"), q)
             if "IsFavorite" in (q.get("filters") or "").split(","):
                 # beta.17: Oma lista = Jellyfinin suosikit käyttäjäkohtaisesti.
                 lst = [i for i in lst if udata(uid, i["Id"])["IsFavorite"]]
@@ -1455,6 +1624,9 @@ class H(BaseHTTPRequestHandler):
                         d["MediaSources"] = [src]
                     if "mediastreams" in fields and "MediaStreams" not in i:
                         d["MediaStreams"] = src["MediaStreams"]
+                if "people" in fields:
+                    # 1.2: henkilöiden roolit henkilösivulle.
+                    d["People"] = people_dto(i)
                 items.append(d)
             return self.send(200, {"Items": items, "TotalRecordCount": len(lst), "StartIndex": start})
         if p == "/items/latest":
@@ -1504,6 +1676,23 @@ class H(BaseHTTPRequestHandler):
                     lst = lst[ids.index(q["startItemId"]):]
             lst = lst[: int(q.get("limit", 500))]
             return self.send(200, {"Items": [dto(i, uid) for i in lst], "TotalRecordCount": len(lst)})
+        if p == "/persons":
+            term = (q.get("searchTerm") or "").lower()
+            lst = [person_dto(pr) for pr in PEOPLE.values() if term in pr["Name"].lower()][: int(q.get("limit", 100))]
+            return self.send(200, {"Items": lst, "TotalRecordCount": len(lst)})
+        if p == "/items/filters":
+            lib = lib_of(q.get("parentId")) if q.get("parentId") else None
+            types = (q.get("includeItemTypes") or "").split(",")
+            its = [i for i in ITEMS.values() if visible(user, i) and (lib is None or i["Library"] == lib) and (not types[0] or i["Type"] in types)]
+            return self.send(200, {"Genres": sorted({g for i in its for g in i.get("Genres", [])}),
+                                   "Tags": [], "OfficialRatings": sorted({i["OfficialRating"] for i in its if i.get("OfficialRating")}),
+                                   "Years": sorted({i["ProductionYear"] for i in its if i.get("ProductionYear")})})
+        if p == "/studios":
+            lib = lib_of(q.get("parentId")) if q.get("parentId") else None
+            types = (q.get("includeItemTypes") or "").split(",")
+            its = [i for i in ITEMS.values() if visible(user, i) and (lib is None or i["Library"] == lib) and (not types[0] or i["Type"] in types)]
+            sids = sorted({x for i in its for x in studios_of(i)}, key=lambda x: STUDIOS[x])
+            return self.send(200, {"Items": [{"Name": STUDIOS[x], "Id": x, "Type": "Studio"} for x in sids], "TotalRecordCount": len(sids)})
         if p == "/genres":
             lib = lib_of(q.get("parentId")) if q.get("parentId") else None
             names = sorted({g for i in ITEMS.values() if visible(user, i) and (lib is None or i["Library"] == lib) for g in i.get("Genres", [])})
@@ -1528,8 +1717,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, {})
             d = dto(item, uid)
             if item["Type"] in ("Movie", "Series", "Episode"):
-                d["People"] = [{"Name": "Testi Näyttelijä", "Role": "Pääosa", "Type": "Actor", "Id": gid("p1"), "PrimaryImageTag": "pp"}]
-                d["Studios"] = [{"Name": "Testistudio"}]
+                d["People"] = people_dto(item)
+                d["Studios"] = [{"Name": STUDIOS[x], "Id": x} for x in studios_of(item)] or [{"Name": "Testistudio"}]
             if item.get("Media"):
                 d["MediaSources"] = [media_source(item, tok)]
             if "trickplay" in (q.get("fields") or "").lower() and m.group(1) in S["trickplay"]:
@@ -1776,6 +1965,8 @@ class H(BaseHTTPRequestHandler):
                                        "series_timers": list(S["series_timers"].values()), "live_streams": list(S["live_streams"]),
                                        "closed_streams": S["closed_streams"], "killed": S["killed"], "task_runs": S["task_runs"],
                                        "playback_infos": S["playback_infos"], "item_refreshes": S["item_refreshes"],
+                                       "tunnistus_haut": S.get("tunnistus_haut", [])[-20:], "tunnistus_apply": S.get("tunnistus_apply", [])[-20:],
+                                       "item_queries": S.get("item_queries", [])[-20:],
                                        "excludes": S["excludes"][-20:],
                                        "yle_log": S["yle_log"][-80:], "lib_ops": S["lib_ops"],
                                        "stale_views": sorted(v["Name"] for v in S["views_mem"].values()),
@@ -1831,6 +2022,18 @@ class H(BaseHTTPRequestHandler):
                 S["folders"][b["lib"]]["RefreshStatus"] = b["status"]
             else:
                 S["on_refresh"].append({"lib": b["lib"], "id": b["id"], "fields": b.get("fields") or {}})
+            return self.send(200, {"ok": True})
+        if path == "/_test/uudelleenluo":
+            # 1.1: Jellyfin luo kohteen uudelleen (uusi tiedosto samaan kansioon): uusi Id, automaattinen tunnistus.
+            b = body or {}
+            with LOCK:
+                vanha = ITEMS.pop(b["id"])
+                uusi = {**vanha, "Id": gid(b["uusi"]), "Path": b.get("path", vanha.get("Path")), "ProviderIds": dict(b.get("tunnisteet") or {})}
+                ITEMS[uusi["Id"]] = uusi
+            return self.send(200, {"Id": uusi["Id"]})
+        if path == "/_test/tunnistus":
+            # 1.1: {"tila": "ok"|"virhe", "viive": s}
+            S["tunnistus_ohjaus"] = body or {}
             return self.send(200, {"ok": True})
         if path == "/_test/patch":
             # beta.18: kohteen kenttiä (RemoteTrailers, ProviderIds) testiä varten.

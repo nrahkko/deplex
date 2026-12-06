@@ -87,6 +87,9 @@ pub struct CastSession {
     pub live_stream_id: Option<String>,
     pub play_method: &'static str,
     pub started: OffsetDateTime,
+    /// beta.69: lähettäjän kirjautumisistunto. Television hakema striimi on allekirjoitettu sillä, joten
+    /// Live-tilanne laskee raportit ja striimin liikenteen samaksi toistoksi.
+    lahettajan_istunto: Uuid,
     reported_start: AtomicBool,
     ended: AtomicBool,
     /// Lataus onnistui: vasta tämän jälkeen television tilaviestit voivat päättää istunnon.
@@ -497,6 +500,13 @@ async fn report(state: &AppState, s: &CastSession, path: &str, position: f64, pa
     });
     if let Err(e) = state.jf.user(&s.jf, Method::POST, path, &[], Some(&body)).await {
         tracing::debug!(virhe = %e, polku = path, "cast: raportti Jellyfiniin epäonnistui");
+    }
+    // beta.69: Live-tilanne samalla avaimella kuin televisioon menevä striimi (lähettäjän istunto, kohde).
+    // Suora TV näkyy striimin liikenteestä: avattu lähetys voi olla eri kanava kuin pyydetty.
+    if s.kind == Kind::Vod
+        && let Some(tapahtuma) = crate::tilastot::Tapahtuma::parse(path)
+    {
+        state.live.raportti(s.lahettajan_istunto, &s.item_id, tapahtuma, paused, None);
     }
     // beta.22: katseluloki (tilastot): laite = cast-televisio, kotona.
     crate::tilastot::kirjaa_cast(
@@ -1006,6 +1016,7 @@ pub async fn play(State(state): State<AppState>, v: Viewer, headers: HeaderMap, 
         live_stream_id: resolved.live_stream_id.clone(),
         play_method: resolved.play_method,
         started: OffsetDateTime::now_utc(),
+        lahettajan_istunto: v.auth.session.id,
         reported_start: AtomicBool::new(false),
         ended: AtomicBool::new(false),
         loaded: AtomicBool::new(false),

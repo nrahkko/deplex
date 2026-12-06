@@ -213,6 +213,9 @@ pub fn kirjaa_toisto(state: &AppState, v: &Viewer, headers: &HeaderMap, event: &
 
 /// Suoran kanavan avaus: yksi tapahtuma (kesto ei ole tiedossa).
 pub fn kirjaa_suora(state: &AppState, v: &Viewer, headers: &HeaderMap, channel_id: &str) {
+    // beta.69: Live-tilanne laskee suoran TV:n toiston striimin liikenteestä (live::laske), ei tästä: avattu
+    // lähetys voi olla eri kanava kuin pyydetty (tekstitetty rinnakkaiskanava, varakanava), jolloin sama katselu
+    // näkyisi alussa kahtena toistona.
     kirjaa_toisto(state, v, headers, "start", channel_id, None, false, None);
 }
 

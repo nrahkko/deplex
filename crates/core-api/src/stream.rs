@@ -401,6 +401,8 @@ pub async fn proxy(
 
     // beta.50: `lataus=<tiedostonimi>` ei mene Jellyfinille; se pyytää tiedostolatausta (Content-Disposition).
     let (query, lataus) = crate::lataus::erota_lataus(&uri.query().map(strip_secrets).unwrap_or_default());
+    // beta.69: lataus puhelimeen ei ole toisto Live-tilanteessa (tavut lasketaan datavirtaan).
+    let on_lataus = lataus.is_some();
     let mut url = format!("{}/{}/{}/{}", state.jf.base(), kind, claims.i, tail);
     if !query.is_empty() {
         url.push('?');
@@ -456,7 +458,10 @@ pub async fn proxy(
     if method == Method::HEAD {
         return out.body(Body::empty()).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY));
     }
-    out.body(Body::from_stream(resp.bytes_stream())).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
+    // beta.69: Live-tilanne laskee tavut (kotiverkko / internet) ja pitää toiston elossa striimin liikenteestä.
+    let koti = crate::modules::at_home(&headers, &state.cfg.home_networks);
+    let runko = crate::live::laske(&state, claims.s, &claims.i, koti, !on_lataus, resp.bytes_stream());
+    out.body(Body::from_stream(runko)).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
 }
 
 /// MicroDVD-tekstitys WebVTT:ksi: Jellyfin antaa tiedoston sellaisenaan (`Stream.sub`),
@@ -593,7 +598,10 @@ async fn passthrough(
     if let Some(len) = resp.headers().get(header::CONTENT_LENGTH).and_then(|v| HeaderValue::from_bytes(v.as_bytes()).ok()) {
         h.insert(header::CONTENT_LENGTH, len);
     }
-    out.body(Body::from_stream(resp.bytes_stream())).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
+    // beta.69: suoran lähetyksen palat datavirtaan; striimin liikenne pitää kanavan toistona (ei raportteja).
+    let koti = crate::modules::at_home(headers, &state.cfg.home_networks);
+    let runko = crate::live::laske(state, claims.s, &claims.i, koti, true, resp.bytes_stream());
+    out.body(Body::from_stream(runko)).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
 }
 
 /// beta.34: haku, joka seuraa enintään kolme uudelleenohjausta sallituille palvelimille

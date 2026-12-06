@@ -178,6 +178,17 @@ class H(BaseHTTPRequestHandler):
             kind, tmdb = r["key"].split(":")
             return self.send(200, {"id": r["id"], "status": r["status"], "type": kind,
                                    "media": {"tmdbId": int(tmdb), "status": S["media"].get(r["key"], 2)}})
+        m = re.fullmatch(r"/api/v1/collection/(\d+)", path)
+        if m:
+            # 1.2: TMDb-kokoelma (nimi, kuvaus, kuvat).
+            S.setdefault("collection_calls", {})[m.group(1)] = S.get("collection_calls", {}).get(m.group(1), 0) + 1
+            if m.group(1) == "9999":
+                return self.send(404, {"message": "Collection not found."})
+            if m.group(1) == "777":
+                # 1.2.1: kuten Seerr, kun TMDb vastaa 404: 500 eikä 404.
+                return self.send(500, {"message": "Unable to retrieve collection."})
+            return self.send(200, {"id": int(m.group(1)), "name": f"Testikokoelma {m.group(1)}", "overview": "Kokoelman kuvaus.",
+                                   "posterPath": "/kok1.jpg", "backdropPath": "/koktausta.jpg", "parts": []})
         m = re.fullmatch(r"/api/v1/(movie|tv)/(\d+)", path)
         if m:
             kind, tmdb = m.group(1), m.group(2)

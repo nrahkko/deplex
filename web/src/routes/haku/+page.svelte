@@ -6,9 +6,10 @@
 	import { t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import { music } from '$lib/music.svelte';
-	import type { Item, Wish, WishRow } from '$lib/types';
+	import type { Item, PersonHit, Wish, WishRow } from '$lib/types';
 	import AlbumCard from '$lib/components/AlbumCard.svelte';
 	import ArtistCard from '$lib/components/ArtistCard.svelte';
+	import PersonCard from '$lib/components/PersonCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Poster from '$lib/components/Poster.svelte';
 	import Thumb from '$lib/components/Thumb.svelte';
@@ -19,6 +20,8 @@
 		albums?: Item[];
 		tracks?: Item[];
 		artists?: Item[];
+		/** 1.2: henkilöt, joilla on profiilille näkyviä nimikkeitä. */
+		people?: PersonHit[];
 	}
 
 	let input = $state<HTMLInputElement>();
@@ -27,6 +30,7 @@
 	let albums = $state<Item[]>([]);
 	let tracks = $state<Item[]>([]);
 	let artists = $state<Item[]>([]);
+	let people = $state<PersonHit[]>([]);
 	let searched = $state('');
 	let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -115,7 +119,7 @@
 
 	const titles = $derived(results.filter((i) => i.type !== 'episode'));
 	const episodes = $derived(results.filter((i) => i.type === 'episode'));
-	const nothing = $derived(!results.length && !albums.length && !tracks.length && !artists.length);
+	const nothing = $derived(!results.length && !albums.length && !tracks.length && !artists.length && !people.length);
 
 	async function search(q: string): Promise<void> {
 		const mine = ++seq;
@@ -126,6 +130,7 @@
 			albums = [];
 			tracks = [];
 			artists = [];
+			people = [];
 			searched = '';
 			status = 'idle';
 			return;
@@ -138,6 +143,7 @@
 			albums = r.albums ?? [];
 			tracks = r.tracks ?? [];
 			artists = r.artists ?? [];
+			people = r.people ?? [];
 			searched = trimmed;
 			status = 'ready';
 		} catch {
@@ -223,6 +229,17 @@
 			<div class="grid">
 				{#each titles as item (item.id)}
 					<Poster {item} fill width={260} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if people.length}
+		<section data-haku-henkilot>
+			<h2>{t.henkilo.henkilot}</h2>
+			<div class="people">
+				{#each people as p (p.id)}
+					<PersonCard id={p.id} name={p.name} image={p.image} fill />
 				{/each}
 			</div>
 		</section>

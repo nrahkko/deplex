@@ -75,6 +75,8 @@ pub struct Inner {
     pub ominaisuudet: std::sync::RwLock<crate::jarjestelma::Ominaisuudet>,
     /// Asetus, joka tulee voimaan vasta uudelleenkäynnistyksessä (viritin), on tallennettu.
     pub restart_needed: std::sync::atomic::AtomicBool,
+    /// beta.69: Live-tilanne (toistot, käyttäjät ja datavirta nyt; vain määriä).
+    pub live: crate::live::Live,
 }
 
 impl Inner {
