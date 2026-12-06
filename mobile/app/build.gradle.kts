@@ -44,18 +44,12 @@ android {
         applicationId = sovellusId
         minSdk = 26 // Android 8
         targetSdk = 35
-<<<<<<< HEAD
-        versionCode = 11
+        versionCode = 13
         versionName = asetus("versionName", "0.1.0-alpha.8")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         resValue("string", "app_name", sovellusNimi)
         // Ilman nimeä App Links -suodatin osoittaa varattuun nimeen, jota Android ei koskaan vahvista.
         manifestPlaceholders["linkHost"] = linkkiNimi.ifEmpty { "app-links.invalid" }
-=======
-        versionCode = 13
-        versionName = "0.1.0-alpha.13"
-        buildConfigField("String", "BASE_URL", "\"${project.findProperty("mediaUrl") ?: "https://media.example.org"}\"")
->>>>>>> media-puhdas
     }
 
     signingConfigs {

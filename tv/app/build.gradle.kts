@@ -43,18 +43,12 @@ android {
         applicationId = sovellusId
         minSdk = 28 // Android 9
         targetSdk = 35
-<<<<<<< HEAD
-        versionCode = 28
+        versionCode = 30
         versionName = asetus("versionName", "0.1.0-beta.48")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         buildConfigField("String", "APP_NAME", "\"$sovellusNimi\"")
         buildConfigField("String", "DEFAULT_LANG", "\"$oletuskieli\"")
         resValue("string", "app_name", sovellusNimi)
-=======
-        versionCode = 30
-        versionName = "0.1.0-beta.52"
-        buildConfigField("String", "BASE_URL", "\"${project.findProperty("mediaUrl") ?: "https://media.example.org"}\"")
->>>>>>> media-puhdas
     }
 
     signingConfigs {
