@@ -48,6 +48,16 @@ def report(b, csrf, event, item, pos_s=0, paused=False, ua=IPHONE, ip="198.51.10
     return st
 
 
+def lahes(arvo, odotettu, vara=3):
+    """Katseluaika sekunteina: odotettu tai enintään vara s enemmän. age() siirtää aikaa taaksepäin, mutta
+    raportti käsitellään vasta psql:n ja pyynnön jälkeen; hitaassa ympäristössä (Macin Rosetta, 2.12.2026) väliin
+    kuluu yli puoli sekuntia ja pyöristys antaa +1–2 s. Sama tulos tuotannon beta.67-ohjelmalla: ei regressio."""
+    try:
+        return odotettu <= int(arvo) <= odotettu + vara
+    except (TypeError, ValueError):
+        return False
+
+
 def wait_rows(where, n, timeout=5):
     end = time.time() + timeout
     while time.time() < end:
@@ -105,7 +115,8 @@ def main():
     report(a, csrf, "stop", m1, 90)
     time.sleep(0.4)
     row = psql(f"select katsottu_s, kohta_s, ended_at is not null from katselu where item_id = '{m1}'")
-    check("katseluaika raporttien väleistä (50 + 40 s), kohta ja loppu", row == "90|90|t", row)
+    osat = row.split("|")
+    check("katseluaika raporttien väleistä (50 + 40 s), kohta ja loppu", len(osat) == 3 and lahes(osat[0], 90) and osat[1:] == ["90", "t"], row)
 
     print("T2. Lapsiprofiili kotona")
     a.api("POST", "/api/session/profile", {"profileId": child["id"]}, csrf=csrf)
@@ -122,7 +133,7 @@ def main():
     time.sleep(0.4)
     row = psql(f"select laji, title, series_name, season, episode, laite, koti, profile_name, katsottu_s from katselu where item_id = '{e1}'")
     check("jakso sarjan alle, Chrome Windows, kotona, tauko ei kerrytä (30 + 0 + 45 s)",
-          row == "jakso|Jakso 1|Tunturin tarinat|1|1|Chrome, Windows|t|Lapset|75", row)
+          row.rsplit("|", 1)[0] == "jakso|Jakso 1|Tunturin tarinat|1|1|Chrome, Windows|t|Lapset" and lahes(row.rsplit("|", 1)[-1], 75), row)
     report(a, csrf, "start", e2, ua=WINDOWS, ip="10.20.0.20")
     wait_rows(f"item_id = '{e2}'", 1)
     age(f"item_id = '{e2}'", 20)
@@ -153,7 +164,7 @@ def main():
     tv("POST", "/api/playback/report", {"event": "stop", "itemId": e2, "positionTicks": 110 * 10_000_000, "isPaused": False}, token=token)
     time.sleep(0.4)
     check("raporttien välinen aika enintään 60 s (tunnin aukko ei ole katselua)",
-          psql("select katsottu_s from katselu where laite_laji = 'tv'") == "115", psql("select katsottu_s from katselu where laite_laji = 'tv'"))
+          lahes(psql("select katsottu_s from katselu where laite_laji = 'tv'"), 115), psql("select katsottu_s from katselu where laite_laji = 'tv'"))
 
     print("T4. Suora TV")
     st, ch, _ = a.api("GET", "/api/livetv/channels")

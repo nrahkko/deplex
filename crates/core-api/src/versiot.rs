@@ -98,6 +98,8 @@ impl UserView {
 pub struct Versions {
     index: RwLock<Arc<Index>>,
     users: Mutex<HashMap<String, Arc<UserView>>>,
+    /// 1.1: tunnistuksen korjaus muutti TMDb-tunnistetta → ryhmät heti uudelleen.
+    kick: tokio::sync::Notify,
 }
 
 pub fn norm(id: &str) -> String {
@@ -413,6 +415,11 @@ pub fn dedupe_raw(items: Vec<Value>, index: &Index, view: &UserView) -> Vec<Valu
 // ------------------------------------------------------------ kokoaminen ja välimuisti
 
 impl Versions {
+    /// Kokoaa ryhmät uudelleen heti (ei odoteta puolta tuntia).
+    pub fn kick(&self) {
+        self.kick.notify_one();
+    }
+
     pub async fn index(&self) -> Arc<Index> {
         self.index.read().await.clone()
     }
@@ -527,7 +534,10 @@ pub async fn run(state: AppState) {
                 RETRY
             }
         };
-        tokio::time::sleep(wait).await;
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = state.versions.kick.notified() => {}
+        }
     }
 }
 

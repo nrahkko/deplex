@@ -54,6 +54,26 @@ echo "== Tilastot (beta.22)"
 uusi_kanta
 python3 tools/testi/tilasto_testi.py
 
+echo "== Live: toistot, käyttäjät ja datavirta (beta.69)"
+uusi_kanta
+python3 tools/testi/live_testi.py
+
+echo "== Ääni, jota laite ei osaa: suoran toiston esto (beta.69, vikailmoitus 93a14056)"
+uusi_kanta
+python3 tools/testi/eac3_testi.py
+
+echo "== Tunnistuksen korjaus (1.1)"
+uusi_kanta
+python3 tools/testi/tunnistus_testi.py
+uusi_kanta
+python3 tools/testi/tunnistus_e2e.py "$KUVAT"
+
+echo "== Henkilösivut, suodattimet ja kokoelmat (1.2)"
+uusi_kanta
+python3 tools/testi/henkilot_testi.py
+uusi_kanta
+python3 tools/testi/henkilot_e2e.py "$KUVAT"
+
 echo "== Omat kanavat (beta.27)"
 uusi_kanta
 python3 tools/testi/omat_testi.py
@@ -194,11 +214,12 @@ if [ -n "${YDIN_BIN_VANHA:-}" ]; then
   # (Aiemmat: peruutus48_testi.py beta.48 ↔ beta.47 migraation 26 peruutuksella (binääri 7704a235…), peruutus47_testi.py beta.47 ↔ beta.46 maisemateemojen peruutuksella ilman migraatiota (binääri 7295b565…), peruutus46_testi.py beta.46 ↔ beta.45 migraation 25 peruutuksella (binääri 2ebddc85…), peruutus45_testi.py beta.45 ↔ beta.44 migraation 24 peruutuksella (binääri 4efc2649…), peruutus44_testi.py beta.44 ↔ beta.43.6 migraation 23 peruutuksella (binääri 652fd0de…), peruutus436_testi.py beta.43.6 ↔ beta.43.5 B15-vian toistolla (binääri 1b664b25…), peruutus435_testi.py beta.43.5 → beta.43.4 ilman migraatioita (binääri f84cff07…), peruutus434_testi.py beta.43.4 → beta.43.3 migraation 22 peruutuksella (binääri 108c6f25…), peruutus433_testi.py beta.43.3 → beta.43.2 ilman migraatioita (binääri 180f85dd…), peruutus432_testi.py beta.43.2 → beta.43.1 ilman migraatioita (binääri 2ac69f3f…), peruutus431_testi.py beta.43.1 → beta.43 ilman migraatioita (binääri 8379ffdb…), peruutus43_testi.py beta.43 → beta.42 migraation 21 peruutuksella (binääri ac73e54a…), peruutus42_testi.py beta.42 → beta.40 migraation 19 peruutuksella (binääri fd92fb67…), peruutus37_testi.py beta.37 → beta.36 migraation 15 peruutuksella (binääri 276163ee…), peruutus35_testi.py beta.35 → beta.34.3 migraation 14 peruutuksella, peruutus34_testi.py beta.34 → beta.33.1 migraation 13 peruutuksella, peruutus33_testi.py beta.33 → beta.32 migraation 12 peruutuksella, peruutus31_testi.py beta.31 → beta.30 migraation 11 peruutuksella, peruutus27_testi.py beta.27 → beta.26 migraation 10 peruutuksella, peruutus26_testi.py beta.26 → beta.25 ilman migraatioita, peruutus25_testi.py beta.25 → beta.24 ilman migraatioita, peruutus24_testi.py beta.24 → beta.23.1 ilman migraatioita, peruutus23_1_testi.py beta.23.1 → beta.23 ilman migraatioita, peruutus23_testi.py beta.23 → beta.22.1 ilman migraatioita, peruutus22_1_testi.py beta.22.1 → beta.22 ilman migraatioita, peruutus22_testi.py beta.22 → beta.21 migraation 9 peruutuksella, peruutus21_testi.py beta.21 → beta.20 migraation 8 peruutuksella, peruutus20_testi.py beta.20 → beta.19 ilman migraatioita, peruutus19_testi.py beta.19 → beta.18 migraation 7 peruutuksella, peruutus18_testi.py beta.18 → beta.17, peruutus17_testi.py beta.17 → beta.16, peruutus16_testi.py beta.16 → beta.15, peruutus15_testi.py beta.15 → beta.14, peruutus14_testi.py beta.14 → beta.13.1,
   # peruutus6_testi.py beta.13 → beta.12, peruutus5_testi.py beta.12 → beta.11,
   # peruutus_testi.py beta.10 → beta.9; kukin edeltäjänsä binäärillä.)
-  # beta.58: YDIN_BIN_VANHA = tuotannon beta.57-kuvan ohjelma (c4f9ae65…, kuva 9166c480…); migraation 29 peruutus.
+  # beta.69: YDIN_BIN_VANHA = tuotannon beta.67-kuvan ohjelma (kuva 15b63689…); migraation 31 peruutus.
+  # (beta.58: peruutus58_testi.py beta.58 ↔ beta.57 migraation 29 peruutuksella (binääri c4f9ae65…).)
   # (beta.52: peruutus52_testi.py beta.52 ↔ beta.51 migraation 27 peruutuksella (binääri de0af555…).)
-  echo "== Paluu beta.58 → beta.57 → beta.58 (migraation 29 peruutus: profiilin pääsyavaimet)"
+  echo "== Paluu beta.69 → beta.67 → beta.69 (migraation 31 peruutus: Live-koosteet)"
   uusi_kanta
-  YDIN_BIN="${YDIN_BIN:-$PWD/target/release/media-ydin}" python3 tools/testi/peruutus58_testi.py
+  YDIN_BIN="${YDIN_BIN:-$PWD/target/release/media-ydin}" python3 tools/testi/peruutus69_testi.py
 fi
 
 echo "== Profiilin vaihto kesken Jellyfin-pyynnön (B15, beta.43.6)"
@@ -237,6 +258,12 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Tilastot selaimessa (beta.22)"
   uusi_kanta
   python3 tools/testi/tilasto_e2e.py "$KUVAT"
+  echo "== Live selaimessa (beta.69)"
+  uusi_kanta
+  python3 tools/testi/live_e2e.py "$KUVAT"
+  echo "== Aikajanan klikkaus ja veto (beta.69, vikailmoitus 7bbd2bf7)"
+  uusi_kanta
+  python3 tools/testi/kelaus_e2e.py "$KUVAT"
   echo "== Etätoisto selaimessa (beta.23)"
   (export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
   python3 tools/testi/etatoisto_e2e.py "$KUVAT"

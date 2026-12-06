@@ -413,6 +413,18 @@ impl Seerr {
         self.get(&format!("/api/v1/movie/{tmdb}?language=fi")).await
     }
 
+    /// 1.2: TMDb-kokoelma (nimi, kuvaus, kuvat). `Ok(None)` = kokoelmaa ei ole: Seerr vastaa 404 tai
+    /// 500, kun TMDb ei tunne sitä (1.2.1: Seerr vastasi tuotannossa 500 TMDb:n 404:stä). Muu tila tai
+    /// yhteysvirhe = `Err` (yritetään myöhemmin uudelleen).
+    pub async fn collection_raw(&self, id: u32) -> AppResult<Option<Value>> {
+        let (status, v) = self.send(Method::GET, &format!("/api/v1/collection/{id}?language=fi"), None, None).await?;
+        match status {
+            s if s.is_success() => Ok(Some(v)),
+            StatusCode::NOT_FOUND | StatusCode::INTERNAL_SERVER_ERROR => Ok(None),
+            s => Err(AppError::Upstream(format!("Seerr-kokoelma: {s}"))),
+        }
+    }
+
     /// Seerrin pyynnön tila ja median tila (`/api/v1/request/{id}`). `None` = pyyntö poistettu.
     pub async fn request_state(&self, id: u32) -> AppResult<Option<(u64, Option<u64>)>> {
         let (status, v) = self.send(Method::GET, &format!("/api/v1/request/{id}"), None, None).await?;

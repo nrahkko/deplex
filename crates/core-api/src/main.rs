@@ -17,9 +17,12 @@ mod etatoisto;
 mod etusivu;
 mod ilmoitus;
 mod images;
+mod henkilot;
 mod jellyfin;
+mod kokoelmat;
 mod kioski;
 mod laite;
+mod live;
 mod livetv;
 mod omat;
 mod omat_jako;
@@ -46,6 +49,7 @@ mod tallenne;
 mod tekstitys;
 mod toiveet;
 mod trickplay;
+mod tunnistus;
 mod tvpaivitys;
 mod osoite;
 mod versiot;
@@ -198,6 +202,10 @@ fn router(state: AppState) -> Router {
         .route("/items/{id}/favorite", post(media::add_favorite).delete(media::remove_favorite))
         .route("/items/{id}/trailer", get(toiveet::trailer))
         .route("/items/{id}/segmentit", get(segmentit::hae))
+        // 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili) ja ylläpidon lista.
+        .route("/items/{id}/tunnistus", post(tunnistus::korjaa).delete(tunnistus::peru))
+        .route("/items/{id}/tunnistus/haku", get(tunnistus::haku))
+        .route("/admin/tunnistukset", get(tunnistus::admin_lista))
         .route("/items/{id}/trickplay", get(trickplay::tiedot))
         .route("/items/{id}/trickplay/{leveys}/{arkki}", get(trickplay::arkki))
         // beta.48: alkuteema (Media-tunnus, omat videot, tiedotekortit) ennen elokuvaa ja sarjan ensimmäistä jaksoa.
@@ -219,6 +227,11 @@ fn router(state: AppState) -> Router {
         .route("/shows/{id}/seasons", get(media::seasons))
         .route("/shows/{id}/episodes", get(media::episodes))
         .route("/genres", get(media::genres))
+        // 1.2: henkilösivut, kirjaston suodattimet ja kokoelmat.
+        .route("/people/{id}", get(henkilot::henkilo))
+        .route("/suodattimet", get(media::suodattimet))
+        .route("/kokoelmat", get(kokoelmat::lista))
+        .route("/kokoelmat/{id}", get(kokoelmat::kokoelma))
         .route("/music/albums", get(music::albums))
         .route("/music/albums/{id}", get(music::album))
         .route("/music/artists", get(music::artists))
@@ -236,6 +249,9 @@ fn router(state: AppState) -> Router {
         .route("/admin/toiveet", get(toiveet::admin_list))
         .route("/admin/tilastot", get(tilastot::stats))
         .route("/admin/tilastot/historia", get(tilastot::history))
+        // beta.69: Live-tilanne (Ylläpito → Live): määrät nyt ja käyrät, ei kuka eikä mitä.
+        .route("/admin/live", get(live::nyt))
+        .route("/admin/live/historia", get(live::historia))
         .route("/admin/toiveet/{id}/hyvaksy", post(toiveet::admin_approve))
         .route("/admin/toiveet/{id}/hylkaa", post(toiveet::admin_decline))
         .route("/playback/{id}", post(playback::start))
@@ -531,6 +547,7 @@ async fn run() -> anyhow::Result<()> {
         proxy: proxy::ProxyTrust::new(cfg.proxy_host.clone()),
         alkuteema: alkuteema::Muisti::default(),
         kioski: kioski::Virittimet::default(),
+        live: live::Live::default(),
         db,
         cfg,
     });
@@ -547,6 +564,8 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(versiot::run(state.clone()));
     tokio::spawn(toiveet::run(state.clone()));
     tokio::spawn(tallenne::run(state.clone()));
+    tokio::spawn(tunnistus::run(state.clone()));
+    tokio::spawn(kokoelmat::run(state.clone()));
     tokio::spawn(tekstitys::run(state.clone()));
     tokio::spawn(matrix::check(state.clone()));
     if state.cfg.livetv.enabled() && state.cfg.livetv.omat {
@@ -555,6 +574,7 @@ async fn run() -> anyhow::Result<()> {
     }
     tilastot::start(state.clone());
     tokio::spawn(tilastot::run(state.clone()));
+    tokio::spawn(live::run(state.clone()));
     let listener = tokio::net::TcpListener::bind(state.cfg.listen).await?;
     tracing::info!(osoite = %state.cfg.listen, "kuunnellaan");
     axum::serve(listener, router(state).into_make_service_with_connect_info::<std::net::SocketAddr>())

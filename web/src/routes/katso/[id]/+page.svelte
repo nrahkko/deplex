@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError, get, post, sized } from '$lib/api';
 	import { bugReport } from '$lib/bugreport.svelte';
-	import { detectCaps, type Caps } from '$lib/caps';
+	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
 	import { t } from '$lib/i18n';
@@ -63,6 +63,8 @@
 	let subIndex = $state(-1);
 	let burned = $state<number | null>(null);
 	let scrub = $state<number | null>(null);
+	/** beta.69: kohta, johon aikajanan nosto jo kelasi; perässä tuleva change-tapahtuma ei kelaa uudelleen. */
+	let kelattuNostolla: number | null = null;
 	let next = $state<Item | null>(null);
 	let nextDismissed = $state(false);
 	let ending = $state<null | 'countdown' | 'ask' | 'manual'>(null);
@@ -206,7 +208,7 @@
 
 	async function start(sel: Selection, at: number, gen = generation, fallback = false): Promise<void> {
 		if (!item) return;
-		const caps = fallback ? minimalCaps(detectCaps()) : detectCaps();
+		const caps = fallback ? minimalCaps(detectCaps()) : toistoCaps();
 		const body: Record<string, unknown> = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
 		if (quality) body.quality = quality;
 		if (sel.audioIndex != null) body.audioIndex = sel.audioIndex;
@@ -224,6 +226,9 @@
 		if (r.durationTicks) duration = r.durationTicks / TICKS;
 		reportedStart = false;
 		reportedStop = false;
+		aaniTarkistettu = false;
+		aaniToistettu = 0;
+		aaniEdellinen = null;
 		await attach(r, at, gen);
 		if (gen === generation) phase = 'ready';
 	}
@@ -454,6 +459,7 @@
 	function onTimeUpdate(): void {
 		if (!video) return;
 		time = video.currentTime;
+		tarkistaAani();
 		// beta.46: automaattinen ohitus kerran segmenttiä kohden (Peru palaa alkuun, eikä samaa ohiteta uudelleen).
 		const s = nykyinenSegmentti;
 		if (s && ohitustapa(s) === 'skip' && remoteState === 'disconnected' && !ohitetut.has(s.start)) {
@@ -568,6 +574,47 @@
 			return;
 		}
 		fail(new Error('media'));
+	}
+
+	/**
+	 * beta.69 (vikailmoitus 93a14056): suorassa toistossa selain voi näyttää kuvan ja ohittaa hiljaa ääniraidan,
+	 * jota se ei osaa purkaa (Chrome Windowsilla E-AC-3). Ydin pyytää nyt muunnoksen, kun raidan koodekki puuttuu
+	 * laitteen kyvyistä; tämä on varmistus sille, että selain kertoo kykynsä väärin. Kun kuvaa on purettu mutta
+	 * ääntä ei lainkaan neljän sekunnin toiston aikana, sama kohta pyydetään uudelleen niin, että ääni muunnetaan.
+	 * Puretut tavut kertovat vain Chromium- ja WebKit-selaimet; muissa tarkistusta ei tehdä.
+	 */
+	let aaniTarkistettu = false;
+	let aaniToistettu = 0;
+	let aaniEdellinen: number | null = null;
+
+	function tarkistaAani(): void {
+		const el = video as (HTMLVideoElement & { webkitAudioDecodedByteCount?: number; webkitVideoDecodedByteCount?: number }) | undefined;
+		if (aaniTarkistettu || !el || !pb || pb.kind === 'hls' || triedFallback) return;
+		if (typeof el.webkitAudioDecodedByteCount !== 'number' || typeof el.webkitVideoDecodedByteCount !== 'number' || !pb.audioTracks.length) {
+			aaniTarkistettu = true;
+			return;
+		}
+		// Mykistettynä, tauolla tai etätoistossa ei mitata (aika ei kerry); kelaus ei kerrytä aikaa.
+		if (el.paused || el.muted || el.volume === 0 || remoteState !== 'disconnected') {
+			aaniEdellinen = null;
+			return;
+		}
+		const nyt = el.currentTime;
+		if (aaniEdellinen !== null && nyt > aaniEdellinen && nyt - aaniEdellinen < 1.5) aaniToistettu += nyt - aaniEdellinen;
+		aaniEdellinen = nyt;
+		if (aaniToistettu < 4) return;
+		aaniTarkistettu = true;
+		if (el.webkitAudioDecodedByteCount > 0 || el.webkitVideoDecodedByteCount === 0) return;
+		const raita = pb.audioTracks.find((a) => a.index === audioIndex) ?? pb.audioTracks[0];
+		const poistettu = merkitseToimimaton(raita.codec);
+		note(
+			'soitin',
+			`ääntä ei purettu ${Math.round(aaniToistettu)} s:n toiston aikana (raita ${raita.index} ${raita.codec ?? 'tuntematon'}); pyydetään ${poistettu ? 'äänen' : 'toiston'} muunnos`
+		);
+		triedFallback = true;
+		const gen = ++generation;
+		reportStop();
+		start({ audioIndex, subtitleIndex: subIndex }, nyt, gen, !poistettu).catch((e) => gen === generation && fail(e));
 	}
 
 	// ------------------------------------------------------------------ vikailmoitus (beta.12)
@@ -1419,24 +1466,41 @@
 					aria-valuetext={`${clock(shownTime)} / ${clock(duration)}`}
 					oninput={(e) => {
 						scrub = Number(e.currentTarget.value);
+						kelattuNostolla = null;
 						poke();
 						// Sormen veto ja nuolinäppäimet aikajanalla: kohta näkyy vedon ajan.
 						clearTimeout(kurkistusTimer);
 						kurkistus = { aika: scrub, osuus: duration ? Math.min(1, scrub / duration) : 0 };
 					}}
 					onchange={(e) => {
-						seekTo(Number(e.currentTarget.value));
+						const kohta = Number(e.currentTarget.value);
 						scrub = null;
-						kurkistaHetkeksi(Number(e.currentTarget.value), 700);
+						// Nosto (alla) kelasi jo tähän kohtaan: ei kelata toista kertaa.
+						if (kelattuNostolla === kohta) {
+							kelattuNostolla = null;
+							return;
+						}
+						kelattuNostolla = null;
+						seekTo(kohta);
+						kurkistaHetkeksi(kohta, 700);
 					}}
 					onpointermove={kurkistaKohdasta}
 					onpointerenter={kurkistaKohdasta}
 					onpointerup={() => {
-						// Veto, joka päättyy samaan arvoon, ei anna change-tapahtumaa: ei jätetä kurkistusta ruutuun.
-						if (scrub !== null) {
-							scrub = null;
+						// beta.69 (vikailmoitus 7bbd2bf7): Chrome antaa pointerupin ennen change-tapahtumaa. Kun scrub
+						// nollattiin tässä, Svelte palautti liukusäätimen arvon vanhaan kohtaan ennen kuin selain ehti
+						// verrata arvoja, eikä change-tapahtumaa tullut: klikkaus tai veto aikajanalla ei kelannut.
+						// Nyt nosto kelaa itse. Veto, joka päättyy samaan kohtaan, ei kelaa eikä jätä kurkistusta ruutuun.
+						if (scrub === null) return;
+						const kohta = scrub;
+						scrub = null;
+						if (Math.abs(kohta - (video?.currentTime ?? 0)) < 1) {
 							lopetaKurkistus();
+							return;
 						}
+						kelattuNostolla = kohta;
+						seekTo(kohta);
+						kurkistaHetkeksi(kohta, 700);
 					}}
 					onpointercancel={() => {
 						scrub = null;

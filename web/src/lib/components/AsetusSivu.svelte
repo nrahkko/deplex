@@ -13,6 +13,7 @@
 	import BugReportsAdmin from '$lib/components/BugReportsAdmin.svelte';
 	import WishesAdmin from '$lib/components/WishesAdmin.svelte';
 	import StatsAdmin from '$lib/components/StatsAdmin.svelte';
+	import LiveAdmin from '$lib/components/LiveAdmin.svelte';
 	import TvAdmin from '$lib/components/TvAdmin.svelte';
 	import KanavalahteetAdmin from '$lib/components/KanavalahteetAdmin.svelte';
 	import NewPinDialog from '$lib/components/NewPinDialog.svelte';
@@ -32,7 +33,7 @@
 	import { soitin } from '$lib/soitin.svelte';
 	import { getQuality, type Quality } from '$lib/quality';
 	import { KIELET, locale } from '$lib/i18n';
-	import type { AdminWishList, BugReportList } from '$lib/types';
+	import type { AdminWishList, BugReportList, LiveNyt } from '$lib/types';
 
 	interface AdminStatus {
 		engine: { ready: boolean; version: string | null; error: string | null };
@@ -83,13 +84,14 @@
 
 	type Alue = 'asetukset' | 'yllapito';
 	type AOsio = 'profiili' | 'toisto' | 'laite' | 'turvallisuus' | 'perhe';
-	type YOsio = 'tila' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
+	type YOsio = 'live' | 'tila' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
 	type Osio = AOsio | YOsio;
 	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'laite', 'turvallisuus', 'perhe'];
-	const Y_OSIOT: YOsio[] = ['tila', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
+	// beta.69: Live ensimmäisenä (päätös 1.12.2026: toistot, käyttäjät ja datavirta yhdellä silmäyksellä).
+	const Y_OSIOT: YOsio[] = ['live', 'tila', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
 	const IKONIT: Record<Osio, string> = {
 		profiili: 'user', toisto: 'play', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
-		tila: 'grid', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
+		live: 'live', tila: 'grid', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva). */
 	const VANHAT: Record<string, [Alue, Osio | null]> = {
@@ -100,7 +102,7 @@
 	/** Ankkurit (Matrix-ilmoitusten linkit, esim. #kanavalahteet) → osio. */
 	const ANKKURIT: Record<string, [Alue, Osio]> = {
 		kanavalahteet: ['yllapito', 'sisalto'], vikailmoitukset: ['yllapito', 'tehtavat'], toiveet: ['yllapito', 'tehtavat'],
-		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'],
+		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'], live: ['yllapito', 'live'],
 		laitteet: ['asetukset', 'perhe'], profiilit: ['asetukset', 'perhe'], kieli: ['asetukset', 'laite'], sovellus: ['asetukset', 'laite'],
 		avaimet: ['asetukset', 'turvallisuus']
 	};
@@ -168,6 +170,15 @@
 		]).then(([ilmoitukset, toiveet]) => (odottavat = { ilmoitukset, toiveet }));
 	});
 
+	// beta.69: Live-osion arvo yleiskuvaan (toistoja nyt, käyttäjiä paikalla); yksi haku yleiskuvaa avattaessa.
+	let liveNyt = $state<{ toistot: number; kayttajat: number } | null>(null);
+	$effect(() => {
+		if (alue !== 'yllapito' || !yllapitoAuki || osio) return;
+		get<LiveNyt>('/api/admin/live')
+			.then((r) => (liveNyt = { toistot: r.nyt.toistot, kayttajat: r.nyt.kayttajat }))
+			.catch(() => (liveNyt = null));
+	});
+
 	function laatuNimi(q: Quality): string {
 		if (q === 'original') return t.player.qualityOriginal;
 		if (q === '1080p') return t.player.quality1080;
@@ -196,6 +207,8 @@
 				const n = (odottavat?.ilmoitukset ?? 0) + (odottavat?.toiveet ?? 0);
 				return n ? t.asetukset.odottaa(n) : t.asetukset.yKuvaus.tehtavat;
 			}
+			case 'live':
+				return liveNyt ? t.live.yleiskuva(liveNyt.toistot, liveNyt.kayttajat) : t.asetukset.yKuvaus.live;
 			default:
 				return t.asetukset.yKuvaus[o as YOsio];
 		}
@@ -233,7 +246,8 @@
 		{ osio: 'sisalto', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
 		{ osio: 'sisalto', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
 		{ osio: 'laitteet', nimi: t.asetukset.yKuvaus.laitteet, sanat: 'jakelu distribution päivitys update apk puhelin phone tv' },
-		{ osio: 'tilastot', nimi: t.stats.title, sanat: 'tilastot statistics katselu views historia' }
+		{ osio: 'tilastot', nimi: t.stats.title, sanat: 'tilastot statistics katselu views historia' },
+		{ osio: 'live', nimi: t.live.title, sanat: 'live nyt now toisto playback käyttäjät users online paikalla datavirta data kaista bandwidth' }
 	]);
 	let haku = $state('');
 	const normi = (s: string) => s.toLocaleLowerCase().normalize('NFKC');
@@ -936,6 +950,10 @@
 
 			{#if osio === 'tilastot'}
 				<StatsAdmin />
+			{/if}
+
+			{#if osio === 'live'}
+				<LiveAdmin />
 			{/if}
 		{/if}
 	</main>

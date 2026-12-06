@@ -62,6 +62,8 @@ pub struct Inner {
     pub alkuteema: crate::alkuteema::Muisti,
     /// beta.52: kioskitelevisioiden antennilähetykset (`DEPLEX_KIOSKI_VIRITTIMET`).
     pub kioski: crate::kioski::Virittimet,
+    /// beta.69: Live-tilanne (toistot, käyttäjät ja datavirta nyt; vain määriä).
+    pub live: crate::live::Live,
 }
 
 impl AppState {

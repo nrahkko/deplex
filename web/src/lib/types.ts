@@ -145,10 +145,55 @@ export interface AlbumDetail extends Item {
 }
 
 export interface Person {
+	/** 1.2: henkilösivun tunniste (puuttuu TMDb:stä tulleilta tallenteiden tekijöiltä). */
+	id?: string | null;
 	name: string;
 	role: string | null;
 	type: string;
 	image: string | null;
+}
+
+/** 1.2: henkilösivu. */
+export interface PersonDetail {
+	id: string;
+	name: string;
+	image: string | null;
+	born: number | null;
+	died: number | null;
+	birthplace: string | null;
+	overview: string | null;
+	items: (Item & { tehtavat: string[]; rooli: string | null })[];
+}
+
+/** 1.2: haun henkilö. */
+export interface PersonHit {
+	id: string;
+	name: string;
+	image: string | null;
+}
+
+/** 1.2: kokoelma (TMDb-kokoelma). */
+export interface CollectionCard {
+	id: string;
+	name: string | null;
+	poster: string | null;
+	count: number;
+	years: string | null;
+}
+
+export interface CollectionDetail extends CollectionCard {
+	overview: string | null;
+	backdrop: string | null;
+	items: Item[];
+}
+
+/** 1.2: kirjaston suodattimien vaihtoehdot. */
+export interface FilterOptions {
+	years: number[];
+	decades: number[];
+	ratings: string[];
+	genres: string[];
+	studios: { id: string; name: string }[];
 }
 
 export interface MediaInfo {
@@ -187,6 +232,23 @@ export interface ItemDetail extends Item {
 	collection?: Item[];
 	/** beta.61: TV-tallenteen tunnistus (vain tallenteilla). */
 	tallenne?: { tila: 'auto' | 'kasin' | 'ei_loytynyt' | 'ei'; tmdbId: number | null; alkuperainen: string; voiKorjata: boolean };
+	/** 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili; lapselle ei kenttää). */
+	tunnistus?: { voiKorjata: boolean; viimeisin: TunnistusKorjaus | null };
+}
+
+/** 1.1: viimeisin tunnistuksen korjaus tai sen peruminen. */
+export interface TunnistusKorjaus {
+	id: string;
+	tila: 'kaynnissa' | 'valmis' | 'epaonnistui';
+	peruminen: boolean;
+	peruttu: boolean;
+	vanhaNimi: string;
+	vanhaVuosi: number | null;
+	uusiNimi: string | null;
+	uusiVuosi: number | null;
+	tekija: string;
+	aika: string;
+	voiPerua: boolean;
 }
 
 export interface HomeResponse {
@@ -627,4 +689,75 @@ export interface Stats {
 export interface StatsHistory {
 	profiilit: { profiili: string; tili: string; elokuvia: number; jaksoja: number; viimeksi: string | null; viimeisin: string | null }[];
 	katsotuimmat: StatsTop[];
+}
+
+/** beta.69: Live-tilanne (`GET /api/admin/live`). Vain määriä: ei sitä, kuka katsoo tai mitä. */
+export interface LiveNayte {
+	/** Unix-aika (s). */
+	t: number;
+	/** Käynnissä olevat toistot (ei tauolla olevia). */
+	toistot: number;
+	tauolla: number;
+	/** Toistoista ne, jotka palvelin muuntaa. */
+	muunnokset: number;
+	/** Eri tilit, joilla toimintaa viiden minuutin sisällä. */
+	kayttajat: number;
+	/** Eri laitteet (kirjautumiset) viiden minuutin sisällä. */
+	laitteet: number;
+	kotiKbps: number;
+	ulosKbps: number;
+}
+
+export interface LiveNyt {
+	nyt: LiveNayte;
+	/** Viimeinen tunti 10 s välein. */
+	naytteet: LiveNayte[];
+	valiS: number;
+	tanaan: {
+		kotiTavut: number;
+		ulosTavut: number;
+		toistoS: number;
+		kayttajat: number;
+		huippuToistot: number;
+		huippuToistotAika: string | null;
+	};
+}
+
+export interface LiveRivi {
+	t: number;
+	toistot: number;
+	tauolla: number;
+	muunnokset: number;
+	kayttajat: number;
+	laitteet: number;
+	kotiTavut: number;
+	ulosTavut: number;
+	huippuKbps: number;
+	toistoS: number;
+	minuutteja: number;
+	/** Vain päiväriveillä (30 vrk, 12 kk): eri käyttäjiä päivän aikana. */
+	paivanKayttajat?: number;
+}
+
+export type LiveJakso = '24h' | '7d' | '30d' | '12kk';
+
+export interface LiveHistoria {
+	jakso: LiveJakso;
+	valiS: number;
+	paivittain: boolean;
+	rivit: LiveRivi[];
+	yhteenveto: {
+		kotiTavut: number;
+		ulosTavut: number;
+		toistoS: number;
+		huippuKayttajat: number;
+		huippuLaitteet: number;
+		minuutteja: number;
+		huippuToistot: number;
+		huippuToistotAika: string | null;
+		huippuKbps: number;
+		huippuKbpsAika: string | null;
+		paivanKayttajat: number;
+	};
+	tunneittain: { tunti: number; keskiarvo: number; enintaan: number }[];
 }

@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError, get, post } from '$lib/api';
 	import { bugReport } from '$lib/bugreport.svelte';
-	import { detectCaps } from '$lib/caps';
+	import { toistoCaps } from '$lib/caps';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { locale, t, timeOfDay } from '$lib/i18n';
 	import { progressOf } from '$lib/livetv.svelte';
@@ -226,7 +226,7 @@
 		failCode = '';
 		showOsd();
 		try {
-			const r = await post<LivePlay>(`/api/livetv/play/${channelId}`, { caps: detectCaps(), subtitles: !ilmanTekstitysta && haluaaTekstityksen(session.me?.profile?.id) });
+			const r = await post<LivePlay>(`/api/livetv/play/${channelId}`, { caps: toistoCaps(), subtitles: !ilmanTekstitysta && haluaaTekstityksen(session.me?.profile?.id) });
 			if (gen !== generation) {
 				release(r);
 				return;

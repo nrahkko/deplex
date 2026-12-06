@@ -97,6 +97,8 @@ pub struct Jellyfin {
     admin_token: RwLock<Option<String>>,
     status: RwLock<EngineStatus>,
     ratings: RwLock<Vec<RatingLevel>>,
+    /// 1.2: tason Jellyfin-nimi (esim. FI-K-12) kirjaston ikärajasuodattimelle (`maxOfficialRating`).
+    rating_names: RwLock<std::collections::HashMap<&'static str, String>>,
     /// Yhdistetyt kirjastot (vanhan kirjaston tunniste → uuden nimi), joiden profiilien
     /// kirjastovalinnat ydin siirtää alustuksen jälkeen.
     library_moves: RwLock<Vec<LibraryMove>>,
@@ -185,6 +187,7 @@ impl Jellyfin {
             admin_token: RwLock::new(None),
             status: RwLock::new(EngineStatus::default()),
             ratings: RwLock::new(Vec::new()),
+            rating_names: RwLock::new(std::collections::HashMap::new()),
             library_moves: RwLock::new(Vec::new()),
         })
     }
@@ -203,6 +206,11 @@ impl Jellyfin {
 
     pub async fn ratings(&self) -> Vec<RatingLevel> {
         self.ratings.read().await.clone()
+    }
+
+    /// Ikärajatason (S, 7, 12, 16, 18) nimi Jellyfinin luettelossa; `None`, jos Jellyfin ei tunne sitä.
+    pub async fn rating_name(&self, level: &str) -> Option<String> {
+        self.rating_names.read().await.get(level).cloned()
     }
 
     async fn request(
@@ -939,6 +947,7 @@ impl Jellyfin {
     async fn load_ratings(&self) -> JfResult<()> {
         let list = self.admin(Method::GET, "/Localization/ParentalRatings", &[], None).await.unwrap_or(Value::Null);
         let mut out = Vec::new();
+        let mut names = std::collections::HashMap::new();
         for level in FINNISH_LEVELS {
             let fallback = if level == "S" { 0 } else { level.parse::<i64>().unwrap_or(18) };
             let found = list.as_array().and_then(|a| {
@@ -948,6 +957,9 @@ impl Jellyfin {
                     name == level
                 })
             });
+            if let Some(n) = found.and_then(|r| r["Name"].as_str()) {
+                names.insert(level, n.to_string());
+            }
             let (score, sub) = match found {
                 Some(r) => (
                     r["RatingScore"]["score"].as_i64().or_else(|| r["Value"].as_i64()).unwrap_or(fallback),
@@ -958,6 +970,7 @@ impl Jellyfin {
             out.push(RatingLevel { level, score, sub_score: sub });
         }
         *self.ratings.write().await = out;
+        *self.rating_names.write().await = names;
         Ok(())
     }
 }
