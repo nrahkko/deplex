@@ -188,7 +188,9 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
         // beta.44: pelivirta (RomM) käytössä → profiilieditori näyttää lapsen pelirivien asetuksen.
         "games": state.romm.is_some(),
         // 1.8: kappaletoiveet Radiopajaan (ei lapsiprofiileille).
-        "songWishes": state.radio.is_some(),
+        // Deplex 0.15: kappaletoiveet vain, kun nauhoitus on käytössä (DEPLEX_RADIO_RECORDING).
+        "songWishes": state.radio.as_ref().is_some_and(|r| r.recording),
+        "radio": state.radio.is_some(),
         "subtitleSearch": state.tekstitys.is_some(),
         // beta.26: selain kysyy julkisen osoitteensa täältä ennen televisiolistaa (cast mesh-laitteelta).
         "osoitepalvelu": state.osoite.url(),

@@ -23,7 +23,9 @@ seen as /media2 … /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, 
 127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10),
 -Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
 another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
--TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure).
+-TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure),
+-Radio on|off (Radiopaja: live radio, podcasts, recording wished songs; asked on a first install),
+-RadioRecording on|off (with Radiopaja: record wished songs from the channels; off = live radio and podcasts only).
 #>
 param(
   [string]$Dir = $(if ($env:DEPLEX_DIR) { $env:DEPLEX_DIR } else { Join-Path $HOME 'deplex' }),
@@ -43,7 +45,9 @@ param(
   [string]$Email = '',
   [string]$TraefikNetwork = '',
   [string]$TraefikResolver = '',
-  [string]$TraefikEntrypoint = ''
+  [string]$TraefikEntrypoint = '',
+  [string]$Radio = '',
+  [string]$RadioRecording = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -195,6 +199,8 @@ if ($Proxy -and $Access -and $Access -ne 'domain') { Fail '-Proxy goes with -Acc
 if ($Proxy) { $Access = 'domain' }
 if ($Domain -and -not (Test-Domain $Domain)) { Fail '-Domain is a name such as media.example.org' }
 if ($Email -and $Email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Fail '-Email is an address such as you@example.org (or - for none)' }
+if ($Radio -and $Radio -notin 'on', 'off') { Fail '-Radio is on or off' }
+if ($RadioRecording -and $RadioRecording -notin 'on', 'off') { Fail '-RadioRecording is on or off' }
 foreach ($v in $TraefikNetwork, $TraefikResolver, $TraefikEntrypoint) { if ($v -and $v -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'Traefik names are letters, digits, . _ -' } }
 
 Write-Host 'Deplex installer'
@@ -360,14 +366,44 @@ try {
     Set-EnvLine $EnvFile "DEPLEX_MEDIA_PATH_$free" $x
     Write-Host "Extra media folder: $x (seen as /media$free; pick it in Administration → Libraries)"
   }
+  # 0.15.0: Radiopaja. Recording a broadcast may be restricted where you live: the notice is shown before the question.
+  $radioNotice = {
+    Write-Host ''
+    Write-Host 'Radiopaja can record a wished song from a radio channel when it plays, into the music library Radiopaja.'
+    Write-Host 'Before you turn recording on, check the laws and regulations where you live about recording radio'
+    Write-Host "broadcasts (copyright, copying for private use, the broadcasters' terms). You are responsible for how you"
+    Write-Host 'use your own Deplex server. With recording off you still get live radio and podcasts.'
+  }
+  if (-not $Radio -and -not (Get-EnvLine $EnvFile 'DEPLEX_RADIO')) {
+    $r = Ask 'Add Radiopaja (live radio with a guide, podcasts, songs recorded from the radio)? yes/no' 'no' '-Radio on|off'
+    $Radio = if ($r -match '^(y|yes|k|kyllä)$') { 'on' } else { 'off' }
+  }
+  if ($Radio -eq 'on') { Set-EnvLine $EnvFile 'DEPLEX_RADIO' '1' } elseif ($Radio -eq 'off') { Set-EnvLine $EnvFile 'DEPLEX_RADIO' '0' }
+  if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') {
+    if (-not (Get-EnvLine $EnvFile 'DEPLEX_RADIO_KEY')) { Set-EnvLine $EnvFile 'DEPLEX_RADIO_KEY' (Random-Key) }
+    if (-not $RadioRecording -and -not (Get-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING')) {
+      & $radioNotice
+      $r = Ask 'Record wished songs from the radio channels? yes/no' 'no' '-RadioRecording on|off'
+      $RadioRecording = if ($r -match '^(y|yes|k|kyllä)$') { 'on' } else { 'off' }
+    } elseif ($RadioRecording -eq 'on' -and (Get-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING') -ne '1') { & $radioNotice }
+    if ($RadioRecording -eq 'on') { Set-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING' '1' } elseif ($RadioRecording -eq 'off') { Set-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING' '0' }
+    if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING') -eq '1') { Write-Host 'Radiopaja: on, recording wished songs on (change: -RadioRecording off)' }
+    else { Write-Host 'Radiopaja: on, live radio and podcasts (recording off; change: -RadioRecording on)' }
+  }
+  # The overlays in use from .env: the reverse proxy's and Radiopaja's.
+  $files = @('compose.yaml')
+  switch (Get-EnvLine $EnvFile 'DEPLEX_PROXY') { 'edge' { $files += 'compose.edge.yaml' } 'traefik' { $files += 'compose.traefik.yaml' } }
+  if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') { $files += 'compose.radio.yaml' }
+  Set-EnvLine $EnvFile 'COMPOSE_FILE' ($files -join $Sep)
   $target = Join-Path $Dir 'compose.yaml'
   if ((Test-Path -LiteralPath $target) -and ((Sha256 $target) -ne (Sha256 $NewCompose))) {
     Copy-Item -LiteralPath $target -Destination (Join-Path $Dir 'compose.yaml.previous') -Force
   }
   Copy-Item -LiteralPath $NewCompose -Destination $target -Force
   # 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
-  $overlay = switch ($Proxy) { 'edge' { 'compose.edge.yaml' } 'traefik' { 'compose.traefik.yaml' } default { '' } }
-  if ($overlay) {
+  $overlays = @(switch ($Proxy) { 'edge' { 'compose.edge.yaml' } 'traefik' { 'compose.traefik.yaml' } })
+  if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') { $overlays += 'compose.radio.yaml' }
+  foreach ($overlay in $overlays) {
     $new = Join-Path $Tmp $overlay
     if ($Compose) {
       $src = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Compose).Path) $overlay

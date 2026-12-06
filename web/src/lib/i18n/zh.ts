@@ -1219,7 +1219,7 @@ export const zh: Dict = {
 	},
 	songs: {
 		title: '点歌',
-		hint: '当这首歌在某个电台播放时，它会被从广播中录下并放入 Radiopaja 音乐库。如果一天内没有播放，管理员批准后可以从网上获取。',
+		hint: '当这首歌在某个电台播放时，它会被从广播中录下并放入 Radiopaja 音乐库。点歌最多等待两周。',
 		artist: '歌手',
 		song: '歌曲',
 		send: '点歌',
@@ -1234,7 +1234,7 @@ export const zh: Dict = {
 		noticeNotFound: (title: string) => `未能录下歌曲“${title}”。`,
 		adminTitle: '点歌请求',
 		adminIntro:
-			'点歌请求会先等待电台播放。从网上获取需要许可：获批的请求在一天内未在电台播放时会从网上获取（每天最多 5 首）。管理员自己的请求立即获批。',
+			'点歌会等到这首歌在某个电台播放时，再录入 Radiopaja 音乐库。两周内没有播放的点歌会结束。你可以拒绝点歌并说明原因。',
 		filters: { luvatta: '等待许可', radiossa: '等待电台播放', kirjastossa: '已在音乐库', hylatty: '已拒绝', ei_loytynyt: '未找到', kaikki: '全部' } as Record<string, string>,
 		allow: '允许从网上获取',
 		allowed: '已允许从网上获取。',

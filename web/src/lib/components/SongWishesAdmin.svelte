@@ -5,12 +5,12 @@
 	import type { SongWishRow } from '$lib/types';
 	import Icon from './Icon.svelte';
 
-	// 1.8 (päätös 5.12.2026, P-RADIO3 = B): kappaletoiveet Radiopajaan. Toive odottaa ensin radiota; nettihaku vaatii
-	// ylläpitäjän luvan (Salli nettihaku). Hylkäys poistaa toiveen Radiopajasta ja näyttää syyn toivojalle.
+	// Kappaletoiveet Radiopajaan: toive odottaa, kunnes kappale soi jollain kanavalla, ja se nauhoitetaan silloin.
+	// Deplexissä ei ole nettihakua, joten lupaa ei kysytä. Hylkäys poistaa toiveen Radiopajasta ja näyttää syyn toivojalle.
 
 	let { onnotice }: { onnotice: (text: string) => void } = $props();
 
-	const FILTERS = ['luvatta', 'radiossa', 'kirjastossa', 'hylatty', 'ei_loytynyt', 'kaikki'] as const;
+	const FILTERS = ['radiossa', 'kirjastossa', 'hylatty', 'ei_loytynyt', 'kaikki'] as const;
 	type Filter = (typeof FILTERS)[number];
 	interface SongList {
 		wishes: SongWishRow[];
@@ -18,14 +18,14 @@
 		enabled: boolean;
 	}
 
-	let filter = $state<Filter>('luvatta');
+	let filter = $state<Filter>('radiossa');
 	let data = $state<SongList | null>(null);
 	let failed = $state(false);
 	let busy = $state<string | null>(null);
 	let declining = $state<string | null>(null);
 	let reason = $state('');
 
-	const waiting = $derived(data?.counts.luvatta ?? 0);
+	const waiting = $derived(data?.counts.radiossa ?? 0);
 
 	async function load(): Promise<void> {
 		try {
@@ -42,19 +42,6 @@
 
 	function errorText(e: unknown): string {
 		return e instanceof ApiError && e.status === 409 ? t.wishes.already : t.wishes.actionFailed;
-	}
-
-	async function allow(w: SongWishRow): Promise<void> {
-		busy = w.id;
-		try {
-			await post(`/api/admin/radiotoiveet/${w.id}/salli`, {});
-			onnotice(t.songs.allowed);
-		} catch (e) {
-			onnotice(errorText(e));
-		} finally {
-			busy = null;
-			await load();
-		}
 	}
 
 	async function decline(w: SongWishRow): Promise<void> {
@@ -120,12 +107,8 @@
 								<span class="status">{w.status === 'radiossa' && w.phase ? w.phase : (t.songs.statuses[w.status] ?? w.status)}</span>
 								<time datetime={w.createdAt}>{when(w.createdAt)}</time>
 								<span>{who(w)}</span>
-								<span>{w.lupa ? t.songs.hasPermission : t.songs.noPermission}</span>
 							</div>
 							<h3>{w.title}</h3>
-							{#if w.lupa && w.decidedAt}
-								<p class="decided">{w.decidedBy ? t.wishes.decided(w.decidedBy, when(w.decidedAt)) : t.wishes.auto}</p>
-							{/if}
 							{#if w.reason}<p class="reason">{t.wishes.reasonLabel(w.reason)}</p>{/if}
 
 							{#if declining === w.id}
@@ -154,11 +137,6 @@
 								<div class="actions">
 									{#if w.status === 'kirjastossa' && w.itemId}
 										<a class="btn quiet" href={`/albumi/${w.itemId}`}>{t.songs.listen}</a>
-									{/if}
-									{#if w.status === 'radiossa' && !w.lupa}
-										<button type="button" class="btn primary" disabled={busy === w.id} onclick={() => allow(w)} data-song-allow>
-											<Icon name="check" />{t.songs.allow}
-										</button>
 									{/if}
 									{#if w.status === 'radiossa'}
 										<button

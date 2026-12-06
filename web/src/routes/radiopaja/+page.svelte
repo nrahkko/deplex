@@ -16,7 +16,7 @@
 
 	const tab = $derived<Tab>(TABS.includes(page.url.searchParams.get('osio') as Tab) ? (page.url.searchParams.get('osio') as Tab) : 'kappaleet');
 	const profile = $derived(session.me?.profile ?? null);
-	const allowed = $derived(session.songWishes && !!profile && profile.kind !== 'child');
+	const allowed = $derived(session.radio && !!profile && profile.kind !== 'child');
 	const library = $derived(catalog.libraries.find((l) => l.radio));
 
 	let requests = $state<RadioSourceRow[]>([]);
@@ -35,7 +35,7 @@
 		if (!allowed || loadedFor === pid) return;
 		loadedFor = pid;
 		loadRequests();
-		loadOwnSongs();
+		if (session.songWishes) loadOwnSongs();
 	});
 
 	function choose(next: Tab): void {
@@ -87,7 +87,7 @@
 		<p class="intro">{t.radiopaja.intro}</p>
 	</header>
 
-	{#if !session.songWishes}
+	{#if !session.radio}
 		<p class="notice">{t.radiopaja.off}</p>
 	{:else if !allowed}
 		<p class="notice">{t.radiopaja.childOnly}</p>
@@ -102,6 +102,8 @@
 
 		<div class="panel" role="tabpanel">
 			{#if tab === 'kappaleet'}
+				<!-- Deplex 0.15: toivelomake vain, kun nauhoitus on käytössä (DEPLEX_RADIO_RECORDING). -->
+				{#if session.songWishes}
 				<section class="song-wish" aria-labelledby="kappaletoive" data-song-wish>
 					<h2 id="kappaletoive"><Icon name="wish" />{t.songs.title}</h2>
 					<p class="hint">{t.songs.hint}</p>
@@ -127,6 +129,7 @@
 						</ul>
 					{/if}
 				</section>
+				{/if}
 				{#if library}
 					<MusicLibrary {library} />
 				{:else}

@@ -1222,7 +1222,7 @@ export const sv: Dict = {
 	},
 	songs: {
 		title: 'Önska en låt',
-		hint: 'Låten spelas in från radion när den spelas på någon kanal och hamnar i biblioteket Radiopaja. Om den inte spelas inom ett dygn kan den hämtas från internet när en administratör har godkänt önskemålet.',
+		hint: 'Låten spelas in från radion när den spelas på någon kanal och hamnar i biblioteket Radiopaja. Ett önskemål väntar högst två veckor.',
 		artist: 'Artist',
 		song: 'Låt',
 		send: 'Önska',
@@ -1237,7 +1237,7 @@ export const sv: Dict = {
 		noticeNotFound: (title: string) => `Låten ”${title}” kunde inte spelas in.`,
 		adminTitle: 'Låtönskemål',
 		adminIntro:
-			'Låtönskemål väntar först på radion. Hämtning från internet kräver tillstånd: ett godkänt önskemål hämtas om låten inte spelas inom ett dygn (högst 5 per dag). Administratörens egna önskemål godkänns direkt.',
+			'Låtönskemål väntar tills låten spelas på någon kanal: då spelas den in i biblioteket Radiopaja. Ett önskemål som inte spelas inom två veckor avslutas. Du kan avslå ett önskemål och ange orsaken.',
 		filters: { luvatta: 'Väntar på tillstånd', radiossa: 'Väntar på radion', kirjastossa: 'I biblioteket', hylatty: 'Avslagna', ei_loytynyt: 'Hittades inte', kaikki: 'Alla' } as Record<string, string>,
 		allow: 'Tillåt hämtning från internet',
 		allowed: 'Hämtning från internet tillåten.',

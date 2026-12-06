@@ -1222,7 +1222,7 @@ export const nb: Dict = {
 	},
 	songs: {
 		title: 'Ønsk en låt',
-		hint: 'Låten tas opp fra radioen når den spilles på en kanal, og havner i biblioteket Radiopaja. Hvis den ikke spilles innen et døgn, kan den hentes fra internett når en administrator har godkjent ønsket.',
+		hint: 'Låten tas opp fra radioen når den spilles på en kanal, og havner i biblioteket Radiopaja. Et ønske venter høyst to uker.',
 		artist: 'Artist',
 		song: 'Låt',
 		send: 'Ønsk',
@@ -1237,7 +1237,7 @@ export const nb: Dict = {
 		noticeNotFound: (title: string) => `Låten «${title}» kunne ikke tas opp.`,
 		adminTitle: 'Låtønsker',
 		adminIntro:
-			'Låtønsker venter først på radioen. Henting fra internett krever tillatelse: et godkjent ønske hentes hvis låten ikke spilles innen et døgn (høyst 5 per dag). Administratorens egne ønsker godkjennes med en gang.',
+			'Låtønsker venter til låten spilles på en kanal: da tas den opp i biblioteket Radiopaja. Et ønske som ikke spilles innen to uker, avsluttes. Du kan avslå et ønske og oppgi årsaken.',
 		filters: { luvatta: 'Venter på tillatelse', radiossa: 'Venter på radioen', kirjastossa: 'I biblioteket', hylatty: 'Avslåtte', ei_loytynyt: 'Ikke funnet', kaikki: 'Alle' } as Record<string, string>,
 		allow: 'Tillat henting fra internett',
 		allowed: 'Henting fra internett tillatt.',

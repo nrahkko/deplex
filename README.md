@@ -27,7 +27,11 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **A setup wizard.** Language, administrator account, engine check and libraries in about five minutes, on a phone
   or a computer.
 - **Watching.** Continue watching, My list, next-episode countdown, multiple versions of the same film, subtitle
-  styles and height per profile, subtitle search from OpenSubtitles.com and your own `.srt` files.
+  styles and height per profile, subtitle timing you can adjust while watching, subtitle search from
+  OpenSubtitles.com and your own `.srt` files. Scenes (chapters) and extras on the title page.
+- **Finding things.** Person pages for cast and crew, collections, library filters (genre, decade, age rating,
+  HD/4K, audio and subtitle language, studio), *New for you* with optional phone notifications, your own thumbs up
+  and down, and recommendations computed on your own server (with privacy settings per profile).
 - **Live TV.** Works without a tuner device: an M3U channel list is enough (HDHomeRun tuners optional), with an XMLTV
   guide, recordings and series rules (through Jellyfin). The setup wizard offers a licensed example channel (EbS).
   Users can add their own M3U channel lists, with a guide from [iptv-org/epg](https://github.com/iptv-org/epg).
@@ -38,8 +42,10 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Requests and notifications.** Optional Jellyseerr/Overseerr integration for requests and trailers, and Matrix
   messages about requests and shared channels.
 - **Your own set of services around the core.** Plugin cards with API keys for whatever you run next to it (Sonarr,
-  Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, and a bridge that lets Sonarr and Radarr update the
-  library the moment a download finishes.
+  Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, a bridge that lets Sonarr and Radarr update the
+  library the moment a download finishes, and missing episodes on series pages that viewers can request from Sonarr.
+- **Radiopaja (optional).** Live internet radio with a guide, podcasts, and songs recorded from your radio channels
+  when they play (a switch you can turn off; check your local rules first) ([docs/radio.md](docs/radio.md)).
 - **Polish.** Home rows per profile, themes, timeline preview images, an intro before films, audio-language order,
   audio description tracks, and commercial-break skipping for recordings.
 - **Seven languages:** English, Finnish, North Sámi, Swedish, Norwegian Bokmål, German and Chinese.
@@ -107,6 +113,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Libraries](docs/libraries.md) | Adding and sharing libraries, extra disks, home videos, private libraries |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
 | [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |
+| [Radiopaja](docs/radio.md) | Live radio, podcasts, recording wished songs (and turning it off), your responsibility |
 | [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |
 | [Phone app](docs/mobile-app.md) | Installing, pairing, App Links, building your own signed copy |
 | [Development](docs/development.md) | Repository layout, building, tests |

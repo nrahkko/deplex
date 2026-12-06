@@ -1232,7 +1232,7 @@ const fi = {
 	// 1.8: kappaletoiveet Radiopajaan (päätös 5.12.2026, P-RADIO1–5).
 	songs: {
 		title: 'Toivo kappaletta',
-		hint: 'Kappale nauhoitetaan radiosta, kun se soi jollain kanavalla, ja se tulee kirjastoon Radiopaja. Jos se ei soi vuorokauden sisällä, se voidaan hakea netistä, kun ylläpitäjä on hyväksynyt toiveen.',
+		hint: 'Kappale nauhoitetaan radiosta, kun se soi jollain kanavalla, ja se tulee kirjastoon Radiopaja. Toive odottaa enintään kaksi viikkoa.',
 		artist: 'Esittäjä',
 		song: 'Kappale',
 		send: 'Toivo',
@@ -1247,7 +1247,7 @@ const fi = {
 		noticeNotFound: (title: string) => `Kappaletta ”${title}” ei saatu talteen.`,
 		adminTitle: 'Kappaletoiveet',
 		adminIntro:
-			'Kappaletoiveet odottavat ensin radiota. Nettihaku vaatii luvan: hyväksytty toive haetaan netistä, jos kappale ei soi vuorokauden sisällä (enintään 5 hakua päivässä). Ylläpitäjän omat toiveet saavat luvan heti.',
+			'Kappaletoiveet odottavat, kunnes kappale soi jollain kanavalla: silloin se nauhoitetaan kirjastoon Radiopaja. Toive, joka ei soi kahden viikon sisällä, päättyy. Voit hylätä toiveen ja kertoa syyn.',
 		filters: { luvatta: 'Odottaa lupaa', radiossa: 'Odottaa radiosta', kirjastossa: 'Kirjastossa', hylatty: 'Hylätyt', ei_loytynyt: 'Ei löytyneet', kaikki: 'Kaikki' } as Record<string, string>,
 		allow: 'Salli nettihaku',
 		allowed: 'Nettihaku sallittu.',
@@ -2790,7 +2790,7 @@ const en: Dict = {
 	},
 	songs: {
 		title: 'Request a song',
-		hint: 'The song is recorded from the radio when it plays on a channel, and it appears in the Radiopaja library. If it does not play within a day, it can be fetched from the internet once an administrator has approved the request.',
+		hint: 'The song is recorded from the radio when it plays on a channel, and it appears in the Radiopaja library. A request waits up to two weeks.',
 		artist: 'Artist',
 		song: 'Song',
 		send: 'Request',
@@ -2805,7 +2805,7 @@ const en: Dict = {
 		noticeNotFound: (title: string) => `The song “${title}” could not be recorded.`,
 		adminTitle: 'Song requests',
 		adminIntro:
-			'Song requests wait for the radio first. Fetching from the internet needs permission: an approved request is fetched if the song does not play within a day (at most 5 per day). Administrator requests are approved at once.',
+			'Song requests wait until the song plays on a channel: then it is recorded into the Radiopaja library. A request that does not play within two weeks ends. You can decline a request and give a reason.',
 		filters: { luvatta: 'Needs permission', radiossa: 'Waiting for the radio', kirjastossa: 'In the library', hylatty: 'Declined', ei_loytynyt: 'Not found', kaikki: 'All' } as Record<string, string>,
 		allow: 'Allow internet fetch',
 		allowed: 'Internet fetch allowed.',

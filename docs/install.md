@@ -199,6 +199,7 @@ The overlay also tells Deplex which acceleration to configure in Jellyfin.
 |---|---|---|
 | `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away) |
 | `deploy/compose.sonarr.yaml` | Missing episodes on series pages and requesting them from Sonarr (with `compose.arr.yaml`) | [configuration.md → Missing episodes](configuration.md#missing-episodes-sonarr) |
+| `deploy/compose.radio.yaml` | Radiopaja: live radio with a guide, podcasts and (optionally) songs recorded from the radio | [radio.md](radio.md) |
 | `deploy/compose.adbreaks.yaml` | `deplex-adbreaks`: commercial breaks in live TV recordings, with *Skip ad* in the players | [live-tv.md → Commercial breaks](live-tv.md#commercial-breaks-composeadbreaksyaml) |
 | `deploy/compose.livetv-teksti.yaml` | `deplex-teksti`: subtitles (and an audio fix) for antenna channels from a network tuner | [live-tv.md → Subtitles](live-tv.md#subtitles-for-antenna-channels-composelivetv-tekstiyaml) |
 | `deploy/compose.livetv.yaml`, `deploy/compose.livetv-fi.yaml` | guide containers | [live-tv.md](live-tv.md) |

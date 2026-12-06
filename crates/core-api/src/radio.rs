@@ -71,6 +71,16 @@ pub struct Radio {
     key: String,
     /// Jellyfinin kirjasto, johon Radiopaja tallentaa (`DEPLEX_RADIO_LIBRARY`, oletus *Radiopaja*).
     pub library: String,
+    /// Deplex 0.15: kappaleiden nauhoitus kanavalta (`DEPLEX_RADIO_RECORDING`, oletus päällä). Pois = vain live-radio ja
+    /// podcastit: kappaletoiveet piilossa ja niiden kutsut 403. Sama arvo menee Radiopajalle (`RADIOPAJA_RECORDING`).
+    pub recording: bool,
+}
+
+/// Deplex 0.15: Radiopajan kirjaston kansio Jellyfinissä (compose.radio.yaml liittää sen vain luku -tilassa).
+pub const KIRJASTON_KANSIO: &str = "/radiopaja";
+
+fn nauhoitus_ymparistosta(v: Option<&str>) -> bool {
+    !matches!(v.map(|s| s.trim().to_ascii_lowercase()).as_deref(), Some("0" | "false" | "no" | "off" | "ei"))
 }
 
 impl Radio {
@@ -97,6 +107,7 @@ impl Radio {
             base: cfg.url.as_str().trim_end_matches('/').to_string(),
             key: cfg.key.clone(),
             library: library.unwrap_or_else(|| "Radiopaja".to_string()),
+            recording: nauhoitus_ymparistosta(std::env::var("DEPLEX_RADIO_RECORDING").ok().as_deref()),
         })
     }
 
@@ -224,6 +235,9 @@ pub struct WishBody {
 
 pub async fn create(State(state): State<AppState>, v: Viewer, Json(b): Json<WishBody>) -> AppResult<Json<Value>> {
     let radio = radio_of(&state)?;
+    if !radio.recording {
+        return Err(AppError::Forbidden("kappaleiden nauhoitus on pois käytöstä"));
+    }
     if v.profile.kind == "child" {
         return Err(AppError::Forbidden("kappaletoiveet eivät ole käytössä lapsiprofiilissa"));
     }
@@ -499,6 +513,7 @@ pub async fn run(state: AppState) {
         return;
     }
     crate::radio_osio::seed(&state).await;
+    varmista_kirjasto(&state).await;
     let every = if state.cfg.dev_mode {
         std::env::var("DEPLEX_RADIO_SYNC_S").ok().and_then(|v| v.parse().ok()).map(Duration::from_secs).unwrap_or(SYNC_EVERY)
     } else {
@@ -515,6 +530,43 @@ pub async fn run(state: AppState) {
             _ = tokio::time::sleep(every) => {}
             _ = WAKE.notified() => tokio::time::sleep(Duration::from_secs(1)).await,
         }
+    }
+}
+
+/// Deplex 0.15: Radiopajan kirjasto Jellyfiniin, jos sitä ei vielä ole (musiikki, kansio `/radiopaja`). Kirjasto ei ole
+/// rajattu: aikuiset näkevät sen, lapsiprofiilit eivät (niillä on oma kirjastolistansa, P-RADIO6).
+async fn varmista_kirjasto(state: &AppState) {
+    let Some(radio) = state.radio.as_ref() else {
+        return;
+    };
+    for yritys in 0..30u32 {
+        if state.jf.status().await.ready {
+            match state.jf.virtual_folders().await {
+                Ok(f) if f.iter().any(|f| f["Name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&radio.library))) => return,
+                Ok(_) => {
+                    let spec = crate::config::LibrarySpec {
+                        name: radio.library.clone(),
+                        collection_type: "music".into(),
+                        paths: vec![KIRJASTON_KANSIO.into()],
+                        offline: false,
+                    };
+                    match state.jf.create_library(&spec, state.cfg.trickplay).await {
+                        Ok(()) => {
+                            let mut list = crate::setup::stored_library_list(state).await;
+                            if !list.iter().any(|l| l.name.eq_ignore_ascii_case(&spec.name)) {
+                                list.push(crate::setup::LibraryIn { name: spec.name.clone(), kind: "music".into(), paths: spec.paths.clone(), private: false });
+                                let _ = crate::setup::store_library_list(state, &list).await;
+                            }
+                            tracing::info!(kirjasto = %spec.name, "Radiopajan kirjasto luotu Jellyfiniin");
+                            return;
+                        }
+                        Err(e) => tracing::warn!(virhe = %e, "Radiopajan kirjastoa ei voitu luoda (yritetään uudelleen)"),
+                    }
+                }
+                Err(e) => tracing::debug!(virhe = %e, "Jellyfinin kirjastoja ei saatu"),
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(20 + u64::from(yritys) * 10)).await;
     }
 }
 
@@ -710,6 +762,13 @@ pub fn pick_album(items: &[Value], artist: &str, title: &str) -> Option<String> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nauhoituksen_kytkin() {
+        use super::nauhoitus_ymparistosta as n;
+        assert!(n(None) && n(Some("1")) && n(Some("true")) && n(Some("")));
+        assert!(!n(Some("0")) && !n(Some("false")) && !n(Some(" OFF ")) && !n(Some("ei")));
+    }
+
     use super::*;
 
     #[test]

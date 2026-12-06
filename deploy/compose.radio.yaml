@@ -1,0 +1,66 @@
+# Optional overlay: Radiopaja — live radio with a guide (now playing and recently played), podcasts as RSS
+# subscriptions and, if you keep it on, songs recorded from the channels when a wished song plays.
+# Use together with compose.yaml (Portainer: "Additional paths"; Compose: -f). See docs/radio.md.
+#
+# Recording radio broadcasts: check the laws and regulations where you live (copyright, private copying,
+# broadcasters' terms) before you turn it on. You are responsible for how you use your own server.
+# DEPLEX_RADIO_RECORDING=0 turns recording off: live radio and podcasts stay.
+#
+# Only the core talks to Radiopaja, over the internal network deplex-radio and with DEPLEX_RADIO_KEY (at least
+# 16 characters; the installer generates it). Radiopaja itself needs the internet for the streams and podcasts.
+services:
+  deplex-radio:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-radio:${DEPLEX_VERSION:-latest}
+    container_name: deplex-radio
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      TZ: ${TZ:-UTC}
+      DEPLEX_RADIO_KEY: ${DEPLEX_RADIO_KEY:?set DEPLEX_RADIO_KEY (at least 16 characters)}
+      # Recording wished songs from the channels (1 = on, 0 = off: live radio and podcasts only).
+      RADIOPAJA_RECORDING: ${DEPLEX_RADIO_RECORDING:-1}
+      # Song recognition with Shazam for channels that do not tell the song themselves (0 = off, default).
+      RADIOPAJA_SHAZAM: ${DEPLEX_RADIO_SHAZAM:-0}
+      # No built-in channel list: add your own channels under Radiopaja → Live radio.
+      RADIOPAJA_SEED: "0"
+    volumes:
+      - deplex-radio-data:/data
+      - ${DEPLEX_RADIO_PATH:-deplex-radio-library}:/kirjasto
+      - deplex-radio-podcasts:/podcastit
+    networks:
+      - default
+      - deplex-radio
+
+  deplex:
+    environment:
+      DEPLEX_RADIO_URL: http://deplex-radio:8790
+      DEPLEX_RADIO_KEY: ${DEPLEX_RADIO_KEY:?set DEPLEX_RADIO_KEY (at least 16 characters)}
+      DEPLEX_RADIO_RECORDING: ${DEPLEX_RADIO_RECORDING:-1}
+    networks:
+      - deplex-radio
+
+  # Recorded songs as the music library "Radiopaja" (the core creates it; adults see it, kids' profiles do not).
+  deplex-jellyfin:
+    volumes:
+      - ${DEPLEX_RADIO_PATH:-deplex-radio-library}:/radiopaja:ro
+
+volumes:
+  deplex-radio-data:
+  deplex-radio-library:
+  deplex-radio-podcasts:
+
+networks:
+  # Core ↔ Radiopaja only. Internal: no route out.
+  deplex-radio:
+    internal: true

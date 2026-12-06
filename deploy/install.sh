@@ -36,13 +36,16 @@
 #   --email ADDR       with --proxy edge: Let's Encrypt warns this address about certificates that fail to renew
 #   --traefik-network NAME, --traefik-resolver NAME, --traefik-entrypoint NAME
 #                      with --proxy traefik (defaults traefik, letsencrypt, websecure)
+#   --radio on|off     Radiopaja: live radio, podcasts and recording wished songs (asked on a first install)
+#   --radio-recording on|off
+#                      with Radiopaja: record wished songs from the channels (off = live radio and podcasts only)
 set -eu
 
 REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0
+PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -68,7 +71,9 @@ while [ $# -gt 0 ]; do
     --traefik-network) TNET=$2; shift 2 ;;
     --traefik-resolver) TRES=$2; shift 2 ;;
     --traefik-entrypoint) TEP=$2; shift 2 ;;
-    -h|--help) sed -n '2,42p' "$0" 2>/dev/null || true; exit 0 ;;
+    --radio) RADIO=$2; shift 2 ;;
+    --radio-recording) RADIO_REC=$2; shift 2 ;;
+    -h|--help) sed -n '2,45p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -98,6 +103,8 @@ case "$PROXY" in ""|edge|traefik|other) ;; *) die "--proxy is edge, traefik or o
 valid_domain() { case "$1" in *.*) ;; *) return 1 ;; esac; case "$1" in *[!a-zA-Z0-9.-]*|.*|*.|-*) return 1 ;; esac; }
 [ -z "$DOMAIN" ] || valid_domain "$DOMAIN" || die "--domain is a name such as media.example.org"
 case "$EMAIL" in ""|-|?*@?*.?*) ;; *) die "--email is an address such as you@example.org (or - for none)" ;; esac
+case "$RADIO" in ""|on|off) ;; *) die "--radio is on or off" ;; esac
+case "$RADIO_REC" in ""|on|off) ;; *) die "--radio-recording is on or off" ;; esac
 EMAIL_SET=0; [ -z "$EMAIL" ] || EMAIL_SET=1; [ "$EMAIL" != - ] || EMAIL=""
 for v in "$TNET" "$TRES" "$TEP"; do case "$v" in *[!a-zA-Z0-9_.-]*) die "Traefik names are letters, digits, . _ -" ;; esac; done
 
@@ -233,6 +240,55 @@ write_proxy() {
     other)
       set_env COMPOSE_FILE "compose.yaml" ;;
   esac
+}
+
+# 0.15.0: the overlays in use from .env: the reverse proxy's and Radiopaja's.
+compose_files() {
+  f="compose.yaml"
+  case "$(sed -n 's/^DEPLEX_PROXY=//p' "$ENV")" in
+    edge) f="$f:compose.edge.yaml" ;;
+    traefik) f="$f:compose.traefik.yaml" ;;
+  esac
+  [ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" != 1 ] || f="$f:compose.radio.yaml"
+  set_env COMPOSE_FILE "$f"
+}
+
+# 0.15.0: Radiopaja. Recording a broadcast may be restricted where you live: the notice is shown before the question.
+radio_notice() {
+  say ""
+  say "Radiopaja can record a wished song from a radio channel when it plays, into the music library Radiopaja."
+  say "Before you turn recording on, check the laws and regulations where you live about recording radio"
+  say "broadcasts (copyright, copying for private use, the broadcasters' terms). You are responsible for how you"
+  say "use your own Deplex server. With recording off you still get live radio and podcasts."
+}
+choose_radio() {
+  cur=$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")
+  if [ -z "$RADIO" ] && [ -z "$cur" ]; then
+    ask "Add Radiopaja (live radio with a guide, podcasts, songs recorded from the radio)? yes/no" "no" "--radio on|off"
+    case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) RADIO=on ;; *) RADIO=off ;; esac
+  fi
+  case "$RADIO" in
+    on) set_env DEPLEX_RADIO 1 ;;
+    off) set_env DEPLEX_RADIO 0; return 0 ;;
+  esac
+  [ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" = 1 ] || return 0
+  grep -q '^DEPLEX_RADIO_KEY=.' "$ENV" || set_env DEPLEX_RADIO_KEY "$(random_key)"
+  if [ -z "$RADIO_REC" ] && ! grep -q '^DEPLEX_RADIO_RECORDING=.' "$ENV"; then
+    radio_notice
+    ask "Record wished songs from the radio channels? yes/no" "no" "--radio-recording on|off"
+    case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) RADIO_REC=on ;; *) RADIO_REC=off ;; esac
+  elif [ "$RADIO_REC" = on ] && [ "$(sed -n 's/^DEPLEX_RADIO_RECORDING=//p' "$ENV")" != 1 ]; then
+    radio_notice
+  fi
+  case "$RADIO_REC" in
+    on) set_env DEPLEX_RADIO_RECORDING 1 ;;
+    off) set_env DEPLEX_RADIO_RECORDING 0 ;;
+  esac
+  if [ "$(sed -n 's/^DEPLEX_RADIO_RECORDING=//p' "$ENV")" = 1 ]; then
+    say "Radiopaja: on, recording wished songs on (change: --radio-recording off)"
+  else
+    say "Radiopaja: on, live radio and podcasts (recording off; change: --radio-recording on)"
+  fi
 }
 
 say "Deplex installer"
@@ -408,6 +464,8 @@ add_extras() {
   done
 }
 [ -z "$EXTRAS" ] || add_extras
+choose_radio
+compose_files
 [ ! -f "$DIR/compose.yaml" ] || cmp -s "$DIR/compose.yaml" "$TMP/compose.yaml" || cp "$DIR/compose.yaml" "$DIR/compose.yaml.previous"
 cp "$TMP/compose.yaml" "$DIR/compose.yaml"
 # 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
@@ -428,6 +486,7 @@ case "$PROXY" in
   edge) overlay_file compose.edge.yaml ;;
   traefik) overlay_file compose.traefik.yaml ;;
 esac
+[ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" != 1 ] || overlay_file compose.radio.yaml
 
 # 4. Start
 cd "$DIR"

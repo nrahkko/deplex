@@ -1,0 +1,68 @@
+# Radiopaja: live radio, podcasts and songs from the radio
+
+Radiopaja is an optional part of Deplex (`deploy/compose.radio.yaml`, image `deplex-radio`). It adds a **Radiopaja**
+page to the menu with three sections:
+
+- **Live radio**: your internet radio channels with a guide: what is playing now and what played recently (7 days).
+  At most 4 listeners at the same time.
+- **Podcasts**: RSS subscriptions. Radiopaja keeps the 10 newest episodes of each and checks for new ones every
+  3 hours. Each profile's listening position is remembered.
+- **Songs** (if recording is on): a profile wishes a song; when it plays on one of your channels, Radiopaja records
+  it into the music library *Radiopaja*. A wish that does not play within two weeks ends.
+
+Adults' profiles see Radiopaja; kids' profiles do not. Adults can add channels and podcasts: from a server that is
+already approved the addition goes through at once, a new server waits for the administrator's approval
+(**Administration → Tasks → Radiopaja channels and podcasts**). Song wishes are listed in the same place, and the
+administrator can decline a wish with a reason.
+
+## Recording radio broadcasts: your responsibility
+
+Recording a song from a radio broadcast may be restricted where you live. Before you turn recording on, **check the
+laws and regulations that apply to you** (copyright, copying for private use, the broadcasters' terms of use).
+You are responsible for how you use your own server. With recording off, live radio and podcasts work as before.
+
+Recording is a switch: `DEPLEX_RADIO_RECORDING=0` turns it off (the wish form disappears, wish calls answer 403, and
+Radiopaja does not record anything). Songs already in the library stay.
+
+Deplex's Radiopaja has no internet download: a song is only ever recorded from your own radio channels.
+
+## Turning it on
+
+With the installer (macOS and Linux; Windows: `-Radio on`, `-RadioRecording on|off`):
+
+```sh
+sh install.sh --radio on                         # asks about recording, after the notice above
+sh install.sh --radio on --radio-recording off   # live radio and podcasts only
+sh install.sh --radio-recording on               # later: turn recording on (or off)
+sh install.sh --radio off                        # remove the Radiopaja containers (data volumes stay)
+```
+
+The installer generates `DEPLEX_RADIO_KEY`, adds `compose.radio.yaml` to `COMPOSE_FILE` and restarts the stack.
+
+By hand (Compose or Portainer): add `deploy/compose.radio.yaml` to the stack and set the variables below.
+
+| Variable | |
+|---|---|
+| `DEPLEX_RADIO_KEY` | Shared key between the core and Radiopaja, at least 16 characters (e.g. `openssl rand -hex 24`). |
+| `DEPLEX_RADIO_RECORDING` | `1` = record wished songs (default in the compose file), `0` = live radio and podcasts only. |
+| `DEPLEX_RADIO_SHAZAM` | `1` = recognise songs with Shazam on channels that do not send the song title themselves. Default `0`: only the channel's own *now playing* information is used. |
+| `DEPLEX_RADIO_PATH` | Host folder for the recorded songs (default: Docker volume `deplex-radio-library`). Must be writable by user 10006. |
+| `DEPLEX_RADIO_LIBRARY` | Name of the music library (default *Radiopaja*). |
+
+On its first start the core creates the music library *Radiopaja* in Jellyfin (folder `/radiopaja`). It is not
+restricted, so adults see it under Music too; kids' profiles see it only if you add it to their library list.
+
+## How it is isolated
+
+- Only the core talks to Radiopaja, over the internal network `deplex-radio`, and every call carries the key.
+  Browsers never see Radiopaja's address or key: audio goes through the core.
+- Radiopaja runs as an unprivileged user with a read-only root file system. Channel and podcast addresses that point
+  to a private, local or VPN network are refused.
+- Radiopaja needs the internet for the streams and podcast feeds (Docker's default network).
+
+## Checking that it works
+
+1. `docker ps` shows `deplex-radio` as *healthy*; `docker logs deplex` shows that the Radiopaja library was created.
+2. In Deplex: menu → **Radiopaja** → *Live radio* → add a channel (its stream address). It plays, and *Now playing*
+   fills in when the channel sends its titles.
+3. With recording on: *Songs* → wish a song that plays often; it appears in the library once it has played.

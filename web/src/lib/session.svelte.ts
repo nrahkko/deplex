@@ -15,6 +15,8 @@ class Session {
 	features = $state<{ cast: boolean; download: boolean; tvApp: string | null; mobileApp: string | null }>({ cast: true, download: true, tvApp: null, mobileApp: null });
 	/** 1.8: kappaletoiveet Radiopajaan. */
 	songWishes = $state(false);
+	/** Deplex 0.15: Radiopaja käytössä (live-radio ja podcastit myös ilman nauhoitusta). */
+	radio = $state(false);
 	/** 1.6: sarjan puuttuvat jaksot (Sonarr) käytössä. */
 	missingEpisodes = $state(false);
 	/** beta.44: pelivirta (RomM) käytössä. */
@@ -66,6 +68,7 @@ class Session {
 				this.version = c.version;
 				this.wishes = c.wishes === true;
 				this.songWishes = c.songWishes === true;
+				this.radio = c.radio === true;
 				this.missingEpisodes = c.missingEpisodes === true;
 				this.games = c.games === true;
 				if (c.features) this.features = { cast: c.features.cast !== false, download: c.features.download !== false, tvApp: c.features.tvApp ?? null, mobileApp: c.features.mobileApp ?? null };

@@ -1222,7 +1222,7 @@ export const de: Dict = {
 	},
 	songs: {
 		title: 'Einen Song wünschen',
-		hint: 'Der Song wird aus dem Radio aufgenommen, sobald er auf einem Sender läuft, und landet in der Bibliothek Radiopaja. Läuft er nicht innerhalb eines Tages, kann er aus dem Internet geholt werden, sobald ein Administrator den Wunsch freigegeben hat.',
+		hint: 'Der Song wird aus dem Radio aufgenommen, sobald er auf einem Sender läuft, und landet in der Bibliothek Radiopaja. Ein Wunsch wartet höchstens zwei Wochen.',
 		artist: 'Interpret',
 		song: 'Titel',
 		send: 'Wünschen',
@@ -1237,7 +1237,7 @@ export const de: Dict = {
 		noticeNotFound: (title: string) => `Der Song „${title}“ konnte nicht aufgenommen werden.`,
 		adminTitle: 'Songwünsche',
 		adminIntro:
-			'Songwünsche warten zuerst auf das Radio. Das Holen aus dem Internet braucht eine Freigabe: Ein freigegebener Wunsch wird geholt, wenn der Song nicht innerhalb eines Tages läuft (höchstens 5 pro Tag). Wünsche des Administrators sind sofort freigegeben.',
+			'Songwünsche warten, bis der Song auf einem Sender läuft: Dann wird er in die Bibliothek Radiopaja aufgenommen. Ein Wunsch, der nicht innerhalb von zwei Wochen läuft, endet. Du kannst einen Wunsch mit Begründung ablehnen.',
 		filters: { luvatta: 'Wartet auf Freigabe', radiossa: 'Wartet auf das Radio', kirjastossa: 'In der Bibliothek', hylatty: 'Abgelehnt', ei_loytynyt: 'Nicht gefunden', kaikki: 'Alle' } as Record<string, string>,
 		allow: 'Internet erlauben',
 		allowed: 'Holen aus dem Internet erlaubt.',
