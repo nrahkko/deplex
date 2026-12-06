@@ -31,6 +31,8 @@ static ALLOWED: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"^hls/[a-z0-9_-]{1,64}/[a-z0-9_.-]{1,96}$",
         r"^[0-9a-f-]{32,36}/subtitles/[0-9]{1,3}/(-?[0-9]{1,20}/)?stream\.(vtt|srt|ass|ssa)$",
         r"^[0-9a-f-]{32,36}/subtitles/[0-9]{1,3}/subtitles\.m3u8$",
+        // 0.17.0: MKV:n upotetut fontit selaimen ASS-piirrolle.
+        r"^[0-9a-f-]{32,36}/attachments/[0-9]{1,3}$",
         // MicroDVD-tekstitys, jonka ydin muuntaa itse WebVTT:ksi (beta.16).
         r"^[0-9a-f-]{32,36}/subtitles/[0-9]{1,3}/microdvd/[0-9]{3,6}/stream\.vtt$",
     ]
@@ -720,6 +722,8 @@ mod tests {
             "hls1/main/-1.mp4",
             "0123456789abcdef0123456789abcdef/Subtitles/3/0/Stream.vtt",
             "0123456789abcdef0123456789abcdef/Subtitles/12/Stream.vtt",
+            "0123456789abcdef0123456789abcdef/Attachments/4",
+            "0123456789abcdef0123456789abcdef/Subtitles/3/0/Stream.ass",
         ] {
             assert_eq!(allowed_tail(&format!("videos/{ID}/{ok}"), ID).map(|(k, _)| k), Some("videos"), "{ok}");
         }

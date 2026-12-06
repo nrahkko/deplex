@@ -372,6 +372,13 @@ export interface SubtitleTrack extends Track {
 	isForced: boolean | null;
 	kind: 'text' | 'burn';
 	url: string | null;
+	/** 0.17.0: raidan oma nimi ("Signs"), muoto ("ass", "srt"), erillinen tiedosto, kuulovammaisille. */
+	name?: string | null;
+	format?: string | null;
+	isExternal?: boolean | null;
+	isHearingImpaired?: boolean | null;
+	/** 0.17.0: ASS/SSA alkuperäisenä selaimen piirrolle (JASSUB); `url` on WebVTT-varaversio. */
+	assUrl?: string | null;
 }
 
 /** beta.49: aikajanan esikatselukuvat (`GET /api/items/{id}/trickplay`). `url` sisältää paikan `{arkki}`. */
@@ -396,6 +403,8 @@ export interface PlaybackStart {
 	startTicks: number;
 	audioTracks: AudioTrack[];
 	subtitles: SubtitleTrack[];
+	/** 0.17.0: tiedoston upotetut fontit ASS-piirrolle. */
+	fonts?: string[];
 	defaultAudioIndex: number | null;
 	defaultSubtitleIndex: number | null;
 	/** beta.43.3: tiedoston kaikki ääniraidat ovat kuvailutulkattuja (tai kommenttiraitoja). */

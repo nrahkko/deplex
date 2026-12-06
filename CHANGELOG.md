@@ -5,6 +5,32 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-06
+
+### Fixed
+
+- **4K films with ASS/SSA subtitles (anime) no longer stall in the browser.** The browser's device profile did not
+  accept ASS, so Jellyfin burned the subtitle into the picture, and the whole video had to be re-encoded on the
+  server (a 4K HEVC film is far too much for a CPU). This happened even with subtitles off, because the file's
+  default subtitle was burned in. ASS and SSA are now delivered as subtitles: Chrome and Edge play such a film
+  directly, Safari only repackages it.
+- The "forced" mark in the subtitle menu was always in Finnish ("pakotettu").
+
+### Added
+
+- **ASS/SSA subtitles are drawn in the browser as authored** (signs where they belong, styles and the file's
+  embedded fonts), like in Jellyfin's own web app, with JASSUB (libass as WebAssembly). The library loads only when
+  such a track is chosen. If it cannot start (an old browser, WebAssembly blocked), the same track is shown as plain
+  WebVTT. Subtitle timing (±0.25 s) works for both. The TV and phone apps get the WebVTT version instead of a
+  burned-in picture.
+- **The subtitle menu shows more:** language and the track's own name ("English – Signs"), forced, SDH, default,
+  the format (ASS, SRT, PGS) and whether it is a separate file. Before, two English tracks were both just "English".
+
+### Security
+
+- The page's Content Security Policy allows `'wasm-unsafe-eval'` (compiling WebAssembly, needed for the subtitle
+  renderer). JavaScript `eval` stays blocked.
+
 ## [0.16.0] — 2026-12-06
 
 ### Added

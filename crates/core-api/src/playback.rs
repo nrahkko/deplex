@@ -345,7 +345,11 @@ pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
     if c.opus {
         direct.push(json!({ "Container": "ogg,oga,opus,webm,webma", "Type": "Audio", "AudioCodec": "opus,vorbis" }));
     }
+    // 0.17.0: ASS/SSA ulkoisena, ei poltettuna. Poltto pakotti koko videon muunnoksen (4K HEVC + animen ASS-
+    // tekstitys jumitti, palaute 6.12.2026). Selain piirtää ASS:n itse (JASSUB), muut saavat WebVTT-muunnoksen.
     let subtitle_profiles = json!([
+        { "Format": "ass", "Method": "External" },
+        { "Format": "ssa", "Method": "External" },
         { "Format": "vtt", "Method": "External" },
         { "Format": "pgssub", "Method": "Encode" },
         { "Format": "pgs", "Method": "Encode" },
@@ -510,10 +514,20 @@ pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<
         .filter(|s| s["Type"] == "Subtitle")
         .filter_map(|s| {
             let method = s["DeliveryMethod"].as_str().unwrap_or("");
+            let codec = s["Codec"].as_str().unwrap_or("").to_ascii_lowercase();
+            let mut ass_url = Value::Null;
             let (kind, url) = match method {
                 "External" => {
                     let rest = subtitle_rest(s, item_id, fps)?;
-                    ("text", json!(sign_stream(state, v, item_id, &rest)))
+                    // 0.17.0: ASS/SSA: `url` on Jellyfinin WebVTT-muunnos (sovellukset ja varapiirto), `assUrl`
+                    // alkuperäinen, jonka selain piirtää tyyleineen ja sijainteineen.
+                    match ass_vtt_rest(&rest, &codec) {
+                        Some(vtt) => {
+                            ass_url = json!(sign_stream(state, v, item_id, &rest));
+                            ("text", json!(sign_stream(state, v, item_id, &vtt)))
+                        }
+                        None => ("text", json!(sign_stream(state, v, item_id, &rest))),
+                    }
                 }
                 "Encode" => ("burn", Value::Null),
                 _ => return None,
@@ -522,14 +536,65 @@ pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<
                 "index": s.get("Index"),
                 "language": s.get("Language"),
                 "title": s.get("DisplayTitle"),
+                // 0.17.0: raidan oma nimi ("Signs", "Full Subtitle") ja muoto valikkoon (palaute 6.12.2026).
+                "name": s.get("Title"),
+                "format": if codec.is_empty() { Value::Null } else { json!(subtitle_format(&codec)) },
                 "isDefault": s.get("IsDefault"),
                 "isForced": s.get("IsForced"),
+                "isExternal": s.get("IsExternal"),
+                "isHearingImpaired": s.get("IsHearingImpaired"),
                 "kind": kind,
                 "url": url,
+                "assUrl": ass_url,
             }))
         })
         .collect();
     (audio, subtitles)
+}
+
+/// 0.17.0: ASS/SSA-raidan WebVTT-muunnoksen polku (`…/Stream.ass` → `…/Stream.vtt`); muille `None`.
+pub fn ass_vtt_rest(rest: &str, codec: &str) -> Option<String> {
+    if !matches!(codec, "ass" | "ssa") {
+        return None;
+    }
+    let (path, query) = rest.split_once('?').map_or((rest, None), |(p, q)| (p, Some(q)));
+    let dot = path.rfind('.')?;
+    if !path[dot + 1..].eq_ignore_ascii_case("ass") && !path[dot + 1..].eq_ignore_ascii_case("ssa") {
+        return None;
+    }
+    let vtt = format!("{}.vtt", &path[..dot]);
+    Some(match query {
+        Some(q) => format!("{vtt}?{q}"),
+        None => vtt,
+    })
+}
+
+/// 0.17.0: tekstitysmuodon lyhyt nimi valikkoon (Jellyfinin koodekki → tuttu nimi).
+pub fn subtitle_format(codec: &str) -> &str {
+    match codec {
+        "subrip" => "srt",
+        "webvtt" => "vtt",
+        "pgssub" | "hdmv_pgs_subtitle" => "pgs",
+        "dvd_subtitle" | "dvdsub" => "vobsub",
+        "dvb_subtitle" => "dvb",
+        "mov_text" => "tx3g",
+        c => c,
+    }
+}
+
+/// 0.17.0: kohteen fonttiliitteet (MKV:n upotetut fontit) selaimen ASS-piirrolle allekirjoitettuina osoitteina.
+pub fn font_urls(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> Vec<Value> {
+    let Some(list) = src.get("MediaAttachments").and_then(Value::as_array) else { return Vec::new() };
+    list.iter()
+        .filter(|a| {
+            let mime = a["MimeType"].as_str().unwrap_or("").to_ascii_lowercase();
+            let name = a["FileName"].as_str().unwrap_or("").to_ascii_lowercase();
+            mime.contains("font") || [".ttf", ".otf", ".ttc", ".woff", ".woff2"].iter().any(|e| name.ends_with(e))
+        })
+        .filter_map(|a| rest_after_item(a["DeliveryUrl"].as_str()?, item_id))
+        .take(64)
+        .map(|rest| json!(sign_stream(state, v, item_id, &rest)))
+        .collect()
 }
 
 /// Ulkoisen tekstityksen osoite kohteen jälkeen. MicroDVD (`.sub`) ohjataan ytimen
@@ -719,6 +784,7 @@ pub async fn start(
         "startTicks": b.start_ticks.unwrap_or(0),
         "audioTracks": audio,
         "subtitles": subtitles,
+        "fonts": font_urls(src, &state, &v, &id),
         // beta.43.3: valittu raita (pyydetty tai ytimen valitsema), muuten Jellyfinin oletus.
         "defaultAudioIndex": b.audio_index.map(i64::from).or(pref_audio).map(Value::from).or_else(|| src.get("DefaultAudioStreamIndex").cloned()),
         "onlyDescriptive": only_descriptive,
@@ -975,6 +1041,12 @@ mod tests {
 
     #[test]
     fn kokoraja_osoitteeseen() {
+        assert_eq!(ass_vtt_rest("abc/Subtitles/3/0/Stream.ass?A=1", "ass").as_deref(), Some("abc/Subtitles/3/0/Stream.vtt?A=1"));
+        assert_eq!(ass_vtt_rest("abc/Subtitles/3/Stream.SSA", "ssa").as_deref(), Some("abc/Subtitles/3/Stream.vtt"));
+        assert_eq!(ass_vtt_rest("abc/Subtitles/3/0/Stream.vtt", "ass"), None);
+        assert_eq!(ass_vtt_rest("abc/Subtitles/3/0/Stream.srt", "subrip"), None);
+        assert_eq!(subtitle_format("subrip"), "srt");
+        assert_eq!(subtitle_format("ass"), "ass");
         assert_eq!(with_max_size("videos/x/master.m3u8?A=1", (1920, 1080)), "videos/x/master.m3u8?A=1&MaxWidth=1920&MaxHeight=1080");
         assert_eq!(with_max_size("videos/x/master.m3u8", (1280, 720)), "videos/x/master.m3u8?MaxWidth=1280&MaxHeight=720");
         assert_eq!(with_max_size("videos/x/master.m3u8?maxWidth=640", (1920, 1080)), "videos/x/master.m3u8?maxWidth=640");

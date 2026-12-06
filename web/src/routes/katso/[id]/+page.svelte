@@ -15,6 +15,7 @@
 	import { getQuality, QUALITIES, setQuality, type Quality } from '$lib/quality';
 	import { soitin } from '$lib/soitin.svelte';
 	import { kiinnitaTekstitys } from '$lib/tekstityksenKorkeus';
+	import { luoAssPiirto, type AssPiirto } from '$lib/assPiirto';
 	import { isResumable, pickEpisode } from '$lib/nextup';
 	import { session } from '$lib/session.svelte';
 	import { moveFocus } from '$lib/spatial';
@@ -852,6 +853,7 @@
 		} catch {
 			/* yksityinen selaus: valinta pätee vain tämän toiston ajan */
 		}
+		assPiirto?.siirto(tekstiSiirto);
 		await tick();
 		applyTracks();
 	}
@@ -866,9 +868,48 @@
 	function applyTracks(): void {
 		if (!video) return;
 		for (const tt of Array.from(video.textTracks)) {
-			tt.mode = tt.id === `t${subIndex}` ? 'showing' : 'disabled';
+			// 0.17.0: ASS-raidan piirtää JASSUB; sen WebVTT-versio näytetään vain, jos piirto ei käynnistynyt.
+			tt.mode = tt.id === `t${subIndex}` && assIndex !== subIndex ? 'showing' : 'disabled';
 		}
 	}
+
+	// 0.17.0: ASS/SSA piirretään selaimessa alkuperäisenä (kyltit, sijainnit, tyylit), ei polteta kuvaan.
+	let assPiirto: AssPiirto | undefined;
+	let assIndex = $state<number | null>(null);
+	const assToimimaton = new Set<string>();
+	const assRaita = $derived(
+		burned === null ? (pb?.subtitles.find((s) => s.index === subIndex && s.kind === 'text' && !!s.assUrl) ?? null) : null
+	);
+	$effect(() => {
+		if (!video) return;
+		const p = luoAssPiirto(video);
+		assPiirto = p;
+		return () => {
+			p.poista();
+			assPiirto = undefined;
+			assIndex = null;
+		};
+	});
+	$effect(() => {
+		const raita = assRaita;
+		const fontit = pb?.fonts ?? [];
+		const p = assPiirto;
+		if (!p) return;
+		const url = raita?.assUrl && !assToimimaton.has(raita.assUrl) ? raita.assUrl : null;
+		untrack(() => {
+			p.siirto(tekstiSiirto);
+			p.vaihda(url, fontit).then(async (ok) => {
+				if (url !== (assRaita?.assUrl ?? null)) return;
+				if (!ok && url) {
+					assToimimaton.add(url);
+					note('soitin', `ASS-piirto ei käynnistynyt (raita ${raita?.index}); näytetään WebVTT`);
+				}
+				assIndex = ok && url ? (raita?.index ?? null) : null;
+				await tick();
+				applyTracks();
+			});
+		});
+	});
 
 	async function chooseSubtitle(index: number): Promise<void> {
 		closeMenu();
@@ -1076,10 +1117,22 @@
 		takaisin(item ? `/kohde/${item.seriesId ?? item.id}` : '/');
 	}
 
+	/** 0.17.0: kieli, raidan oma nimi ("Signs"), pakotettu/oletus/SDH, muoto ja erillinen tiedosto (palaute 6.12.2026:
+	 *  "English" kahdesti ei kertonut, kumpi on kylttitekstitys). */
 	function subLabel(s: SubtitleTrack): string {
-		const base = language(s.language) ?? s.title ?? '–';
-		const forced = s.isForced ? ' (pakotettu)' : '';
-		return s.kind === 'burn' ? `${base}${forced}, ${t.player.burnIn}` : `${base}${forced}`;
+		const kieli = language(s.language);
+		const nimi = s.name?.trim();
+		const omaNimi = nimi && (!kieli || nimi.toLowerCase() !== kieli.toLowerCase()) ? nimi : null;
+		const base = [kieli, omaNimi].filter(Boolean).join(' – ') || s.title || '–';
+		const tiedot = [
+			s.isForced ? t.item.forcedTrack : null,
+			s.isHearingImpaired ? t.player.subSdh : null,
+			s.isDefault ? t.player.subDefault : null,
+			s.format ? s.format.toUpperCase() : null,
+			s.isExternal ? t.player.subExternal : null,
+			s.kind === 'burn' ? t.player.burnIn : null
+		].filter(Boolean);
+		return [base, ...tiedot].join(' · ');
 	}
 
 	function audioLabel(a: AudioTrack): string {

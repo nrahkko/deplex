@@ -607,6 +607,10 @@ const fi = {
 		subtitleTimingReset: 'Nollaa',
 		subtitleTimingNote: 'Koskee vain tätä laitetta ja tätä ohjelmaa.',
 		burnIn: 'poltetaan kuvaan',
+		/** 0.17.0: tekstitysvalikon tiedot (palaute 6.12.2026). */
+		subDefault: 'oletus',
+		subExternal: 'erillinen tiedosto',
+		subSdh: 'kuulovammaisille',
 		fullscreen: 'Koko näyttö',
 		exitFullscreen: 'Poistu koko näytöstä',
 		seek: 'Toistokohta',
@@ -2167,6 +2171,10 @@ const en: Dict = {
 		subtitleTimingReset: 'Reset',
 		subtitleTimingNote: 'Applies only to this device and this title.',
 		burnIn: 'burned in',
+		/** 0.17.0: tekstitysvalikon tiedot (palaute 6.12.2026). */
+		subDefault: 'default',
+		subExternal: 'external file',
+		subSdh: 'SDH',
 		fullscreen: 'Full screen',
 		exitFullscreen: 'Exit full screen',
 		seek: 'Position',

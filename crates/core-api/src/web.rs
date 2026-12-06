@@ -49,7 +49,8 @@ fn inline_hashes(html: &str, tag: &str) -> Vec<String> {
 
 /// `connect_extra`: muut alkuperät, joihin selain saa ottaa yhteyttä (beta.26: osoitepalvelu).
 pub fn build_csp(index_html: Option<&str>, connect_extra: &[String]) -> String {
-    let mut scripts = vec!["'self'".to_string()];
+    // 0.17.0: 'wasm-unsafe-eval' sallii vain WebAssemblyn kääntämisen (ASS-tekstitysten piirto, JASSUB), ei evalia.
+    let mut scripts = vec!["'self'".to_string(), "'wasm-unsafe-eval'".to_string()];
     let mut styles = vec!["'self'".to_string()];
     if let Some(h) = index_html {
         scripts.extend(inline_hashes(h, "script"));
@@ -174,7 +175,9 @@ mod tests {
         let expected = format!("'sha256-{}'", STANDARD.encode(Sha256::digest(b"console.log(1)")));
         assert!(csp.contains(&expected), "{csp}");
         assert!(csp.contains("style-src 'self' 'sha256-"));
-        assert!(!csp.contains("unsafe-eval"));
+        // JavaScriptin eval pysyy kiellettynä; vain WebAssemblyn kääntäminen on sallittu (0.17.0).
+        assert!(!csp.contains("'unsafe-eval'"));
+        assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval' 'sha256-"));
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("connect-src 'self';"));
         let csp = build_csp(None, &["https://osoite.example.org".into()]);

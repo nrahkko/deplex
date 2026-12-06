@@ -71,6 +71,8 @@ S = {
     # beta.69 (vikailmoitus 93a14056): kuten Jellyfin 12.4 katsomattomalle Siilo K3J5:lle (mitattu 1.12.2026):
     # E-AC-3-ääni (ei oletusraita), ja suora toisto ja uudelleenpaketointi luvataan laiteprofiilin äänestä välittämättä.
     "eac3_items": [],
+    # 0.17.0: kohteet, joissa on animen tapaan kaksi ASS-tekstitystä (Signs pakotettu, Full oletus) ja fonttiliite.
+    "ass_items": [],
     "item_refreshes": [],
     "on_refresh": [],
     "excludes": [],
@@ -698,6 +700,21 @@ def media_source(item, token, profile=None, req=None):
     if item.get("AudioOverride"):
         # beta.43.3: testin omat ääniraidat (kuvailutulkkaus, kommenttiraita), indeksit 1…; tekstitykset pois.
         streams = [streams[0]] + [dict(a, Index=i + 1, Type="Audio") for i, a in enumerate(item["AudioOverride"])]
+    attachments = []
+    if iid in S["ass_items"]:
+        # 0.17.0: kuten palautteen 4K-anime: ASS-raidat ja MKV:n fonttiliite. Ulkoisena (Stream.ass), jos laiteprofiili
+        # hyväksyy ASS:n; muuten Jellyfin polttaa (PlaybackInfo muuttaa Encode-tavaksi).
+        n = len(streams)
+        for k, (title, forced, default) in enumerate((("Signs", True, False), ("Full Subtitle", False, True))):
+            streams.append({"Index": n + k, "Type": "Subtitle", "Codec": "ass", "Language": "eng", "Title": title,
+                            "DisplayTitle": f"{title} - English - {'Forced' if forced else 'Default'} - ASS", "IsForced": forced,
+                            "IsDefault": default, "IsExternal": False, "IsHearingImpaired": False, "IsTextSubtitleStream": True,
+                            "DeliveryMethod": "External",
+                            "DeliveryUrl": f"/Videos/{dashed(iid)}/{iid}/Subtitles/{n + k}/0/Stream.ass?api_key={token}"})
+        attachments = [{"Index": n + 2, "Codec": "ttf", "FileName": "Testifontti.woff2", "MimeType": "font/woff2",
+                        "DeliveryUrl": f"/Videos/{dashed(iid)}/{iid}/Attachments/{n + 2}"},
+                       {"Index": n + 3, "Codec": "txt", "FileName": "lueminut.txt", "MimeType": "text/plain",
+                        "DeliveryUrl": f"/Videos/{dashed(iid)}/{iid}/Attachments/{n + 3}"}]
     if iid in S["eac3_items"]:
         # beta.69: kuten Siilo K3: HEVC-kuva ja yksi E-AC-3 5.1 -raita ilman oletuslippua; tekstitykset ennallaan.
         streams = [dict(streams[0], Codec="hevc", Profile="Main 10"),
@@ -705,7 +722,7 @@ def media_source(item, token, profile=None, req=None):
                     "DisplayTitle": "English - Dolby Digital+ - 5.1"}] + [s for s in streams if s["Type"] == "Subtitle"]
     return {"Id": iid, "Container": item.get("Container"), "RunTimeTicks": item.get("RunTimeTicks"), "ETag": "etag" + iid[:6],
             "Path": media_path(item),
-            "MediaStreams": streams + upload_streams(item, token, len(streams)),
+            "MediaStreams": streams + upload_streams(item, token, len(streams)), "MediaAttachments": attachments,
             "DefaultAudioStreamIndex": next((a["Index"] for a in streams if a["Type"] == "Audio" and a.get("IsDefault")), 1), "DefaultSubtitleStreamIndex": -1,
             "SupportsDirectPlay": False, "SupportsDirectStream": False, "SupportsTranscoding": True, "Size": FILE_SIZE}
 
@@ -1806,6 +1823,12 @@ class H(BaseHTTPRequestHandler):
             S["playback_infos"].append({"id": m.group(1), "body": body, "q": q})
             del S["playback_infos"][:-20]
             src = media_source(item, tok)
+            S["ass_profiles"] = [sp for sp in prof.get("SubtitleProfiles", []) if sp.get("Format") in ("ass", "ssa")]
+            if not any(sp.get("Format") == "ass" and sp.get("Method") == "External" for sp in prof.get("SubtitleProfiles", [])):
+                for x in src["MediaStreams"]:
+                    if x.get("Codec") == "ass":
+                        x["DeliveryMethod"] = "Encode"
+                        x.pop("DeliveryUrl", None)
             # beta.33: kuten Jellyfin, oletusraidat käyttäjän kieliasetuksista (AudioLanguagePreference,
             # PlayDefaultAudioTrack, SubtitleMode, SubtitleLanguagePreference).
             cfg = (user or {}).get("Configuration") or {}
@@ -1972,6 +1995,29 @@ class H(BaseHTTPRequestHandler):
                 if up:
                     txt = up["data"].decode("utf-8", "replace")
                     return self.send(200, raw=("WEBVTT\n\n" + re.sub(r"(\d\d:\d\d:\d\d),(\d{3})", r"\1.\2", txt)).encode(), ctype="text/vtt")
+            ma = re.fullmatch(r"[0-9a-f]+/subtitles/(\d+)/0/stream\.(ass|vtt)", rest)
+            if ma and iid in S["ass_items"]:
+                st = next((x for x in media_source(ITEMS[iid], tok)["MediaStreams"] if x["Index"] == int(ma.group(1))), None)
+                if st and st.get("Codec") == "ass":
+                    S.setdefault("ass_fetches", []).append(f"{st['Title']}.{ma.group(2)}")
+                    teksti = "KYLTTI: Deplex-asema" if st["Title"] == "Signs" else "Ensimmäinen repliikki"
+                    if ma.group(2) == "vtt":
+                        return self.send(200, raw=f"WEBVTT\n\n00:00:00.500 --> 00:00:19.000\n{teksti}\n".encode(), ctype="text/vtt")
+                    tyyli = "{\\pos(320,60)}" if st["Title"] == "Signs" else ""
+                    ass = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\n"
+                           "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, "
+                           "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, "
+                           "MarginV, Encoding\nStyle: Default,Testifontti,28,&H0000FFFF,&H000000FF,&H00000000,&H64000000,0,0,0,0,100,100,0,0,1,2,1,2,"
+                           "10,10,20,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+                           f"Dialogue: 0,0:00:00.50,0:00:19.00,Default,,0,0,0,,{tyyli}{teksti}\n")
+                    return self.send(200, raw=ass.encode(), ctype="text/x-ssa")
+            mt = re.fullmatch(r"[0-9a-f]+/attachments/(\d+)", rest)
+            if mt and iid in S["ass_items"]:
+                S.setdefault("font_fetches", []).append(int(mt.group(1)))
+                fontti = os.path.join(os.path.dirname(__file__), "..", "..", "web", "node_modules", "jassub", "dist", "default.woff2")
+                if os.path.exists(fontti):
+                    return self.file(fontti, "font/woff2")
+                return self.send(404, {})
             if re.fullmatch(r"[0-9a-f]+/subtitles/2/0/stream\.vtt", rest):
                 return self.send(400, raw=b"Unsupported format: sub", ctype="text/plain")
             if re.fullmatch(r"[0-9a-f]+/subtitles/2/0/stream\.sub", rest):
@@ -2132,6 +2178,14 @@ class H(BaseHTTPRequestHandler):
             elif b["id"] in S["remux_items"]:
                 S["remux_items"].remove(b["id"])
             return self.send(200, {"remux": S["remux_items"]})
+        if path == "/_test/ass":
+            b = body or {}
+            if b.get("on"):
+                S["ass_items"].append(b["id"])
+            elif b["id"] in S["ass_items"]:
+                S["ass_items"].remove(b["id"])
+            return self.send(200, {"ass": S["ass_items"], "fetches": S.get("ass_fetches", []), "fonts": S.get("font_fetches", []),
+                                   "profiles": S.get("ass_profiles", [])})
         if path == "/_test/eac3":
             b = body or {}
             if b.get("on"):

@@ -10,3 +10,15 @@ This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU Affero General Public License (LICENSE) for more details.
+
+Third-party components bundled with the web interface
+-----------------------------------------------------
+
+JASSUB 2.5.38 (ASS/SSA subtitle rendering in the browser), https://github.com/ThaUnknown/jassub
+  MIT License, Copyright (c) 2021-2022 JASSUB contributors,
+  Copyright (c) 2017-2021 JavascriptSubtitlesOctopus contributors.
+  Its WebAssembly files (jassub-worker*.wasm) contain libass, FreeType, FriBidi and HarfBuzz among others; the
+  package's combined licence is LGPL-2.1-or-later AND (FTL OR GPL-2.0-or-later) AND MIT AND MIT-Modern-Variant
+  AND ISC AND NTP AND Zlib AND BSL-1.0. The default font is Liberation Sans (Google Corporation, Red Hat, Inc.),
+  SIL Open Font License 1.1. Source code is available from the JASSUB repository and the libraries' own
+  repositories; the WebAssembly files are loaded as separate files and can be replaced with your own build.
