@@ -5,6 +5,25 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-06
+
+### Added
+
+- **Extras** on the title page of films and series: the library's own extras (behind the scenes, deleted scenes,
+  featurettes, interviews …; for series also each season's extras), played in Deplex's player, and through Seerr the
+  title's other videos from TMDb (behind the scenes, featurettes, clips, teasers). Those play from YouTube in the
+  trailer window, which says so; their pictures come through the server, so opening the page does not reveal the
+  viewer's address. Kids' profiles get no YouTube videos.
+- **Scenes** in the player: the file's chapters with their names (generic names show as *Scene N*, intros and end
+  credits by role), or automatic scenes every five minutes from the timeline preview images when a file has no
+  chapters. In the browser, the Android TV app, the phone app and the lightweight Samsung app.
+- **Copies of the same series in different folders show as one series**: the copy with the most episodes in lists,
+  all copies' seasons and episodes on the series page, and *Next up* across the copies.
+
+### Changed
+
+- Android TV app, phone app and the lightweight Samsung app: extras and scenes.
+
 ## [0.12.0] — 2026-12-06
 
 ### Added
