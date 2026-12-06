@@ -5,6 +5,84 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-06
+
+### Added
+
+- **Extras** on the title page of films and series: the library's own extras (behind the scenes, deleted scenes,
+  featurettes, interviews …; for series also each season's extras), played in Deplex's player, and through Seerr the
+  title's other videos from TMDb (behind the scenes, featurettes, clips, teasers). Those play from YouTube in the
+  trailer window, which says so; their pictures come through the server, so opening the page does not reveal the
+  viewer's address. Kids' profiles get no YouTube videos.
+- **Scenes** in the player: the file's chapters with their names (generic names show as *Scene N*, intros and end
+  credits by role), or automatic scenes every five minutes from the timeline preview images when a file has no
+  chapters. In the browser, the Android TV app, the phone app and the lightweight Samsung app.
+- **Copies of the same series in different folders show as one series**: the copy with the most episodes in lists,
+  all copies' seasons and episodes on the series page, and *Next up* across the copies.
+
+### Changed
+
+- Android TV app, phone app and the lightweight Samsung app: extras and scenes.
+
+## [0.12.0] — 2026-12-06
+
+### Added
+
+- **New for you.** A home row with new films, series and episodes from the profile's own libraries, and optional
+  notifications on Android phones (*Settings → Notifications*): choose films, series, episodes (series you follow or
+  all), albums and games, and quiet hours. The phone checks for new arrivals itself every few hours; nothing goes
+  through Google or other outside services.
+- **Your own ratings**: *Not for me*, *I liked it*, *I loved it* on the title page, on the TV and in the phone app.
+  Ratings are visible only to the profile itself.
+- **Recommendations on your own server**: *For you*, *Because you liked …* and *Because you watched …* rows, computed
+  in the background from the profile's ratings and watching.
+- **Privacy settings per profile** (*Settings → Recommendations and privacy*): what is collected and who can see it,
+  turning viewing data collection off (no recommendations then), and deleting viewing data, with the choice to also
+  delete ratings and playback positions. A main profile manages its children's settings.
+- Cast and crew lists on the title page are short, with *Show all*.
+
+### Changed
+
+- Database migrations 0033 (new arrivals and phone notifications) and 0034 (ratings, recommendations, privacy).
+- Android TV app and phone app: ratings, and on the phone notifications of new arrivals.
+
+## [0.11.0] — 2026-12-06
+
+### Added
+
+- **Fix a wrong match** (*Wrong film? / Wrong series?* on the title page, adult profiles): search by title, year or an
+  IMDb/TMDb link and pick the right one. The title, description and pictures change for everyone, the fix is shown on
+  the page with who made it, and it can be undone. Deplex keeps the fix if a library scan would undo it, and the
+  administration lists the fixes (Matrix message to administrators when Matrix is set up).
+- **Person pages.** Cast and crew on a title page are links: photo, years, place of birth, biography and their films
+  and series in your libraries (as actor with the role, director, writer, producer). Search finds people too. Kids'
+  profiles see only people with titles they are allowed to watch.
+- **Library filters**: several genres, decade and year, age rating, HD/4K, audio and subtitle language (films),
+  studio or TV network. Active filters show as chips with a clear button.
+- **Collections** (TMDb collections such as film series) as their own view, with names, descriptions and pictures
+  through Seerr; only collections with at least two films the profile can see.
+- **Live view for administrators** (*Administration → Live*, first section): playbacks, people online and data rate
+  now, with graphs and history. Counts only: no names or titles.
+
+### Changed
+
+- Database migrations 0031 (live view summaries) and 0032 (identification fixes).
+
+## [0.10.2] — 2026-12-06
+
+### Fixed
+
+- **Transcoded playback of interlaced live TV recordings no longer stops after about six minutes.** Jellyfin's
+  transcoding throttle paused ffmpeg for good on these recordings (their segments are longer than the playlist
+  promises). Deplex writes Jellyfin's transcoding settings on every start, so the fix is in Deplex: throttling is
+  now off, and old segments are still deleted.
+- **No more silent playback of E-AC-3 (Dolby Digital Plus) audio in browsers that cannot decode it.** Jellyfin can
+  offer direct play for a track the device cannot play; Deplex now checks the playing track's codec itself and asks
+  for the audio to be converted (the picture is copied). If a browser claims a codec it then does not play, the
+  player notices the missing sound after a few seconds and restarts that spot with converted audio.
+- **Clicking or dragging on the player's timeline seeks again** in Chrome (the release of the pointer came before the
+  change event, and the click was lost).
+
 ## [0.10.1] — 2026-12-05
 
 ### Fixed
