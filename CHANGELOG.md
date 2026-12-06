@@ -5,6 +5,28 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-06
+
+### Added
+
+- **Fix a wrong match** (*Wrong film? / Wrong series?* on the title page, adult profiles): search by title, year or an
+  IMDb/TMDb link and pick the right one. The title, description and pictures change for everyone, the fix is shown on
+  the page with who made it, and it can be undone. Deplex keeps the fix if a library scan would undo it, and the
+  administration lists the fixes (Matrix message to administrators when Matrix is set up).
+- **Person pages.** Cast and crew on a title page are links: photo, years, place of birth, biography and their films
+  and series in your libraries (as actor with the role, director, writer, producer). Search finds people too. Kids'
+  profiles see only people with titles they are allowed to watch.
+- **Library filters**: several genres, decade and year, age rating, HD/4K, audio and subtitle language (films),
+  studio or TV network. Active filters show as chips with a clear button.
+- **Collections** (TMDb collections such as film series) as their own view, with names, descriptions and pictures
+  through Seerr; only collections with at least two films the profile can see.
+- **Live view for administrators** (*Administration → Live*, first section): playbacks, people online and data rate
+  now, with graphs and history. Counts only: no names or titles.
+
+### Changed
+
+- Database migrations 0031 (live view summaries) and 0032 (identification fixes).
+
 ## [0.10.2] — 2026-12-06
 
 ### Fixed
