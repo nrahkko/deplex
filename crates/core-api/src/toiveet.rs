@@ -360,7 +360,12 @@ pub async fn notices(State(state): State<AppState>, v: Viewer) -> AppResult<Json
     .bind(NOTICE_DAYS as i32)
     .fetch_all(&state.db)
     .await?;
-    let notices = rows.iter().map(wish_json).collect::<AppResult<Vec<_>>>()?;
+    let mut notices = rows.iter().map(wish_json).collect::<AppResult<Vec<_>>>()?;
+    // 1.8: kappaletoiveiden ilmoitukset samaan listaan (uusin ensin, enintään 10).
+    notices.extend(crate::radio::notices(&state, v.profile.id, NOTICE_DAYS as i32).await?);
+    let at = |w: &Value| w["availableAt"].as_str().or(w["decidedAt"].as_str()).or(w["createdAt"].as_str()).unwrap_or("").to_string();
+    notices.sort_by_key(|w| std::cmp::Reverse(at(w)));
+    notices.truncate(10);
     Ok(Json(json!({ "notices": notices })))
 }
 
@@ -379,6 +384,7 @@ pub async fn ack(State(state): State<AppState>, v: Viewer, Json(b): Json<AckBody
         .execute(&state.db)
         .await?
         .rows_affected();
+    let n = n + crate::radio::ack(&state, v.profile.id, &b.ids).await?;
     Ok(Json(json!({ "acknowledged": n })))
 }
 

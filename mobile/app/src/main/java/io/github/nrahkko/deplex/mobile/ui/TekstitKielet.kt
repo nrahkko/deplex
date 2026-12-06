@@ -37,6 +37,8 @@ object TekstitEn : TekstitFi() {
     override fun toistoEiKaynnistynyt(tila: Int) = "Playback did not start ($tila)."
     override val toistoKeskeytyi = "Playback stopped."
     override val aani = "Audio"
+    override val tekstitys = "Subtitles"
+    override val eiTekstitysta = "No subtitles"
     override fun raita(i: Int) = "Track $i"
     override val seuraavaksi = "Up next"
     override fun alkaa(s: Int) = "Starts in $s s"
@@ -351,6 +353,15 @@ object TekstitEn : TekstitFi() {
     override fun kohtaus(n: Int) = "Scene $n"
     override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "End credits", "kertaus" to "Recap")
     override val kohtauksetAuto = "Every five minutes"
+    override val ajoitus = "Subtitle timing"
+    override val ajoitusAiemmin = "Earlier"
+    override val ajoitusMyohemmin = "Later"
+    override val ajoitusNollaa = "Reset"
+    override val ajoitusHuom = "Applies only to this device and this title."
+    override fun puuttuu(n: Int) = if (n == 1) "1 episode missing" else "$n episodes missing"
+    override val pyydaPuuttuvat = "Request missing episodes"
+    override val puuttuvatPyydetty = "Requested. The episodes are being searched for and will appear here once downloaded."
+    override val puuttuvatVirhe = "The request failed. Try again in a moment."
 }
 
 object TekstitSv : TekstitFi() {
@@ -388,6 +399,8 @@ object TekstitSv : TekstitFi() {
     override fun toistoEiKaynnistynyt(tila: Int) = "Uppspelningen startade inte ($tila)."
     override val toistoKeskeytyi = "Uppspelningen avbröts."
     override val aani = "Ljud"
+    override val tekstitys = "Undertexter"
+    override val eiTekstitysta = "Inga undertexter"
     override fun raita(i: Int) = "Spår $i"
     override val seuraavaksi = "Härnäst"
     override fun alkaa(s: Int) = "Börjar om $s s"
@@ -702,6 +715,15 @@ object TekstitSv : TekstitFi() {
     override fun kohtaus(n: Int) = "Scen $n"
     override val kohtausRoolit = mapOf("alkutunnus" to "Vinjett", "lopputekstit" to "Eftertexter", "kertaus" to "Repris")
     override val kohtauksetAuto = "Var femte minut"
+    override val ajoitus = "Undertexternas tidpunkt"
+    override val ajoitusAiemmin = "Tidigare"
+    override val ajoitusMyohemmin = "Senare"
+    override val ajoitusNollaa = "Nollställ"
+    override val ajoitusHuom = "Gäller bara den här enheten och det här programmet."
+    override fun puuttuu(n: Int) = if (n == 1) "1 avsnitt saknas" else "$n avsnitt saknas"
+    override val pyydaPuuttuvat = "Be om saknade avsnitt"
+    override val puuttuvatPyydetty = "Begärt. Avsnitten söks och visas här när de har laddats ned."
+    override val puuttuvatVirhe = "Begäran misslyckades. Försök igen om en stund."
 }
 
 object TekstitNb : TekstitFi() {
@@ -739,6 +761,8 @@ object TekstitNb : TekstitFi() {
     override fun toistoEiKaynnistynyt(tila: Int) = "Avspillingen startet ikke ($tila)."
     override val toistoKeskeytyi = "Avspillingen ble avbrutt."
     override val aani = "Lyd"
+    override val tekstitys = "Undertekster"
+    override val eiTekstitysta = "Ingen undertekster"
     override fun raita(i: Int) = "Spor $i"
     override val seuraavaksi = "Neste"
     override fun alkaa(s: Int) = "Starter om $s s"
@@ -1053,6 +1077,15 @@ object TekstitNb : TekstitFi() {
     override fun kohtaus(n: Int) = "Scene $n"
     override val kohtausRoolit = mapOf("alkutunnus" to "Introduksjon", "lopputekstit" to "Rulletekster", "kertaus" to "Repetisjon")
     override val kohtauksetAuto = "Hvert femte minutt"
+    override val ajoitus = "Tidspunkt for undertekster"
+    override val ajoitusAiemmin = "Tidligere"
+    override val ajoitusMyohemmin = "Senere"
+    override val ajoitusNollaa = "Nullstill"
+    override val ajoitusHuom = "Gjelder bare denne enheten og dette programmet."
+    override fun puuttuu(n: Int) = if (n == 1) "1 episode mangler" else "$n episoder mangler"
+    override val pyydaPuuttuvat = "Be om manglende episoder"
+    override val puuttuvatPyydetty = "Forespurt. Episodene søkes opp og vises her når de er lastet ned."
+    override val puuttuvatVirhe = "Forespørselen mislyktes. Prøv igjen om litt."
 }
 
 object TekstitDe : TekstitFi() {
@@ -1090,6 +1123,8 @@ object TekstitDe : TekstitFi() {
     override fun toistoEiKaynnistynyt(tila: Int) = "Die Wiedergabe ist nicht gestartet ($tila)."
     override val toistoKeskeytyi = "Die Wiedergabe wurde unterbrochen."
     override val aani = "Audio"
+    override val tekstitys = "Untertitel"
+    override val eiTekstitysta = "Keine Untertitel"
     override fun raita(i: Int) = "Spur $i"
     override val seuraavaksi = "Als Nächstes"
     override fun alkaa(s: Int) = "Beginnt in $s s"
@@ -1404,6 +1439,15 @@ object TekstitDe : TekstitFi() {
     override fun kohtaus(n: Int) = "Szene $n"
     override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "Abspann", "kertaus" to "Rückblick")
     override val kohtauksetAuto = "Alle fünf Minuten"
+    override val ajoitus = "Untertitel-Timing"
+    override val ajoitusAiemmin = "Früher"
+    override val ajoitusMyohemmin = "Später"
+    override val ajoitusNollaa = "Zurücksetzen"
+    override val ajoitusHuom = "Gilt nur für dieses Gerät und diesen Titel."
+    override fun puuttuu(n: Int) = if (n == 1) "1 Folge fehlt" else "$n Folgen fehlen"
+    override val pyydaPuuttuvat = "Fehlende Folgen anfordern"
+    override val puuttuvatPyydetty = "Angefordert. Die Folgen werden gesucht und erscheinen hier nach dem Herunterladen."
+    override val puuttuvatVirhe = "Die Anforderung ist fehlgeschlagen. Bitte gleich noch einmal versuchen."
 }
 
 object TekstitZh : TekstitFi() {
@@ -1441,6 +1485,8 @@ object TekstitZh : TekstitFi() {
     override fun toistoEiKaynnistynyt(tila: Int) = "播放未能开始（$tila）。"
     override val toistoKeskeytyi = "播放已中断。"
     override val aani = "音频"
+    override val tekstitys = "字幕"
+    override val eiTekstitysta = "无字幕"
     override fun raita(i: Int) = "音轨 $i"
     override val seuraavaksi = "接下来"
     override fun alkaa(s: Int) = "$s 秒后开始"
@@ -1755,4 +1801,13 @@ object TekstitZh : TekstitFi() {
     override fun kohtaus(n: Int) = "场景$n"
     override val kohtausRoolit = mapOf("alkutunnus" to "片头", "lopputekstit" to "片尾字幕", "kertaus" to "前情回顾")
     override val kohtauksetAuto = "每五分钟"
+    override val ajoitus = "字幕时间"
+    override val ajoitusAiemmin = "提前"
+    override val ajoitusMyohemmin = "延后"
+    override val ajoitusNollaa = "重置"
+    override val ajoitusHuom = "仅适用于此设备和此节目。"
+    override fun puuttuu(n: Int) = "缺少 $n 集"
+    override val pyydaPuuttuvat = "请求缺失的剧集"
+    override val puuttuvatPyydetty = "已请求。正在搜索剧集，下载完成后会显示在这里。"
+    override val puuttuvatVirhe = "请求失败，请稍后再试。"
 }

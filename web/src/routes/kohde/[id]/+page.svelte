@@ -10,10 +10,11 @@
 	import { isResumable, pickEpisode } from '$lib/nextup';
 	import { session } from '$lib/session.svelte';
 	import { loadTekstitysTila, openTekstitys, type TekstitysTila } from '$lib/tekstitys.svelte';
-	import type { Item, ItemDetail, Lisamateriaalit, Trailer, UserData, YoutubeLisa } from '$lib/types';
+	import type { Item, ItemDetail, Lisamateriaalit, PuuttuvaJakso, PuuttuvatJaksot, Trailer, UserData, YoutubeLisa } from '$lib/types';
 	import { versionLabel } from '$lib/versions';
 	import Arviointi from '$lib/components/Arviointi.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
+	import Kuvaus from '$lib/components/Kuvaus.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Poster from '$lib/components/Poster.svelte';
 	import RatingBadge from '$lib/components/RatingBadge.svelte';
@@ -36,6 +37,9 @@
 	let trailerDialog = $state<TrailerDialog>();
 	/** 1.5: lisämateriaalit (kirjasto ja YouTube; YouTube ei lapsiprofiileille, palvelin päättää). */
 	let lisat = $state<Lisamateriaalit | null>(null);
+	// 1.6: puuttuvat jaksot (Sonarr) ja niiden pyytäminen.
+	let puuttuvat = $state<PuuttuvatJaksot | null>(null);
+	let pyynto = $state<'idle' | 'busy' | 'done' | 'failed'>('idle');
 	let lisaVideo = $state<YoutubeLisa | null>(null);
 	let lisaDialog = $state<TrailerDialog>();
 	const lisaKortit = $derived(lisat ? [...lisat.kirjasto, ...lisat.youtube] : []);
@@ -141,6 +145,19 @@
 	const seasonParam = $derived(page.url.searchParams.get('kausi'));
 	const seasonId = $derived(seasonParam ?? pickEpisode(episodes)?.seasonId ?? seasons[0]?.id ?? null);
 	const seasonEpisodes = $derived(episodes.filter((e) => e.seasonId === seasonId));
+	const seasonNumber = $derived(seasons.find((s) => s.id === seasonId)?.indexNumber ?? null);
+	type JaksoRivi = { avain: string; n: number; ep?: Item; puuttuva?: PuuttuvaJakso };
+	/** Kauden jaksot ja puuttuvat jaksot numerojärjestyksessä (aukko näkyy omalla paikallaan). */
+	const jaksoRivit = $derived.by((): JaksoRivi[] => {
+		const omat: JaksoRivi[] = seasonEpisodes.map((ep, i) => ({ avain: ep.id, n: ep.indexNumber ?? 100000 + i, ep }));
+		const aukot: JaksoRivi[] = (puuttuvat?.puuttuvat ?? [])
+			.filter((p) => seasonNumber != null && p.kausi === seasonNumber)
+			.map((p) => ({ avain: `p${p.kausi}-${p.jakso}`, n: p.jakso, puuttuva: p }));
+		if (!aukot.length) return omat;
+		// Vakaa lajittelu: kirjaston järjestys säilyy saman numeron sisällä.
+		return [...omat, ...aukot].sort((a, b) => a.n - b.n);
+	});
+	const puuttuviaYhteensa = $derived(puuttuvat?.puuttuvat.length ?? 0);
 	const target = $derived(isSeries ? pickEpisode(episodes) : (item ?? undefined));
 	const resume = $derived(isResumable(target));
 	const backdrop = $derived(item ? sized(item.images.backdrop, 1920) : undefined);
@@ -176,6 +193,8 @@
 		}
 		seasons = [];
 		episodes = [];
+		puuttuvat = null;
+		pyynto = 'idle';
 		if (!sibling) {
 			trailer = null;
 			lisat = null;
@@ -205,6 +224,7 @@
 				if (itemId !== id) return;
 				seasons = s.items;
 				episodes = e.items;
+				if (session.missingEpisodes) loadPuuttuvat(itemId);
 			}
 			status = 'ready';
 		} catch (e) {
@@ -218,6 +238,31 @@
 			if (itemId === id) lisat = r;
 		} catch {
 			/* lisämateriaalit ovat lisä: virhe ei näy käyttäjälle */
+		}
+	}
+
+	async function loadPuuttuvat(itemId: string): Promise<void> {
+		try {
+			const r = await get<PuuttuvatJaksot>(`/api/shows/${itemId}/puuttuvat`);
+			if (itemId === id) puuttuvat = r;
+		} catch {
+			/* puuttuvien jaksojen tieto on lisä: virhe ei näy käyttäjälle */
+		}
+	}
+
+	async function pyydaPuuttuvat(): Promise<void> {
+		if (!item || pyynto === 'busy') return;
+		const itemId = item.id;
+		pyynto = 'busy';
+		try {
+			await post(`/api/shows/${itemId}/puuttuvat`, {});
+			if (itemId !== id) return;
+			pyynto = 'done';
+			await loadPuuttuvat(itemId);
+		} catch (e) {
+			if (itemId !== id) return;
+			// 429 = joku ehti jo pyytää: haku on käynnissä, sama lopputulos.
+			pyynto = e instanceof ApiError && e.status === 429 ? 'done' : 'failed';
 		}
 	}
 
@@ -369,7 +414,7 @@
 				</p>
 			{/if}
 			{#if item.tagline}<p class="tagline title-font">{item.tagline}</p>{/if}
-			{#if item.overview}<p class="overview">{item.overview}</p>{/if}
+			{#if item.overview}<Kuvaus text={item.overview} />{/if}
 
 			{#if item.versions && item.versions.length > 1}
 				<nav class="versions" aria-label={t.item.versions}>
@@ -462,8 +507,43 @@
 					{/each}
 				</div>
 			{/if}
+			{#if puuttuvat?.tuettu && (puuttuviaYhteensa > 0 || puuttuvat.tulossa > 0)}
+				<div class="puuttuvat" data-puuttuvat={puuttuviaYhteensa}>
+					{#if puuttuviaYhteensa > 0}
+						<p class="puuttuvat-otsikko"><Icon name="puuttuu" size="1.1em" />{t.item.missingCount(puuttuviaYhteensa)}</p>
+						{#if pyynto === 'done' || puuttuvat.pyydetty}
+							<p class="puuttuvat-tila" role="status" data-puuttuvat-pyydetty>{t.item.missingRequested}</p>
+						{:else if puuttuvat.voiPyytaa}
+							<button class="btn" type="button" onclick={pyydaPuuttuvat} disabled={pyynto === 'busy'} data-pyyda-puuttuvat>
+								{t.item.missingRequest}
+							</button>
+						{/if}
+						{#if pyynto === 'failed'}<p class="puuttuvat-tila virhe" role="alert">{t.item.missingRequestFailed}</p>{/if}
+					{/if}
+					{#if puuttuvat.tulossa > 0}
+						<p class="puuttuvat-tulossa" data-puuttuvat-tulossa>{t.item.missingUpcoming(puuttuvat.tulossa, puuttuvat.seuraava ? pvm(puuttuvat.seuraava) : null)}</p>
+					{/if}
+				</div>
+			{/if}
 			<ol class="eps">
-				{#each seasonEpisodes as ep (ep.id)}
+				{#each jaksoRivit as rivi (rivi.avain)}
+					{#if rivi.puuttuva}
+						{@const p = rivi.puuttuva}
+						<li class="ep puuttuva" data-puuttuva-jakso={`${p.kausi}x${p.jakso}`}>
+							<span class="still tyhja" aria-hidden="true"><Icon name={p.tila === 'ladataan' ? 'download' : 'puuttuu'} size="1.4em" /></span>
+							<span class="ep-text">
+								<span class="ep-title">
+									<span class="num">{p.jakso}</span>
+									<span class="name">{p.nimi || episodeCode(p.kausi, p.jakso)}</span>
+								</span>
+								<span class="ep-meta">
+									<span class="puuttuva-merkki" class:latautuu={p.tila === 'ladataan'}>{p.tila === 'ladataan' ? t.item.missingDownloading : t.item.missingEpisode}</span>
+									{#if p.esitetty}{t.item.missingAired(pvm(p.esitetty))}{/if}
+								</span>
+							</span>
+						</li>
+					{:else if rivi.ep}
+					{@const ep = rivi.ep}
 					{@const still = sized(ep.images.still ?? ep.images.thumb, 360)}
 					{@const progress = ep.userData?.progress ?? 0}
 					<li>
@@ -497,6 +577,7 @@
 							</button>
 						{/if}
 					</li>
+					{/if}
 				{/each}
 			</ol>
 		</section>
@@ -786,12 +867,6 @@
 		font-size: var(--fs-l);
 		font-style: italic;
 		color: var(--snow);
-	}
-
-	.overview {
-		max-width: 38rem;
-		color: color-mix(in oklab, var(--snow) 86%, var(--frost));
-		line-height: 1.6;
 	}
 
 	.versions {
@@ -1146,5 +1221,71 @@
 	}
 	.ep-dl:disabled {
 		opacity: 0.5;
+	}
+
+	/* 1.6: puuttuvat jaksot. */
+	.puuttuvat {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem 1.2rem;
+		max-width: 64rem;
+		margin: 0 0 1rem;
+		padding: 0.8rem 1rem;
+		border-radius: 10px;
+		background: var(--night-1);
+	}
+
+	.puuttuvat p {
+		margin: 0;
+	}
+
+	.puuttuvat-otsikko {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-weight: 650;
+	}
+
+	.puuttuvat-tila,
+	.puuttuvat-tulossa {
+		color: var(--mist);
+	}
+
+	.puuttuvat-tila.virhe {
+		color: var(--puolukka, #e07a7a);
+		opacity: 1;
+	}
+
+	.puuttuvat-tulossa {
+		flex-basis: 100%;
+	}
+
+	.ep.puuttuva {
+		opacity: 0.6;
+	}
+
+	.ep.puuttuva:hover {
+		background: none;
+	}
+
+	.still.tyhja {
+		display: grid;
+		place-items: center;
+		border: 1px dashed currentColor;
+		background: none;
+	}
+
+	.puuttuva-merkki {
+		display: inline-block;
+		margin-right: 0.6rem;
+		padding: 0.05rem 0.5rem;
+		border: 1px solid currentColor;
+		border-radius: 999px;
+		font-size: 0.85em;
+	}
+
+	.puuttuva-merkki.latautuu {
+		color: var(--sun);
 	}
 </style>

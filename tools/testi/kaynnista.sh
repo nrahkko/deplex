@@ -63,9 +63,15 @@ else
   rm -f "$LOKI/epg/channels.xml"
   TESTI_EPG_KANAVAT="$LOKI/epg/channels.xml" nohup python3 tools/testi/mock_epg.py > "$LOKI/epg.log" 2>&1 &
   echo $! > "$LOKI/epg.pid"
+  # 1.6: testi-Sonarr sillan takaa (puuttuvat jaksot), portti 9960.
+  nohup python3 tools/testi/mock_sonarr.py > "$LOKI/sonarr.log" 2>&1 &
+  echo $! > "$LOKI/sonarr.pid"
   # beta.44: testi-RomM (pelivirta), portti 9950.
   nohup python3 tools/testi/mock_romm.py > "$LOKI/romm.log" 2>&1 &
   echo $! > "$LOKI/romm.pid"
+  # 1.8: testi-Radiopaja (kappaletoiveet), portti 9970.
+  nohup python3 tools/testi/mock_radiopaja.py > "$LOKI/radiopaja.log" 2>&1 &
+  echo $! > "$LOKI/radiopaja.pid"
 fi
 export DEPLEX_DEV=1 DEPLEX_LOG_FORMAT=text DEPLEX_LOG=${DEPLEX_LOG:-info,sqlx=warn}
 export DEPLEX_PUBLIC_URL=http://localhost:8080 DEPLEX_LISTEN=127.0.0.1:8080
@@ -87,6 +93,19 @@ if [ -z "${TESTI_ILMAN_ROMM:-}" ]; then
   export DEPLEX_ROMM_URL=http://127.0.0.1:9950 DEPLEX_ROMM_TOKEN=testi-romm-avain
 else
   unset DEPLEX_ROMM_URL DEPLEX_ROMM_TOKEN
+fi
+# 1.6: puuttuvat jaksot testi-Sonarrista (TESTI_ILMAN_SONARR=1 = ilman, kuten asennus ilman Sonarria).
+if [ -z "${TESTI_ILMAN_SONARR:-}" ]; then
+  export DEPLEX_SONARR_URL=http://127.0.0.1:9960
+else
+  unset DEPLEX_SONARR_URL
+fi
+# 1.8: kappaletoiveet testi-Radiopajaan. Oletuksena pois (TESTI_RADIO=1 = päällä), jotta muiden testien
+# asetusvastaus ja kirjastot pysyvät ennallaan; radio_testi.py ajetaan omalla kirjastollaan (aja_testit.sh).
+if [ -n "${TESTI_RADIO:-}" ]; then
+  export DEPLEX_RADIO_URL=${TESTI_RADIO_URL:-http://127.0.0.1:9970} DEPLEX_RADIO_KEY=testi-radio-avain-123456 DEPLEX_RADIO_SYNC_S=${DEPLEX_RADIO_SYNC_S:-2}
+else
+  unset DEPLEX_RADIO_URL DEPLEX_RADIO_KEY DEPLEX_RADIO_SYNC_S
 fi
 export DEPLEX_HOME_NETWORKS="10.20.0.0/22,100.64.0.0/10,10.20.0.1/32"
 # beta.46: mainoskatkot (deplex-adbreaks-kontin .edl-tulokset); testit kirjoittavat tiedostot tähän kansioon.

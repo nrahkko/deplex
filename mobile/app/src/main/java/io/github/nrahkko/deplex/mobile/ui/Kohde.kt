@@ -170,6 +170,9 @@ fun KohdeRuutu(id: String) {
     var katsottu by remember(id) { mutableStateOf(false) }
     // alpha.11 (ydin 1.5): lisämateriaalit (kirjaston videot ja YouTube). Vanha ydin: ei riviä.
     var lisat by remember(id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    // alpha.12 (ydin 1.6): puuttuvat jaksot (Sonarr) ja niiden pyytäminen. Vanha ydin: ei osiota.
+    var puuttuvat by remember(id) { mutableStateOf<JSONObject?>(null) }
+    var pyynto by remember(id) { mutableStateOf("") }
     val pyydaLupa = rememberIlmoitusLupa()
     val lataukset by offline.lataukset.collectAsState()
     val kohteet by offline.kohteet.collectAsState()
@@ -193,6 +196,7 @@ fun KohdeRuutu(id: String) {
                 lisat = l?.optJSONArray("kirjasto")?.objects().orEmpty() + l?.optJSONArray("youtube")?.objects().orEmpty()
             }
             if (js.optString("type") == "series") {
+                launch { puuttuvat = api.puuttuvat(id)?.takeIf { it.optBoolean("tuettu") } }
                 val s = api.seasons(id).objects()
                 kaudet = s
                 kausi = s.firstOrNull { (it.optJSONObject("userData")?.optInt("unplayed", 0) ?: 0) > 0 }?.optString("id") ?: s.firstOrNull()?.optString("id")
@@ -369,6 +373,32 @@ fun KohdeRuutu(id: String) {
                     } else {
                         TextButton(onClick = { offline.poista(eid) }) { Text(if (dl.state == Download.STATE_COMPLETED) "✓" else "✕") }
                     }
+                }
+            }
+            // alpha.12: puuttuvat jaksot jaksolistan alla (määrä, jaksot ja pyyntöpainike).
+            val pj = puuttuvat?.optJSONArray("puuttuvat")?.objects().orEmpty()
+            if (pj.isNotEmpty()) item {
+                val pyydetty = pyynto == "ok" || puuttuvat?.isNull("pyydetty") == false
+                val luettelo = pj.take(12).joinToString(", ") { "${it.optInt("kausi")}x${it.optInt("jakso")}" } + if (pj.size > 12) " …" else ""
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(Teksti.puuttuu(pj.size), color = Vari.lumi, style = MaterialTheme.typography.titleSmall)
+                    Text(luettelo, color = Vari.kuura, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (pyydetty) {
+                        Text(Teksti.puuttuvatPyydetty, color = Vari.kuura, style = MaterialTheme.typography.bodySmall)
+                    } else if (puuttuvat?.optBoolean("voiPyytaa") == true || pyynto == "virhe") {
+                        OutlinedButton(
+                            onClick = {
+                                pyynto = "haku"
+                                scope.launch {
+                                    pyynto = if (api.pyydaPuuttuvat(id)) "ok" else "virhe"
+                                    if (pyynto == "ok") api.puuttuvat(id)?.takeIf { it.optBoolean("tuettu") }?.let { puuttuvat = it }
+                                }
+                            },
+                            enabled = pyynto != "haku",
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) { Text(Teksti.pyydaPuuttuvat) }
+                    }
+                    if (pyynto == "virhe") Text(Teksti.puuttuvatVirhe, color = Vari.aurinko, style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (lisat.isNotEmpty()) item { LisaRivi(lisat) { avaaLisa(it) } }

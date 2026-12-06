@@ -24,6 +24,10 @@
 	const series = $derived(library?.type === 'tvshows');
 	// Musiikkikirjastolla on oma näkymänsä (albumit ja esittäjät).
 	const musicLib = $derived(library?.type === 'music');
+	// 1.9: Radiopajan kirjasto avautuu Radiopaja-sivulle (kappaleet, live-radio, podcastit).
+	$effect(() => {
+		if (library?.radio) goto('/radiopaja', { replaceState: true });
+	});
 	const params = $derived(page.url.searchParams);
 	const sort = $derived<Sort>(SORTS.includes(params.get('sort') as Sort) ? (params.get('sort') as Sort) : 'added');
 	const genres = $derived((params.get('genre') ?? '').split('|').filter(Boolean));

@@ -358,6 +358,8 @@ pub async fn libraries(State(state): State<AppState>, v: Viewer) -> AppResult<Js
                         "name": i.get("Name"),
                         "type": if koti { json!("homevideos") } else { i.get("CollectionType").cloned().unwrap_or(Value::Null) },
                         "image": str_of(&i["ImageTags"], "Primary").map(|t| img(i["Id"].as_str().unwrap_or(""), "Primary", t)),
+                        // 1.9: Radiopajan kirjasto avautuu Radiopaja-sivulle (kappaleet, live-radio, podcastit).
+                        "radio": crate::radio_osio::is_radio_library(&state, i["Name"].as_str(), i["CollectionType"].as_str()),
                     }))
                 })
                 .collect()

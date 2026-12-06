@@ -75,6 +75,14 @@ data class Etatoisto(
     val subtitleIndex: Int?,
 )
 
+/** TV beta.52 (ydin 1.7): kaukosäätimen komento puhelimesta käynnissä olevalle etätoistolle. */
+data class Ohjaus(val id: String, val toiminto: String, val kohta: Double?, val indeksi: Int?)
+
+/** Komennot komentokanavasta soittimelle (ToistoRuutu kuuntelee oman etätoistonsa komentoja). */
+object Kaukosaadin {
+    val komennot = kotlinx.coroutines.flow.MutableSharedFlow<Ohjaus>(extraBufferCapacity = 8)
+}
+
 /** Kanava toistonäkymää varten: tunniste, numero, nimi, logo (beta.22) ja kuuluuko muihin kanaviin (numero 100–). */
 data class KanavaTieto(val id: String, val numero: String?, val nimi: String, val logo: String? = null, val muu: Boolean = false)
 
@@ -284,6 +292,12 @@ private fun kasittele(k: JSONObject, nav: Navigaattori) {
             Diagnostiikka.kirjaa("etätoisto", "lupakysely puhelimesta: ${k.optString("pyytaja")}")
         }
         "lupa_peru" -> if (Lupa.kysely?.id == id) Lupa.kysely = null
+        // TV beta.52: kaukosäädin (tauko, jatko, kelaus, tekstitys, ääniraita) käynnissä olevalle etätoistolle.
+        "ohjaus" -> {
+            if ((nav.nyt as? Ruutu.Toisto)?.eta?.id == id) {
+                Kaukosaadin.komennot.tryEmit(Ohjaus(id, k.optString("toiminto"), k.optDouble("kohta").takeIf { !it.isNaN() }, k.intOrNull("indeksi")))
+            }
+        }
         "lopeta" -> {
             if ((nav.nyt as? Ruutu.Toisto)?.eta?.id == id) {
                 Diagnostiikka.kirjaa("etätoisto", "lopetus puhelimesta")

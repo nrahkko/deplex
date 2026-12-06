@@ -1,5 +1,8 @@
 package io.github.nrahkko.deplex.mobile.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -214,6 +217,8 @@ private fun Kaukosaadin(t: Api.Telkkari) {
     val api = LocalApi.current
     val scope = rememberCoroutineScope()
     var toisto by remember { mutableStateOf<JSONObject?>(t.toisto) }
+    // alpha.13 (ydin 1.7): sallitut toiminnot tilakyselystä (Media-televisio kertoo, osaako sovellus kaukosäätimen).
+    var laite by remember { mutableStateOf(t) }
     var paattyi by remember { mutableStateOf(false) }
     var virhe by remember { mutableStateOf<String?>(null) }
     var paivita by remember { mutableStateOf(0) }
@@ -222,7 +227,9 @@ private fun Kaukosaadin(t: Api.Telkkari) {
         var tyhjia = 0
         while (true) {
             try {
-                val s = api.telkkari(t.id).toisto
+                val nyt = api.telkkari(t.id)
+                laite = nyt
+                val s = nyt.toisto
                 if (s != null) {
                     toisto = s
                     tyhjia = 0
@@ -270,8 +277,9 @@ private fun Kaukosaadin(t: Api.Telkkari) {
                     LinearProgressIndicator(progress = { (kohta / kesto).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                     Text("${aika(kohta)} / ${aika(kesto)}", style = MaterialTheme.typography.bodySmall, color = Vari.kuura)
                 }
-                if (!t.media) {
-                    // Chromecast: palvelin ohjaa televisiota, joten tauko ja kelaus toimivat.
+                val ohjattava = laite.voi("pause") && laite.voi("seek")
+                if (ohjattava) {
+                    // Chromecast: palvelin ohjaa televisiota. Media-televisio (ydin 1.7, TV beta.52): komennot sovellukselle.
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { ohjaa("seek", (kohta - 30).coerceAtLeast(0.0)) }) { Text("−30 s") }
                         OutlinedButton(onClick = { ohjaa(if (tila == "PAUSED") "play" else "pause") }) {
@@ -280,8 +288,27 @@ private fun Kaukosaadin(t: Api.Telkkari) {
                         OutlinedButton(onClick = { ohjaa("seek", kohta + 30) }) { Text("+30 s") }
                     }
                 }
+                // alpha.13: tekstitys ja ääniraita Media-televisiossa (televisio jatkaa samasta kohdasta valitulla raidalla).
+                if (t.media && laite.voi("subtitle") && laite.voi("audio")) {
+                    val tekstit = s.optJSONArray("subtitles")?.objects().orEmpty()
+                    val aanet = s.optJSONArray("audioTracks")?.objects().orEmpty()
+                    val tekstiNyt = if (s.isNull("subtitleIndex")) -1 else s.optInt("subtitleIndex", -1)
+                    val aaniNyt = if (s.isNull("audioIndex")) null else s.optInt("audioIndex")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (tekstit.isNotEmpty()) RaitaValikko(
+                            otsikko = Teksti.tekstitys,
+                            rivit = listOf(-1 to Teksti.eiTekstitysta) + tekstit.map { it.optInt("index", -1) to raidanNimi(it) },
+                            valittu = tekstiNyt,
+                        ) { ohjaa("subtitle", it.toDouble()) }
+                        if (aanet.size > 1) RaitaValikko(
+                            otsikko = Teksti.aani,
+                            rivit = aanet.map { it.optInt("index", -1) to raidanNimi(it) },
+                            valittu = aaniNyt,
+                        ) { ohjaa("audio", it.toDouble()) }
+                    }
+                }
                 Button(onClick = { ohjaa("stop") }) { Text(Teksti.lopetaTelkkarissa) }
-                if (t.media) Text(Teksti.mediaTelkkariOhjaus, style = MaterialTheme.typography.bodySmall, color = Vari.kuura)
+                if (t.media && !ohjattava) Text(Teksti.mediaTelkkariOhjaus, style = MaterialTheme.typography.bodySmall, color = Vari.kuura)
             }
             paattyi -> Text(Teksti.telkkariToistoPaattyi)
             else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -290,6 +317,30 @@ private fun Kaukosaadin(t: Api.Telkkari) {
             }
         }
         virhe?.let { Text(it, color = Vari.aurinko, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+/** alpha.13: raidan nimi kaukosäätimessä: oma nimi tai kieli. */
+private fun raidanNimi(r: JSONObject): String =
+    r.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: r.optString("language").takeIf { it.isNotBlank() && it != "null" } ?: Teksti.raita(r.optInt("index"))
+
+/** alpha.13: raitavalinta kaukosäätimessä (tekstitys tai ääni). */
+@Composable
+private fun RaitaValikko(otsikko: String, rivit: List<Pair<Int, String>>, valittu: Int?, onValitse: (Int) -> Unit) {
+    var auki by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { auki = true }) { Text(otsikko) }
+        DropdownMenu(expanded = auki, onDismissRequest = { auki = false }) {
+            rivit.forEach { (i, nimi) ->
+                DropdownMenuItem(
+                    text = { Text((if (i == valittu) "✓ " else "") + nimi) },
+                    onClick = {
+                        auki = false
+                        if (i != valittu) onValitse(i)
+                    },
+                )
+            }
+        }
     }
 }
 

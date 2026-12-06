@@ -406,6 +406,23 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
     }.getOrNull()?.takeIf { (it.optJSONArray("kohtaukset")?.length() ?: 0) > 0 }
 
     /**
+     * TV beta.51 (ydin 1.6): sarjan puuttuvat jaksot (Sonarr): `tuettu`, `puuttuvat` [{`kausi`, `jakso`, `nimi`, `esitetty`,
+     * `tila`}], `tulossa`, `voiPyytaa`, `pyydetty`. Vanha ydin tai virhe = null.
+     */
+    suspend fun puuttuvat(id: String): JSONObject? =
+        runCatching { call("GET", "/api/shows/${enc(id)}/puuttuvat") }.getOrNull()
+
+    /** TV beta.51: pyydä puuttuvat jaksot (Sonarrin haku). 429 = jo pyydetty, haku käynnissä: sama lopputulos. */
+    suspend fun pyydaPuuttuvat(id: String): Boolean = try {
+        call("POST", "/api/shows/${enc(id)}/puuttuvat", JSONObject())
+        true
+    } catch (e: ApiException) {
+        e.status == 429
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
      * TV beta.50 (ydin 1.5): elokuvan tai sarjan lisämateriaalit: `kirjasto` (kirjaston kohteita, lisäksi `laji` ja
      * sarjoilla `kausi`) ja `youtube` [{`youtubeId`, `name`, `laji`, `kuva`}]. Vanha ydin tai virhe = null.
      */
@@ -473,7 +490,7 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
     private fun etaOtsake(etatoisto: String?): Map<String, String> =
         if (etatoisto != null) mapOf(ETATOISTO_OTSAKE to etatoisto) else emptyMap()
 
-    suspend fun report(event: String, itemId: String, pb: JSONObject, positionTicks: Long, paused: Boolean, etatoisto: String? = null) {
+    suspend fun report(event: String, itemId: String, pb: JSONObject, positionTicks: Long, paused: Boolean, etatoisto: String? = null, jatkuu: Boolean = false) {
         val b = JSONObject()
             .put("event", event)
             .put("itemId", itemId)
@@ -482,6 +499,8 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
             .put("playMethod", pb.optString("playMethod"))
             .put("positionTicks", positionTicks)
             .put("isPaused", paused)
+        // TV beta.52 (ydin 1.7): etätoiston stop, jonka jälkeen sama kohde alkaa heti uudelleen (raidan vaihto).
+        if (jatkuu) b.put("jatkuu", true)
         runCatching { call("POST", "/api/playback/report", b, etaOtsake(etatoisto)) }
     }
 
@@ -497,7 +516,8 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
     }
 
     suspend fun komennot(odota: Int = 25): JSONObject? {
-        val req = Request.Builder().url("$base/api/laite/komennot?odota=$odota")
+        // TV beta.52 (ydin 1.7): ohjaus=1 = sovellus osaa kaukosäätimen komennot (tauko, kelaus, tekstitys, ääniraita).
+        val req = Request.Builder().url("$base/api/laite/komennot?odota=$odota&ohjaus=1")
             .header("Accept", "application/json").header("User-Agent", ua).get().build()
         // beta.23: kysely katkaistaan heti, kun Media lähtee ruudulta (korutiini perutaan).
         val res = komentoHttp.newCall(req).odota()

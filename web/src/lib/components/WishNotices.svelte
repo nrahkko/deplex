@@ -14,7 +14,7 @@
 	// Asetukset (session.wishes) latautuvat sivun rinnalla, ja profiilin vaihto tuo omat ilmoitukset.
 	$effect(() => {
 		const pid = session.me?.profile?.id ?? '';
-		if (!session.wishes || !pid || loadedFor === pid) return;
+		if (!(session.wishes || session.songWishes) || !pid || loadedFor === pid) return;
 		loadedFor = pid;
 		get<{ notices: WishRow[] }>('/api/toiveet/ilmoitukset')
 			.then((r) => {
@@ -41,12 +41,20 @@
 			<div class={`notice-card st-${n.status}`} role="status" data-wish-notice={n.status}>
 				<span class="icon" aria-hidden="true"><Icon name={n.status === 'kirjastossa' ? 'check' : 'wish'} /></span>
 				<div class="text">
-					<p class="title">{n.status === 'kirjastossa' ? t.wishes.noticeArrived(n.title) : t.wishes.noticeDeclined(n.title)}</p>
-					{#if n.status === 'hylatty' && n.reason}<p class="reason">{t.wishes.reasonLabel(n.reason)}</p>{/if}
+					<p class="title">
+						{n.status === 'kirjastossa'
+							? t.wishes.noticeArrived(n.title)
+							: n.status === 'ei_loytynyt'
+								? t.songs.noticeNotFound(n.title)
+								: t.wishes.noticeDeclined(n.title)}
+					</p>
+					{#if (n.status === 'hylatty' || n.status === 'ei_loytynyt') && n.reason}<p class="reason">{t.wishes.reasonLabel(n.reason)}</p>{/if}
 				</div>
 				<div class="actions">
 					{#if n.status === 'kirjastossa'}
-						{#if n.itemId}
+						{#if n.itemId && n.type === 'music'}
+							<a class="btn primary" href={`/albumi/${n.itemId}`} onclick={() => ack(n)}><Icon name="play" />{t.songs.listen}</a>
+						{:else if n.itemId}
 							<a class="btn primary" href={`/kohde/${n.itemId}`} onclick={() => ack(n)}><Icon name="play" />{t.wishes.watch}</a>
 						{:else}
 							<a class="btn" href={`/haku?q=${encodeURIComponent(n.title)}`} onclick={() => ack(n)}><Icon name="search" />{t.wishes.find}</a>

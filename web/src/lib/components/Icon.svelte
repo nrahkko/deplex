@@ -5,6 +5,8 @@
 	const paths: Record<string, string> = {
 		play: 'M7 4.8v14.4a1 1 0 0 0 1.5.86l11.2-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z',
 		download: 'M12 4.5v10M7.5 10.5 12 15l4.5-4.5M5 19.5h14',
+		// 1.6: puuttuva jakso (ympyrä ja huutomerkki).
+		puuttuu: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM12 8v5M12 16v.4',
 		pause: 'M7 4h3.4v16H7zM13.6 4H17v16h-3.4z',
 		back: 'M15 5l-7 7 7 7',
 		chevronRight: 'M9 5l7 7-7 7',

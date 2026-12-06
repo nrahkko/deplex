@@ -6,4 +6,6 @@
     <item name="aani_nappi" type="id" />
     <!-- TV beta.50: kohtausvalikko -->
     <item name="kohtaus_nappi" type="id" />
+    <!-- TV beta.51: tekstityksen ajoitus -->
+    <item name="ajoitus_nappi" type="id" />
 </resources>

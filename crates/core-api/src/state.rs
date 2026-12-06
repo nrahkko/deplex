@@ -59,6 +59,10 @@ pub struct Inner {
     pub seerr: Live<crate::seerr::Seerr>,
     /// beta.44: pelivirta (RomM). `None` = pelirivit pois.
     pub romm: Live<crate::pelit::Romm>,
+    /// 1.6: Sonarr (sillan kautta): sarjan puuttuvat jaksot. `None` = ominaisuus pois.
+    pub sonarr: Option<crate::puuttuvat::Sonarr>,
+    /// 1.8: kappaletoiveet Radiopajaan. `None` = pois.
+    pub radio: Option<crate::radio::Radio>,
     /// Matrix-ilmoitukset toiveista (beta.21). `None` = pois.
     pub matrix: Option<crate::matrix::Matrix>,
     /// Tekstitysten haku ja lisäys (beta.39). `None` = pois.

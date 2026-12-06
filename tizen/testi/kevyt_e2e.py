@@ -228,6 +228,36 @@ def main():
         rivit = sivu.eval_on_selector_all("#soitin .lista .jakso", "l => l.map(e => e.textContent)")
         check("tekstitysvalikossa kielet suomeksi, ei tiedostomuotoja", all("SUBRIP" not in r and " - " not in r for r in rivit), rivit)
         kuva("07b_tekstitys")
+        # 0.3.5 (ydin 1.6): tekstityksen ajoitus valitulle tekstimuotoiselle tekstitykselle (ydin siirtää ajat).
+        check("ilman tekstitystä ei ajoitusrivejä", not sivu.evaluate("!!document.querySelector('#soitin .lista [data-ajoitus]')"))
+        suomi = next((i for i, r in enumerate(rivit) if "suomi" in r.lower()), None)
+        check("tekstitysvalikossa suomi", suomi is not None, rivit)
+        if suomi is not None:
+            paina(*(["ArrowDown"] * suomi), "Enter")
+            sivu.wait_for_timeout(500)
+            paina("ArrowDown")
+            ots = "document.querySelector('#soitin .lista [data-ajoitus]')"
+            check("tekstityksen valinnan jälkeen ajoitusrivit", sivu.evaluate(f"!!{ots} && {ots}.textContent") == "Tekstityksen ajoitus: 0,00 s", sivu.evaluate(f"{ots} && {ots}.textContent"))
+            for _ in range(10):
+                if kohd() == "ajoitus myöhemmin":
+                    break
+                paina("ArrowDown")
+            check("kohdistus riville Myöhemmin", kohd() == "ajoitus myöhemmin", kohd())
+            paina("Enter", "Enter")
+            sivu.wait_for_timeout(500)
+            raita = sivu.evaluate("(function(){var t=document.querySelector('#video track');return t?t.getAttribute('src'):null})()")
+            check("+0,50 s: otsikko päivittyy, raita siirrettynä, lista jää auki",
+                  sivu.evaluate(f"{ots}.textContent") == "Tekstityksen ajoitus: +0,50 s" and raita and raita.endswith("siirto=500")
+                  and kohd() == "ajoitus myöhemmin", (sivu.evaluate(f"{ots} && {ots}.textContent"), raita, kohd()))
+            avain = sivu.evaluate("(function(){for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('media.tekstisiirto.')===0)return localStorage.getItem(k)}return null})()")
+            check("ajoitus tallentuu laitteelle kohdekohtaisesti", avain == "500", avain)
+            kuva("07c_ajoitus")
+            paina("ArrowDown", "Enter")
+            sivu.wait_for_timeout(300)
+            raita = sivu.evaluate("(function(){var t=document.querySelector('#video track');return t?t.getAttribute('src'):null})()")
+            avain = sivu.evaluate("(function(){for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k.indexOf('media.tekstisiirto.')===0)return localStorage.getItem(k)}return null})()")
+            check("Nollaa: raita ilman siirtoa, tallennus poistuu", sivu.evaluate(f"{ots}.textContent") == "Tekstityksen ajoitus: 0,00 s" and raita and "siirto=" not in raita and avain is None,
+                  (raita, avain))
         paina("Escape")
         check("Takaisin sulkee valikon, toisto jatkuu", sivu.evaluate("document.body.classList.contains('toisto') && !document.querySelector('#soitin .lista')"))
         paina("Escape")

@@ -99,6 +99,9 @@ fun KohdeRuutu(id: String) {
     // TV beta.50 (ydin 1.5): lisämateriaalit (kirjaston videot ja YouTube). Vanha ydin: ei riviä.
     var lisat by remember(id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     var lisaVirhe by remember(id) { mutableStateOf(false) }
+    // TV beta.51 (ydin 1.6): puuttuvat jaksot (Sonarr) ja niiden pyytäminen. Vanha ydin: ei riviä.
+    var puuttuvat by remember(id) { mutableStateOf<JSONObject?>(null) }
+    var pyynto by remember(id) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
@@ -117,6 +120,7 @@ fun KohdeRuutu(id: String) {
                 }
             }
             if (k.optString("type") == "series") {
+                scope.launch { puuttuvat = api.puuttuvat(id)?.takeIf { it.optBoolean("tuettu") } }
                 kaudet = api.seasons(id).objects()
                 // Ensimmäinen kesken oleva tai katsomaton kausi.
                 kausi = kaudet.firstOrNull { (it.optJSONObject("userData")?.optInt("unplayed", 0) ?: 0) > 0 }?.optString("id")
@@ -259,6 +263,25 @@ fun KohdeRuutu(id: String) {
                     }
                 }
             }
+            // TV beta.51: puuttuvat jaksot jaksorivin alla (määrä, jaksot ja pyyntöpainike).
+            val pj = puuttuvat?.optJSONArray("puuttuvat")?.objects().orEmpty()
+            if (sarja && pj.isNotEmpty()) {
+                item {
+                    PuuttuvatRivi(
+                        jaksot = pj,
+                        voiPyytaa = puuttuvat?.optBoolean("voiPyytaa") == true && pyynto.isEmpty(),
+                        pyydetty = pyynto == "ok" || puuttuvat?.isNull("pyydetty") == false,
+                        virhe = pyynto == "virhe",
+                        kaynnissa = pyynto == "haku",
+                    ) {
+                        pyynto = "haku"
+                        scope.launch {
+                            pyynto = if (api.pyydaPuuttuvat(id)) "ok" else "virhe"
+                            if (pyynto == "ok") api.puuttuvat(id)?.takeIf { it.optBoolean("tuettu") }?.let { puuttuvat = it }
+                        }
+                    }
+                }
+            }
             // TV beta.50: lisämateriaalit ennen jatko-osia kuten verkossa. Kirjaston video soittimeen, YouTube-video
             // television YouTube-sovellukseen (kuten traileri).
             if (lisat.isNotEmpty()) {
@@ -281,6 +304,29 @@ fun KohdeRuutu(id: String) {
         }
     }
     LaunchedEffect(k, kaudet) { runCatching { toista.requestFocus() } }
+}
+
+/**
+ * TV beta.51: puuttuvat jaksot: määrä, jaksot lyhyesti ("1x3, 1x7 …") ja pyyntöpainike tai tieto pyynnöstä.
+ */
+@Composable
+private fun PuuttuvatRivi(jaksot: List<JSONObject>, voiPyytaa: Boolean, pyydetty: Boolean, virhe: Boolean, kaynnissa: Boolean, onPyyda: () -> Unit) {
+    val luettelo = jaksot.take(12).joinToString(", ") { "${it.optInt("kausi")}x${it.optInt("jakso")}" } + if (jaksot.size > 12) " …" else ""
+    Row(
+        Modifier.padding(start = 48.dp, end = 48.dp, top = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(Teksti.puuttuu(jaksot.size), color = Vari.lumi, style = MaterialTheme.typography.titleMedium)
+            Text(luettelo, color = Vari.kuura, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (pyydetty) Text(Teksti.puuttuvatPyydetty, color = Vari.kuura, style = MaterialTheme.typography.bodySmall)
+            if (virhe) Text(Teksti.puuttuvatVirhe, color = Vari.aurinko, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!pyydetty && (voiPyytaa || kaynnissa || virhe)) {
+            Button(onClick = onPyyda, enabled = !kaynnissa) { Text(Teksti.pyydaPuuttuvat) }
+        }
+    }
 }
 
 /** TV beta.50: lisämateriaalien rivi; `viesti` (esim. YouTube puuttuu) rivin alla. */

@@ -151,12 +151,12 @@ class Cast {
 		}
 	}
 
-	/** Sallittu kaukosäätimen toiminto (Media TV vaihe 1: vain lopetus; Chromecast: kaikki). */
+	/** Sallittu kaukosäätimen toiminto (Media TV: ytimen kertomat, vanha sovellus vain lopetus; Chromecast: kaikki). */
 	can(action: string, d: CastDeviceStatus | null = this.active): boolean {
 		return !d?.controls || d.controls.includes(action);
 	}
 
-	async control(action: 'play' | 'pause' | 'seek' | 'stop' | 'volume' | 'mute', value?: number): Promise<void> {
+	async control(action: 'play' | 'pause' | 'seek' | 'stop' | 'volume' | 'mute' | 'subtitle' | 'audio', value?: number): Promise<void> {
 		const d = this.active;
 		if (!d) return;
 		try {

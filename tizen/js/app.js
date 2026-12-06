@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSIO = '0.3.4';
+  var VERSIO = '0.3.5';
   var LAHDE = window.MEDIA_KEVYT_LAHDE || 'paketti';
   var KAYNNISTETTY = Date.now();
   var BASE = typeof window.MEDIA_BASE === 'string' ? window.MEDIA_BASE : '';
@@ -709,7 +709,7 @@
       verho.appendChild(t);
       if (it.type === 'series') {
         var sa = arviot(it);
-        if (sa) { verho.appendChild(sa); lisamateriaalit(it, sa); }
+        if (sa) { verho.appendChild(sa); lisamateriaalit(it, sa); puuttuvat(it, sa); }
         return sarja(it);
       }
       var napit = el('div', null);
@@ -736,6 +736,28 @@
         if (!l.length || kohde !== it || !document.body.contains(rivi)) return;
         rivi.appendChild(valittava(el('div', 'nappi', 'Lisämateriaalit (' + l.length + ')'), function () { nayta(Lisat(it, l)); }, 'Lisämateriaalit'));
       }, function () { /* ei lisämateriaaleja */ });
+    }
+
+    // 0.3.5 (ydin 1.6): sarjan puuttuvat jaksot (Sonarr). Nappi samalle riville: "Pyydä puuttuvat jaksot (N)";
+    // pyynnön jälkeen tai jos haku on jo käynnissä, sama nappi kertoo tilan. Vanha ydin tai ei puuttuvia: ei nappia.
+    function puuttuvat(it, rivi) {
+      kutsu('GET', '/api/shows/' + encodeURIComponent(it.id) + '/puuttuvat').then(function (r) {
+        var n = r && r.tuettu && r.puuttuvat ? r.puuttuvat.length : 0;
+        if (!n || kohde !== it || !document.body.contains(rivi)) return;
+        var pyydetty = !!r.pyydetty, kaynnissa = false;
+        var nappi = el('div', 'nappi', pyydetty ? 'Puuttuu ' + n + ' jaksoa, haku käynnissä' : (r.voiPyytaa ? 'Pyydä puuttuvat jaksot (' + n + ')' : 'Puuttuu ' + n + ' jaksoa'));
+        rivi.appendChild(valittava(nappi, function () {
+          if (pyydetty || kaynnissa || !r.voiPyytaa) return;
+          kaynnissa = true;
+          kutsu('POST', '/api/shows/' + encodeURIComponent(it.id) + '/puuttuvat', {}).then(function () {
+            pyydetty = true; nappi.textContent = 'Pyydetty, jaksoja haetaan';
+          }, function (e) {
+            kaynnissa = false;
+            if (e && e.status === 429) { pyydetty = true; nappi.textContent = 'Pyydetty, jaksoja haetaan'; }
+            else nappi.textContent = 'Pyyntö ei onnistunut, yritä uudelleen';
+          });
+        }, 'Puuttuvat jaksot'));
+      }, function () { /* vanha ydin tai virhe: ei nappia */ });
     }
 
     // 0.3.3 (ydin 1.4): oma arvio. Sama painike uudelleen poistaa arvion. Vanha ydin ei lähetä kenttää: ei painikkeita.
@@ -870,6 +892,8 @@
       Soitin.toistui = false;
       Soitin.seuraava = null;
       Soitin.kohtaukset = null;
+      // 0.3.5 (ydin 1.6): tekstityksen ajoitus, laitekohtainen ja kohdekohtainen (ms, + = myöhemmin).
+      Soitin.tekstiSiirto = Math.max(-60000, Math.min(60000, parseInt(muisti('tekstisiirto.' + it.id), 10) || 0));
       var runko = { caps: kyvyt(varma), startTicks: Math.round(kohtaTicks || 0) };
       if (lisat && lisat.subtitleIndex !== undefined) runko.subtitleIndex = lisat.subtitleIndex;
       if (lisat && lisat.audioIndex !== undefined) runko.audioIndex = lisat.audioIndex;
@@ -1005,6 +1029,23 @@
       subs.slice().sort(function (a, b) { return kieliJarjestys(a.language) - kieliJarjestys(b.language); }).forEach(function (t) {
         rivi(kieliNimi(t), Soitin.tekstiValinta === t.index, function () { Soitin.valitseTeksti(t.index); }, 'tekstitys');
       });
+      // 0.3.5 (ydin 1.6): ajoitus valitulle tekstimuotoiselle tekstitykselle (ydin siirtää ajat: siirto=<ms>).
+      var raitaNyt = null;
+      subs.forEach(function (t) { if (t.index === Soitin.tekstiValinta && t.kind === 'text' && t.url) raitaNyt = t; });
+      if (raitaNyt) {
+        var ajoitusOts = el('h2', null, 'Tekstityksen ajoitus: ' + Soitin.siirtoTeksti());
+        ajoitusOts.setAttribute('data-ajoitus', '1');
+        l.appendChild(ajoitusOts);
+        var muuta = function (ms) {
+          return function () {
+            Soitin.siirraTekstia(raitaNyt, ms === null ? 0 : Soitin.tekstiSiirto + ms);
+            ajoitusOts.textContent = 'Tekstityksen ajoitus: ' + Soitin.siirtoTeksti();
+          };
+        };
+        l.appendChild(valittava(el('div', 'jakso', 'Aiemmin (−0,25 s)'), muuta(-250), 'ajoitus aiemmin'));
+        l.appendChild(valittava(el('div', 'jakso', 'Myöhemmin (+0,25 s)'), muuta(250), 'ajoitus myöhemmin'));
+        l.appendChild(valittava(el('div', 'jakso', 'Nollaa ajoitus'), muuta(null), 'ajoitus nollaa'));
+      }
       if (aanet.length > 1) {
         l.appendChild(el('h2', null, 'Ääni'));
         aanet.forEach(function (t) {
@@ -1089,11 +1130,25 @@
       if (raita && raita.url) Soitin.liitaTeksti(raita);
       Diag.loki('tekstitys', { indeksi: indeksi, kieli: raita ? raita.language : null, laji: raita ? raita.kind : null });
     },
+    /** 0.3.5: "+0,50 s", "−1,25 s" tai "0,00 s". */
+    siirtoTeksti: function () {
+      var ms = Soitin.tekstiSiirto || 0, a = Math.abs(ms);
+      return (ms > 0 ? '+' : ms < 0 ? '−' : '') + Math.floor(a / 1000) + ',' + kaksi(Math.floor(a % 1000 / 10)) + ' s';
+    },
+    /** 0.3.5: ajoituksen muutos: tallennus tälle laitteelle ja raidan lataus uudelleen siirrettynä (lista jää auki). */
+    siirraTekstia: function (raita, ms) {
+      Soitin.tekstiSiirto = Math.max(-60000, Math.min(60000, Math.round(ms)));
+      if (Soitin.kohde) muisti('tekstisiirto.' + Soitin.kohde.id, Soitin.tekstiSiirto === 0 ? null : Soitin.tekstiSiirto);
+      Soitin.liitaTeksti(raita);
+      Diag.loki('tekstitys', { ajoitus: Soitin.tekstiSiirto, indeksi: raita.index });
+    },
     liitaTeksti: function (raita) {
       while (video.firstChild) video.removeChild(video.firstChild);
       Soitin.tekstiValinta = raita.index;
       var t = document.createElement('track');
-      t.kind = 'subtitles'; t.srclang = raita.language || 'fi'; t.label = raita.title || ''; t.src = BASE + raita.url; t.default = true;
+      t.kind = 'subtitles'; t.srclang = raita.language || 'fi'; t.label = raita.title || '';
+      t.src = BASE + raita.url + (Soitin.tekstiSiirto ? (raita.url.indexOf('?') >= 0 ? '&' : '?') + 'siirto=' + Soitin.tekstiSiirto : '');
+      t.default = true;
       t.addEventListener('error', function () { Diag.loki('tekstitys', { virhe: 'raita ei latautunut', indeksi: raita.index }); });
       t.addEventListener('load', function () { Diag.loki('tekstitys', { ladattu: raita.index, riveja: t.track && t.track.cues ? t.track.cues.length : null }); });
       video.appendChild(t);

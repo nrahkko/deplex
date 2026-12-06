@@ -12,6 +12,8 @@
 	import AvatarUpload from '$lib/components/AvatarUpload.svelte';
 	import BugReportsAdmin from '$lib/components/BugReportsAdmin.svelte';
 	import WishesAdmin from '$lib/components/WishesAdmin.svelte';
+	import RadioSourcesAdmin from '$lib/components/RadioSourcesAdmin.svelte';
+	import SongWishesAdmin from '$lib/components/SongWishesAdmin.svelte';
 	import StatsAdmin from '$lib/components/StatsAdmin.svelte';
 	import LiveAdmin from '$lib/components/LiveAdmin.svelte';
 	import TvAdmin from '$lib/components/TvAdmin.svelte';
@@ -1040,6 +1042,8 @@
 				{#if session.wishes}
 					<WishesAdmin onnotice={(text) => (notice = text)} />
 				{/if}
+				{#if session.songWishes}<SongWishesAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if session.songWishes}<RadioSourcesAdmin onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'sisalto'}

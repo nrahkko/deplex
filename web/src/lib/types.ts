@@ -284,6 +284,8 @@ export interface Library {
 	name: string;
 	type: 'movies' | 'tvshows' | 'music' | 'homevideos';
 	image: string | null;
+	/** 1.9: Radiopajan kirjasto (avautuu Radiopaja-sivulle). */
+	radio?: boolean;
 }
 
 export interface HomeRow {
@@ -555,6 +557,19 @@ export interface CastSessionInfo {
 	position: number;
 	duration: number | null;
 	startedAt: string | null;
+	/** 1.7: Media TV:n kaukosäädin: toiston raidat ja valinnat (tyhjä, jos televisio ei osaa ohjausta). */
+	audioTracks?: CastTrack[];
+	subtitles?: CastTrack[];
+	audioIndex?: number | null;
+	subtitleIndex?: number | null;
+}
+
+export interface CastTrack {
+	index: number;
+	language: string | null;
+	title: string | null;
+	/** Tekstitys: `text` tai `burn`; ääni: `descriptive`, `commentary` tai null. */
+	kind: string | null;
 }
 
 export interface CastDeviceStatus {
@@ -700,12 +715,13 @@ export interface Wish {
 }
 
 /** beta.19: toive Mediassa (omat toiveet, ilmoitukset ja ylläpito). */
-export type WishStatus = 'odottaa' | 'hyvaksytty' | 'hylatty' | 'kirjastossa';
+export type WishStatus = 'odottaa' | 'hyvaksytty' | 'hylatty' | 'kirjastossa' | 'ei_loytynyt';
 
 export interface WishRow {
 	id: string;
-	type: 'movie' | 'series';
-	tmdbId: number;
+	/** 1.8: `music` = kappaletoive Radiopajaan (ei TMDb-tunnistetta; `itemId` on albumi). */
+	type: 'movie' | 'series' | 'music';
+	tmdbId?: number;
 	title: string;
 	year: number | null;
 	poster: string | null;
@@ -715,6 +731,28 @@ export interface WishRow {
 	createdAt: string;
 	decidedAt: string | null;
 	availableAt: string | null;
+}
+
+/** 1.8: kappaletoive Radiopajaan. Tilat: radiossa, kirjastossa, hylatty, ei_loytynyt. */
+export interface SongWishRow {
+	id: string;
+	type: 'music';
+	title: string;
+	artist: string;
+	song: string;
+	status: 'radiossa' | 'kirjastossa' | 'hylatty' | 'ei_loytynyt';
+	/** Nettihaun lupa (ylläpitäjä). */
+	lupa: boolean;
+	/** Radiopajan tilateksti, esim. "Odottaa radiosta". */
+	phase: string | null;
+	reason: string | null;
+	itemId: string | null;
+	createdAt: string;
+	decidedAt: string | null;
+	availableAt: string | null;
+	profileName?: string;
+	accountName?: string;
+	decidedBy?: string | null;
 }
 
 export interface AdminWishRow extends WishRow {
@@ -870,4 +908,39 @@ export interface UutuusVastaus {
 	hiljaistaNyt: boolean;
 	/** Puhelimen tarkistusväli sekunteina. */
 	tarkistus: number;
+}
+
+/** 1.6: sarjan puuttuva jakso (Sonarr: esitetty, seurannassa, ei kirjastossa). */
+export interface PuuttuvaJakso {
+	kausi: number;
+	jakso: number;
+	nimi: string;
+	esitetty: string | null;
+	tila: 'puuttuu' | 'ladataan';
+}
+
+export interface PuuttuvatJaksot {
+	tuettu: boolean;
+	puuttuvat: PuuttuvaJakso[];
+	tulossa: number;
+	seuraava?: string | null;
+	voiPyytaa?: boolean;
+	pyydetty?: string | null;
+}
+
+/** 1.9: Radiopajan kanava- tai podcast-lisäys (omat ja ylläpito). */
+export interface RadioSourceRow {
+	id: string;
+	kind: 'kanava' | 'podcast';
+	name: string;
+	url: string;
+	host: string;
+	status: 'odottaa' | 'lisatty' | 'hylatty' | 'virhe';
+	reason: string | null;
+	radioId: number | null;
+	createdAt: string;
+	decidedAt: string | null;
+	profileName?: string;
+	accountName?: string;
+	decidedBy?: string | null;
 }

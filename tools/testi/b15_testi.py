@@ -16,7 +16,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from api_testi import FAILS, JF, check, jf_log, request  # noqa: E402
+from api_testi import FAILS, JF, check, jf_log, request, ydin_log_count  # noqa: E402
 from omat_testi import login  # noqa: E402
 
 
@@ -26,6 +26,11 @@ def jf_ctl(path, body):
 
 
 def main():
+    # Kirjastot ovat olemassa vasta, kun ydin on saanut Jellyfinin valmiiksi (sama odotus kuin muissa testeissä;
+    # ilman sitä testi epäonnistui kuormitetussa koko sarjan ajossa 5.12.2026).
+    end = time.time() + 30
+    while ydin_log_count("Jellyfin valmiina") < 1 and time.time() < end:
+        time.sleep(0.3)
     print("K1. Hidas pyyntö ja profiilin vaihto kesken")
     b, me = login("testi-sub-b15", "B15 Testi", ["role-admin"])
     csrf = me["csrf"]

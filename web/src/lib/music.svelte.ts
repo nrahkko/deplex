@@ -220,6 +220,10 @@ class MusicPlayer {
 		if (this.el) return this.el;
 		const el = new Audio();
 		el.preload = 'auto';
+		// 1.9: Radiopajan soitin (live-radio, podcast) ja musiikki eivät soi päällekkäin.
+		window.addEventListener('media-soitto', (e) => {
+			if ((e as CustomEvent).detail !== 'music' && this.active) this.stop();
+		});
 		try {
 			const saved = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? 'null');
 			if (saved) {
@@ -253,6 +257,7 @@ class MusicPlayer {
 	 */
 	private prime(): void {
 		const el = this.element();
+		window.dispatchEvent(new CustomEvent('media-soitto', { detail: 'music' }));
 		if (this.unlock || this.now) return;
 		this.unlock = silentWav();
 		el.src = this.unlock;

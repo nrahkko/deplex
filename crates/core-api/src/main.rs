@@ -47,10 +47,13 @@ mod playback;
 mod profiles;
 mod proxy;
 mod reuna;
+mod puuttuvat;
 mod ilme;
 mod sarjat;
 mod segmentit;
 mod pelit;
+mod radio;
+mod radio_osio;
 mod seerr;
 mod setup;
 mod state;
@@ -58,6 +61,7 @@ mod tilastot;
 mod stream;
 mod suositukset;
 mod tallenne;
+mod tekstisiirto;
 mod tekstitys;
 mod toiveet;
 mod trickplay;
@@ -180,8 +184,11 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
         "appName": state.cfg.app_name,
         "version": env!("CARGO_PKG_VERSION"),
         "wishes": state.seerr.is_some(),
+        "missingEpisodes": state.sonarr.is_some(),
         // beta.44: pelivirta (RomM) käytössä → profiilieditori näyttää lapsen pelirivien asetuksen.
         "games": state.romm.is_some(),
+        // 1.8: kappaletoiveet Radiopajaan (ei lapsiprofiileille).
+        "songWishes": state.radio.is_some(),
         "subtitleSearch": state.tekstitys.is_some(),
         // beta.26: selain kysyy julkisen osoitteensa täältä ennen televisiolistaa (cast mesh-laitteelta).
         "osoitepalvelu": state.osoite.url(),
@@ -277,6 +284,7 @@ fn router(state: AppState) -> Router {
         .route("/items/{id}/tekstitykset/{lisays}", axum::routing::delete(tekstitys::poista))
         .route("/shows/{id}/seasons", get(media::seasons))
         .route("/shows/{id}/episodes", get(media::episodes))
+        .route("/shows/{id}/puuttuvat", get(puuttuvat::lista).post(puuttuvat::pyyda))
         .route("/genres", get(media::genres))
         // 1.2: henkilösivut, kirjaston suodattimet ja kokoelmat.
         .route("/people/{id}", get(henkilot::henkilo))
@@ -305,6 +313,28 @@ fn router(state: AppState) -> Router {
         .route("/admin/live/historia", get(live::historia))
         .route("/admin/toiveet/{id}/hyvaksy", post(toiveet::admin_approve))
         .route("/admin/toiveet/{id}/hylkaa", post(toiveet::admin_decline))
+        // 1.8: kappaletoiveet Radiopajaan (toivojan reitit ja ylläpito: nettihaun lupa tai hylkäys).
+        .route("/radiotoiveet", post(radio::create))
+        .route("/radiotoiveet/omat", get(radio::own))
+        .route("/admin/radiotoiveet", get(radio::admin_list))
+        .route("/admin/radiotoiveet/{id}/salli", post(radio::admin_allow))
+        .route("/admin/radiotoiveet/{id}/hylkaa", post(radio::admin_decline))
+        // 1.9: Radiopaja-osio (live-radio, podcastit, lisäyspyynnöt; vain aikuisille) ja ylläpidon hyväksynnät.
+        .route("/radio/opas", get(radio_osio::opas))
+        .route("/radio/kanavat", post(radio_osio::lisaa_kanava))
+        .route("/radio/kanavat/haku", post(radio_osio::haku))
+        .route("/radio/kanavat/{id}/kuuntele", get(radio_osio::kuuntele))
+        .route("/radio/podcastit", get(radio_osio::podcastit).post(radio_osio::lisaa_podcast))
+        .route("/radio/podcastit/{id}/jaksot", get(radio_osio::jaksot))
+        .route("/radio/podcastit/{id}/kansi", get(radio_osio::kansi))
+        .route("/radio/jaksot/{id}/aani", get(radio_osio::aani))
+        .route("/radio/jaksot/{id}/kohta", axum::routing::put(radio_osio::kohta))
+        .route("/radio/pyynnot", get(radio_osio::pyynnot))
+        .route("/admin/radiolahteet", get(radio_osio::admin_list))
+        .route("/admin/radiolahteet/{id}/hyvaksy", post(radio_osio::admin_approve))
+        .route("/admin/radiolahteet/{id}/hylkaa", post(radio_osio::admin_decline))
+        .route("/admin/radio/kanavat/{id}", axum::routing::delete(radio_osio::admin_remove_channel))
+        .route("/admin/radio/podcastit/{id}", axum::routing::delete(radio_osio::admin_remove_podcast))
         .route("/playback/{id}", post(playback::start))
         .route("/playback/report", post(playback::report))
         .route("/modules", get(modules::list))
@@ -639,6 +669,8 @@ async fn run() -> anyhow::Result<()> {
         versions: versiot::Versions::default(),
         seerr: state::Live::new(cfg.seerr.as_ref().map(seerr::Seerr::new).transpose()?),
         romm: state::Live::new(cfg.romm.as_ref().map(pelit::Romm::new).transpose()?),
+        sonarr: cfg.sonarr.as_ref().map(puuttuvat::Sonarr::new).transpose()?,
+        radio: cfg.radio.as_ref().map(radio::Radio::new).transpose()?,
         matrix: cfg.matrix.as_ref().map(matrix::Matrix::new).transpose()?,
         tekstitys: state::Live::new(cfg.subtitles.as_ref().map(tekstitys::Tekstitys::new).transpose()?),
         proxy: proxy::ProxyTrust::new(cfg.proxy_host.clone()),
@@ -665,6 +697,7 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(osoite::run(state.clone()));
     tokio::spawn(versiot::run(state.clone()));
     tokio::spawn(toiveet::run(state.clone()));
+    tokio::spawn(radio::run(state.clone()));
     tokio::spawn(tallenne::run(state.clone()));
     tokio::spawn(tunnistus::run(state.clone()));
     tokio::spawn(kokoelmat::run(state.clone()));

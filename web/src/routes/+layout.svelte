@@ -25,6 +25,8 @@
 	import Header from '$lib/components/Header.svelte';
 	import Login from '$lib/components/Login.svelte';
 	import MiniPlayer from '$lib/components/MiniPlayer.svelte';
+	import RadioBar from '$lib/components/RadioBar.svelte';
+	import { radiopaja } from '$lib/radiopaja.svelte';
 	import ProfilePicker from '$lib/components/ProfilePicker.svelte';
 	import SetPin from '$lib/components/SetPin.svelte';
 
@@ -92,7 +94,10 @@
 	let musicProfile: string | null = null;
 	$effect(() => {
 		const pid = profile?.id ?? null;
-		if (musicProfile !== null && pid !== musicProfile) music.stop();
+		if (musicProfile !== null && pid !== musicProfile) {
+			music.stop();
+			radiopaja.stop();
+		}
 		musicProfile = pid;
 	});
 
@@ -145,7 +150,7 @@
 {:else if needOwnerPin}
 	<SetPin ondone={pinDone} />
 {:else}
-	<div class={`shell subs-${profile.subtitleSize} subs-bg-${soitin.prefs?.subtitleBackground ?? 'box'} subs-c-${soitin.prefs?.subtitleColor ?? 'white'}`} class:immersive class:with-player={(music.active || !!cast.active) && !immersive} class:with-two={music.active && !!cast.active && !immersive}>
+	<div class={`shell subs-${profile.subtitleSize} subs-bg-${soitin.prefs?.subtitleBackground ?? 'box'} subs-c-${soitin.prefs?.subtitleColor ?? 'white'}`} class:immersive class:with-player={(music.active || radiopaja.active || !!cast.active) && !immersive} class:with-two={(music.active || radiopaja.active) && !!cast.active && !immersive}>
 		{#if !immersive}<Header />{/if}
 		<main id="sisalto" tabindex="-1">
 			{#if !engineReady}
@@ -153,7 +158,7 @@
 			{/if}
 			{@render children()}
 		</main>
-		{#if !immersive}<MiniPlayer /><CastBar />{/if}
+		{#if !immersive}<MiniPlayer /><RadioBar /><CastBar />{/if}
 		{#if bugReport.isOpen}<BugReport />{/if}
 		{#if tekstitys.isOpen}<TekstitysIkkuna />{/if}
 	</div>
