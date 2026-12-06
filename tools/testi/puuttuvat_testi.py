@@ -93,7 +93,7 @@ def main():
 
     print("P1. Asetus ja sarja, jota Sonarrissa ei ole")
     st, cfg, _ = a.api("GET", "/api/config")
-    check("asetus: puuttuvat jaksot käytössä", st == 200 and (cfg.get("features") or cfg).get("missingEpisodes") is True, cfg)
+    check("asetus: puuttuvat jaksot käytössä", st == 200 and cfg.get("missingEpisodes") is True, cfg)
     st, js, _ = a.api("GET", f"/api/shows/{gid('s1')}/puuttuvat")
     check("sarja ei ole Sonarrissa: ei tuettu, tyhjä lista", st == 200 and js == {"tuettu": False, "puuttuvat": [], "tulossa": 0}, (st, js))
 
