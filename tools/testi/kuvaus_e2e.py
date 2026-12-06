@@ -57,7 +57,7 @@ def main():
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.goto(BASE + "/")
             if nimi == "kone":
-                page.get_by_role("button", name="Kirjaudu sisään").click()
+                page.goto(BASE + "/auth/login")  # Deplex J3: suoraan OIDC-kirjautumiseen
                 expect(page.get_by_text("Aseta pääprofiilin PIN-koodi")).to_be_visible(timeout=10000)
                 enter_pin(page, "2468")
                 expect(page.get_by_text("Syötä sama PIN-koodi uudelleen")).to_be_visible()

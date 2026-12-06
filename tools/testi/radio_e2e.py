@@ -4,7 +4,7 @@
 Ajetaan puhtaaseen tietokantaan Radiopaja-kirjaston kanssa (aja_testit.sh, TESTI_RADIO=1). Käy läpi:
   K1. Haku: hakusana "Esittäjä - Kappale" täyttää lomakkeen, Toivo lähettää, Omat kappaletoiveet näyttää vaiheen
   K2. Lapsiprofiili: ei lomaketta
-  K3. Ylläpito → Tehtävät → Kappaletoiveet: luvatta-määrä, Salli nettihaku, Hylkää syyllä
+  K3. Ylläpito → Tehtävät → Kappaletoiveet: odottavien määrä, ei nettihakua (Deplex), Hylkää syyllä
   K4. Kirjastoon tulo: etusivun ilmoitus ja Kuuntele-linkki albumiin
 Kuvakaappaukset hakemistoon, joka annetaan ensimmäisenä argumenttina.
 """
@@ -61,7 +61,7 @@ def main():
         page.on("console", lambda m: m.type == "error" and errors.append(m.text))
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(BASE + "/")
-        page.get_by_role("button", name="Kirjaudu sisään").click()
+        page.goto(BASE + "/auth/login")  # Deplex J3: suoraan OIDC-kirjautumiseen
         expect(page.get_by_text("Aseta pääprofiilin PIN-koodi")).to_be_visible(timeout=10000)
         enter_pin(page, "2468")
         expect(page.get_by_text("Syötä sama PIN-koodi uudelleen")).to_be_visible()
@@ -123,19 +123,18 @@ def main():
         sec = page.locator("section[data-songs-admin]")
         expect(sec).to_be_visible(timeout=10000)
         expect(sec.locator("li[data-song-row]")).to_have_count(2, timeout=10000)
-        check("odottaa lupaa: 2 otsikossa", sec.locator("[data-songs-waiting]").inner_text() == "2", sec.locator("[data-songs-waiting]").inner_text())
+        check("odottaa radiosta: 2 otsikossa", sec.locator("[data-songs-waiting]").inner_text() == "2", sec.locator("[data-songs-waiting]").inner_text())
         row = sec.locator("li[data-song-row]").filter(has_text="Don't Stop")
-        check("kortissa kappale, toivoja ja vain radio", "Liisa (Aino Testi)" in row.inner_text() and "vain radio" in row.inner_text(), row.inner_text())
+        check("kortissa kappale ja toivoja, ei lupatietoa", "Liisa (Aino Testi)" in row.inner_text() and "vain radio" not in row.inner_text()
+              and "nettihaku" not in row.inner_text(), row.inner_text())
+        # Deplex: ei nettihakua, joten Salli nettihaku -painiketta eikä Odottaa lupaa -suodatinta ole.
+        check("ei nettihaun lupapainiketta", sec.locator("[data-song-allow]").count() == 0)
         shot(page, "v180-kappaletoiveet-yllapito")
-        row.locator("[data-song-allow]").click()
-        expect(sec.locator("li[data-song-row]")).to_have_count(1, timeout=10000)
-        allowed = next(w for w in ctl(9970, "GET", "/_test/state")["wishes"] if w["title"] == "Don't Stop")
-        check("Radiopajassa nettihaun lupa", allowed["allow_download"] == 1, allowed)
-        row = sec.locator("li[data-song-row]").first
+        row = sec.locator("li[data-song-row]").filter(has_text="Your Song")
         row.locator("[data-song-decline]").click()
         row.get_by_role("button", name="Löytyy jo musiikkikirjastosta").click()
         row.locator("[data-song-decline-confirm]").click()
-        expect(sec.locator("li[data-song-row]")).to_have_count(0, timeout=10000)
+        expect(sec.locator("li[data-song-row]")).to_have_count(1, timeout=10000)
         check("hylätty poistettu Radiopajasta", all(w["title"] != "Your Song" for w in ctl(9970, "GET", "/_test/state")["wishes"]))
 
         print("K4. Kirjastoon tulo")
@@ -143,6 +142,7 @@ def main():
             "Name": "Don't Stop", "Type": "Audio", "MediaType": "Audio", "Library": "Radiopaja", "Artists": ["Foster the People"],
             "AlbumArtist": "Foster the People", "Album": "Torches", "AlbumId": gid("rp-e2e-album"), "Container": "m4a", "Media": "aac",
             "RunTimeTicks": 1750000000}})
+        allowed = next(w for w in ctl(9970, "GET", "/_test/state")["wishes"] if w["title"] == "Don't Stop")
         ctl(9970, "POST", "/_test/aseta", {"id": allowed["id"], "state": "done"})
         page.request.post(BASE + "/api/session/profile", headers=hdr, data={"profileId": adult["id"]})
         card = page.locator("[data-wish-notice=kirjastossa]")

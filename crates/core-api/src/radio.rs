@@ -513,7 +513,9 @@ pub async fn run(state: AppState) {
         return;
     }
     crate::radio_osio::seed(&state).await;
-    varmista_kirjasto(&state).await;
+    // Deplex 0.14: kirjaston luonti omana tehtävänään, ettei Jellyfinin odotus viivästytä toiveiden tilaa.
+    let st = state.clone();
+    tokio::spawn(async move { varmista_kirjasto(&st).await });
     let every = if state.cfg.dev_mode {
         std::env::var("DEPLEX_RADIO_SYNC_S").ok().and_then(|v| v.parse().ok()).map(Duration::from_secs).unwrap_or(SYNC_EVERY)
     } else {
