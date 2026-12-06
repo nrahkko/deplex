@@ -5,6 +5,28 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-06
+
+### Added
+
+- **New for you.** A home row with new films, series and episodes from the profile's own libraries, and optional
+  notifications on Android phones (*Settings → Notifications*): choose films, series, episodes (series you follow or
+  all), albums and games, and quiet hours. The phone checks for new arrivals itself every few hours; nothing goes
+  through Google or other outside services.
+- **Your own ratings**: *Not for me*, *I liked it*, *I loved it* on the title page, on the TV and in the phone app.
+  Ratings are visible only to the profile itself.
+- **Recommendations on your own server**: *For you*, *Because you liked …* and *Because you watched …* rows, computed
+  in the background from the profile's ratings and watching.
+- **Privacy settings per profile** (*Settings → Recommendations and privacy*): what is collected and who can see it,
+  turning viewing data collection off (no recommendations then), and deleting viewing data, with the choice to also
+  delete ratings and playback positions. A main profile manages its children's settings.
+- Cast and crew lists on the title page are short, with *Show all*.
+
+### Changed
+
+- Database migrations 0033 (new arrivals and phone notifications) and 0034 (ratings, recommendations, privacy).
+- Android TV app and phone app: ratings, and on the phone notifications of new arrivals.
+
 ## [0.11.0] — 2026-12-06
 
 ### Added
