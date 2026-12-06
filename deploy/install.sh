@@ -280,6 +280,8 @@ backup_db() {
       && docker compose cp deplex-db:/tmp/deplex-backup.dump "$f" >/dev/null \
       && docker compose exec -T deplex-db rm -f /tmp/deplex-backup.dump) && [ -s "$f" ]; then
     chmod 600 "$f"
+    # The names are the installer's own (no spaces); ls -t is the portable way to sort by age (macOS has no find -printf).
+    # shellcheck disable=SC2012
     ls -1t "$b"/deplex-db-*.dump 2>/dev/null | tail -n +6 | while IFS= read -r x; do rm -f "$x"; done
   else
     rm -f "$f"
