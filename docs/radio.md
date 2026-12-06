@@ -6,7 +6,7 @@ page to the menu with three parts, and you choose each of them separately:
 - **Live radio**: your internet radio channels with a guide: what is playing now and what played recently (7 days).
   At most 4 listeners at the same time.
 - **Podcasts**: RSS subscriptions. Radiopaja keeps the 10 newest episodes of each and checks for new ones every
-  3 hours. Each profile's listening position is remembered.
+  3 hours. Each profile's listening position is remembered. Podcasts start with one example feed (see below).
 - **Song recorder** (off unless you choose it): a profile wishes a song; when it plays on one of your channels,
   Radiopaja records it into the music library *Radiopaja*. A wish that does not play within two weeks ends.
 
@@ -51,9 +51,25 @@ By hand (Compose or Portainer): add `deploy/compose.radio.yaml` to the stack and
 | `DEPLEX_RADIO_RECORDING` | Song recorder: `1` = record wished songs, `0` = off (default). |
 | `DEPLEX_RADIO_LIVE` | Live radio (listening and the guide): `1` = on (default), `0` = off. Channels stay for the song recorder. |
 | `DEPLEX_RADIO_PODCASTS` | Podcasts: `1` = on (default), `0` = off (feeds are not fetched). |
+| `DEPLEX_RADIO_EXAMPLE_PODCASTS` | Example podcasts, comma-separated feed addresses, each added once. Default: the European Parliament's research service (EPRS) policy podcasts. Empty (`DEPLEX_RADIO_EXAMPLE_PODCASTS=`) adds none. |
 | `DEPLEX_RADIO_SHAZAM` | `1` = recognise songs with Shazam on channels that do not send the song title themselves. Default `0`: only the channel's own *now playing* information is used. |
 | `DEPLEX_RADIO_PATH` | Host folder for the recorded songs (default: Docker volume `deplex-radio-library`). Must be writable by user 10006. |
 | `DEPLEX_RADIO_LIBRARY` | Name of the music library (default *Radiopaja*). |
+
+### The example podcast
+
+Podcasts start with one example: the European Parliament's research service (EPRS) policy podcasts, short
+English briefings on EU policy (`https://www.europarl.europa.eu/rss/podcast/eprs-policy-podcast/or.xml`). The
+episodes are © European Union and their reuse is allowed with the source named
+([European Parliament legal notice](https://www.europarl.europa.eu/legal-notice/en/)). The feed is an archive:
+its newest episode is from December 2024.
+
+- **Remove it:** Radiopaja → *Podcasts* → the podcast → *Remove* (administrators). It is not added again.
+- **None at all:** set `DEPLEX_RADIO_EXAMPLE_PODCASTS=` (empty) in `.env` before you turn podcasts on.
+- **Your own examples:** put other feed addresses there, comma-separated. A new address is added once; one you
+  removed stays removed.
+
+Radiopaja comes with no radio channels: add the stations you listen to under *Live radio*.
 
 On its first start the core creates the music library *Radiopaja* in Jellyfin (folder `/radiopaja`). It is not
 restricted, so adults see it under Music too; kids' profiles see it only if you add it to their library list.

@@ -47,6 +47,28 @@ def seed_channels() -> None:
     db.log("info", f"Lisätty {len(SEED)} aloituskanavaa")
 
 
+def seed_podcasts() -> None:
+    """0.6: esimerkkipodcastit ympäristöstä (RADIOPAJA_SEED_PODCASTS, osoitteet pilkulla tai välilyönnillä erotettuna).
+
+    Kukin osoite lisätään vain kerran. Ylläpitäjä voi poistaa sen, eikä sitä silloin lisätä takaisin; tyhjä arvo ei
+    lisää mitään. Syöte haetaan taustalla (podcastien ajastin), joten käynnistys ei odota verkkoa.
+    """
+    if not config.get("podcast"):
+        return
+    raw = os.environ.get("RADIOPAJA_SEED_PODCASTS", "")
+    for url in raw.replace(",", " ").split():
+        if not url.startswith(("http://", "https://")) or len(url) > 2000:
+            db.log("warn", f"Esimerkkipodcast ohitettu (ei http/https-osoite): {url[:80]}")
+            continue
+        if db.one("SELECT 1 x FROM siemenet WHERE url = ?", (url,)):
+            continue
+        db.execute("INSERT INTO siemenet (url, added_at) VALUES (?,?)", (url, time.time()))
+        if db.one("SELECT 1 x FROM podcasts WHERE url = ?", (url,)):
+            continue
+        db.execute("INSERT INTO podcasts (url, added_at) VALUES (?,?)", (url, time.time()))
+        db.log("info", f"Esimerkkipodcast lisätty: {url}")
+
+
 def cleanup_tmp(max_age_hours: float = 2.0) -> None:
     """Poista tmp-kansiosta vanhat näytteet (kaatunut ajo voi jättää niitä)."""
     cutoff = time.time() - max_age_hours * 3600
@@ -75,6 +97,7 @@ def _kappale_vaihtui(tap, meta: dict, source: str = "") -> None:
 def startup() -> None:
     db.init_db()
     seed_channels()
+    seed_podcasts()
     cleanup_tmp()
     if watcher and config.get("watcher"):
         watcher.start()

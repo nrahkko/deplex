@@ -125,6 +125,11 @@ CREATE TABLE IF NOT EXISTS episodes (
     UNIQUE (podcast_id, guid)
 );
 CREATE INDEX IF NOT EXISTS episodes_podcast ON episodes (podcast_id, published DESC);
+-- 0.6: kerran lisätyt esimerkkipodcastit; poistettua ei lisätä uudelleen
+CREATE TABLE IF NOT EXISTS siemenet (
+    url TEXT PRIMARY KEY,
+    added_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts REAL NOT NULL,

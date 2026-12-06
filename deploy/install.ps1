@@ -25,7 +25,9 @@ seen as /media2 … /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, 
 another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
 -TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure),
 -Radio on|off (Radiopaja: song recorder, live radio and podcasts, each chosen separately; asked on a first install),
--RadioRecording, -RadioLive, -RadioPodcasts on|off (with Radiopaja: the song recorder, default off; live radio and podcasts, default on).
+-RadioRecording, -RadioLive, -RadioPodcasts on|off (with Radiopaja: the song recorder, default off; live radio and podcasts, default on),
+-AddOverlay NAME[,NAME…], -RemoveOverlay NAME[,NAME…] (turn an optional part on or off later: nvidia, intel, livetv,
+livetv-fi, livetv-teksti, adbreaks, arr, sonarr). Overlays already in COMPOSE_FILE are kept on updates and refreshed.
 #>
 param(
   [string]$Dir = $(if ($env:DEPLEX_DIR) { $env:DEPLEX_DIR } else { Join-Path $HOME 'deplex' }),
@@ -49,7 +51,9 @@ param(
   [string]$Radio = '',
   [string]$RadioRecording = '',
   [string]$RadioLive = '',
-  [string]$RadioPodcasts = ''
+  [string]$RadioPodcasts = '',
+  [string[]]$AddOverlay = @(),
+  [string[]]$RemoveOverlay = @()
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -155,18 +159,15 @@ function Write-Proxy($file) {
   }
   switch ($script:Proxy) {
     'edge' {
-      Set-EnvLine $file 'COMPOSE_FILE' "compose.yaml${Sep}compose.edge.yaml"
       if (-not (Get-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY' (Random-Key) }
       if (-not (Get-EnvLine $file 'DEPLEX_EDGE_READ_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_READ_KEY' (Random-Key) }
       Set-EnvLine $file 'DEPLEX_EDGE_EMAIL' $script:Email
     }
     'traefik' {
-      Set-EnvLine $file 'COMPOSE_FILE' "compose.yaml${Sep}compose.traefik.yaml"
       Set-EnvLine $file 'DEPLEX_TRAEFIK_NETWORK' $script:TraefikNetwork
       Set-EnvLine $file 'DEPLEX_TRAEFIK_RESOLVER' $script:TraefikResolver
       Set-EnvLine $file 'DEPLEX_TRAEFIK_ENTRYPOINT' $script:TraefikEntrypoint
     }
-    default { Set-EnvLine $file 'COMPOSE_FILE' 'compose.yaml' }
   }
 }
 function Choose-Access {
@@ -205,6 +206,17 @@ if ($Radio -and $Radio -notin 'on', 'off') { Fail '-Radio is on or off' }
 if ($RadioRecording -and $RadioRecording -notin 'on', 'off') { Fail '-RadioRecording is on or off' }
 if ($RadioLive -and $RadioLive -notin 'on', 'off') { Fail '-RadioLive is on or off' }
 if ($RadioPodcasts -and $RadioPodcasts -notin 'on', 'off') { Fail '-RadioPodcasts is on or off' }
+# 0.16.0: optional overlays that can be added later (the reverse proxy and Radiopaja have their own parameters).
+$Overlays = 'nvidia', 'intel', 'livetv', 'livetv-fi', 'livetv-teksti', 'adbreaks', 'arr', 'sonarr'
+function Overlay-Of($n, $param) {
+  $n = ($n -replace '^compose\.', '') -replace '\.yaml$', ''
+  if ($n -notin $Overlays) { Fail "$param is one of: $($Overlays -join ' ')" }
+  "compose.$n.yaml"
+}
+$OvAdd = @($AddOverlay | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { Overlay-Of $_ '-AddOverlay' })
+$OvDel = @($RemoveOverlay | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { Overlay-Of $_ '-RemoveOverlay' })
+# Sonarr's missing episodes go through the arr bridge.
+if ($OvAdd -contains 'compose.sonarr.yaml' -and $OvAdd -notcontains 'compose.arr.yaml') { $OvAdd = @('compose.arr.yaml') + $OvAdd }
 foreach ($v in $TraefikNetwork, $TraefikResolver, $TraefikEntrypoint) { if ($v -and $v -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'Traefik names are letters, digits, . _ -' } }
 
 Write-Host 'Deplex installer'
@@ -296,7 +308,6 @@ try {
       # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
       if ($Access -ne 'domain' -and (Get-EnvLine $EnvFile 'DEPLEX_PROXY')) {
         Set-EnvLine $EnvFile 'DEPLEX_PROXY' ''
-        Set-EnvLine $EnvFile 'COMPOSE_FILE' 'compose.yaml'
       }
       Write-Host "Access level: $Access (listening on $Bind)"
     }
@@ -400,7 +411,7 @@ try {
     if ($unset -or ($RadioRecording -eq 'on' -and (Get-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING') -ne '1')) { & $radioNotice }
     & $radioPart 'DEPLEX_RADIO_RECORDING' $RadioRecording '  [ ] Song recorder: record wished songs from the radio channels?' 'no' '-RadioRecording'
     & $radioPart 'DEPLEX_RADIO_LIVE' $RadioLive '  [ ] Live radio: listen to the channels with a guide?' 'yes' '-RadioLive'
-    & $radioPart 'DEPLEX_RADIO_PODCASTS' $RadioPodcasts '  [ ] Podcasts: RSS subscriptions?' 'yes' '-RadioPodcasts'
+    & $radioPart 'DEPLEX_RADIO_PODCASTS' $RadioPodcasts '  [ ] Podcasts: RSS subscriptions (one example feed to start; remove it any time)?' 'yes' '-RadioPodcasts'
     $parts = @()
     if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO_RECORDING') -eq '1') { $parts += 'song recorder' }
     if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO_LIVE') -eq '1') { $parts += 'live radio' }
@@ -412,21 +423,44 @@ try {
       Write-Host ("Radiopaja: on — " + ($parts -join ', ') + ' (change: -RadioRecording, -RadioLive, -RadioPodcasts on|off)')
     }
   }
-  # The overlays in use from .env: the reverse proxy's and Radiopaja's.
+  # The overlays in use: the reverse proxy's and Radiopaja's from .env, and since 0.16.0 every other overlay already in
+  # COMPOSE_FILE (GPU, live TV, Sonarr …), with -AddOverlay / -RemoveOverlay applied.
+  $OvOld = Get-EnvLine $EnvFile 'COMPOSE_FILE'
   $files = @('compose.yaml')
   switch (Get-EnvLine $EnvFile 'DEPLEX_PROXY') { 'edge' { $files += 'compose.edge.yaml' } 'traefik' { $files += 'compose.traefik.yaml' } }
   if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') { $files += 'compose.radio.yaml' }
+  $old = @("$OvOld" -split '[;:]' | Where-Object { $_ })
+  foreach ($x in @($old + $OvAdd)) {
+    if ($x -in 'compose.yaml', 'compose.edge.yaml', 'compose.traefik.yaml', 'compose.radio.yaml') { continue }
+    if ($OvDel -contains $x -or $files -contains $x) { continue }
+    $files += $x
+  }
   Set-EnvLine $EnvFile 'COMPOSE_FILE' ($files -join $Sep)
+  $extra = @($files | ForEach-Object { if ($_ -match '^compose\.(.+)\.yaml$') { $Matches[1] } } | Where-Object { $_ -notin 'edge', 'traefik', 'radio' })
+  if ($extra.Count -or $OvAdd.Count -or $OvDel.Count) {
+    $shown = if ($extra.Count) { $extra -join ' ' } else { 'none' }
+    Write-Host "Optional parts: $shown (change: -AddOverlay / -RemoveOverlay NAME)"
+  }
   $target = Join-Path $Dir 'compose.yaml'
   if ((Test-Path -LiteralPath $target) -and ((Sha256 $target) -ne (Sha256 $NewCompose))) {
     Copy-Item -LiteralPath $target -Destination (Join-Path $Dir 'compose.yaml.previous') -Force
   }
   Copy-Item -LiteralPath $NewCompose -Destination $target -Force
-  # 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
-  $overlays = @(switch ($Proxy) { 'edge' { 'compose.edge.yaml' } 'traefik' { 'compose.traefik.yaml' } })
-  if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') { $overlays += 'compose.radio.yaml' }
+  # 0.8.0: the overlays, from the same release and checked the same way. 0.16.0: every overlay in COMPOSE_FILE is
+  # refreshed, so it always matches compose.yaml; a file of your own (not in the release) is kept as it is.
+  $overlays = @($files | Where-Object { $_ -ne 'compose.yaml' })
   foreach ($overlay in $overlays) {
     $new = Join-Path $Tmp $overlay
+    $inRelease = if ($Compose) {
+      Test-Path -LiteralPath (Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Compose).Path) $overlay)
+    } else {
+      [bool](Get-Content -LiteralPath $sums | Where-Object { $_ -match ('^\s*[0-9a-fA-F]{64}\s+\*?' + [regex]::Escape($overlay) + '\s*$') })
+    }
+    if (-not $inRelease) {
+      if (-not (Test-Path -LiteralPath (Join-Path $Dir $overlay))) { Fail "COMPOSE_FILE in $EnvFile lists $overlay, but there is no such file in $Dir or in release $Version" }
+      Write-Host "Kept your own $overlay (not part of the release)"
+      continue
+    }
     if ($Compose) {
       $src = Join-Path (Split-Path -Parent (Resolve-Path -LiteralPath $Compose).Path) $overlay
       if (-not (Test-Path -LiteralPath $src)) { Fail "no such file: $src" }
@@ -446,6 +480,14 @@ try {
 # 4. Start
 Push-Location $Dir
 try {
+  # An added or removed overlay is checked before anything restarts: if it needs settings first, nothing changes.
+  if ($OvAdd.Count -or $OvDel.Count) {
+    docker compose config -q
+    if ($LASTEXITCODE -ne 0) {
+      Set-EnvLine $EnvFile 'COMPOSE_FILE' $OvOld
+      Fail 'the optional parts above need settings first (see the error from Docker Compose and docs/install.md: Optional parts); COMPOSE_FILE is unchanged'
+    }
+  }
   if (-not $NoPull) {
     Write-Host 'Downloading images (about 1 GB the first time)...'
     docker compose pull

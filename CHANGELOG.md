@@ -5,6 +5,29 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-06
+
+### Added
+
+- **Turning parts on later** with the installer: `--add-overlay NAME` and `--remove-overlay NAME` (Windows:
+  `-AddOverlay`, `-RemoveOverlay`) for GPU transcoding (`nvidia`, `intel`), live TV (`livetv`, `livetv-fi`,
+  `livetv-teksti`, `adbreaks`) and Sonarr and Radarr (`arr`, `sonarr`; `sonarr` brings `arr`). An added or
+  removed overlay is checked with `docker compose config` before anything restarts; if it needs settings first,
+  nothing changes. The table in docs/install.md lists every part and how to turn it on later.
+- **An example podcast** in Radiopaja: the European Parliament's research service (EPRS) policy podcasts
+  (© European Union, reuse allowed with the source named). It is added once; an administrator can remove it on
+  the Podcasts tab and it is not added again. `DEPLEX_RADIO_EXAMPLE_PODCASTS=` (empty) adds none, other feed
+  addresses add those instead. Radiopaja still comes with no radio channels.
+- Radiopaja 0.6 in `deplex-radio` (`RADIOPAJA_SEED_PODCASTS`).
+
+### Fixed
+
+- The installer no longer drops overlays from `COMPOSE_FILE`. Since 0.14.0 every run rewrote it with only the
+  reverse proxy's and Radiopaja's files, so an overlay added by hand (e.g. `compose.nvidia.yaml` or live TV) was
+  lost on the next update. Overlays in `COMPOSE_FILE` are now kept and their files refreshed from the release, so
+  they match the new `compose.yaml`; a file of your own is kept as it is. If an update already dropped yours,
+  add it back with `--add-overlay`.
+
 ## [0.15.0] — 2026-12-06
 
 ### Changed

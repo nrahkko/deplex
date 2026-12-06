@@ -190,6 +190,7 @@ Jellyfin transcodes on the CPU by default. For a GPU, add one overlay:
 
 - **Portainer:** in the stack's repository settings, **Additional paths → Add file** → `deploy/compose.nvidia.yaml`.
 - **Compose:** `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml` in `.env`, then `docker compose up -d`.
+- **Installer:** run it again with `--add-overlay nvidia` (Windows: `-AddOverlay nvidia`); see *Turning parts on later*.
 
 The overlay also tells Deplex which acceleration to configure in Jellyfin.
 
@@ -199,10 +200,33 @@ The overlay also tells Deplex which acceleration to configure in Jellyfin.
 |---|---|---|
 | `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away) |
 | `deploy/compose.sonarr.yaml` | Missing episodes on series pages and requesting them from Sonarr (with `compose.arr.yaml`) | [configuration.md → Missing episodes](configuration.md#missing-episodes-sonarr) |
-| `deploy/compose.radio.yaml` | Radiopaja: live radio with a guide, podcasts and (optionally) songs recorded from the radio | [radio.md](radio.md) |
+| `deploy/compose.radio.yaml` | Radiopaja: live radio with a guide, podcasts and (optionally) the song recorder | [radio.md](radio.md) |
 | `deploy/compose.adbreaks.yaml` | `deplex-adbreaks`: commercial breaks in live TV recordings, with *Skip ad* in the players | [live-tv.md → Commercial breaks](live-tv.md#commercial-breaks-composeadbreaksyaml) |
 | `deploy/compose.livetv-teksti.yaml` | `deplex-teksti`: subtitles (and an audio fix) for antenna channels from a network tuner | [live-tv.md → Subtitles](live-tv.md#subtitles-for-antenna-channels-composelivetv-tekstiyaml) |
 | `deploy/compose.livetv.yaml`, `deploy/compose.livetv-fi.yaml` | guide containers | [live-tv.md](live-tv.md) |
+
+### Turning parts on later
+
+Everything you skipped on the first install can be turned on later by running the installer again with an
+option. Your settings, database and media stay as they are.
+
+| To turn on | macOS and Linux (`install.sh`) | Windows (`install.ps1`) |
+|---|---|---|
+| Away from home: VPN or your own address | `--access vpn` / `--access domain --proxy edge --domain NAME` | `-Access vpn` / `-Access domain -Proxy edge -Domain NAME` |
+| Another media folder or disk | `--media-extra PATH` | `-MediaExtra PATH` |
+| Radiopaja | `--radio on` (reminder, then the three parts) | `-Radio on` |
+| One Radiopaja part | `--radio-recording on`, `--radio-live on`, `--radio-podcasts on` | `-RadioRecording on`, `-RadioLive on`, `-RadioPodcasts on` |
+| GPU, live TV, Sonarr and Radarr | `--add-overlay nvidia` (also `intel`, `livetv`, `livetv-fi`, `livetv-teksti`, `adbreaks`, `arr`, `sonarr`; comma-separated for several) | `-AddOverlay nvidia` |
+| Turn one off | `--remove-overlay NAME`, `--radio off`, `--radio-live off` … | `-RemoveOverlay NAME`, `-Radio off` … |
+
+Download the installer and run it, e.g. `curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh -s -- --add-overlay nvidia`.
+
+- `--add-overlay sonarr` brings `arr` with it. Some parts need settings first (the tuner address for
+  `livetv-teksti`, Sonarr's key file for `sonarr`): see the guide in the table above. If Docker Compose finds a
+  missing setting, the installer stops before anything restarts and `COMPOSE_FILE` stays as it was.
+- Overlays already in `COMPOSE_FILE`, also ones you added by hand, are kept on every update and refreshed from
+  the release, so they always match `compose.yaml`. A file of your own that is not part of the release is kept as
+  it is.
 
 Plugins (cards and API keys for your other services) and single sign-on need no overlay, only stack variables;
 RomM games rows are connected in the setup wizard or in Administration → Status: [configuration.md](configuration.md).

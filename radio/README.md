@@ -44,6 +44,7 @@ Ilman niitä käytetään hakemiston `data/` oletuksia.
 | `RADIOPAJA_LIVE=0` | 0.5: live-radion kuuntelu ja opas pois (403); kanavat jäävät nauhoitusta varten |
 | `RADIOPAJA_PODCAST=0` | 0.5: podcastit pois (403), syötteitä ei haeta |
 | `RADIOPAJA_SEED=0` | 0.4: ei aloituskanavia tyhjään kantaan (käyttäjä lisää kanavat itse) |
+| `RADIOPAJA_SEED_PODCASTS=URL[,URL…]` | 0.6: esimerkkipodcastit; kukin lisätään kerran, ylläpitäjän poistamaa ei palauteta (oletus tyhjä) |
 | `RADIOPAJA_SHAZAM=0` | 0.4: tunnistus pois; vain kanavan oma kappaletieto (ICY), seuranta ei ota näytteitä, skannaus ja tutka 409 |
 
 Avain luetaan tiedostosta eikä ympäristömuuttujasta, jotta se ei näy prosessilistassa eikä

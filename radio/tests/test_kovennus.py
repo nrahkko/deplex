@@ -181,7 +181,7 @@ def test_nettihaku_heti_vaatii_luvan(client, channel):
 
 def test_tila_kertoo_latausten_kiintion_ja_kuuntelun(client):
     tila = client.get("/api/status").json()
-    assert tila["version"] == "0.5"
+    assert tila["version"] == "0.6"
     assert tila["downloads"]["limit"] == 5 and tila["downloads"]["used"] == 0
     assert tila["listening"] is False and tila["engine"] is False
     # ilman nettihaun lisäosaa hakuja ei ole yhtään: toiveet odottavat radiota

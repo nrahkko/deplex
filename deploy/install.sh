@@ -40,6 +40,10 @@
 #                      first install, after a reminder about recording broadcasts)
 #   --radio-recording on|off, --radio-live on|off, --radio-podcasts on|off
 #                      with Radiopaja: the song recorder (default off), live radio and podcasts (default on)
+#   --add-overlay NAME[,NAME…], --remove-overlay NAME[,NAME…]
+#                      turn an optional part on or off later: nvidia, intel (hardware
+#                      transcoding), livetv, livetv-fi, livetv-teksti, adbreaks (live TV), arr, sonarr (Sonarr and
+#                      Radarr). Overlays already in COMPOSE_FILE are kept on updates and refreshed from the release.
 set -eu
 
 REPO="${DEPLEX_REPO:-nrahkko/deplex}"
@@ -47,6 +51,7 @@ RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
 PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
+OV_ADD=""; OV_DEL=""
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -76,7 +81,9 @@ while [ $# -gt 0 ]; do
     --radio-recording) RADIO_REC=$2; shift 2 ;;
     --radio-live) RADIO_LIVE=$2; shift 2 ;;
     --radio-podcasts) RADIO_POD=$2; shift 2 ;;
-    -h|--help) sed -n '2,42p' "$0" 2>/dev/null || true; exit 0 ;;
+    --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
+    --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
+    -h|--help) sed -n '2,46p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -110,6 +117,13 @@ case "$RADIO" in ""|on|off) ;; *) die "--radio is on or off" ;; esac
 case "$RADIO_REC" in ""|on|off) ;; *) die "--radio-recording is on or off" ;; esac
 case "$RADIO_LIVE" in ""|on|off) ;; *) die "--radio-live is on or off" ;; esac
 case "$RADIO_POD" in ""|on|off) ;; *) die "--radio-podcasts is on or off" ;; esac
+# 0.16.0: optional overlays that can be added later (the reverse proxy and Radiopaja have their own options).
+OVERLAYS="nvidia intel livetv livetv-fi livetv-teksti adbreaks arr sonarr"
+overlay_of() { n=${1#compose.}; n=${n%.yaml}; case " $OVERLAYS " in *" $n "*) printf 'compose.%s.yaml' "$n" ;; *) return 1 ;; esac; }
+a=""; for x in $(printf '%s' "$OV_ADD" | tr ',' ' '); do y=$(overlay_of "$x") || die "--add-overlay is one of: $OVERLAYS"; a="$a $y"; done; OV_ADD=$a
+a=""; for x in $(printf '%s' "$OV_DEL" | tr ',' ' '); do y=$(overlay_of "$x") || die "--remove-overlay is one of: $OVERLAYS"; a="$a $y"; done; OV_DEL=$a
+# Sonarr's missing episodes go through the arr bridge.
+case " $OV_ADD " in *" compose.sonarr.yaml "*) case " $OV_ADD " in *" compose.arr.yaml "*) ;; *) OV_ADD=" compose.arr.yaml$OV_ADD" ;; esac ;; esac
 EMAIL_SET=0; [ -z "$EMAIL" ] || EMAIL_SET=1; [ "$EMAIL" != - ] || EMAIL=""
 for v in "$TNET" "$TRES" "$TEP"; do case "$v" in *[!a-zA-Z0-9_.-]*) die "Traefik names are letters, digits, . _ -" ;; esac; done
 
@@ -233,29 +247,34 @@ write_proxy() {
   fi
   case "$PROXY" in
     edge)
-      set_env COMPOSE_FILE "compose.yaml:compose.edge.yaml"
       grep -q '^DEPLEX_EDGE_BOUNCER_KEY=.' "$ENV" || set_env DEPLEX_EDGE_BOUNCER_KEY "$(random_key)"
       grep -q '^DEPLEX_EDGE_READ_KEY=.' "$ENV" || set_env DEPLEX_EDGE_READ_KEY "$(random_key)"
       set_env DEPLEX_EDGE_EMAIL "$EMAIL" ;;
     traefik)
-      set_env COMPOSE_FILE "compose.yaml:compose.traefik.yaml"
       set_env DEPLEX_TRAEFIK_NETWORK "$TNET"
       set_env DEPLEX_TRAEFIK_RESOLVER "$TRES"
       set_env DEPLEX_TRAEFIK_ENTRYPOINT "$TEP" ;;
-    other)
-      set_env COMPOSE_FILE "compose.yaml" ;;
   esac
 }
 
-# 0.15.0: the overlays in use from .env: the reverse proxy's and Radiopaja's.
+# The overlays in use: the reverse proxy's and Radiopaja's from .env (0.15.0), and since 0.16.0 every other overlay
+# already in COMPOSE_FILE (GPU, live TV, Sonarr …), with --add-overlay / --remove-overlay applied.
 compose_files() {
+  OV_OLD=$(sed -n 's/^COMPOSE_FILE=//p' "$ENV")
   f="compose.yaml"
   case "$(sed -n 's/^DEPLEX_PROXY=//p' "$ENV")" in
     edge) f="$f:compose.edge.yaml" ;;
     traefik) f="$f:compose.traefik.yaml" ;;
   esac
   [ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" != 1 ] || f="$f:compose.radio.yaml"
+  for x in $(printf '%s' "$OV_OLD" | tr ':' ' ') $OV_ADD; do
+    case "$x" in compose.yaml|compose.edge.yaml|compose.traefik.yaml|compose.radio.yaml) continue ;; esac
+    case " $OV_DEL " in *" $x "*) continue ;; esac
+    case ":$f:" in *":$x:"*) ;; *) f="$f:$x" ;; esac
+  done
   set_env COMPOSE_FILE "$f"
+  extra=$(printf '%s' "$f" | tr ':' '\n' | sed -n 's/^compose\.\(.*\)\.yaml$/\1/p' | grep -Ev '^(edge|traefik|radio)$' | tr '\n' ' ' | sed 's/ *$//')
+  [ -z "$extra$OV_ADD$OV_DEL" ] || say "Optional parts: ${extra:-none} (change: --add-overlay / --remove-overlay NAME)"
 }
 
 # 0.15.0: Radiopaja. Recording a broadcast may be restricted where you live: the notice is shown before the question.
@@ -298,7 +317,7 @@ choose_radio() {
   fi
   radio_part DEPLEX_RADIO_RECORDING "$RADIO_REC" "  [ ] Song recorder: record wished songs from the radio channels?" "no" "--radio-recording"
   radio_part DEPLEX_RADIO_LIVE "$RADIO_LIVE" "  [ ] Live radio: listen to the channels with a guide?" "yes" "--radio-live"
-  radio_part DEPLEX_RADIO_PODCASTS "$RADIO_POD" "  [ ] Podcasts: RSS subscriptions?" "yes" "--radio-podcasts"
+  radio_part DEPLEX_RADIO_PODCASTS "$RADIO_POD" "  [ ] Podcasts: RSS subscriptions (one example feed to start; remove it any time)?" "yes" "--radio-podcasts"
   parts=""
   radio_on DEPLEX_RADIO_RECORDING && parts="$parts song recorder,"
   radio_on DEPLEX_RADIO_LIVE && parts="$parts live radio,"
@@ -394,7 +413,6 @@ if [ -f "$ENV" ]; then
     # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
     if [ "$ACCESS" != domain ] && grep -q '^DEPLEX_PROXY=.' "$ENV"; then
       set_env DEPLEX_PROXY ""
-      set_env COMPOSE_FILE "compose.yaml"
     fi
     say "Access level: $ACCESS (listening on $BIND)"
   fi
@@ -488,7 +506,10 @@ choose_radio
 compose_files
 [ ! -f "$DIR/compose.yaml" ] || cmp -s "$DIR/compose.yaml" "$TMP/compose.yaml" || cp "$DIR/compose.yaml" "$DIR/compose.yaml.previous"
 cp "$TMP/compose.yaml" "$DIR/compose.yaml"
-# 0.8.0: the reverse proxy's overlay, from the same release and checked the same way.
+# 0.8.0: the overlays, from the same release and checked the same way.
+in_release() {
+  if [ -n "$COMPOSE_SRC" ]; then [ -f "$(dirname "$COMPOSE_SRC")/$1" ]; else awk -v f="$1" '$2 == f {ok=1} END {exit !ok}' "$TMP/SHA256SUMS"; fi
+}
 overlay_file() {
   if [ -n "$COMPOSE_SRC" ]; then
     src="$(dirname "$COMPOSE_SRC")/$1"
@@ -502,11 +523,22 @@ overlay_file() {
   fi
   cp "$TMP/$1" "$DIR/$1"
 }
-case "$PROXY" in
-  edge) overlay_file compose.edge.yaml ;;
-  traefik) overlay_file compose.traefik.yaml ;;
-esac
-[ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" != 1 ] || overlay_file compose.radio.yaml
+# 0.16.0: every overlay in COMPOSE_FILE is refreshed from the release, so it always matches compose.yaml. A file of
+# your own (not in the release) is kept as it is.
+for x in $(sed -n 's/^COMPOSE_FILE=//p' "$ENV" | tr ':' ' '); do
+  [ "$x" != compose.yaml ] || continue
+  if in_release "$x"; then
+    overlay_file "$x"
+  else
+    [ -f "$DIR/$x" ] || die "COMPOSE_FILE in $ENV lists $x, but there is no such file in $DIR or in release $VERSION"
+    say "Kept your own $x (not part of the release)"
+  fi
+done
+# An added or removed overlay is checked before anything restarts: if it needs settings first, nothing changes.
+if [ -n "$OV_ADD$OV_DEL" ] && ! (cd "$DIR" && docker compose config -q); then
+  set_env COMPOSE_FILE "$OV_OLD"
+  die "the optional parts above need settings first (see the error from Docker Compose and docs/install.md → Optional parts); COMPOSE_FILE is unchanged"
+fi
 
 # 4. Start
 cd "$DIR"

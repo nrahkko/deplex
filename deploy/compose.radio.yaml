@@ -7,6 +7,11 @@
 # broadcasters' terms) before you turn it on. You are responsible for how you use your own server.
 # DEPLEX_RADIO_RECORDING (default 0), DEPLEX_RADIO_LIVE and DEPLEX_RADIO_PODCASTS (default 1) turn the parts on or off.
 #
+# Podcasts start with one example feed, added once: the European Parliament's research service (EPRS) policy
+# podcasts, content © European Union, reuse allowed with the source named. Remove it on the Podcasts tab
+# (administrators) and it is not added again; DEPLEX_RADIO_EXAMPLE_PODCASTS= (empty) before the first start adds
+# none, and other feed addresses (comma-separated) add those instead.
+#
 # Only the core talks to Radiopaja, over the internal network deplex-radio and with DEPLEX_RADIO_KEY (at least
 # 16 characters; the installer generates it). Radiopaja itself needs the internet for the streams and podcasts.
 services:
@@ -34,6 +39,8 @@ services:
       # Live radio (listening and the guide) and podcasts.
       RADIOPAJA_LIVE: ${DEPLEX_RADIO_LIVE:-1}
       RADIOPAJA_PODCAST: ${DEPLEX_RADIO_PODCASTS:-1}
+      # Example podcasts, each added once (an empty value adds none). "-" and not ":-": an empty value stays empty.
+      RADIOPAJA_SEED_PODCASTS: ${DEPLEX_RADIO_EXAMPLE_PODCASTS-https://www.europarl.europa.eu/rss/podcast/eprs-policy-podcast/or.xml}
       # Song recognition with Shazam for channels that do not tell the song themselves (0 = off, default).
       RADIOPAJA_SHAZAM: ${DEPLEX_RADIO_SHAZAM:-0}
       # No built-in channel list: add your own channels under Radiopaja → Live radio.
