@@ -433,6 +433,9 @@ def main():
     check("Jellyfinin asetukset säilyttivät tuntemattomat kentät", state["server_config"].get("SomeFutureField") == "säilytä")
     check("kirjastoskannaus ajastettu", state["tasks"][0]["Triggers"][0]["Type"] == "DailyTrigger")
     check("NVENC asetettu", state["encoding"]["HardwareAccelerationType"] == "nvenc")
+    # 0.10.2: muunnoksen jarru pois (lomitettu tallenne jumittui noin 6 minuutin kohdalla), palojen poisto päällä.
+    check("muunnoksen jarru pois", state["encoding"].get("EnableThrottling") is False, state["encoding"].get("EnableThrottling"))
+    check("vanhojen palojen poisto päällä", state["encoding"].get("EnableSegmentDeletion") is True)
 
     print("5c. Suora TV")
     caps = {"webm": True, "vp9": True, "opus": True}

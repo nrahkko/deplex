@@ -66,6 +66,9 @@ S = {
     "fav_log": [],
     # Kuten tuotannon Doctor Strange iPhonella: vain ääni (5.1 → 2.0) ja säiliö muuttuvat.
     "audio_only_items": [],
+    # beta.69 (vikailmoitus 93a14056): kuten Jellyfin 12.4 katsomattomalle Siilo K3J5:lle (mitattu 1.12.2026):
+    # E-AC-3-ääni (ei oletusraita), ja suora toisto ja uudelleenpaketointi luvataan laiteprofiilin äänestä välittämättä.
+    "eac3_items": [],
     "item_refreshes": [],
     "on_refresh": [],
     "excludes": [],
@@ -574,6 +577,11 @@ def media_source(item, token, profile=None, req=None):
     if item.get("AudioOverride"):
         # beta.43.3: testin omat ääniraidat (kuvailutulkkaus, kommenttiraita), indeksit 1…; tekstitykset pois.
         streams = [streams[0]] + [dict(a, Index=i + 1, Type="Audio") for i, a in enumerate(item["AudioOverride"])]
+    if iid in S["eac3_items"]:
+        # beta.69: kuten Siilo K3: HEVC-kuva ja yksi E-AC-3 5.1 -raita ilman oletuslippua; tekstitykset ennallaan.
+        streams = [dict(streams[0], Codec="hevc", Profile="Main 10"),
+                   {"Index": 1, "Type": "Audio", "Codec": "eac3", "Language": "eng", "IsDefault": False, "Channels": 6,
+                    "DisplayTitle": "English - Dolby Digital+ - 5.1"}] + [s for s in streams if s["Type"] == "Subtitle"]
     return {"Id": iid, "Container": item.get("Container"), "RunTimeTicks": item.get("RunTimeTicks"), "ETag": "etag" + iid[:6],
             "Path": media_path(item),
             "MediaStreams": streams + upload_streams(item, token, len(streams)),
@@ -1604,6 +1612,29 @@ class H(BaseHTTPRequestHandler):
                 and ("vp9" in (dp.get("VideoCodec") or "") or item["Container"] != "webm")
                 for dp in prof.get("DirectPlayProfiles", []))
             first_tp = next((t for t in prof.get("TranscodingProfiles", []) if t.get("Type") == "Video"), {})
+            eac3_ok = any("eac3" in (dp.get("AudioCodec") or "").split(",") for dp in prof.get("DirectPlayProfiles", []))
+            if item["Id"] in S["eac3_items"] and not eac3_ok:
+                # Jellyfin 12.4:n virhe: lupaa suoran toiston ja uudelleenpaketoinnin, vaikka profiili ei osaa E-AC-3:a.
+                # Vain kun molemmat on kielletty, tulee muunnos (ääni AAC:ksi, kuva kopioidaan).
+                en_dp, en_ds = (body or {}).get("EnableDirectPlay", True), (body or {}).get("EnableDirectStream", True)
+                if en_dp:
+                    src["SupportsDirectPlay"] = True
+                    src["SupportsDirectStream"] = True
+                    src["TranscodingSubProtocol"] = "http"
+                elif en_ds:
+                    src["SupportsDirectStream"] = True
+                    src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
+                                             f"&VideoCodec=hevc&AudioCodec=eac3&SegmentContainer=mp4&PlaySessionId={ps}&api_key={tok}"
+                                             f"&TranscodeReasons=ContainerNotSupported")
+                    src["TranscodingSubProtocol"] = "hls"
+                    src["TranscodingContainer"] = "mp4"
+                else:
+                    src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
+                                             f"&VideoCodec=h264,hevc&AudioCodec=aac&AudioStreamIndex=1&SegmentContainer=mp4&PlaySessionId={ps}"
+                                             f"&api_key={tok}&TranscodeReasons=AudioCodecNotSupported,DirectPlayError")
+                    src["TranscodingSubProtocol"] = "hls"
+                    src["TranscodingContainer"] = "mp4"
+                return self.send(200, {"MediaSources": [src], "PlaySessionId": ps})
             if direct_ok and item.get("Media") == "webm":
                 src["SupportsDirectPlay"] = True
                 src["SupportsDirectStream"] = True
@@ -1827,6 +1858,13 @@ class H(BaseHTTPRequestHandler):
             elif b["id"] in S["remux_items"]:
                 S["remux_items"].remove(b["id"])
             return self.send(200, {"remux": S["remux_items"]})
+        if path == "/_test/eac3":
+            b = body or {}
+            if b.get("on"):
+                S["eac3_items"].append(b["id"])
+            elif b["id"] in S["eac3_items"]:
+                S["eac3_items"].remove(b["id"])
+            return self.send(200, {"eac3": S["eac3_items"]})
         if path == "/_test/audio-only":
             b = body or {}
             if b.get("on"):

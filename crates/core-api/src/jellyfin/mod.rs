@@ -563,7 +563,11 @@ impl Jellyfin {
         let mut e = self.admin(Method::GET, "/System/Configuration/encoding", &[], None).await?;
         let before = e.clone();
         e["TranscodingTempPath"] = json!("/cache/transcodes");
-        e["EnableThrottling"] = json!(true);
+        // 0.10.2: muunnoksen jarru pois. Lomitetun TV-tallenteen palat ovat 6 s, vaikka soittolista lupaa 3 s, ja
+        // 180 s:n jarru pysäytti ffmpegin pysyvästi noin 6 minuutin kohdalla (muunnettu toisto jumittui). Ydin
+        // kirjoittaa tämän asetuksen jokaisessa käynnistyksessä, joten korjaus tehdään täällä eikä Jellyfinissä.
+        // Jarrun saa takaisin vasta, kun lomitetun lähteen palan pituus täsmää avainkuvaväliin.
+        e["EnableThrottling"] = json!(false);
         e["ThrottleDelaySeconds"] = json!(180);
         e["EnableSegmentDeletion"] = json!(true);
         e["SegmentKeepSeconds"] = json!(720);

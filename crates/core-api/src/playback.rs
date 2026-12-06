@@ -279,6 +279,36 @@ pub struct ProfileOpts {
     pub fmp4: bool,
 }
 
+/// Äänikoodekit, jotka laite toistaa sellaisenaan (laiteprofiilin suora toisto).
+pub fn audio_codecs(c: &Caps) -> Vec<&'static str> {
+    let mut audio = vec!["aac", "mp3"];
+    if c.opus {
+        audio.push("opus");
+    }
+    if c.flac {
+        audio.push("flac");
+    }
+    if c.ac3 {
+        audio.push("ac3");
+    }
+    if c.eac3 {
+        audio.push("eac3");
+    }
+    audio
+}
+
+/// beta.69: soiko raidan koodekki laitteella sellaisenaan (sama lista kuin laiteprofiilissa; WebM:n Vorbis/Opus
+/// kuten sen suoran toiston profiilissa). Tuntematon raita tai koodekki = ei tarkisteta (Jellyfin päättää).
+pub fn aani_tuettu(c: &Caps, streams: &[Value], index: i64) -> bool {
+    let Some(s) = streams.iter().find(|s| s["Type"] == "Audio" && s["Index"].as_i64() == Some(index)) else {
+        return true;
+    };
+    let Some(codec) = s["Codec"].as_str().map(str::to_ascii_lowercase) else {
+        return true;
+    };
+    audio_codecs(c).contains(&codec.as_str()) || (c.webm && matches!(codec.as_str(), "vorbis" | "opus"))
+}
+
 /// Suoran TV:n ja vanhojen kutsujen profiili: ts-palat, ei suoran toiston rajaa.
 pub fn device_profile(c: &Caps, max_bitrate: i64) -> Value {
     device_profile_with(c, &ProfileOpts { max_bitrate, max_static_bitrate: UNLIMITED_STATIC_BITRATE, hevc_hls: false, fmp4: false })
@@ -296,21 +326,8 @@ pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
     if c.vp9 {
         video.push("vp9");
     }
-    let mut audio = vec!["aac", "mp3"];
-    if c.opus {
-        audio.push("opus");
-    }
-    if c.flac {
-        audio.push("flac");
-    }
-    if c.ac3 {
-        audio.push("ac3");
-    }
-    if c.eac3 {
-        audio.push("eac3");
-    }
     let v = video.join(",");
-    let a = audio.join(",");
+    let a = audio_codecs(c).join(",");
     let mut direct = vec![json!({ "Container": "mp4,m4v,mov", "Type": "Video", "VideoCodec": v, "AudioCodec": a })];
     if c.mkv {
         direct.push(json!({ "Container": "mkv", "Type": "Video", "VideoCodec": v, "AudioCodec": a }));
@@ -612,8 +629,25 @@ pub async fn start(
             .is_some_and(|a| a.iter().any(|s| s["Index"].as_i64() == Some(si as i64) && s["DeliveryMethod"] == "Encode"))
     });
     let direct = first["MediaSources"][0]["SupportsDirectPlay"] == true;
+    // beta.69 (vikailmoitus 93a14056, Siilo K3J5 30.11.2026): Jellyfin 12.4 lupaa suoran toiston ja
+    // uudelleenpaketoinnin tiedostolle, jota käyttäjä ei ole vielä katsonut, vaikka soivan raidan koodekki
+    // (E-AC-3) ei ole laiteprofiilissa: kuva näkyi, ääntä ei kuulunut, ja seuraava jakso alkoi aina äänettömänä.
+    // Mitattu 1.12.2026 Jellyfinistä: katsomattomat jaksot SupportsDirectPlay true (myös raita nimettynä), katsotut
+    // AudioCodecNotSupported. Ydin tarkistaa soivan raidan itse; jos laite ei osaa sitä, suora toisto ja
+    // uudelleenpaketointi kielletään, jolloin Jellyfin muuntaa äänen ja kopioi kuvan.
+    let soiva = if is_audio { None } else { b.audio_index.map(i64::from).or(pref_audio).or(file_default) };
+    let aani_ok = soiva.is_none_or(|i| aani_tuettu(&b.caps, streams0, i));
+    let suora_lupa = direct || first["MediaSources"][0]["SupportsDirectStream"] == true;
     let info = if (wants_other_audio || wants_burn) && direct {
         body["EnableDirectPlay"] = json!(false);
+        if !aani_ok {
+            body["EnableDirectStream"] = json!(false);
+        }
+        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
+    } else if !aani_ok && suora_lupa {
+        tracing::info!(kohde = %id, raita = ?soiva, "toisto: Jellyfin lupasi suoran toiston äänelle, jota laite ei osaa; pyydetään muunnos");
+        body["EnableDirectPlay"] = json!(false);
+        body["EnableDirectStream"] = json!(false);
         call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
     } else if pref_audio.is_some() {
         // beta.43.3: muunnoksen osoite rakennettiin ensimmäisessä pyynnössä Jellyfinin oletusraidalla
@@ -794,6 +828,24 @@ mod tests {
         assert_eq!(valitse_raita(&[&p], &k(&["fin", "eng"]), Some(4)), Some(4), "ei kumpaakaan → tiedoston oletus");
         assert_eq!(valitse_raita(&[&p, &e], &[], Some(4)), Some(4), "orig → tiedoston oletus");
         assert!(sama_kieli("ger", "deu") && sama_kieli("eng", "EN") && !sama_kieli("fin", "swe"));
+    }
+
+    #[test]
+    fn aanen_tuki_laitteella() {
+        // beta.69 (vikailmoitus 93a14056): Siilo K3 = HEVC + E-AC-3 5.1; Chrome Windowsilla ei pura E-AC-3:a.
+        let s = vec![
+            json!({ "Index": 0, "Type": "Video", "Codec": "hevc" }),
+            json!({ "Index": 1, "Type": "Audio", "Codec": "eac3" }),
+            json!({ "Index": 2, "Type": "Audio", "Codec": "AAC" }),
+            json!({ "Index": 3, "Type": "Audio", "Codec": "vorbis" }),
+        ];
+        let chrome = Caps { hevc: true, mkv: true, webm: true, opus: true, ..Default::default() };
+        assert!(!aani_tuettu(&chrome, &s, 1), "E-AC-3 ei selaimessa");
+        assert!(aani_tuettu(&chrome, &s, 2), "AAC isoilla kirjaimilla");
+        assert!(aani_tuettu(&chrome, &s, 3), "Vorbis WebM:ssä");
+        assert!(aani_tuettu(&chrome, &s, 9), "tuntematon raita: ei tarkisteta");
+        assert!(aani_tuettu(&Caps { eac3: true, ..Default::default() }, &s, 1), "televisio, joka osaa E-AC-3:n");
+        assert!(!aani_tuettu(&Caps::default(), &s, 3), "Vorbis vain WebM:ää osaavalle");
     }
 
     #[test]

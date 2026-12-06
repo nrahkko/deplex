@@ -43,3 +43,31 @@ export function detectCaps(): Caps {
 	};
 	return cached;
 }
+
+/** beta.69 (vikailmoitus 93a14056): äänikoodekit, jotka selain ilmoitti osaavansa mutta joista ei käytännössä
+ *  tullut ääntä. Pidetään tämän sivulatauksen ajan; seuraavat toistot pyytävät niille muunnoksen. */
+const toimimattomat = new Set<keyof Caps>();
+
+/** Jellyfinin koodekkinimi → kyky laiteprofiilissa. AAC ja MP3 ovat aina profiilissa, eikä niitä voi poistaa. */
+const AANIKYKY = new Map<string, keyof Caps>([
+	['ac3', 'ac3'],
+	['eac3', 'eac3'],
+	['opus', 'opus'],
+	['flac', 'flac']
+]);
+
+/** Merkitsee äänikoodekin toimimattomaksi. Palauttaa false, jos koodekkia ei voi poistaa laiteprofiilista
+ *  (silloin soitin pyytää koko toiston muunnoksen). */
+export function merkitseToimimaton(codec: string | null | undefined): boolean {
+	const kyky = codec ? AANIKYKY.get(codec.toLowerCase()) : undefined;
+	if (!kyky) return false;
+	toimimattomat.add(kyky);
+	return true;
+}
+
+/** Toistoon lähetettävät kyvyt: tunnistetut kyvyt ilman koodekkeja, jotka eivät toimineet. */
+export function toistoCaps(): Caps {
+	const c: Caps = { ...detectCaps() };
+	for (const k of toimimattomat) c[k] = false;
+	return c;
+}

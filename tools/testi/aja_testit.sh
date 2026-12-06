@@ -52,6 +52,10 @@ echo "== Tilastot (beta.22)"
 uusi_kanta
 python3 tools/testi/tilasto_testi.py
 
+echo "== Ääni, jota laite ei osaa: suoran toiston esto (0.10.2)"
+uusi_kanta
+python3 tools/testi/eac3_testi.py
+
 echo "== Omat kanavat (beta.27)"
 uusi_kanta
 python3 tools/testi/omat_testi.py
@@ -230,6 +234,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Tilastot selaimessa (beta.22)"
   uusi_kanta
   python3 tools/testi/tilasto_e2e.py "$KUVAT"
+  echo "== Aikajanan klikkaus ja veto (0.10.2)"
+  uusi_kanta
+  python3 tools/testi/kelaus_e2e.py "$KUVAT"
   echo "== Etätoisto selaimessa (beta.23)"
   (export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
   python3 tools/testi/etatoisto_e2e.py "$KUVAT"
