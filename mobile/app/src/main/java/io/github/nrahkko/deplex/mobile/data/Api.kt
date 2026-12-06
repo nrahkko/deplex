@@ -429,6 +429,36 @@ class Api(private val store: TokenStore) {
         call("GET", "/api/items/${enc(id)}/trickplay$q")?.optJSONObject("trickplay")
     }.getOrNull()
 
+    /**
+     * alpha.11 (ydin 1.5): toistettavan version kohtaukset: `laji` "luvut" (tiedoston luvut) tai "automaattinen"
+     * (viiden minuutin välein, kun esikatselukuvia on) ja `kohtaukset` [{`alku` s, `nimi`?, `rooli`?}]. Ei kohtauksia,
+     * vanha ydin tai virhe = null.
+     */
+    suspend fun kohtaukset(id: String, lahde: String?): JSONObject? = runCatching {
+        val q = if (lahde.isNullOrEmpty()) "" else "?lahde=${enc(lahde)}"
+        call("GET", "/api/items/${enc(id)}/kohtaukset$q")
+    }.getOrNull()?.takeIf { (it.optJSONArray("kohtaukset")?.length() ?: 0) > 0 }
+
+    /**
+     * alpha.11 (ydin 1.5): elokuvan tai sarjan lisämateriaalit: `kirjasto` (kirjaston kohteita, lisäksi `laji` ja
+     * sarjoilla `kausi`) ja `youtube` [{`youtubeId`, `name`, `laji`, `kuva`}]. Vanha ydin tai virhe = null.
+     */
+    suspend fun lisamateriaalit(id: String): JSONObject? =
+        runCatching { call("GET", "/api/items/${enc(id)}/lisamateriaalit") }.getOrNull()
+
+    /** alpha.11: tiedosto tavuina omalta palvelimelta (esikatselukuva-arkki kohtausten kuviin); muu tai virhe = null. */
+    suspend fun tavut(osoite: String, max: Long = 8L shl 20): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val u = osoite.toHttpUrl()
+            if (!omaPalvelin(u)) return@runCatching null
+            http.newCall(Request.Builder().url(u).header("User-Agent", ua).build()).execute().use { res ->
+                val b = res.body
+                if (!res.isSuccessful || b == null || b.contentLength() > max) return@use null
+                b.bytes().takeIf { it.size <= max }
+            }
+        }.getOrNull()
+    }
+
     /** Yksityiset omat kanavat (ydin beta.31): avaus yksityisellä PIN-koodilla ja lukitus. */
     suspend fun unlockPrivate(pin: String): JSONObject =
         call("POST", "/api/livetv/omat/yksityisyys/avaa", JSONObject().put("pin", pin))!!

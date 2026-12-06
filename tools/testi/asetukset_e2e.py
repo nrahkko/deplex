@@ -47,11 +47,11 @@ def main():
         a.goto(BASE + "/asetukset")
         expect(a.locator("[data-avaa-yllapito]").first).to_be_visible(timeout=10000)
         t = tabs(a)
-        check("viisi osiota järjestyksessä", t == ["profiili", "toisto", "laite", "turvallisuus", "perhe"], t)
+        check("osiot järjestyksessä (1.3 ilmoitukset, 1.4 yksityisyys)", t == ["profiili", "toisto", "ilmoitukset", "yksityisyys", "laite", "turvallisuus", "perhe"], t)
         nimet = [n.strip() for n in a.locator(".sivupalkki nav a").all_inner_texts()]
-        check("nimet suomeksi", nimet == ["Profiili ja ulkoasu", "Toisto", "Tämä laite", "Kirjautuminen ja turvallisuus", "Perhe"], nimet)
+        check("nimet suomeksi", nimet == ["Profiili ja ulkoasu", "Toisto", "Ilmoitukset", "Suositukset ja yksityisyys", "Tämä laite", "Kirjautuminen ja turvallisuus", "Perhe"], nimet)
         yk = a.locator("[data-yleiskuva] li").all_inner_texts()
-        check("yleiskuvassa osiot nykyisine arvoineen", len(yk) == 5 and "PIN" in yk[3], yk)
+        check("yleiskuvassa osiot nykyisine arvoineen", len(yk) == 7 and "PIN" in yk[5], yk)
         check("yleiskuvassa ei ylläpito-osioita", a.locator("section[data-stats], section[aria-labelledby=palvelin]").count() == 0)
         shot(a, "as_0_yleiskuva")
         a.locator("[data-asetushaku]").first.fill("tekstity")
@@ -165,7 +165,7 @@ def main():
         expect(j.locator("[data-yleiskuva]")).to_be_visible(timeout=10000)
         j.wait_for_timeout(800)
         tj = tabs(j)
-        check("omat osiot, ei ylläpitoa", tj == ["profiili", "toisto", "laite", "turvallisuus", "perhe"]
+        check("omat osiot, ei ylläpitoa", tj == ["profiili", "toisto", "ilmoitukset", "yksityisyys", "laite", "turvallisuus", "perhe"]
               and j.locator("[data-avaa-yllapito]").count() == 0, tj)
         j.goto(BASE + "/asetukset?osio=liitannaiset")
         j.wait_for_timeout(1200)

@@ -184,6 +184,10 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
     var vika by remember(r) { mutableStateOf<JSONObject?>(null) }
     var vikaAuki by remember(r) { mutableStateOf(false) }
     var telkkari by remember(r) { mutableStateOf<Long?>(null) }
+    // alpha.11 (ydin 1.5): kohtaukset toistettavalle versiolle; tyhjä = ei painiketta.
+    var kohtaukset by remember(r) { mutableStateOf<List<Kohtaus>>(emptyList()) }
+    var kohtauksetAuto by remember(r) { mutableStateOf(false) }
+    var kohtausPaneeli by remember(r) { mutableStateOf(false) }
 
     LaunchedEffect(r) {
         launch { seuraava = runCatching { api.next(r.id) }.getOrNull() }
@@ -225,6 +229,12 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
         return
     }
     LaunchedEffect(p) { esikatselu = api.trickplay(r.id, p.str("mediaSourceId")) }
+    LaunchedEffect(p) {
+        val k = api.kohtaukset(r.id, p.str("mediaSourceId"))
+        kohtauksetAuto = k?.optString("laji") == "automaattinen"
+        kohtaukset = k?.let { kohtauksetJsonista(it) }.orEmpty()
+    }
+    val kohtausKuvat = remember(esikatselu) { esikatselu?.let { KohtausKuvat(api, it) }?.takeIf { it.kaytossa } }
 
     val player = remember(p) {
         val oletusTekstitys: Int? = if (p.has("defaultSubtitleIndex")) p.optInt("defaultSubtitleIndex", -1) else null
@@ -318,6 +328,12 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
                 Icon(Icons.Default.ArrowBack, Teksti.takaisin, tint = Color.White)
             }
             Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                // alpha.11: kohtaukset (tiedoston luvut tai viiden minuutin välein).
+                if (kohtaukset.isNotEmpty()) {
+                    IconButton(onClick = { kohtausPaneeli = true }, modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(24.dp))) {
+                        Icon(KohtausKuvake, Teksti.kohtaukset, tint = Color.White)
+                    }
+                }
                 // alpha.4: Toista telkkarissa nykyisestä kohdasta; puhelin pysähtyy, kun televisio aloittaa.
                 IconButton(onClick = { telkkari = player.currentPosition * TICKS_PER_MS }, modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(24.dp))) {
                     Icon(TelkkariKuvake, Teksti.toistaTelkkarissa, tint = Color.White)
@@ -362,6 +378,21 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
             }
         }
         ilmoitus?.takeIf { !PipTila.pipissa }?.let { SoitinIlmoitus(it) }
+        if (kohtausPaneeli && kohtaukset.isNotEmpty() && !PipTila.pipissa) {
+            KohtausPaneeli(
+                kohtaukset = kohtaukset,
+                automaattinen = kohtauksetAuto,
+                nyt = player.currentPosition / 1000.0,
+                kuvat = kohtausKuvat,
+                onValitse = { alku ->
+                    kohtausPaneeli = false
+                    player.seekTo((alku * 1000).toLong())
+                    player.play()
+                    Diagnostiikka.kirjaa("soitin", "kohtaus valittu: ${alku.toInt()} s")
+                },
+                onSulje = { kohtausPaneeli = false },
+            )
+        }
         telkkari?.let { kohta ->
             TelkkariDialogi(r.id, kohta, aani = aani, onAlkoi = {
                 player.pause()

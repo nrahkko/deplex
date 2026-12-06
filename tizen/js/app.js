@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSIO = '0.3.3';
+  var VERSIO = '0.3.4';
   var LAHDE = window.MEDIA_KEVYT_LAHDE || 'paketti';
   var KAYNNISTETTY = Date.now();
   var BASE = typeof window.MEDIA_BASE === 'string' ? window.MEDIA_BASE : 'https://media.example.org';
@@ -640,6 +640,49 @@
     return n;
   }
 
+  // ------------------------------------------------------------ lisämateriaalit (0.3.4)
+
+  var LISALAJIT = { kulissit: 'Kulissien takaa', poistettu: 'Poistettu kohtaus', featurette: 'Featurette', haastattelu: 'Haastattelu',
+    kohtaus: 'Kohtaus', lyhyt: 'Lyhytelokuva', traileri: 'Traileri', klippi: 'Klippi', muu: 'Lisämateriaali' };
+
+  function Lisat(it, lista) {
+    var n = { nimi: 'lisat', el: el('div', 'kohde') };
+    var verho = el('div', 'verho');
+    var ikkuna = el('div', 'lisaikkuna');
+    var v = el('div', 'vierij');
+    var ruudukko = el('div', 'ruudukko');
+    lisaa(v, ruudukko); lisaa(ikkuna, v);
+    lisaa(verho, el('h1', null, it.name), el('div', 'meta', 'Lisämateriaalit'), ikkuna);
+    n.el.appendChild(verho);
+    var im = it.images || {};
+    if (im.backdrop) kuva(n.el, im.backdrop, 1280);
+    lista.forEach(function (x) { ruudukko.appendChild(lisaKortti(x)); });
+    n.avattu = function () {
+      var r = ikkuna.getBoundingClientRect();
+      v._raja = [r.top + 12, r.bottom - 12];
+      kohdista(ruudukko.firstChild);
+    };
+    return n;
+  }
+
+  function lisaKortti(x) {
+    var k = el('div', 'kortti leve');
+    var kv = el('div', 'kuva');
+    var im = x.images || {};
+    kuva(kv, im.poster || im.thumb || im.still || im.backdrop, 400);
+    var ud = x.userData || {};
+    if (ud.progress) { var e = el('div', 'edistys'); e.style.width = Math.round(Math.min(1, ud.progress) * 100) + '%'; kv.appendChild(e); }
+    var tiedot = [];
+    if (typeof x.kausi === 'number') tiedot.push(x.kausi === 0 ? 'Erikoisjaksot' : 'Kausi ' + x.kausi);
+    tiedot.push(LISALAJIT[x.laji] || 'Lisämateriaali');
+    var min = x.runtimeTicks ? Math.round(x.runtimeTicks / TICKS / 60) : 0;
+    if (min >= 1) tiedot.push(min + ' min');
+    lisaa(k, kv, el('div', 'nimi', x.name), el('div', 'lisatieto', tiedot.join(' · ')));
+    return valittava(k, function () {
+      Soitin.toista(x, ud.positionTicks > 30 * TICKS && !ud.played ? ud.positionTicks : 0);
+    }, 'lisä ' + x.name);
+  }
+
   // ------------------------------------------------------------ kohteen sivu
 
   function Kohde(id) {
@@ -666,7 +709,7 @@
       verho.appendChild(t);
       if (it.type === 'series') {
         var sa = arviot(it);
-        if (sa) verho.appendChild(sa);
+        if (sa) { verho.appendChild(sa); lisamateriaalit(it, sa); }
         return sarja(it);
       }
       var napit = el('div', null);
@@ -679,9 +722,20 @@
         napit.appendChild(valittava(el('div', 'nappi', 'Toista'), function () { Soitin.toista(it, 0); }, 'Toista'));
       }
       verho.appendChild(napit);
+      if (it.type === 'movie') lisamateriaalit(it, napit);
       var ar = arviot(it);
       if (ar) verho.appendChild(ar);
       kohdista(napit.firstChild);
+    }
+
+    // 0.3.4 (ydin 1.5): kirjaston lisämateriaalit omaan näkymäänsä (YouTube-videoita kevyt ei avaa). Nappi tulee
+    // olemassa olevalle riville, jottei sivun asettelu muutu. Vanha ydin tai virhe: ei nappia.
+    function lisamateriaalit(it, rivi) {
+      kutsu('GET', '/api/items/' + encodeURIComponent(it.id) + '/lisamateriaalit').then(function (r) {
+        var l = (r && r.kirjasto) || [];
+        if (!l.length || kohde !== it || !document.body.contains(rivi)) return;
+        rivi.appendChild(valittava(el('div', 'nappi', 'Lisämateriaalit (' + l.length + ')'), function () { nayta(Lisat(it, l)); }, 'Lisämateriaalit'));
+      }, function () { /* ei lisämateriaaleja */ });
     }
 
     // 0.3.3 (ydin 1.4): oma arvio. Sama painike uudelleen poistaa arvion. Vanha ydin ei lähetä kenttää: ei painikkeita.
@@ -815,6 +869,7 @@
       Soitin.kokeilu = !varma && kokeilu();
       Soitin.toistui = false;
       Soitin.seuraava = null;
+      Soitin.kohtaukset = null;
       var runko = { caps: kyvyt(varma), startTicks: Math.round(kohtaTicks || 0) };
       if (lisat && lisat.subtitleIndex !== undefined) runko.subtitleIndex = lisat.subtitleIndex;
       if (lisat && lisat.audioIndex !== undefined) runko.audioIndex = lisat.audioIndex;
@@ -830,6 +885,7 @@
           // Palvelimen valitsema oletustekstitys (profiilin kieli): tekstiraita liitetään suoraan.
           (pb.subtitles || []).forEach(function (t) { if (t.index === pb.defaultSubtitleIndex && t.kind === 'text' && t.url) Soitin.liitaTeksti(t); });
         }
+        Soitin.haeKohtaukset(it, pb, g);
         Soitin.raportoi('start');
         clearInterval(Soitin.raportti);
         Soitin.raportti = setInterval(function () { Soitin.raportoi('progress'); }, 10000);
@@ -885,7 +941,7 @@
       if (!Soitin.auki) return;
       Soitin.sukupolvi++;
       clearInterval(Soitin.raportti); clearTimeout(Soitin.osdAjastin); clearTimeout(Soitin.hakuAjastin); clearInterval(Soitin.seuraavaAjastin);
-      Soitin.seuraava = null;
+      Soitin.seuraava = null; Soitin.kohtaukset = null;
       Soitin.haku = null; Soitin.lista = null;
       if (Soitin.suoraTila) Soitin.vapauta(Soitin.pb); else Soitin.raportoi('stop');
       try { video.pause(); } catch (e) { /* ei toistoa */ }
@@ -959,6 +1015,47 @@
       Soitin.lista = l;
       kohdista(eka);
       Soitin.osd(true);
+    },
+    /** 0.3.4 (ydin 1.5): kohtaukset toistettavalle versiolle (tiedoston luvut tai viiden minuutin välein). */
+    haeKohtaukset: function (it, pb, g) {
+      kutsu('GET', '/api/items/' + encodeURIComponent(it.id) + '/kohtaukset?lahde=' + encodeURIComponent(pb.mediaSourceId || it.id)).then(function (r) {
+        if (g !== Soitin.sukupolvi || !r || !r.kohtaukset || !r.kohtaukset.length) return;
+        Soitin.kohtaukset = r;
+        if (!Soitin.seuraava) Soitin.vihje.textContent = 'OK: tauko · ◀ ▶: siirry · ▲: kohtaukset · ▼: tekstitys ja ääni · Takaisin: lopeta';
+      }, function () { /* vanha ydin tai virhe: ei kohtauksia */ });
+    },
+    kohtauslista: function () {
+      var kk = Soitin.kohtaukset;
+      if (!kk) return;
+      var ROOLIT = { alkutunnus: 'Alkutunnus', lopputekstit: 'Lopputekstit', kertaus: 'Kertaus' };
+      var l = el('div', 'lista kohtauslista');
+      l.appendChild(el('h2', null, 'Kohtaukset'));
+      if (kk.laji === 'automaattinen') l.appendChild(el('div', 'himmea', 'Viiden minuutin välein'));
+      var ikkuna = el('div', 'kikkuna'), v = el('div', 'vierij');
+      lisaa(ikkuna, v); lisaa(l, ikkuna);
+      var nyt = video.currentTime || 0, nykyinen = null;
+      kk.kohtaukset.forEach(function (x, i) {
+        var nimi = x.nimi || ROOLIT[x.rooli] || ('Kohtaus ' + (i + 1));
+        var r = valittava(el('div', 'jakso'), function () { Soitin.valitseKohtaus(x.alku); }, 'kohtaus ' + nimi);
+        lisaa(r, el('span', 'kaika', kesto(x.alku)), document.createTextNode(nimi));
+        if (x.alku <= nyt + 0.5) nykyinen = r;
+        v.appendChild(r);
+      });
+      if (nykyinen) nykyinen.classList.add('valittu');
+      soitinEl.appendChild(l);
+      Soitin.lista = l;
+      // Lyhyt lista ilman tyhjää tilaa; pitkä vierii 560 px:n ikkunassa.
+      ikkuna.style.height = Math.min(560, v.offsetHeight) + 'px';
+      var rr = ikkuna.getBoundingClientRect();
+      v._raja = [rr.top + 4, rr.bottom - 4];
+      kohdista(nykyinen || v.firstChild);
+      Soitin.osd(true);
+    },
+    valitseKohtaus: function (alku) {
+      Soitin.suljeLista();
+      try { video.currentTime = alku; } catch (e) { Diag.loki('haku', { virhe: String(e) }); }
+      if (video.paused) video.play();
+      Diag.loki('kohtaus', { alku: Math.round(alku) });
     },
     valitseAani: function (indeksi) {
       var it = Soitin.kohde, kohta = Math.round((video.currentTime || 0) * TICKS);
@@ -1052,6 +1149,7 @@
       else if (k === 'tauko') { video.pause(); Soitin.osd(true); }
       else if (k === 'vasen' || k === 'kelaa-') Soitin.siirry(k === 'vasen' ? -10 : -60);
       else if (k === 'oikea' || k === 'kelaa+') Soitin.siirry(k === 'oikea' ? 10 : 60);
+      else if (k === 'ylos' && Soitin.kohtaukset) Soitin.kohtauslista();
       else if (k === 'ylos' || k === 'alas') Soitin.tekstilista();
       else Soitin.osd(false);
     }

@@ -426,6 +426,9 @@ def main():
     check("Jellyfinin asetukset säilyttivät tuntemattomat kentät", state["server_config"].get("SomeFutureField") == "säilytä")
     check("kirjastoskannaus ajastettu", state["tasks"][0]["Triggers"][0]["Type"] == "DailyTrigger")
     check("NVENC asetettu", state["encoding"]["HardwareAccelerationType"] == "nvenc")
+    # 1.5.3: jarru pysyy pois (22.11.2026 päätös A); ydin ei saa palauttaa sitä käynnistyessään.
+    check("muunnoksen jarru pois, palojen siivous päällä", state["encoding"].get("EnableThrottling") is False
+          and state["encoding"].get("EnableSegmentDeletion") is True, state["encoding"])
 
     print("5c. Suora TV")
     caps = {"webm": True, "vp9": True, "opus": True}

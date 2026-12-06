@@ -38,6 +38,8 @@ SCORES = {"S": 0, "K-7": 7, "K-12": 12, "K-16": 16, "K-18": 18}
 S = {
     # beta.46: media-segmentit kohteittain (Jellyfinin lisäosan tuottamat), asetetaan /_test/segmentit-kutsulla.
     "segments": {},
+    # 1.5: luvut kohteittain (Jellyfinin `Chapters`), asetetaan /_test/luvut-kutsulla.
+    "chapters": {},
     "wizard_done": False,
     "server_config": {"MetadataPath": "/config/metadata", "QuickConnectAvailable": True, "UICulture": "en-US",
                       "LibraryScanFanoutConcurrency": 0, "SomeFutureField": "säilytä"},
@@ -1483,7 +1485,8 @@ class H(BaseHTTPRequestHandler):
 
         def query_items(parent=None, types=None, term=None, sort=None, order=None, played=None, album_artists=None, artists=None, genres=None,
                         ids=None, exclude=None, extra=None):
-            out = [i for i in ITEMS.values() if visible(user, i)]
+            # 1.5: lisämateriaalit (OwnerId) eivät näy kirjastokyselyissä, kuten Jellyfinissä.
+            out = [i for i in ITEMS.values() if visible(user, i) and not i.get("OwnerId")]
             x = extra or {}
             # 1.2: henkilöt (jokin annetuista), vuodet, ikäraja, laatu, kielet ja studiot kuten Jellyfin.
             if x.get("personIds"):
@@ -1621,7 +1624,11 @@ class H(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/shows/([0-9a-f]+)/seasons", p)
         if m:
             lst = [i for i in ITEMS.values() if i.get("SeriesId") == m.group(1) and i["Type"] == "Season" and visible(user, i)]
-            return self.send(200, {"Items": [dto(i, uid) for i in lst], "TotalRecordCount": len(lst)})
+            out = [dto(i, uid) for i in lst]
+            if "specialfeaturecount" in (q.get("fields") or "").lower():
+                for d in out:
+                    d["SpecialFeatureCount"] = sum(1 for e in ITEMS.values() if e.get("OwnerId") == d["Id"] and visible(user, e))
+            return self.send(200, {"Items": out, "TotalRecordCount": len(lst)})
         m = re.fullmatch(r"/shows/([0-9a-f]+)/episodes", p)
         if m:
             lst = sorted([i for i in ITEMS.values() if i.get("SeriesId") == m.group(1) and i["Type"] == "Episode" and visible(user, i)
@@ -1680,6 +1687,12 @@ class H(BaseHTTPRequestHandler):
             if "trickplay" in (q.get("fields") or "").lower() and m.group(1) in S["trickplay"]:
                 # beta.49: kuten Jellyfin, Trickplay vain pyydettäessä (fields=Trickplay).
                 d["Trickplay"] = S["trickplay"][m.group(1)]
+            kentat = (q.get("fields") or "").lower()
+            if "chapters" in kentat:
+                # 1.5: luvut kuten Jellyfin (tyhjä lista, jos tiedostossa ei ole lukuja).
+                d["Chapters"] = S["chapters"].get(m.group(1), [])
+            if "specialfeaturecount" in kentat:
+                d["SpecialFeatureCount"] = sum(1 for e in ITEMS.values() if e.get("OwnerId") == m.group(1) and visible(user, e))
             return self.send(200, d)
         m = re.fullmatch(r"/mediasegments/([0-9a-f]+)", p)
         if m:
@@ -1688,6 +1701,15 @@ class H(BaseHTTPRequestHandler):
             if not item or not visible(user, item):
                 return self.send(404, {})
             return self.send(200, {"Items": S["segments"].get(m.group(1), []), "TotalRecordCount": len(S["segments"].get(m.group(1), []))})
+        m = re.fullmatch(r"/items/([0-9a-f]+)/specialfeatures", p)
+        if m:
+            # 1.5: lisämateriaalit (Jellyfin palauttaa taulukon); omistajan näkyvyys kuten kohteella.
+            owner = ITEMS.get(m.group(1))
+            if not owner or not visible(user, owner):
+                return self.send(404, {})
+            S.setdefault("specialfeature_reqs", []).append(m.group(1))
+            lst = sorted([e for e in ITEMS.values() if e.get("OwnerId") == m.group(1) and visible(user, e)], key=lambda e: e["Name"])
+            return self.send(200, [dto(e, uid) for e in lst])
         m = re.fullmatch(r"/items/([0-9a-f]+)/similar", p)
         if m:
             lst = [i for i in ITEMS.values() if i["Type"] == "Movie" and i["Id"] != m.group(1) and visible(user, i)][:3]
@@ -1928,6 +1950,7 @@ class H(BaseHTTPRequestHandler):
                                        "token_devices": sorted(t["device_id"] for t in S["tokens"].values()),
                                        "fav_log": S["fav_log"][-20:], "trickplay_reqs": S["trickplay_reqs"][-50:], "trickplay_ehdot": S["trickplay_ehdot"][-20:],
                                        "unplayed_log": S.get("unplayed_log", [])[-200:],
+                                       "specialfeature_reqs": S.get("specialfeature_reqs", [])[-200:],
                                        "task_stops": S["task_stops"]})
         if path == "/_test/versions":
             with LOCK:
@@ -1942,6 +1965,13 @@ class H(BaseHTTPRequestHandler):
         if path == "/_test/yle":
             S["yle_mode"] = (body or {}).get("tila", "ok")
             return self.send(200, {"tila": S["yle_mode"]})
+        if path == "/_test/luvut":
+            # 1.5: {"id": …, "luvut": [[sekunnit, nimi], …]} → Jellyfinin `Chapters`.
+            b = body or {}
+            with LOCK:
+                S["chapters"][b["id"]] = [{"StartPositionTicks": int(t * TICKS), "Name": n, "ImageDateModified": "0001-01-01T00:00:00.0000000Z"}
+                                          for t, n in b.get("luvut") or []]
+            return self.send(200, {"ok": True})
         if path == "/_test/trickplay":
             # beta.49: {"id": …, "info": {...} | null, "lahde": versio (oletus id), "leveys": "320"} tai {"id": …, "raaka": {...}}.
             b = body or {}

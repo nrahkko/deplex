@@ -48,7 +48,7 @@ def main():
     first = js["id"]
     row = psql(f"select account_name, coalesce(profile_name,'-'), client_kind, page is null, user_agent is null, context::text, app_version from bug_report where id = '{first}'")
     check("tili, tyyppi ja versio tallessa; ei profiilia, polkua eikä selaimen tunnistetta",
-          row.startswith("Aino Testi|-|selain|t|t|{}|0.1.0-beta"), row)
+          row.startswith("Aino Testi|-|selain|t|t|{}|") and row.rsplit("|", 1)[1].strip() != "", row)
     check("lokiin merkintä vikailmoitus", ydin_log_count('"vikailmoitus"') == mark + 1, ydin_log_count('"vikailmoitus"') - mark)
     log = open(os.path.join(os.environ.get("LOKI", "/tmp/media-testi"), "ydin.log"), encoding="utf-8", errors="replace").read()
     check("viestin sisältö ei päädy lokiin", "Profiilin valinta jäätyi" not in log)

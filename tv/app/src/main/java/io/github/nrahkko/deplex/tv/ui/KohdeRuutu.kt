@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -19,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.FilterChip
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
@@ -89,6 +96,9 @@ fun KohdeRuutu(id: String) {
     var arvioKaytossa by remember(id) { mutableStateOf(false) }
     var arvio by remember(id) { mutableStateOf<Int?>(null) }
     var arvioVirhe by remember(id) { mutableStateOf(false) }
+    // TV beta.50 (ydin 1.5): lisämateriaalit (kirjaston videot ja YouTube). Vanha ydin: ei riviä.
+    var lisat by remember(id) { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var lisaVirhe by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
@@ -101,6 +111,10 @@ fun KohdeRuutu(id: String) {
             arvio = if (k.isNull("omaArvio")) null else k.optInt("omaArvio")
             if (k.optString("type") == "movie" || k.optString("type") == "series") {
                 scope.launch { traileri = runCatching { api.trailer(id) }.getOrNull() }
+                scope.launch {
+                    val l = api.lisamateriaalit(id)
+                    lisat = l?.optJSONArray("kirjasto")?.objects().orEmpty() + l?.optJSONArray("youtube")?.objects().orEmpty()
+                }
             }
             if (k.optString("type") == "series") {
                 kaudet = api.seasons(id).objects()
@@ -245,6 +259,16 @@ fun KohdeRuutu(id: String) {
                     }
                 }
             }
+            // TV beta.50: lisämateriaalit ennen jatko-osia kuten verkossa. Kirjaston video soittimeen, YouTube-video
+            // television YouTube-sovellukseen (kuten traileri).
+            if (lisat.isNotEmpty()) {
+                item {
+                    LisaRivi(lisat, if (lisaVirhe) Teksti.eiYoutubeaVideo else null) { l ->
+                        val yt = l.str("youtubeId")
+                        if (yt != null) lisaVirhe = !avaaTraileri(ctx, yt) else nav.mene(Ruutu.Toisto(l.getString("id"), l.alkukohta()))
+                    }
+                }
+            }
             // beta.17: jatko-osat (saman TMDb-kokoelman elokuvat) ja samankaltaiset kuten verkossa.
             val kokoelma = k.optJSONArray("collection")?.objects().orEmpty()
             val samat = k.optJSONArray("similar")?.objects().orEmpty()
@@ -257,4 +281,65 @@ fun KohdeRuutu(id: String) {
         }
     }
     LaunchedEffect(k, kaudet) { runCatching { toista.requestFocus() } }
+}
+
+/** TV beta.50: lisämateriaalien rivi; `viesti` (esim. YouTube puuttuu) rivin alla. */
+@Composable
+private fun LisaRivi(lisat: List<JSONObject>, viesti: String?, onClick: (JSONObject) -> Unit) {
+    Column(Modifier.padding(vertical = 10.dp)) {
+        Text(Teksti.lisamateriaalit, style = MaterialTheme.typography.titleMedium, color = Vari.lumi, modifier = Modifier.padding(start = 48.dp, bottom = 10.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(lisat, key = { l -> l.str("youtubeId")?.let { "yt-$it" } ?: l.optString("id") }) { l -> LisaKortti(l) { onClick(l) } }
+        }
+        viesti?.let { Text(it, color = Vari.kuura, modifier = Modifier.padding(start = 48.dp, top = 8.dp)) }
+    }
+}
+
+/**
+ * TV beta.50: lisämateriaalin kortti (16:9): kuva, nimi ja "YouTube · Kausi 2 · Kulissien takaa · 12 min". Kirjaston
+ * videon kuva on sen oma ruutukaappaus (juliste), YouTube-kuva tulee ytimen kautta.
+ */
+@Composable
+private fun LisaKortti(lisa: JSONObject, onClick: () -> Unit) {
+    val api = LocalApi.current
+    val kuvat = LocalKuvat.current
+    val youtube = lisa.str("youtubeId") != null
+    val src = if (youtube) lisa.str("kuva") else koko(lisa.kuva("poster", "thumb", "still", "backdrop"), 480)
+    val tiedot = listOfNotNull(
+        if (youtube) Teksti.youtube else null,
+        if (lisa.isNull("kausi")) null else Teksti.kausi(lisa.optInt("kausi")),
+        Teksti.lisaLaji(lisa.str("laji")),
+        // Alle minuutin kestoa ei näytetä (kuten verkossa).
+        if (lisa.isNull("runtimeTicks") || lisa.optLong("runtimeTicks") < 600_000_000L) null else kesto(lisa.optLong("runtimeTicks")),
+    ).joinToString(" · ")
+    Column(Modifier.width(300.dp)) {
+        Card(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            colors = CardDefaults.colors(containerColor = Vari.yo2),
+            scale = CardDefaults.scale(focusedScale = 1.06f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                if (src != null) {
+                    AsyncImage(
+                        model = api.url(src),
+                        imageLoader = kuvat,
+                        contentDescription = lisa.optString("name"),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(lisa.optString("name"), Modifier.padding(12.dp), color = Vari.kuura, maxLines = 4)
+                }
+                lisa.katsottuOsuus()?.let { p ->
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000))) {
+                        Box(Modifier.fillMaxWidth(p).height(4.dp).background(Vari.aurinko))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(lisa.optString("name"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Vari.lumi)
+        Text(tiedot, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Vari.kuura)
+    }
 }

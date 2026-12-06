@@ -628,6 +628,52 @@ export interface Trailer {
 	name: string;
 }
 
+/** 1.5: lisämateriaalin laji (kirjasto: Jellyfinin ExtraType; YouTube: TMDb:n videotyyppi). */
+export type LisaLaji =
+	| 'kulissit'
+	| 'poistettu'
+	| 'featurette'
+	| 'haastattelu'
+	| 'kohtaus'
+	| 'lyhyt'
+	| 'traileri'
+	| 'klippi'
+	| 'muu'
+	| 'mokat'
+	| 'teaser'
+	| 'alkutekstit';
+
+/** 1.5: kirjaston lisämateriaali (toistetaan Median soittimessa); sarjassa `kausi` = kauden numero. */
+export interface KirjastoLisa extends Item {
+	laji: LisaLaji;
+	kausi: number | null;
+}
+
+/** 1.5: TMDb:n video YouTubessa; pikkukuva ytimen kautta. */
+export interface YoutubeLisa {
+	youtubeId: string;
+	name: string;
+	laji: LisaLaji;
+	kuva: string;
+}
+
+export interface Lisamateriaalit {
+	kirjasto: KirjastoLisa[];
+	youtube: YoutubeLisa[];
+}
+
+/** 1.5: kohtaus soittimessa: luku (nimi tai rooli) tai automaattinen viiden minuutin välein. */
+export interface Kohtaus {
+	alku: number;
+	nimi: string | null;
+	rooli: 'alkutunnus' | 'lopputekstit' | 'kertaus' | null;
+}
+
+export interface Kohtaukset {
+	laji: 'luvut' | 'automaattinen' | null;
+	kohtaukset: Kohtaus[];
+}
+
 /** beta.18: toivottava elokuva tai sarja Seerrin hausta. */
 export interface Wish {
 	type: 'movie' | 'series';

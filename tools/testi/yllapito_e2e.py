@@ -107,7 +107,7 @@ def main():
         page.goto(BASE + "/asetukset")
         expect(page.locator("[data-yleiskuva]")).to_be_visible(timeout=8000)
         osiot_out = page.locator(".sivupalkki nav a").evaluate_all("els => els.map(e => e.dataset.osio)")
-        check("kodin ulkopuolella vain omat osiot", osiot_out == ["profiili", "toisto", "laite", "turvallisuus", "perhe"], osiot_out)
+        check("kodin ulkopuolella vain omat osiot", osiot_out == ["profiili", "toisto", "ilmoitukset", "yksityisyys", "laite", "turvallisuus", "perhe"], osiot_out)
         page.unroute("**/api/admin/**")
         admin_calls.clear()
         page.goto(BASE + "/yllapito?osio=tehtavat")

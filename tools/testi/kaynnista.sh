@@ -96,6 +96,8 @@ export DEPLEX_CAST_DEVICES="olohuone|Olohuoneen telkkari|127.0.0.1:9301;keittio|
 # Seerr (beta.18): toiveet ja trailerit. TESTI_SEERR="" = ominaisuus pois.
 export DEPLEX_SEERR_URL="${TESTI_SEERR-http://127.0.0.1:9400}" DEPLEX_SEERR_API_KEY=testi-seerr-avain DEPLEX_SEERR_WISH_USER=7
 export DEPLEX_SEERR_IMAGES=http://127.0.0.1:9400/tmdb/t/p
+# 1.5: YouTube-pikkukuvat jäljitelmästä (oikeasti https://i.ytimg.com).
+export DEPLEX_YOUTUBE_KUVAT=http://127.0.0.1:9400
 # beta.19: ylläpidon Tarkastele-linkki (Seerrin julkinen osoite).
 export DEPLEX_SEERR_PUBLIC_URL=https://seerr.example.test
 # Ylläpitäjän pääprofiilin toiveet tällä Seerr-käyttäjällä (oletus pois: sähköposti ratkaisee).

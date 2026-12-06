@@ -1,4 +1,5 @@
 // 中文（普通话，简体）(beta.29, 2.11.2026). 与 ../i18n.ts 中的芬兰语词典使用相同的键。
+import type { LisaLaji } from '../types';
 import type { Dict } from '../i18n';
 
 export const zh: Dict = {
@@ -452,6 +453,11 @@ export const zh: Dict = {
 		subtitles: '字幕',
 		file: '文件',
 		similar: '相似内容',
+		// 1.5: lisämateriaalit.
+		extras: '花絮',
+		extraKind: { kulissit: '幕后花絮', poistettu: '删减片段', featurette: '特辑', haastattelu: '访谈', kohtaus: '片段', lyhyt: '短片', traileri: '预告片', klippi: '剪辑', muu: '花絮', mokat: 'NG 镜头', teaser: '先导预告', alkutekstit: '片头' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: '视频来自 YouTube。',
 		collection: '同一系列',
 		unrated: '未分级',
 		studios: '出品',
@@ -535,6 +541,11 @@ export const zh: Dict = {
 		starting: '正在加载歌曲'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: '场景',
+		scene: (n: number) => `场景${n}`,
+		sceneRole: { alkutunnus: '片头', lopputekstit: '片尾字幕', kertaus: '前情回顾' },
+		scenesAuto: '每五分钟',
 		skipAd: '跳过广告',
 		skipIntro: '跳过片头',
 		skipOutro: '跳过片尾',

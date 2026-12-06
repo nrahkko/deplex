@@ -427,7 +427,12 @@ pub async fn home(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
                     q.push(("enableResumable", "false".into()));
                     q.push(("enableRewatching", "false".into()));
                     let r = call(state, v, Method::GET, "/Shows/NextUp", &q, None).await;
-                    r.map(|r| json!({ "id": "nextup", "kind": "nextup", "title": "Seuraavaksi", "items": items_of(&r) }))
+                    // 1.5.2: saman sarjan kopioista yksi jakso.
+                    let idx = state.versions.index().await;
+                    r.map(|r| {
+                        let raa = crate::sarjat::karsi_samat_sarjat(r.get("Items").and_then(Value::as_array).cloned().unwrap_or_default(), &idx);
+                        json!({ "id": "nextup", "kind": "nextup", "title": "Seuraavaksi", "items": items_of(&json!({ "Items": raa })) })
+                    })
                 }
                 Rivi::Favorites => {
                     // beta.17: Oma lista = profiilin Jellyfin-suosikit (jokainen profiili on oma Jellyfin-käyttäjänsä).
@@ -834,6 +839,11 @@ pub async fn remove_favorite(State(state): State<AppState>, v: Viewer, Path(id):
 pub async fn seasons(State(state): State<AppState>, v: Viewer, Path(id): Path<String>) -> AppResult<Json<Value>> {
     check_id(&id)?;
     let q = vec![uid(&v), ("fields", LIST_FIELDS.into()), ("enableUserData", "true".into())];
+    // 1.5.2: sama sarja useassa kansiossa → kaikkien kopioiden kaudet.
+    let jasenet = crate::sarjat::jasenet(&state, &v, &id).await;
+    if jasenet.len() > 1 {
+        return Ok(Json(crate::sarjat::kaudet(&state, &v, &jasenet, &q).await?));
+    }
     let r = call(&state, &v, Method::GET, &format!("/Shows/{id}/Seasons"), &q, None).await?;
     Ok(Json(json!({ "items": items_of(&r) })))
 }
@@ -857,8 +867,15 @@ pub async fn episodes(
         ("enableUserData", "true".into()),
         ("imageTypeLimit", "1".into()),
     ];
+    if let Some(s) = &q.season_id {
+        check_id(s)?;
+    }
+    let jasenet = crate::sarjat::jasenet(&state, &v, &id).await;
+    if jasenet.len() > 1 {
+        let lista = crate::sarjat::jaksot_raaka(&state, &v, &jasenet, q.season_id.as_deref(), &query).await?;
+        return Ok(Json(json!({ "items": items_of(&json!({ "Items": lista })) })));
+    }
     if let Some(s) = q.season_id {
-        check_id(&s)?;
         query.push(("seasonId", s));
     }
     let r = call(&state, &v, Method::GET, &format!("/Shows/{id}/Episodes"), &query, None).await?;
@@ -872,6 +889,14 @@ pub async fn next(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
     let Some(series) = str_of(&item, "SeriesId").map(String::from) else {
         return Ok(Json(json!({ "next": null })));
     };
+    // 1.5.2: kopioiden yhdistetystä jaksolistasta (kausi voi jatkua toisessa kansiossa).
+    let jasenet = crate::sarjat::jasenet(&state, &v, &series).await;
+    if jasenet.len() > 1 {
+        let q = vec![uid(&v), ("fields", "Overview,PrimaryImageAspectRatio".into()), ("enableUserData", "true".into())];
+        let lista = crate::sarjat::jaksot_raaka(&state, &v, &jasenet, None, &q).await?;
+        let next = crate::sarjat::seuraava(&lista, &item).map(|i| map_item(&i));
+        return Ok(Json(json!({ "next": next })));
+    }
     let q = vec![
         uid(&v),
         ("startItemId", id.clone()),

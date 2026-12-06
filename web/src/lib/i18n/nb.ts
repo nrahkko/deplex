@@ -1,4 +1,5 @@
 // Norsk bokmål (beta.29, 2.11.2026). Samme nøkler som den finske ordlisten i ../i18n.ts.
+import type { LisaLaji } from '../types';
 import type { Dict } from '../i18n';
 
 export const nb: Dict = {
@@ -453,6 +454,11 @@ export const nb: Dict = {
 		subtitles: 'Undertekster',
 		file: 'Fil',
 		similar: 'Lignende',
+		// 1.5: lisämateriaalit.
+		extras: 'Ekstramateriale',
+		extraKind: { kulissit: 'Bak kulissene', poistettu: 'Slettet scene', featurette: 'Featurette', haastattelu: 'Intervju', kohtaus: 'Scene', lyhyt: 'Kortfilm', traileri: 'Trailer', klippi: 'Klipp', muu: 'Ekstramateriale', mokat: 'Tabber', teaser: 'Teaser', alkutekstit: 'Åpningstekster' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: 'Videoen spilles av fra YouTube.',
 		collection: 'I samme serie',
 		unrated: 'Ingen aldersgrense oppgitt',
 		studios: 'Produksjon',
@@ -536,6 +542,11 @@ export const nb: Dict = {
 		starting: 'Laster sangen'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: 'Scener',
+		scene: (n: number) => `Scene ${n}`,
+		sceneRole: { alkutunnus: 'Introduksjon', lopputekstit: 'Rulletekster', kertaus: 'Repetisjon' },
+		scenesAuto: 'Hvert femte minutt',
 		skipAd: 'Hopp over reklame',
 		skipIntro: 'Hopp over vignett',
 		skipOutro: 'Hopp over rulletekster',

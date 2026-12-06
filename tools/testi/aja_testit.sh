@@ -76,6 +76,9 @@ python3 tools/testi/henkilot_e2e.py "$KUVAT"
 uusi_kanta
 python3 tools/testi/henkilolistat_e2e.py "$KUVAT"
 
+echo "== Sama sarja useassa kansiossa (1.5.2)"
+(export DEPLEX_VERSIOT_VALI_S=2; uusi_kanta; python3 tools/testi/sarjat_testi.py)
+
 echo "== Uutuusilmoitukset ja Uutta sinulle (1.3)"
 (export DEPLEX_UUTUUS_ALKU_S=1 DEPLEX_UUTUUS_KIERROS_S=1 DEPLEX_UUTUUS_ASETTUMINEN_S=0 DEPLEX_UUTUUS_METATIEDOT_S=4; uusi_kanta
  python3 tools/testi/uutuudet_testi.py)
@@ -134,6 +137,10 @@ python3 tools/testi/alkuteema_laite_testi.py
 echo "== Aikajanan esikatselukuvat: Jellyfinin asetukset, muoto, arkit, oikeudet, yöajo (beta.49)"
 uusi_kanta
 python3 tools/testi/trickplay_testi.py
+
+echo "== Lisämateriaalit ja kohtaukset (1.5)"
+uusi_kanta
+python3 tools/testi/lisamateriaalit_testi.py
 
 echo "== Lataa tiedostona (beta.50) ja kortin kuva/nimi (beta.51)"
 uusi_kanta
@@ -353,6 +360,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Mainosten ja alkutunnusten ohitus soittimessa (beta.46)"
   uusi_kanta
   python3 tools/testi/segmentit_e2e.py "$KUVAT"
+  echo "== Lisämateriaalit ja kohtaukset selaimessa (1.5)"
+  uusi_kanta
+  python3 tools/testi/lisamateriaalit_e2e.py "$KUVAT"
 else
   echo "Playwright puuttuu: selaintestit ohitettu."
 fi

@@ -5,6 +5,7 @@ Edellyttää: testiympäristö käynnissä (tools/testi/kaynnista.sh), omistajan
 välityspalvelin `python3 tizen/testi/valityspalvelin.py 8790`. Ohjaus pelkillä kaukosäätimen näppäimillä.
 Selain on nykyinen Chromium, joten tämä todentaa logiikan ja rajapinnan, ei Chromium 56 -yhteensopivuutta
 (se tarkistetaan erikseen: ES5-jäsennys ja televisiossa ajettava koeajo)."""
+import hashlib
 import json
 import os
 import sys
@@ -134,6 +135,14 @@ def main():
         check("vasemmalle reunasta: takaisin valikkoon", kohd() == "valikko Koti", kohd())
 
         print("K4. Kirjasto ja elokuvan sivu")
+        # 0.3.4 (ydin 1.5): ensimmäiselle elokuvalle (Aikuisten elokuva) kirjaston lisämateriaali ja luvut.
+        m3 = hashlib.md5(b"m3").hexdigest()
+        lisa_id = hashlib.md5(b"kevyt-lisa-1").hexdigest()
+        jf_ctl("/_test/lisaa", {"avain": "kevyt-lisa-1", "kentat": {
+            "Name": "Kuvauksissa", "Type": "Video", "Library": "Elokuvat", "OwnerId": m3, "ExtraType": "BehindTheScenes",
+            "OfficialRating": "K-7", "RunTimeTicks": 90 * 10_000_000, "Container": "webm", "Media": "webm",
+            "DateCreated": "2026-12-01T10:00:00Z"}})
+        jf_ctl("/_test/luvut", {"id": m3, "luvut": [[0, "Alku"], [6, "Keskikohta"], [12, "End Credits"]]})
         paina("ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown")
         check("valikko alas: Elokuvat", kohd() == "valikko Elokuvat", kohd())
         odota("document.querySelector('.ruudukko .kortti')")
@@ -160,9 +169,34 @@ def main():
         sivu.wait_for_timeout(400)
         u, runko = viimeisin("PUT", "/api/me/arvio")
         check("sama painike poistaa arvion", runko is not None and runko["arvo"] is None and "✓" not in sivu.text_content(".kohde .arviot"), runko)
+        # 0.3.4 (ydin 1.5): Lisämateriaalit-nappi samalla rivillä (ei muuta asettelua) ja oma näkymä.
+        odota("Array.prototype.some.call(document.querySelectorAll('.kohde .nappi'), function(e){return e.textContent.indexOf('Lisämateriaalit')===0})")
         paina("ArrowUp")
-        check("ylös takaisin Toista-nappiin", kohd() in ("Toista", "Jatka"), kohd())
+        # Pidin-napin yläpuolella on nyt Lisämateriaalit-nappi (lähin ylhäällä), muuten Toista.
+        check("ylös takaisin Toista-riville", kohd() in ("Toista", "Jatka", "Lisämateriaalit"), kohd())
+        check("Lisämateriaalit-nappi Toista-rivillä", "Lisämateriaalit (1)" in sivu.eval_on_selector_all(".kohde .nappi", "l => l.map(e => e.textContent)"),
+              sivu.eval_on_selector_all(".kohde .nappi", "l => l.map(e => e.textContent)"))
         kuva("06_elokuva")
+        if kohd() != "Lisämateriaalit":
+            paina("ArrowRight")
+        check("Lisämateriaalit kohdistettu", kohd() == "Lisämateriaalit", kohd())
+        paina("Enter")
+        odota("document.querySelector('.lisaikkuna .kortti.kohd')")
+        check("lisämateriaalinäkymä, kohdistus ensimmäisessä", nakyma() == "lisat" and kohd() == "lisä Kuvauksissa", (nakyma(), kohd()))
+        check("kortissa laji ja kesto", sivu.text_content(".lisaikkuna .lisatieto") == "Kulissien takaa · 2 min", sivu.text_content(".lisaikkuna .lisatieto"))
+        sivu.wait_for_timeout(800)
+        kuva("06b_lisamateriaalit")
+        paina("Enter")
+        odota("document.body.classList.contains('toisto')")
+        sivu.wait_for_timeout(500)
+        u, _ = viimeisin("POST", "/api/playback/")
+        check("lisämateriaali toistuu Median soittimessa", u == "/api/playback/" + lisa_id, u)
+        paina("Escape")
+        sivu.wait_for_timeout(500)
+        check("Takaisin toistosta: lisämateriaalinäkymään", nakyma() == "lisat" and not sivu.evaluate("document.body.classList.contains('toisto')"), nakyma())
+        paina("Escape")
+        sivu.wait_for_timeout(900)
+        check("Takaisin: elokuvan sivulle, kohdistus Toista-napissa", nakyma() == "kohde" and kohd() in ("Toista", "Jatka"), (nakyma(), kohd()))
         paina("Enter")
         odota("document.body.classList.contains('toisto')")
         sivu.wait_for_timeout(800)
@@ -174,6 +208,21 @@ def main():
         rap = rap[0] if rap else None
         check("toiston alku raportoidaan", rap and rap["event"] == "start", rap)
         kuva("07_toisto")
+        # 0.3.4 (ydin 1.5): kohtaukset ylänuolella, kun tiedostossa on luvut.
+        odota("document.querySelector('#soitin .ala .himmea').textContent.indexOf('▲: kohtaukset') >= 0")
+        check("vihje: ▲ kohtaukset, ▼ tekstitys ja ääni", "▼: tekstitys ja ääni" in sivu.text_content("#soitin .ala .himmea"), sivu.text_content("#soitin .ala .himmea"))
+        u, _ = viimeisin("GET", "/api/items/" + m3 + "/kohtaukset")
+        check("kohtaukset haetaan toistettavalle versiolle", u and "lahde=" in u, u)
+        paina("ArrowUp")
+        odota("document.querySelector('#soitin .kohtauslista')")
+        rivit = sivu.eval_on_selector_all("#soitin .kohtauslista .jakso", "l => l.map(e => e.textContent)")
+        check("kohtaukset: aika ja nimi, roolin nimi suomeksi", rivit == ["0.00Alku", "0.06Keskikohta", "0.12Lopputekstit"], rivit)
+        check("kohdistus nykyisessä kohtauksessa", kohd() == "kohtaus Alku", kohd())
+        kuva("07a_kohtaukset")
+        paina("ArrowDown", "Enter")
+        sivu.wait_for_timeout(300)
+        valittu = sivu.evaluate("(function(){var r=window.MediaKevyt.Diag.rivit.filter(function(r){return r.laji==='kohtaus'});return r.length?r[r.length-1].d.alku:null})()")
+        check("OK siirtyy kohtaukseen ja sulkee listan", valittu == 6 and not sivu.evaluate("!!document.querySelector('#soitin .lista')"), valittu)
         paina("ArrowDown")
         check("alas toiston aikana avaa tekstitysvalikon", kohd() == "tekstitys Ei tekstitystä", kohd())
         rivit = sivu.eval_on_selector_all("#soitin .lista .jakso", "l => l.map(e => e.textContent)")

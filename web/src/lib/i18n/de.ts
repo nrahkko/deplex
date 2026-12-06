@@ -1,4 +1,5 @@
 // Deutsch (beta.29, 2.11.2026). Dieselben Schlüssel wie das finnische Wörterbuch in ../i18n.ts.
+import type { LisaLaji } from '../types';
 import type { Dict } from '../i18n';
 
 export const de: Dict = {
@@ -453,6 +454,11 @@ export const de: Dict = {
 		subtitles: 'Untertitel',
 		file: 'Datei',
 		similar: 'Ähnliches',
+		// 1.5: lisämateriaalit.
+		extras: 'Extras',
+		extraKind: { kulissit: 'Hinter den Kulissen', poistettu: 'Entfallene Szene', featurette: 'Featurette', haastattelu: 'Interview', kohtaus: 'Szene', lyhyt: 'Kurzfilm', traileri: 'Trailer', klippi: 'Clip', muu: 'Extra', mokat: 'Outtakes', teaser: 'Teaser', alkutekstit: 'Vorspann' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: 'Das Video wird von YouTube abgespielt.',
 		collection: 'Aus derselben Reihe',
 		unrated: 'Ohne Altersfreigabe',
 		studios: 'Produktion',
@@ -536,6 +542,11 @@ export const de: Dict = {
 		starting: 'Titel wird geladen'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: 'Szenen',
+		scene: (n: number) => `Szene ${n}`,
+		sceneRole: { alkutunnus: 'Intro', lopputekstit: 'Abspann', kertaus: 'Rückblick' },
+		scenesAuto: 'Alle fünf Minuten',
 		skipAd: 'Werbung überspringen',
 		skipIntro: 'Intro überspringen',
 		skipOutro: 'Abspann überspringen',

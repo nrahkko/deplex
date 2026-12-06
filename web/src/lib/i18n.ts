@@ -1,6 +1,7 @@
 // Käyttöliittymän tekstit. beta.29: kielivalinta (päätös 1.11.2026), laitekohtainen (localStorage).
 // Suomi ja englanti tässä tiedostossa; muut kielet kansiossa i18n/ samoilla avaimilla (tyyppi Dict).
 
+import type { LisaLaji } from './types';
 import { de } from './i18n/de';
 import { nb } from './i18n/nb';
 import { se as seOsittain } from './i18n/se';
@@ -459,6 +460,11 @@ const fi = {
 		subtitles: 'Tekstitys',
 		file: 'Tiedosto',
 		similar: 'Samankaltaisia',
+		// 1.5: lisämateriaalit.
+		extras: 'Lisämateriaalit',
+		extraKind: { kulissit: 'Kulissien takaa', poistettu: 'Poistettu kohtaus', featurette: 'Featurette', haastattelu: 'Haastattelu', kohtaus: 'Kohtaus', lyhyt: 'Lyhytelokuva', traileri: 'Traileri', klippi: 'Klippi', muu: 'Lisämateriaali', mokat: 'Mokat', teaser: 'Teaser', alkutekstit: 'Alkutekstit' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: 'Video toistetaan YouTubesta.',
 		collection: 'Samassa sarjassa',
 		unrated: 'Ei ikärajaa',
 		studios: 'Tuotanto',
@@ -542,6 +548,11 @@ const fi = {
 		starting: 'Haetaan kappaletta'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: 'Kohtaukset',
+		scene: (n: number) => `Kohtaus ${n}`,
+		sceneRole: { alkutunnus: 'Alkutunnus', lopputekstit: 'Lopputekstit', kertaus: 'Kertaus' },
+		scenesAuto: 'Viiden minuutin välein',
 		skipAd: 'Ohita mainos',
 		skipIntro: 'Ohita alkutunnus',
 		skipOutro: 'Ohita lopputekstit',
@@ -1870,6 +1881,11 @@ const en: Dict = {
 		subtitles: 'Subtitles',
 		file: 'File',
 		similar: 'Similar',
+		// 1.5: lisämateriaalit.
+		extras: 'Extras',
+		extraKind: { kulissit: 'Behind the scenes', poistettu: 'Deleted scene', featurette: 'Featurette', haastattelu: 'Interview', kohtaus: 'Scene', lyhyt: 'Short', traileri: 'Trailer', klippi: 'Clip', muu: 'Extra', mokat: 'Bloopers', teaser: 'Teaser', alkutekstit: 'Opening credits' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: 'The video plays from YouTube.',
 		collection: 'In the same series',
 		unrated: 'Unrated',
 		studios: 'Production',
@@ -1953,6 +1969,11 @@ const en: Dict = {
 		starting: 'Loading the song'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: 'Scenes',
+		scene: (n: number) => `Scene ${n}`,
+		sceneRole: { alkutunnus: 'Intro', lopputekstit: 'End credits', kertaus: 'Recap' },
+		scenesAuto: 'Every five minutes',
 		skipAd: 'Skip ad',
 		skipIntro: 'Skip intro',
 		skipOutro: 'Skip credits',

@@ -1,8 +1,23 @@
 package io.github.nrahkko.deplex.tv.ui
 
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.net.Uri
+import android.util.LruCache
 import android.view.KeyEvent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.graphics.Brush
+import androidx.tv.material3.Card
+import androidx.tv.material3.CardDefaults
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.foundation.border
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
@@ -270,6 +285,19 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
     var esikatselu by remember(p) { mutableStateOf<JSONObject?>(null) }
     var kurkistus by remember(p) { mutableStateOf<Kurkistus?>(null) }
     LaunchedEffect(p) { if (omatHaut(api, r)) esikatselu = api.trickplay(r.id, p.str("mediaSourceId")) }
+    // TV beta.50 (ydin 1.5): kohtaukset toistettavalle versiolle (tiedoston luvut tai viiden minuutin välein). Ei
+    // kohtauksia tai vanha ydin = ei painiketta. Kuvat esikatselukuvien arkeista, kun niitä on.
+    var kohtaukset by remember(p) { mutableStateOf<List<Kohtaus>>(emptyList()) }
+    var kohtauksetAuto by remember(p) { mutableStateOf(false) }
+    var kohtausValikko by remember(p) { mutableStateOf(false) }
+    var kohtausNappi by remember(p) { mutableStateOf<View?>(null) }
+    val kohtausKuvat = remember(esikatselu) { esikatselu?.let { KohtausKuvat(api, it) }?.takeIf { it.kaytossa } }
+    LaunchedEffect(p) {
+        if (!omatHaut(api, r)) return@LaunchedEffect
+        val k = api.kohtaukset(r.id, p.str("mediaSourceId")) ?: return@LaunchedEffect
+        kohtauksetAuto = k.optString("laji") == "automaattinen"
+        kohtaukset = kohtauksetJsonista(k)
+    }
 
     /** Painallus: tilannekuva ennen taukoa, sitten tauko ja ilmoitusikkuna. */
     fun avaaIlmoitus(alku: Valinta? = null) {
@@ -351,7 +379,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
         val ok = listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         val kasittelija: (KeyEvent) -> Boolean = handler@{ e ->
             val s = ohitaNyt
-            if (s == null || ohjaimet || avoin != null || aaniValikko || loppu || e.keyCode !in ok) return@handler false
+            if (s == null || ohjaimet || avoin != null || aaniValikko || kohtausValikko || loppu || e.keyCode !in ok) return@handler false
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 ohitetut += s
                 ohitaNyt = null
@@ -390,7 +418,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                         // Ohjainten piiloutuessa kohdistettu painike katoaa, ja Android antaa
                         // kohdistuksen ensimmäiselle kohdistettavalle näkymälle eli Composelle.
                         // Palautetaan se soittimelle, jotta seuraava painallus avaa ohjaimet.
-                        post { if (avoin == null && virhe == null && !loppu && !aaniValikko && !hasFocus()) requestFocus() }
+                        post { if (avoin == null && virhe == null && !loppu && !aaniValikko && !kohtausValikko && !hasFocus()) requestFocus() }
                     }
                 })
                 vikaNappi = lisaaVikaNappi(this, { avaaIlmoitus() }) { paalla, kohta -> vihjeTeksti = Teksti.ilmoitaBugi; vihje = if (paalla) kohta else null }
@@ -421,7 +449,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                 // (Philips-kokeilu 26.10.2026: PlayerView ilman kohdistusta, ohjaimet GONE).
                 addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                     override fun onViewAttachedToWindow(v: View) {
-                        v.post { if (avoin == null && !aaniValikko && !v.hasFocus()) v.requestFocus() }
+                        v.post { if (avoin == null && !aaniValikko && !kohtausValikko && !v.hasFocus()) v.requestFocus() }
                     }
 
                     override fun onViewDetachedFromWindow(v: View) {}
@@ -430,6 +458,13 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
         },
         modifier = Modifier.fillMaxSize(),
     )
+    // TV beta.50: kohtauspainike ohjainriville, kun kohtaukset ovat tulleet (haku valmistuu soittimen luonnin jälkeen).
+    LaunchedEffect(nakyma, kohtaukset) {
+        val pv = nakyma ?: return@LaunchedEffect
+        if (kohtaukset.isNotEmpty() && kohtausNappi == null) {
+            kohtausNappi = lisaaKohtausNappi(pv, { kohtausValikko = true }) { paalla, kohta -> vihjeTeksti = Teksti.kohtaukset; vihje = if (paalla) kohta else null }
+        }
+    }
     // beta.33: tekstityksen koko, tausta ja väri profiilin asetuksista.
     LaunchedEffect(nakyma, asetukset) {
         nakyma?.subtitleView?.let { tekstitysTyyli(it, asetukset) }
@@ -438,7 +473,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
     val tp = esikatselu
     val k = kurkistus
     if (tp != null && k != null) Esikatselukuva(tp, k)
-    ohitaNyt?.takeIf { !ohjaimet && avoin == null && !aaniValikko && !loppu }?.let { OhitaPainike(it) }
+    ohitaNyt?.takeIf { !ohjaimet && avoin == null && !aaniValikko && !kohtausValikko && !loppu }?.let { OhitaPainike(it) }
     ohitusIlmoitus?.let { (n, t) -> YlaBanneri(listOf(t), avain = n, kestoMs = 4_000, ylhaalla = 36.dp) }
     r.eta?.let { EtaBanneri(it) }
     // TV beta.43: kieli-ilmoitus (vain ytimen omasta valinnasta, kuten verkossa) ja "Vain kuvailutulkattu ääni".
@@ -472,6 +507,27 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                 aaniValikko = false
                 nakyma?.showController()
                 aaniNappi?.requestFocus()
+            },
+        )
+    }
+    if (kohtausValikko && kohtaukset.isNotEmpty()) {
+        KohtausValikko(
+            kohtaukset = kohtaukset,
+            automaattinen = kohtauksetAuto,
+            nyt = player.currentPosition / 1000.0,
+            kuvat = kohtausKuvat,
+            onValitse = { alku ->
+                kohtausValikko = false
+                player.seekTo((alku * 1000).toLong())
+                player.play()
+                Diagnostiikka.kirjaa("soitin", "kohtaus valittu: ${alku.toInt()} s")
+                nakyma?.showController()
+                kohtausNappi?.requestFocus()
+            },
+            onSulje = {
+                kohtausValikko = false
+                nakyma?.showController()
+                kohtausNappi?.requestFocus()
             },
         )
     }
@@ -713,6 +769,194 @@ internal fun lisaaAaniNappi(pv: PlayerView, onClick: () -> Unit, onFokus: (Boole
     val kohta = tekstitys?.let { rivi.indexOfChild(it) }?.takeIf { it >= 0 } ?: 0
     rivi.addView(nappi, kohta)
     return nappi
+}
+
+/**
+ * TV beta.50: kohtauspainike ohjainriville ääniraitapainikkeen (tai tekstitysvalinnan) vasemmalle puolelle:
+ * ötökkä, kohtaukset, ääniraita, tekstitys.
+ */
+@OptIn(UnstableApi::class)
+internal fun lisaaKohtausNappi(pv: PlayerView, onClick: () -> Unit, onFokus: (Boolean, IntOffset) -> Unit): View? {
+    val rivi = pv.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls) ?: return null
+    val nappi = ImageButton(pv.context, null, 0, androidx.media3.ui.R.style.ExoStyledControls_Button_Bottom).apply {
+        id = R.id.kohtaus_nappi
+        setImageResource(R.drawable.ic_kohtaukset)
+        contentDescription = Teksti.kohtaukset
+        setOnClickListener { onClick() }
+        setOnFocusChangeListener { v, paalla ->
+            val sijainti = IntArray(2)
+            v.getLocationInWindow(sijainti)
+            onFokus(paalla, IntOffset(sijainti[0] + v.width / 2, sijainti[1]))
+        }
+    }
+    val ennen = pv.findViewById<View>(R.id.aani_nappi) ?: pv.findViewById<View>(androidx.media3.ui.R.id.exo_subtitle)
+    val kohta = ennen?.let { rivi.indexOfChild(it) }?.takeIf { it >= 0 } ?: 0
+    rivi.addView(nappi, kohta)
+    return nappi
+}
+
+/** TV beta.50: kohtaus ytimen vastauksesta: alku sekunteina, nimi (luvun oma) ja rooli (alkutunnus, lopputekstit, kertaus). */
+internal data class Kohtaus(val alku: Double, val nimi: String?, val rooli: String?)
+
+internal fun kohtauksetJsonista(k: JSONObject): List<Kohtaus> =
+    k.optJSONArray("kohtaukset")?.objects().orEmpty().mapNotNull { j ->
+        val alku = j.optDouble("alku", Double.NaN)
+        if (alku.isNaN() || alku < 0) null else Kohtaus(alku, j.str("nimi"), j.str("rooli"))
+    }.sortedBy { it.alku }
+
+/** Kohtauksen nimi kuten verkossa: luvun oma nimi, rooli tai "Kohtaus n". */
+internal fun kohtauksenNimi(k: Kohtaus, n: Int): String = k.nimi ?: Teksti.kohtausRooli(k.rooli) ?: Teksti.kohtaus(n + 1)
+
+/** Kellonaika videossa: 1:02:03 tai 2:03. */
+internal fun kello(sekunnit: Double): String {
+    val s = sekunnit.toLong().coerceAtLeast(0)
+    return if (s >= 3600) String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+    else String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60)
+}
+
+/**
+ * TV beta.50: kohtausvalikko alareunassa: vaakarivi kohtauksia (kuva, nimi, aika), kohdistus nykyisessä kohtauksessa.
+ * OK siirtyy kohtaukseen ja toisto jatkuu; Takaisin sulkee. Video jatkuu taustalla kuten ääniraitavalikossa.
+ */
+@Composable
+private fun KohtausValikko(
+    kohtaukset: List<Kohtaus>,
+    automaattinen: Boolean,
+    nyt: Double,
+    kuvat: KohtausKuvat?,
+    onValitse: (Double) -> Unit,
+    onSulje: () -> Unit,
+) {
+    val nykyinen = remember(kohtaukset) { kohtaukset.indexOfLast { it.alku <= nyt + 0.5 }.coerceAtLeast(0) }
+    val fokus = remember { FocusRequester() }
+    val tila = rememberLazyListState(initialFirstVisibleItemIndex = (nykyinen - 1).coerceAtLeast(0))
+    BackHandler { onSulje() }
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color(0x00060A14), 0.7f to Color(0xE6060A14))),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Column(Modifier.padding(bottom = 40.dp)) {
+            Row(Modifier.padding(start = 48.dp, bottom = 14.dp), verticalAlignment = Alignment.Bottom) {
+                Text(Teksti.kohtaukset, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi)
+                if (automaattinen) {
+                    Text(Teksti.kohtauksetAuto, color = Vari.kuura, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 16.dp, bottom = 3.dp))
+                }
+            }
+            LazyRow(state = tila, contentPadding = PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                itemsIndexed(kohtaukset, key = { _, k -> k.alku }) { i, k ->
+                    KohtausKortti(
+                        k, i, i == nykyinen, kuvat,
+                        if (i == nykyinen) Modifier.focusRequester(fokus) else Modifier,
+                    ) { onValitse(k.alku) }
+                }
+            }
+        }
+    }
+    // Laiska rivi: nykyinen kortti on olemassa vasta ensimmäisen asettelun jälkeen.
+    LaunchedEffect(Unit) {
+        repeat(20) {
+            if (runCatching { fokus.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(50)
+        }
+    }
+}
+
+@Composable
+private fun KohtausKortti(k: Kohtaus, n: Int, nykyinen: Boolean, kuvat: KohtausKuvat?, modifier: Modifier, onClick: () -> Unit) {
+    val kuva by produceState<ImageBitmap?>(initialValue = kuvat?.valmis(k.alku), k.alku, kuvat) {
+        if (value == null && kuvat != null) value = kuvat.kuva(k.alku)
+    }
+    Column(Modifier.width(240.dp)) {
+        Card(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            colors = CardDefaults.colors(containerColor = Vari.yo2),
+            scale = CardDefaults.scale(focusedScale = 1.08f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                kuva?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                Text(
+                    kello(k.alku),
+                    color = Vari.lumi,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .background(Color(0xCC000000), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                if (nykyinen) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Vari.aurinko))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            kohtauksenNimi(k, n),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (nykyinen) Vari.aurinko else Vari.lumi,
+        )
+    }
+}
+
+/**
+ * TV beta.50: kohtausten kuvat esikatselukuvien arkeista. Arkki (JPEG, esim. 10 × 10 ruutua, 3200 × 1800) haetaan
+ * kerran tavuina, ja siitä puretaan vain kohtauksen ruutu (BitmapRegionDecoder): koko arkkia ei pureta muistiin.
+ * Kuva otetaan 2 s alun jälkeen (luvun ensimmäinen ruutu on usein musta), kuten verkossa.
+ */
+internal class KohtausKuvat(private val api: Api, tp: JSONObject) {
+    private val sarakkeet = tp.optInt("columns")
+    private val rivit = tp.optInt("rows")
+    private val maara = tp.optInt("count")
+    private val vali = tp.optLong("intervalMs")
+    private val pohja = tp.str("url")
+    val kaytossa: Boolean = tp.optInt("width") > 0 && tp.optInt("height") > 0 && sarakkeet > 0 && rivit > 0 && maara > 0 && vali > 0 && pohja != null
+
+    private val arkit = HashMap<Int, ByteArray?>()
+    private val lukot = HashMap<Int, Mutex>()
+    private val ruudut = LruCache<Double, ImageBitmap>(60)
+
+    fun valmis(sekunnit: Double): ImageBitmap? = ruudut.get(sekunnit)
+
+    suspend fun kuva(sekunnit: Double): ImageBitmap? {
+        if (!kaytossa) return null
+        ruudut.get(sekunnit)?.let { return it }
+        val n = (((sekunnit + 2.0) * 1000.0) / vali).toInt().coerceIn(0, maara - 1)
+        val kpl = sarakkeet * rivit
+        val tavut = arkki(n / kpl) ?: return null
+        val solu = n % kpl
+        val kuva = withContext(Dispatchers.Default) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                val dec = BitmapRegionDecoder.newInstance(tavut, 0, tavut.size, false) ?: return@runCatching null
+                try {
+                    // Ruudun koko arkin todellisesta koosta (kuten aikajanan esikatselussa).
+                    val sw = dec.width / sarakkeet
+                    val sh = dec.height / rivit
+                    if (sw <= 0 || sh <= 0) return@runCatching null
+                    val x = (solu % sarakkeet) * sw
+                    val y = (solu / sarakkeet) * sh
+                    dec.decodeRegion(Rect(x, y, x + sw, y + sh), BitmapFactory.Options())?.asImageBitmap()
+                } finally {
+                    dec.recycle()
+                }
+            }.getOrNull()
+        }
+        kuva?.let { ruudut.put(sekunnit, it) }
+        return kuva
+    }
+
+    /** Arkin tavut kerran (sama arkki usealle kohtaukselle samanaikaisesti); epäonnistunut haku muistetaan. */
+    private suspend fun arkki(i: Int): ByteArray? {
+        val lukko = synchronized(lukot) { lukot.getOrPut(i) { Mutex() } }
+        return lukko.withLock {
+            synchronized(arkit) { if (arkit.containsKey(i)) return@withLock arkit[i] }
+            val osoite = api.url(pohja?.replace("{arkki}", i.toString()))
+            val b = osoite?.let { api.tavut(it) }
+            synchronized(arkit) { arkit[i] = b }
+            b
+        }
+    }
 }
 
 /** Vihje painikkeen yläpuolella, keskitettynä (kuten verkkosivun "Ilmoita bugi" hiiren alla). */

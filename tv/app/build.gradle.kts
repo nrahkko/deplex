@@ -21,8 +21,8 @@ android {
         applicationId = "io.github.nrahkko.deplex.tv"
         minSdk = 28 // Android 9: kodin Philips 55PUS7334
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.1.0-beta.49"
+        versionCode = 28
+        versionName = "0.1.0-beta.50"
         buildConfigField("String", "BASE_URL", "\"${project.findProperty("mediaUrl") ?: "https://media.example.org"}\"")
     }
 
