@@ -24,7 +24,7 @@ from api_testi import FAILS, JF, Browser, check, oidc_ctl, request  # noqa: E402
 from omat_testi import login  # noqa: E402
 from ydin import core  # noqa: E402
 
-ARR_PORT = 9960
+ARR_PORT = 9961  # 9960 = testi-Sonarr (kaynnista.sh)
 SONARR_KEY = "testi-sonarr-avain-0123456789"
 ROMM_KEY = "testi-romm-moduuliavain"
 SEEN = []
