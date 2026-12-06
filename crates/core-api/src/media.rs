@@ -442,6 +442,11 @@ pub async fn home(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
                     })
                 }
                 Rivi::Services => Ok(json!({ "id": "services", "kind": "services", "items": [] })),
+                // 1.3: Uutta sinulle (kortit valmiina: sarjoissa uusien jaksojen määrä).
+                Rivi::Uutuudet => crate::uutuudet::rivi(state, v, libs).await,
+                // 1.4: suositukset (versiot karsitaan kuten muissa riveissä, `raw`).
+                Rivi::Sinulle => crate::suositukset::rivi_sinulle(state, v, libs).await,
+                Rivi::Koska => crate::suositukset::rivi_koska(state, v, libs).await,
                 Rivi::Latest { library } => {
                     let Some(k) = libs.iter().find(|k| &k.id == library) else {
                         return Err(AppError::BadRequest("kirjasto ei ole profiilin näkymässä".into()));
@@ -735,6 +740,11 @@ pub async fn item(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
     );
     let detail = detail?;
     let mut out = map_detail(&detail);
+    // 1.4: profiilin oma arvio (vain elokuvat ja sarjat; näkyy vain profiilille itselleen).
+    if matches!(detail["Type"].as_str(), Some("Movie" | "Series")) {
+        let avain = crate::uutuudet::avain(&detail);
+        out["omaArvio"] = json!(crate::arviot::oma(&state.db, v.profile.id, &id, avain.as_deref()).await);
+    }
     let mut similar = similar.map(|s| items_of(&s)).unwrap_or_default();
     let mut collection: Vec<Value> = Vec::new();
     if out["type"] == "movie" {

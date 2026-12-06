@@ -359,6 +359,12 @@ async fn insert(state: &AppState, k: &Kirjaus) -> sqlx::Result<()> {
 }
 
 async fn kirjaa(state: &AppState, k: Kirjaus) -> sqlx::Result<()> {
+    // 1.4 (P1 A): "Älä kerää katseludataa" = profiilin katseluja ei kirjata (ei uutta riviä eikä päivityksiä).
+    if let Some(p) = k.profile_id
+        && !crate::yksityisyys::keruu_sallittu(&state.db, p).await
+    {
+        return Ok(());
+    }
     if k.tapahtuma == Tapahtuma::Alku {
         // Saman istunnon edellinen avoin katselu samasta kohteesta päättyy (esim. uusi alku ilman loppua).
         sqlx::query("update katselu set ended_at = last_at where session_id = $1 and item_id = $2 and ended_at is null")
@@ -493,14 +499,18 @@ fn source() -> String {
                     katsottu_s::bigint as sekunnit, case when koti then 1 else 0 end as kotona, 1 as tapahtumat,
                     started_at as viimeksi
                from katselu where ($1::int is null or started_at > now() - make_interval(days => $1))
+                and {JULKISET}
              union all
              select coalesce(series_id, item_id), coalesce(series_name, title),
                     case when laji = 'jakso' then 'sarja' else laji end, profile_name, account_id, laite, laite_laji,
                     kerrat, sekunnit, kotona, tapahtumat, kuukausi::timestamptz
-               from katselu_kuukausi where $1::int is null
+               from katselu_kuukausi where $1::int is null and {JULKISET}
            )"#
     )
 }
+
+/// 1.4 (P1 A): profiilit, joiden keruu on pois, eivät näy tilastoissa (eivät myöskään aiemmin kirjatut katselut).
+const JULKISET: &str = "(profile_id is null or profile_id not in (select profile_id from yksityisyys where keruu_pois))";
 
 /// `GET /api/admin/tilastot?jakso=7|30|365|kaikki`
 pub async fn stats(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Query(q): Query<StatsQuery>) -> AppResult<Json<Value>> {
@@ -606,6 +616,7 @@ pub async fn stats(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Qu
                   k.ended_at is null and k.last_at > now() - interval '2 minutes' as nyt
              from katselu k left join account a on a.id = k.account_id
             where ($1::int is null or k.started_at > now() - make_interval(days => $1))
+              and (k.profile_id is null or k.profile_id not in (select profile_id from yksityisyys where keruu_pois))
             order by k.started_at desc limit 100"#,
     )
     .bind(days)
@@ -643,6 +654,8 @@ pub async fn stats(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Qu
     }
 
     let alkaen: Option<OffsetDateTime> = sqlx::query_scalar("select min(started_at) from katselu").fetch_one(&state.db).await?;
+    // 1.4: montako profiilia on kytkenyt keruun pois (ei nimiä: ylläpitäjä näkee vain, että tilastoista puuttuu jotain).
+    let piilotettuja: i64 = sqlx::query_scalar("select count(*) from yksityisyys where keruu_pois").fetch_one(&state.db).await?;
     Ok(Json(json!({
         "jakso": days.map(|d| d.to_string()).unwrap_or_else(|| "kaikki".into()),
         "yhteenveto": yhteenveto,
@@ -650,7 +663,7 @@ pub async fn stats(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Qu
         "profiilit": profiilit,
         "laitteet": laitteet,
         "aikajana": aikajana,
-        "tallennus": { "alkaen": iso(alkaen), "ipPaivaa": IP_DAYS, "tapahtumiaKk": EVENT_MONTHS, "kertaSekuntia": KERTA_S },
+        "tallennus": { "alkaen": iso(alkaen), "ipPaivaa": IP_DAYS, "tapahtumiaKk": EVENT_MONTHS, "kertaSekuntia": KERTA_S, "keruuPois": piilotettuja },
     })))
 }
 
@@ -665,6 +678,11 @@ fn history_cache() -> &'static Cache {
 
 const HISTORY_TTL: Duration = Duration::from_secs(600);
 
+/// 1.4: yksityisyysasetuksen muutos tai katseludatan poisto näkyy Jellyfin-historiassa heti.
+pub async fn unohda_historia() {
+    *history_cache().lock().await = None;
+}
+
 /// `GET /api/admin/tilastot/historia`: Jellyfinin katselutiedot profiileittain (katsottu, kerrat,
 /// viimeksi), myös ajalta ennen tilastointia. Ei laitetta eikä paikkaa. Välimuisti 10 min.
 pub async fn history(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> AppResult<Json<Value>> {
@@ -675,9 +693,13 @@ pub async fn history(State(state): State<AppState>, AdminAuth(auth): AdminAuth) 
     {
         return Ok(Json(v.clone()));
     }
+    // 1.4 (P1 A): profiilit, joiden keruu on pois, jäävät pois; nollauksen (Poista katseludata) jälkeen näkyvät vain
+    // sen jälkeen toistetut.
     let rows = sqlx::query(
-        r#"select p.name, p.jf_user_id, a.display_name from profile p join account a on a.id = p.account_id
-            where p.jf_user_id is not null order by a.display_name, case p.kind when 'owner' then 0 else 1 end, p.name"#,
+        r#"select p.name, p.jf_user_id, a.display_name, y.nollattu
+             from profile p join account a on a.id = p.account_id left join yksityisyys y on y.profile_id = p.id
+            where p.jf_user_id is not null and not coalesce(y.keruu_pois, false)
+            order by a.display_name, case p.kind when 'owner' then 0 else 1 end, p.name"#,
     )
     .fetch_all(&state.db)
     .await?;
@@ -688,6 +710,7 @@ pub async fn history(State(state): State<AppState>, AdminAuth(auth): AdminAuth) 
         let name: String = r.try_get("name")?;
         let jf_user: String = r.try_get("jf_user_id")?;
         let tili: String = r.try_get("display_name")?;
+        let nollattu: Option<OffsetDateTime> = r.try_get("nollattu")?;
         let q = [
             ("userId", jf_user),
             ("recursive", "true".to_string()),
@@ -713,6 +736,11 @@ pub async fn history(State(state): State<AppState>, AdminAuth(auth): AdminAuth) 
             let ud = i.get("UserData");
             let count = ud.and_then(|u| u.get("PlayCount")).and_then(Value::as_i64).unwrap_or(0).max(1);
             let last = ud.and_then(|u| u.get("LastPlayedDate")).and_then(Value::as_str).map(str::to_string);
+            if let Some(raja) = nollattu
+                && last.as_deref().and_then(|l| OffsetDateTime::parse(l, &Rfc3339).ok()).is_none_or(|l| l < raja)
+            {
+                continue;
+            }
             let (key, title, laji) = if ty == "Episode" {
                 jaksoja += 1;
                 (
@@ -760,7 +788,8 @@ pub async fn history(State(state): State<AppState>, AdminAuth(auth): AdminAuth) 
             json!({ "itemId": id, "otsikko": otsikko, "laji": laji, "kerrat": kerrat, "profiilit": p })
         })
         .collect();
-    let v = json!({ "profiilit": profiilit, "katsotuimmat": katsotuimmat });
+    let piilotettuja: i64 = sqlx::query_scalar("select count(*) from yksityisyys where keruu_pois").fetch_one(&state.db).await?;
+    let v = json!({ "profiilit": profiilit, "katsotuimmat": katsotuimmat, "keruuPois": piilotettuja });
     *cache = Some((Instant::now(), v.clone()));
     Ok(Json(v))
 }

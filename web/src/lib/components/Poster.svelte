@@ -34,7 +34,10 @@
 		{/if}
 	</div>
 	<span class="name">{item.name}</span>
-	{#if item.year}<span class="year">{item.year}</span>{/if}
+	{#if item.uutuus}
+		<!-- 1.3: Uutta sinulle -rivi. -->
+		<span class="uutuus" data-uutuus={item.uutuus.laji}>{t.uutuudet.kortti(item.uutuus.laji, item.uutuus.maara ?? 0)}</span>
+	{:else if item.year}<span class="year">{item.year}</span>{/if}
 </a>
 
 <style>
@@ -158,5 +161,11 @@
 	.year {
 		font-size: var(--fs-xs);
 		color: var(--frost);
+	}
+
+	.uutuus {
+		font-size: var(--fs-xs);
+		font-weight: 650;
+		color: var(--sun);
 	}
 </style>

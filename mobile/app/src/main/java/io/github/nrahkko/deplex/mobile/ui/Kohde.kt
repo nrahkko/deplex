@@ -304,6 +304,10 @@ fun KohdeRuutu(id: String) {
                         Icon(if (suosikki) Icons.Default.Favorite else Icons.Default.FavoriteBorder, Teksti.omaLista, tint = Vari.aurinko)
                     }
                 }
+                // alpha.10 (ydin 1.4): oma arvio (elokuvat ja sarjat; vanha ydin ei lähetä kenttää).
+                if (item.has("omaArvio")) {
+                    Arviointi(id, if (item.isNull("omaArvio")) null else item.optInt("omaArvio")) { api.arvio(id, it) }
+                }
                 // alpha.6: traileri (YouTube) ja katsottu-merkintä.
                 if (traileri != null || item.optString("type") in LADATTAVAT) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

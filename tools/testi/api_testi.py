@@ -186,6 +186,11 @@ def cast_devices(b, probe=False):
 
 
 def main():
+    # 1.4 (5.12.2026): ydin luo kirjastot taustalla Jellyfinin valmistuttua; odotetaan, ettei kohdan 4 kirjastotarkistus
+    # kilpaile luonnin kanssa (aiemmin satunnainen "kolme kirjastoa" -virhe).
+    end = time.time() + 30
+    while ydin_log_count("kirjastojen skannaus käynnistetty") < 1 and time.time() < end:
+        time.sleep(0.2)
     b = Browser()
     print("1. Kirjautuminen")
     st, js, _ = b.api("GET", "/api/me")

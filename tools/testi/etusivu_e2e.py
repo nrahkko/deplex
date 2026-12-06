@@ -53,7 +53,9 @@ def main():
         expect(page.locator("[data-etusivu-asetukset] .rows li").first).to_be_visible(timeout=10000)
         expect(page.locator("[data-etusivu-tila]")).to_have_text("Oletusjärjestys käytössä.")
         a = asetusrivit(page)
-        check("asetukset: oletuslista", a[:4] == ["Palvelut", "Jatka katselua", "Seuraavaksi", "Oma lista"] and any("Elokuvat" in x for x in a[4:]), a)
+        # 1.3: Uutta sinulle Seuraavaksi-rivin perään. 1.4: Sinulle ja Koska tykkäsit … (Oma listan perään).
+        check("asetukset: oletuslista", a[:7] == ["Palvelut", "Jatka katselua", "Seuraavaksi", "Uutta sinulle", "Sinulle", "Oma lista", "Koska tykkäsit …"]
+              and any("Elokuvat" in x for x in a[7:]), a)
         expect(page.locator("[data-tallenna]")).to_be_disabled()
         expect(page.locator("[data-palauta]")).to_be_disabled()
         shot(page, "etusivu_asetukset_oletus")

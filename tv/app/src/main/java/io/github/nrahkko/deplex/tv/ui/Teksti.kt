@@ -157,6 +157,11 @@ open class TekstitFi {
     open val omalleListalle = "♡  Omalle listalle"
     open val omallaListalla = "♥  Omalla listalla"
     open val traileri = "▶  Traileri"
+    // TV beta.49 (ydin 1.4): oma arvio (sama painike uudelleen poistaa).
+    open val arvioAlas = "Ei minun juttuni"
+    open val arvioYlos = "Pidin"
+    open val arvioRakastin = "Rakastin"
+    open val arvioVirhe = "Arviota ei saatu tallennettua."
     // Suora TV (beta.19)
     open val suoraTv = "Suora TV"
     open val eiKanavia = "Kanavia ei löytynyt."

@@ -21,6 +21,8 @@
 	import AvainAsetukset from '$lib/components/AvainAsetukset.svelte';
 	import KieliValinta from '$lib/components/KieliValinta.svelte';
 	import SoitinAsetukset from '$lib/components/SoitinAsetukset.svelte';
+	import UutuusAsetukset from '$lib/components/UutuusAsetukset.svelte';
+	import YksityisyysAsetukset from '$lib/components/YksityisyysAsetukset.svelte';
 	import SuoraTvAdmin from '$lib/components/SuoraTvAdmin.svelte';
 	import LiitannaisetAdmin from '$lib/components/LiitannaisetAdmin.svelte';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
@@ -83,14 +85,16 @@
 	let { alue = 'asetukset' }: { alue?: Alue } = $props();
 
 	type Alue = 'asetukset' | 'yllapito';
-	type AOsio = 'profiili' | 'toisto' | 'laite' | 'turvallisuus' | 'perhe';
+	type AOsio = 'profiili' | 'toisto' | 'ilmoitukset' | 'yksityisyys' | 'laite' | 'turvallisuus' | 'perhe';
 	type YOsio = 'live' | 'tila' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
 	type Osio = AOsio | YOsio;
-	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'laite', 'turvallisuus', 'perhe'];
+	// 1.3: Ilmoitukset (uutuudet puhelimeen ja etusivulle) profiilin osioiden perään.
+	// 1.4: Suositukset ja yksityisyys (arviot, suositukset ja katseludata) Ilmoitusten perään.
+	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'ilmoitukset', 'yksityisyys', 'laite', 'turvallisuus', 'perhe'];
 	// beta.69: Live ensimmäisenä (päätös 1.12.2026: toistot, käyttäjät ja datavirta yhdellä silmäyksellä).
 	const Y_OSIOT: YOsio[] = ['live', 'tila', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
 	const IKONIT: Record<Osio, string> = {
-		profiili: 'user', toisto: 'play', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
+		profiili: 'user', toisto: 'play', ilmoitukset: 'bell', yksityisyys: 'kilpi', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
 		live: 'live', tila: 'grid', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva). */
@@ -131,7 +135,9 @@
 	const paaYllapito = $derived(!!me?.account.isAdmin && me.kind !== 'laite' && me.profile?.kind === 'owner');
 	const yllapitoAuki = $derived(paaYllapito && adminReach === 'ok');
 	const aOsiot = $derived<AOsio[]>(
-		A_OSIOT.filter((o) => (o === 'profiili' || o === 'toisto' ? !!profile : o === 'perhe' ? isOwner || manageDevices : true))
+		A_OSIOT.filter((o) =>
+			o === 'profiili' || o === 'toisto' || o === 'ilmoitukset' || o === 'yksityisyys' ? !!profile : o === 'perhe' ? isOwner || manageDevices : true
+		)
 	);
 	const yOsiot = $derived<YOsio[]>(yllapitoAuki ? Y_OSIOT : []);
 	const osiot = $derived<Osio[]>(alue === 'asetukset' ? aOsiot : yOsiot);
@@ -192,6 +198,10 @@
 				return profile ? `${t.settings.theme}: ${t.settings.themes[profile.theme] ?? profile.theme}` : '';
 			case 'toisto':
 				return soitin.prefs ? `${t.soitin.subtitles}: ${t.soitin.modes[soitin.prefs.subtitleMode] ?? ''}` : t.asetukset.kuvaus.toisto;
+			case 'ilmoitukset':
+				return t.asetukset.kuvaus.ilmoitukset;
+			case 'yksityisyys':
+				return t.asetukset.kuvaus.yksityisyys;
 			case 'laite':
 				return `${KIELET.find((k) => k.koodi === locale)?.nimi ?? ''} · ${laatuNimi(getQuality('koti'))}`;
 			case 'turvallisuus':
@@ -230,6 +240,12 @@
 		{ osio: 'toisto', nimi: t.soitin.next, sanat: 'seuraava jakso next episode autoplay' },
 		{ osio: 'toisto', nimi: t.soitin.skipping, sanat: 'mainos ads alkutunnus intro ohita skip' },
 		{ osio: 'toisto', nimi: t.alkuteema.title, sanat: 'alkuteema intro tunnus' },
+		{ osio: 'ilmoitukset', nimi: t.uutuudet.mista, sanat: 'ilmoitus ilmoitukset notification uutuus uutuudet uusi new puhelin phone elokuva sarja jakso' },
+		{ osio: 'ilmoitukset', nimi: t.uutuudet.hiljainen, sanat: 'hiljainen quiet yö night' },
+		{ osio: 'ilmoitukset', nimi: t.uutuudet.rivi, sanat: 'etusivu home rivi row uutta new' },
+		{ osio: 'yksityisyys', nimi: t.yksityisyys.keruuPois, sanat: 'yksityisyys privacy keruu tilastot statistics katseludata viewing data seuranta tracking' },
+		{ osio: 'yksityisyys', nimi: t.yksityisyys.poista, sanat: 'poista delete nollaa reset historia history katseluhistoria' },
+		{ osio: 'yksityisyys', nimi: t.suositukset.sinulle, sanat: 'suositukset recommendations arvio rating peukku thumb sinulle koska tykkäsit' },
 		{ osio: 'laite', nimi: t.kieli.label, sanat: 'kieli language språk sprache' },
 		{ osio: 'laite', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti' },
 		{ osio: 'laite', nimi: t.soitin.quality, sanat: 'laatu quality 4k 1080p 720p hdr kaista' },
@@ -616,7 +632,7 @@
 			<a class="takaisin" href={`/${alue}`} data-sveltekit-noscroll><Icon name="back" />{alue === 'yllapito' ? t.asetukset.yllapito : t.asetukset.takaisin}</a>
 			<header class="osio-otsikko">
 				<h1 class="title-font"><Icon name={IKONIT[osio]} />{osioNimi(osio)}</h1>
-				{#if osio === 'profiili' || osio === 'toisto' || osio === 'turvallisuus'}
+				{#if osio === 'profiili' || osio === 'toisto' || osio === 'ilmoitukset' || osio === 'yksityisyys' || osio === 'turvallisuus'}
 					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.profiili}</p>
 				{:else if osio === 'laite'}
 					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.laite}</p>
@@ -745,6 +761,16 @@
 
 			{#if osio === 'toisto' && profile}
 				<SoitinAsetukset osa="profiili" otsikko={false} onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'ilmoitukset' && profile}
+				<UutuusAsetukset onnotice={(text) => (notice = text)} />
+			{/if}
+
+			{#if osio === 'yksityisyys' && profile}
+				<section aria-label={t.asetukset.osiot.yksityisyys}>
+					<YksityisyysAsetukset onnotice={(text) => (notice = text)} />
+				</section>
 			{/if}
 
 			{#if osio === 'laite'}
@@ -969,6 +995,8 @@
 		setAvatar={editing.profile ? avatarFor(editing.profile) : undefined}
 		remove={editing.profile ? removeProfile(editing.profile) : undefined}
 		clearPin={editing.profile ? clearProfilePin(editing.profile) : undefined}
+		vartioitu={guarded}
+		onnotice={(text) => (notice = text)}
 		setPin={() => (pinFor = editing?.profile ?? null)}
 		onclose={() => (editing = null)}
 	/>

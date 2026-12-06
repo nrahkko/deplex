@@ -137,6 +137,8 @@ export interface Item {
 	albumArtists?: Ref[] | null;
 	artists?: Ref[] | null;
 	container?: string | null;
+	/** 1.3: Uutta sinulle -rivin kortti (elokuva, uusi sarja tai sarjaan tulleet jaksot). */
+	uutuus?: { laji: 'elokuva' | 'sarja' | 'jaksot'; maara?: number } | null;
 }
 
 export interface AlbumDetail extends Item {
@@ -234,6 +236,21 @@ export interface ItemDetail extends Item {
 	tallenne?: { tila: 'auto' | 'kasin' | 'ei_loytynyt' | 'ei'; tmdbId: number | null; alkuperainen: string; voiKorjata: boolean };
 	/** 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili; lapselle ei kenttää). */
 	tunnistus?: { voiKorjata: boolean; viimeisin: TunnistusKorjaus | null };
+	/** 1.4: profiilin oma arvio (-1 peukku alas, 1 peukku ylös, 2 rakastin); kenttä vain elokuvilla ja sarjoilla. */
+	omaArvio?: Arvo | null;
+}
+
+/** 1.4: oma arvio. */
+export type Arvo = -1 | 1 | 2;
+
+/** 1.4: profiilin yksityisyys (Asetukset → Yksityisyys; lapsiprofiilille pääprofiilin profiilieditorissa). */
+export interface Yksityisyys {
+	keruuPois: boolean;
+	nollattu: string | null;
+	muokattavissa: boolean;
+	lapsi: boolean;
+	maarat: { tilastot: number; arviot: number; katselukohdat: number | null };
+	poisto: { kaynnissa: boolean; tehty: number; yhteensa: number; virheita: number; valmis: string | null } | null;
 }
 
 /** 1.1: viimeisin tunnistuksen korjaus tai sen peruminen. */
@@ -272,8 +289,10 @@ export interface Library {
 export interface HomeRow {
 	id: string;
 	/** beta.43: services ja livetv ovat selaimen rivejä ilman kohteita; genre, random ja unplayed uusia sisältörivejä. */
-	kind: 'resume' | 'nextup' | 'latest' | 'favorites' | 'services' | 'genre' | 'random' | 'unplayed' | 'livetv' | 'games';
+	kind: 'resume' | 'nextup' | 'latest' | 'favorites' | 'services' | 'genre' | 'random' | 'unplayed' | 'livetv' | 'games' | 'uutuudet' | 'sinulle' | 'koska';
 	title?: string;
+	/** 1.4 koska: mihin rivi perustuu (tykätty tai katsottu elokuva tai sarja). */
+	seed?: { id: string; name: string; type: 'movie' | 'series'; syy: 'tykkasit' | 'katsoit' };
 	libraryId?: string;
 	libraryType?: string;
 	genre?: string;
@@ -308,6 +327,9 @@ export type EtusivuRivi =
 	| { kind: 'nextup' }
 	| { kind: 'favorites' }
 	| { kind: 'services' }
+	| { kind: 'uutuudet' }
+	| { kind: 'sinulle' }
+	| { kind: 'koska' }
 	| { kind: 'latest'; library: string }
 	| { kind: 'genre'; genre: string; type: EtusivuTyyppi }
 	| { kind: 'random'; type: EtusivuTyyppi }
@@ -760,4 +782,34 @@ export interface LiveHistoria {
 		paivanKayttajat: number;
 	};
 	tunneittain: { tunti: number; keskiarvo: number; enintaan: number }[];
+}
+
+/** 1.3: uutuusilmoitukset (Asetukset → Ilmoitukset; puhelinsovellus näyttää ilmoitukset itse). */
+export interface UutuusAsetukset {
+	elokuvat: boolean;
+	sarjat: boolean;
+	jaksot: 'seuratut' | 'kaikki' | 'ei';
+	musiikki: boolean;
+	pelit: boolean;
+	hiljaaAlku: number;
+	hiljaaLoppu: number;
+}
+
+export interface UutuusLaite {
+	id: string;
+	nimi: string;
+	lisatty: string | null;
+	tarkistettu: string | null;
+	tama: boolean;
+}
+
+export interface UutuusVastaus {
+	asetukset: UutuusAsetukset;
+	valikoima: { musiikki: boolean; pelit: boolean };
+	laitteet: UutuusLaite[];
+	/** null = selain; puhelinsovelluksessa tilattu tähän puhelimeen tai ei. */
+	tamaLaite: boolean | null;
+	hiljaistaNyt: boolean;
+	/** Puhelimen tarkistusväli sekunteina. */
+	tarkistus: number;
 }

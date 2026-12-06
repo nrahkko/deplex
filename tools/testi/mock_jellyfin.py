@@ -600,6 +600,16 @@ def dto(item, uid=None):
         out["ParentBackdropImageTags"] = ["b" + item["SeriesId"][:6]]
     if uid:
         out["UserData"] = udata(uid, item["Id"])
+        if item["Type"] == "Series":
+            # Kuten Jellyfin: sarjan katselutiedot jaksoista (1.3: seuratut sarjat).
+            eps = [i for i in ITEMS.values() if i.get("SeriesId") == item["Id"] and i["Type"] == "Episode"]
+            katsomatta = sum(1 for e in eps if not udata(uid, e["Id"])["Played"])
+            ud = out["UserData"] = dict(out["UserData"])
+            ud["UnplayedItemCount"] = katsomatta
+            out["RecursiveItemCount"] = len(eps)
+            if eps:
+                ud["PlayedPercentage"] = 100.0 * (len(eps) - katsomatta) / len(eps)
+                ud["Played"] = katsomatta == 0
     return out
 
 
@@ -1467,6 +1477,8 @@ class H(BaseHTTPRequestHandler):
             "Album": lambda i: (i.get("Album") or "").lower(),
             "ParentIndexNumber": lambda i: i.get("ParentIndexNumber") or 0,
             "IndexNumber": lambda i: i.get("IndexNumber") or 0,
+            # 1.4: viimeksi toistettu (käyttäjäkohtainen; toistamattomat viimeisinä laskevassa järjestyksessä).
+            "DatePlayed": lambda i: udata(uid, i["Id"]).get("LastPlayedDate") or "",
         }
 
         def query_items(parent=None, types=None, term=None, sort=None, order=None, played=None, album_artists=None, artists=None, genres=None,
@@ -1550,6 +1562,11 @@ class H(BaseHTTPRequestHandler):
             if "IsFavorite" in (q.get("filters") or "").split(","):
                 # beta.17: Oma lista = Jellyfinin suosikit käyttäjäkohtaisesti.
                 lst = [i for i in lst if udata(uid, i["Id"])["IsFavorite"]]
+            if "IsResumable" in (q.get("filters") or "").split(","):
+                # 1.4: kesken olevat (katselukohta, ei katsottu).
+                lst = [i for i in lst if udata(uid, i["Id"])["PlaybackPositionTicks"] > 0 and not udata(uid, i["Id"])["Played"]]
+            if q.get("isFolder") == "false":
+                lst = [i for i in lst if not i.get("IsFolder")]
             start = int(q.get("startIndex", 0))
             limit = int(q.get("limit", 100))
             fields = (q.get("fields") or "").lower()
@@ -1689,7 +1706,13 @@ class H(BaseHTTPRequestHandler):
             d = udata(uid, m.group(1))
             d["Played"] = self.command == "POST"
             if not d["Played"]:
-                d["PlaybackPositionTicks"] = 0
+                # 1.4: kuten Jellyfinin MarkUnplayed: kohta, toistokerrat ja viimeisin toisto pois, kansiossa kaikki kohteet.
+                S.setdefault("unplayed_log", []).append({"uid": uid, "id": m.group(1)})
+                lapset = [i["Id"] for i in ITEMS.values() if m.group(1) in (i.get("SeriesId"), i.get("SeasonId"), i.get("AlbumId"))]
+                for iid in [m.group(1), *lapset]:
+                    x = udata(uid, iid)
+                    x.update({"Played": False, "PlaybackPositionTicks": 0, "PlayCount": 0})
+                    x.pop("LastPlayedDate", None)
             return self.send(200, d)
         m = re.fullmatch(r"/items/([0-9a-f]+)/playbackinfo", p)
         if m:
@@ -1904,6 +1927,7 @@ class H(BaseHTTPRequestHandler):
                                        "stale_views": sorted(v["Name"] for v in S["views_mem"].values()),
                                        "token_devices": sorted(t["device_id"] for t in S["tokens"].values()),
                                        "fav_log": S["fav_log"][-20:], "trickplay_reqs": S["trickplay_reqs"][-50:], "trickplay_ehdot": S["trickplay_ehdot"][-20:],
+                                       "unplayed_log": S.get("unplayed_log", [])[-200:],
                                        "task_stops": S["task_stops"]})
         if path == "/_test/versions":
             with LOCK:
@@ -1963,6 +1987,23 @@ class H(BaseHTTPRequestHandler):
                 uusi = {**vanha, "Id": gid(b["uusi"]), "Path": b.get("path", vanha.get("Path")), "ProviderIds": dict(b.get("tunnisteet") or {})}
                 ITEMS[uusi["Id"]] = uusi
             return self.send(200, {"Id": uusi["Id"]})
+        if path == "/_test/lisaa":
+            # 1.3: uusi kohde kirjastoon ({"avain": "m9", "kentat": {...}}); Id = gid(avain).
+            # 1.4: "ihmiset": [[avain, tyyppi, rooli], …] (henkilöt luodaan tarvittaessa; nimi = avain).
+            b = body or {}
+            with LOCK:
+                for k, _t, _r in b.get("ihmiset") or []:
+                    PEOPLE.setdefault(gid(k), {"Id": gid(k), "Name": k, "Type": "Person", "PremiereDate": None, "EndDate": None,
+                                               "ProductionLocations": [], "Overview": "", "Tag": None})
+                if b.get("ihmiset") is not None:
+                    PEOPLE_OF[gid(b["avain"])] = [tuple(x) for x in b["ihmiset"]]
+                add_item(Id=gid(b["avain"]), **(b.get("kentat") or {}))
+            return self.send(200, {"Id": gid(b["avain"])})
+        if path == "/_test/poista":
+            # 1.3: kohde pois kirjastosta (esim. laadun päivitys korvasi tiedoston).
+            with LOCK:
+                ITEMS.pop((body or {}).get("id"), None)
+            return self.send(200, {"ok": True})
         if path == "/_test/tunnistus":
             # 1.1: {"tila": "ok"|"virhe", "viive": s}
             S["tunnistus_ohjaus"] = body or {}

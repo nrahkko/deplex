@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
         )
         io.github.nrahkko.deplex.mobile.data.Paivitys.alusta(applicationContext)
         io.github.nrahkko.deplex.mobile.ui.Syvalinkki.kasittele(intent?.data)
+        io.github.nrahkko.deplex.mobile.ui.Syvalinkki.uutuus(intent)
         setContent { MediaSovellus() }
     }
 
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         io.github.nrahkko.deplex.mobile.ui.Syvalinkki.kasittele(intent.data)
+        io.github.nrahkko.deplex.mobile.ui.Syvalinkki.uutuus(intent)
     }
 
     override fun onResume() {

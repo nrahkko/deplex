@@ -266,6 +266,39 @@ impl FromRequestParts<AppState> for Viewer {
     }
 }
 
+/// 1.3: laitteen hiljainen tunnistus puhelimen taustakyselyille (uutuusilmoitukset, `GET /api/laite/uutuudet`).
+///
+/// Toisin kuin `Auth`, tämä ei päivitä istunnon viimeistä käyttöaikaa eikä Live-tilannetta: taustatarkistus ei pidä
+/// laitteen istuntoa auki (laite vanhenee 30 vrk:n käyttämättömyyden jälkeen kuten ennenkin), ei pidennä pääprofiilin
+/// avoinna oloa eikä näy käyttäjänä paikalla. Profiilia ei valita; kioskissa ei ilmoituksia.
+pub struct HiljainenLaite {
+    pub session: Session,
+    pub account: Account,
+    pub kioski: bool,
+}
+
+impl FromRequestParts<AppState> for HiljainenLaite {
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let cred = Credential::from_headers(&parts.headers).ok_or(AppError::Unauthorized)?;
+        if !matches!(cred, Credential::Bearer(_)) {
+            return Err(AppError::Unauthorized);
+        }
+        let (session, account) = db::find_session(&state.db, &cred.hash()).await?.ok_or(AppError::Unauthorized)?;
+        if !session.is_device() {
+            return Err(AppError::Unauthorized);
+        }
+        let kioski = crate::kioski::tila(&state.db, session.id).await?;
+        let idle = if kioski.vieras { state.cfg.kioski_vieras_idle } else { state.cfg.device_idle };
+        if OffsetDateTime::now_utc() - session.last_seen_at > idle {
+            end_session(state, session.id).await;
+            return Err(AppError::Unauthorized);
+        }
+        Ok(HiljainenLaite { session, account, kioski: kioski.on() || kioski.vieras })
+    }
+}
+
 /// Palvelimen ylläpito: role-admin-ryhmä.
 pub struct AdminAuth(pub Auth);
 

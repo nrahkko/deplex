@@ -85,6 +85,10 @@ fun KohdeRuutu(id: String) {
     var suosikki by remember(id) { mutableStateOf(false) }
     var traileri by remember(id) { mutableStateOf<String?>(null) }
     var traileriVirhe by remember(id) { mutableStateOf(false) }
+    // TV beta.49 (ydin 1.4): oma arvio. Kenttä puuttuu vanhalta ytimeltä ja jaksoilta: ei painikkeita.
+    var arvioKaytossa by remember(id) { mutableStateOf(false) }
+    var arvio by remember(id) { mutableStateOf<Int?>(null) }
+    var arvioVirhe by remember(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
@@ -93,6 +97,8 @@ fun KohdeRuutu(id: String) {
             val k = api.item(id)
             kohde = k
             suosikki = k.optJSONObject("userData")?.optBoolean("favorite") ?: false
+            arvioKaytossa = k.has("omaArvio")
+            arvio = if (k.isNull("omaArvio")) null else k.optInt("omaArvio")
             if (k.optString("type") == "movie" || k.optString("type") == "series") {
                 scope.launch { traileri = runCatching { api.trailer(id) }.getOrNull() }
             }
@@ -187,6 +193,26 @@ fun KohdeRuutu(id: String) {
                             listaNappi()
                             traileriNappi()
                         }
+                    }
+                    if (arvioKaytossa) {
+                        // Sama painike koko ajan (ei vaihdeta Button/OutlinedButton), jotta kohdistus pysyy painalluksessa.
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            listOf(-1 to Teksti.arvioAlas, 1 to Teksti.arvioYlos, 2 to Teksti.arvioRakastin).forEach { (a, nimi) ->
+                                OutlinedButton(onClick = {
+                                    val vanha = arvio
+                                    val uusi = if (vanha == a) null else a
+                                    arvio = uusi
+                                    arvioVirhe = false
+                                    scope.launch {
+                                        if (runCatching { api.arvio(id, uusi) }.isFailure) {
+                                            arvio = vanha
+                                            arvioVirhe = true
+                                        }
+                                    }
+                                }) { Text(if (arvio == a) "✓  $nimi" else nimi) }
+                            }
+                        }
+                        if (arvioVirhe) Text(Teksti.arvioVirhe, color = Vari.kuura)
                     }
                     if (traileriVirhe) Text(Teksti.eiYoutubea, color = Vari.kuura)
                 }

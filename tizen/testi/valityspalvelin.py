@@ -51,5 +51,5 @@ class K(http.server.SimpleHTTPRequestHandler):
             self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(KOE))); self.end_headers(); self.wfile.write(KOE); return
         if self.path.startswith(('/api/', '/img/', '/stream/', '/_koe')): return self.valita()
         super().do_GET()
-    do_POST = do_DELETE = valita
+    do_POST = do_DELETE = do_PUT = valita  # PUT: 0.3.3 arviot (ydin 1.4)
 http.server.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1]) if len(sys.argv) > 1 else 8790), K).serve_forever()

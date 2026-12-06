@@ -4,6 +4,7 @@
 //! päättömänä moottorina, allekirjoitetut striimit ja käyttöliittymän tarjoilu.
 
 mod admin;
+mod arviot;
 mod asetukset;
 mod auth;
 mod alkuteema;
@@ -45,15 +46,18 @@ mod seerr;
 mod state;
 mod tilastot;
 mod stream;
+mod suositukset;
 mod tallenne;
 mod tekstitys;
 mod toiveet;
 mod trickplay;
 mod tunnistus;
+mod uutuudet;
 mod tvpaivitys;
 mod osoite;
 mod versiot;
 mod web;
+mod yksityisyys;
 
 use std::{process::ExitCode, time::Duration};
 
@@ -181,9 +185,20 @@ fn router(state: AppState) -> Router {
         .route("/me/prefs", axum::routing::patch(profiles::prefs))
         .route("/me/soitin", get(asetukset::hae).put(asetukset::aseta))
         .route("/me/etusivu", get(etusivu::hae).put(etusivu::aseta).delete(etusivu::palauta))
+        // 1.3: uutuusilmoitukset (profiilin valinnat, tämän puhelimen tilaus, puhelimen poisto)
+        .route("/me/uutuudet", get(uutuudet::hae).put(uutuudet::aseta))
+        .route("/me/uutuudet/laite", axum::routing::put(uutuudet::laite_paalle).delete(uutuudet::laite_pois))
+        .route("/me/uutuudet/laitteet/{id}", axum::routing::delete(uutuudet::laite_poista))
+        // 1.4: oma arvio (kohteen tunniste rungossa, ei polussa: ei pyyntölokiin) ja yksityisyys
+        .route("/me/arvio", axum::routing::put(arviot::aseta))
+        .route("/me/yksityisyys", get(yksityisyys::hae).put(yksityisyys::aseta))
+        .route("/me/yksityisyys/poista", post(yksityisyys::poista_oma))
         .route("/profiles", get(profiles::list).post(profiles::create))
         .route("/profiles/{id}", axum::routing::patch(profiles::update).delete(profiles::delete))
         .route("/profiles/{id}/pin", post(profiles::set_pin))
+        // 1.4: lapsiprofiilin yksityisyys (tilin pääprofiili, tuore PIN)
+        .route("/profiles/{id}/yksityisyys", get(yksityisyys::hae_lapsi).put(yksityisyys::aseta_lapsi))
+        .route("/profiles/{id}/yksityisyys/poista", post(yksityisyys::poista_lapsi))
         .route("/profiles/{id}/avatar", get(avatar::get).put(avatar::put).delete(avatar::delete))
         .route("/session/profile", post(profiles::select).delete(profiles::deselect))
         .route("/session/pin", post(profiles::verify))
@@ -311,6 +326,8 @@ fn router(state: AppState) -> Router {
         .route("/admin/liitannaiset", get(asetukset::admin_liitannaiset))
         // Laitteet (beta.10): pariliitos televisiolle ja laitelista.
         .route("/laite/komennot", get(etatoisto::poll).delete(etatoisto::leave))
+        // 1.3: puhelimen taustakysely (ei pidä istuntoa auki eikä näy Live-tilanteessa)
+        .route("/laite/uutuudet", get(uutuudet::kysy))
         // beta.55: television vastaus lupakyselyyn.
         .route("/laite/lupa", post(etatoisto::lupa_vastaus))
         // beta.25: TV-sovelluksen automaattinen päivitys (V3).
@@ -566,6 +583,8 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(tallenne::run(state.clone()));
     tokio::spawn(tunnistus::run(state.clone()));
     tokio::spawn(kokoelmat::run(state.clone()));
+    tokio::spawn(uutuudet::run(state.clone()));
+    tokio::spawn(suositukset::run(state.clone()));
     tokio::spawn(tekstitys::run(state.clone()));
     tokio::spawn(matrix::check(state.clone()));
     if state.cfg.livetv.enabled() && state.cfg.livetv.omat {
