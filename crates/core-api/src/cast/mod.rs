@@ -1122,7 +1122,7 @@ pub struct ControlBody {
 /// Kaukosäädin: play, pause, seek (sekunteina), stop, volume (0–1), mute (1/0).
 pub async fn control(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<ControlBody>) -> AppResult<Json<Value>> {
     if id.starts_with(crate::etatoisto::HANDLE_PREFIX) {
-        return crate::etatoisto::control(&state, &v, &headers, &id, &b.action).await;
+        return crate::etatoisto::control(&state, &v, &headers, &id, &b.action, b.value).await;
     }
     let d = device_or_404(&state, &v, &id)?;
     let link = d.link(&state).await.map_err(|e| AppError::Upstream(format!("televisio: {e}")))?;

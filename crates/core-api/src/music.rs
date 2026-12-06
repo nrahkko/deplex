@@ -63,7 +63,9 @@ pub async fn albums(State(state): State<AppState>, v: Viewer, Query(q): Query<Al
     query.push(("startIndex", q.start.unwrap_or(0).to_string()));
     query.push(("limit", q.limit.unwrap_or(60).clamp(1, 200).to_string()));
     if let Some(p) = optional_id(&q.parent_id)? {
-        query.push(("parentId", p.to_string()));
+        if crate::radio_osio::keep_parent(&state, &v, p).await {
+            query.push(("parentId", p.to_string()));
+        }
     }
     if let Some(a) = optional_id(&q.artist_id)? {
         query.push(("albumArtistIds", a.to_string()));
@@ -108,7 +110,9 @@ pub async fn artists(State(state): State<AppState>, v: Viewer, Query(q): Query<A
     query.push(("sortBy", "SortName".into()));
     query.push(("sortOrder", "Ascending".into()));
     if let Some(p) = optional_id(&q.parent_id)? {
-        query.push(("parentId", p.to_string()));
+        if crate::radio_osio::keep_parent(&state, &v, p).await {
+            query.push(("parentId", p.to_string()));
+        }
     }
     let r = call(&state, &v, Method::GET, "/Artists/AlbumArtists", &query, None).await?;
     Ok(Json(json!({
@@ -193,8 +197,12 @@ pub async fn tracks(State(state): State<AppState>, v: Viewer, Query(q): Query<Tr
     query.push(("recursive", "true".into()));
     query.push(("includeItemTypes", "Audio".into()));
     query.push(("limit", q.limit.unwrap_or(100).clamp(1, 300).to_string()));
-    if let Some(p) = optional_id(&q.album_id)?.or(optional_id(&q.parent_id)?) {
-        query.push(("parentId", p.to_string()));
+    if let Some(a) = optional_id(&q.album_id)? {
+        query.push(("parentId", a.to_string()));
+    } else if let Some(p) = optional_id(&q.parent_id)? {
+        if crate::radio_osio::keep_parent(&state, &v, p).await {
+            query.push(("parentId", p.to_string()));
+        }
     }
     if let Some(a) = optional_id(&q.artist_id)? {
         query.push(("artistIds", a.to_string()));

@@ -1,5 +1,6 @@
 package io.github.nrahkko.deplex.tv.ui
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
 import android.graphics.Rect
@@ -61,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -233,36 +235,63 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
 
     val mittari = remember(p) { Toistomittari() }
     val elinkaari = LocalLifecycleOwner.current.lifecycle
-    val player = remember(p) {
+    // TV beta.51 (ydin 1.6): tekstityksen ajoitus. Ydin siirtää WebVTT:n ajat (`siirto=<ms>`, + = myöhemmin);
+    // valinta tallentuu tälle televisiolle kohdekohtaisesti. Tekstitysraidat = tekstimuotoiset (kuvaan poltettua ei voi siirtää).
+    val tekstiRaidat = remember(p) {
+        p.optJSONArray("subtitles")?.objects().orEmpty().filter { it.optString("kind") == "text" && it.str("url") != null }
+    }
+    var tekstiSiirto by remember(p) { mutableStateOf(Tekstisiirto.lue(context, r.id)) }
+    var ajoitusValikko by remember(p) { mutableStateOf(false) }
+    var ajoitusNappi by remember(p) { mutableStateOf<View?>(null) }
+    // `valittu`: null = ytimen oletusvalinta (toiston alussa), muuten juuri nyt valittu raita (-1 = ei mikään).
+    fun kohde(siirto: Int, valittu: Int?): MediaItem {
         // beta.33: oletustekstitys = Jellyfinin valinta profiilin kieliasetuksista (`defaultSubtitleIndex`,
         // -1/null = ei tekstitystä), kuten verkossa. Ilman kenttää tiedoston omat merkinnät.
-        val oletusTekstitys: Int? = if (p.has("defaultSubtitleIndex")) p.optInt("defaultSubtitleIndex", -1) else null
-        val tekstitykset = p.optJSONArray("subtitles")?.objects().orEmpty()
-            .filter { it.optString("kind") == "text" && it.str("url") != null }
-            .map { s ->
-                val oletus = if (oletusTekstitys != null) s.optInt("index", -2) == oletusTekstitys
-                else s.optBoolean("isForced") || s.optBoolean("isDefault")
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(api.url(s.str("url"))))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLanguage(s.str("language"))
-                    .setLabel(s.str("title"))
-                    .setSelectionFlags(if (oletus) C.SELECTION_FLAG_DEFAULT else 0)
-                    .build()
-            }
-        val item = MediaItem.Builder()
+        val oletusTekstitys: Int? = valittu ?: if (p.has("defaultSubtitleIndex")) p.optInt("defaultSubtitleIndex", -1) else null
+        val tekstitykset = tekstiRaidat.map { s ->
+            val oletus = if (oletusTekstitys != null) s.optInt("index", -2) == oletusTekstitys
+            else s.optBoolean("isForced") || s.optBoolean("isDefault")
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(Tekstisiirto.osoite(api.url(s.str("url")), siirto)))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(s.str("language"))
+                .setLabel(s.str("title"))
+                .setId("t${s.optInt("index", -1)}")
+                .setSelectionFlags(if (oletus) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+        return MediaItem.Builder()
             .setUri(api.url(p.getString("url")))
             .apply { if (p.optString("kind") == "hls") setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setSubtitleConfigurations(tekstitykset)
             .build()
+    }
+    val player = remember(p) {
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.http)))
             .build()
             .apply {
                 addAnalyticsListener(mittari)
-                setMediaItem(item, r.alkuTicks / TICKS_PER_MS)
+                setMediaItem(kohde(tekstiSiirto, null), r.alkuTicks / TICKS_PER_MS)
                 playWhenReady = true
                 prepare()
             }
+    }
+    // Ajoituksen muutos: tekstitys ladataan uudelleen samasta kohdasta (lyhyt puskurointi), kun painallukset
+    // ovat loppuneet. Valittu raita säilyy: se merkitään oletukseksi ja käyttäjän aiempi raitavalinta puretaan.
+    var ladattuSiirto by remember(p) { mutableStateOf(tekstiSiirto) }
+    LaunchedEffect(player, tekstiSiirto) {
+        if (tekstiSiirto == ladattuSiirto) return@LaunchedEffect
+        delay(700)
+        val valittu = Tekstisiirto.valittuRaita(player) ?: -1
+        val kohta = player.currentPosition
+        val soi = player.playWhenReady
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+        player.setMediaItem(kohde(tekstiSiirto, valittu), kohta)
+        player.playWhenReady = soi
+        player.prepare()
+        ladattuSiirto = tekstiSiirto
+        Tekstisiirto.tallenna(context, r.id, tekstiSiirto)
+        Diagnostiikka.kirjaa("soitin", "tekstityksen ajoitus: $tekstiSiirto ms (raita $valittu)")
     }
 
     var nakyma by remember(p) { mutableStateOf<PlayerView?>(null) }
@@ -308,10 +337,41 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
         avoin = Avoin(snap, alku)
     }
 
+    // TV beta.52: etätoiston raidan vaihto aloittaa toiston uudelleen; purkamisen `stop` ei saa päättää etätoistoa.
+    val jatkuu = remember(p) { java.util.concurrent.atomic.AtomicBoolean(false) }
     fun raportoi(scope: CoroutineScope, tapahtuma: String) {
         val ticks = player.currentPosition * TICKS_PER_MS
         val paused = !player.isPlaying
-        scope.launch(NonCancellable) { api.report(tapahtuma, r.id, p, ticks, paused, r.eta?.tunniste) }
+        val j = tapahtuma == "stop" && r.eta != null && jatkuu.get()
+        scope.launch(NonCancellable) { api.report(tapahtuma, r.id, p, ticks, paused, r.eta?.tunniste, j) }
+    }
+
+    // TV beta.52 (ydin 1.7): kaukosäädin puhelimesta. Vain tämän etätoiston komennot; tauon, jatkon ja kelauksen
+    // jälkeen raportti heti, jotta puhelin näkee tilan. Tekstityksen ja ääniraidan vaihto aloittaa toiston
+    // uudelleen samasta kohdasta valitulla raidalla (sama polku kuin television omassa ääniraitavalikossa).
+    LaunchedEffect(player, r) {
+        val eta = r.eta ?: return@LaunchedEffect
+        Kaukosaadin.komennot.collect { k ->
+            if (k.id != eta.id) return@collect
+            Diagnostiikka.kirjaa("etätoisto", "kaukosäädin: ${k.toiminto}")
+            when (k.toiminto) {
+                "tauko" -> player.pause()
+                "jatka" -> player.play()
+                "siirry" -> k.kohta?.let { player.seekTo((it * 1000).toLong().coerceAtLeast(0)) }
+                "tekstitys" -> k.indeksi?.let { i ->
+                    jatkuu.set(true)
+                    nav.korvaa(r.copy(alkuTicks = player.currentPosition * TICKS_PER_MS, eta = eta.copy(subtitleIndex = i)))
+                }
+                "aani" -> k.indeksi?.let { i ->
+                    jatkuu.set(true)
+                    nav.korvaa(r.copy(alkuTicks = player.currentPosition * TICKS_PER_MS, aani = i))
+                }
+            }
+            if (k.toiminto == "tauko" || k.toiminto == "jatka" || k.toiminto == "siirry") {
+                delay(400)
+                raportoi(scope, "progress")
+            }
+        }
     }
 
     DisposableEffect(player) {
@@ -379,7 +439,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
         val ok = listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
         val kasittelija: (KeyEvent) -> Boolean = handler@{ e ->
             val s = ohitaNyt
-            if (s == null || ohjaimet || avoin != null || aaniValikko || kohtausValikko || loppu || e.keyCode !in ok) return@handler false
+            if (s == null || ohjaimet || avoin != null || aaniValikko || kohtausValikko || ajoitusValikko || loppu || e.keyCode !in ok) return@handler false
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 ohitetut += s
                 ohitaNyt = null
@@ -418,7 +478,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                         // Ohjainten piiloutuessa kohdistettu painike katoaa, ja Android antaa
                         // kohdistuksen ensimmäiselle kohdistettavalle näkymälle eli Composelle.
                         // Palautetaan se soittimelle, jotta seuraava painallus avaa ohjaimet.
-                        post { if (avoin == null && virhe == null && !loppu && !aaniValikko && !kohtausValikko && !hasFocus()) requestFocus() }
+                        post { if (avoin == null && virhe == null && !loppu && !aaniValikko && !kohtausValikko && !ajoitusValikko && !hasFocus()) requestFocus() }
                     }
                 })
                 vikaNappi = lisaaVikaNappi(this, { avaaIlmoitus() }) { paalla, kohta -> vihjeTeksti = Teksti.ilmoitaBugi; vihje = if (paalla) kohta else null }
@@ -449,7 +509,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                 // (Philips-kokeilu 26.10.2026: PlayerView ilman kohdistusta, ohjaimet GONE).
                 addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                     override fun onViewAttachedToWindow(v: View) {
-                        v.post { if (avoin == null && !aaniValikko && !kohtausValikko && !v.hasFocus()) v.requestFocus() }
+                        v.post { if (avoin == null && !aaniValikko && !kohtausValikko && !ajoitusValikko && !v.hasFocus()) v.requestFocus() }
                     }
 
                     override fun onViewDetachedFromWindow(v: View) {}
@@ -465,6 +525,13 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
             kohtausNappi = lisaaKohtausNappi(pv, { kohtausValikko = true }) { paalla, kohta -> vihjeTeksti = Teksti.kohtaukset; vihje = if (paalla) kohta else null }
         }
     }
+    // TV beta.51: ajoituspainike tekstitysvalinnan vasemmalle puolelle, kun tekstimuotoisia tekstityksiä on.
+    LaunchedEffect(nakyma) {
+        val pv = nakyma ?: return@LaunchedEffect
+        if (tekstiRaidat.isNotEmpty() && ajoitusNappi == null) {
+            ajoitusNappi = lisaaAjoitusNappi(pv, { ajoitusValikko = true }) { paalla, kohta -> vihjeTeksti = Teksti.ajoitus; vihje = if (paalla) kohta else null }
+        }
+    }
     // beta.33: tekstityksen koko, tausta ja väri profiilin asetuksista.
     LaunchedEffect(nakyma, asetukset) {
         nakyma?.subtitleView?.let { tekstitysTyyli(it, asetukset) }
@@ -473,7 +540,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
     val tp = esikatselu
     val k = kurkistus
     if (tp != null && k != null) Esikatselukuva(tp, k)
-    ohitaNyt?.takeIf { !ohjaimet && avoin == null && !aaniValikko && !kohtausValikko && !loppu }?.let { OhitaPainike(it) }
+    ohitaNyt?.takeIf { !ohjaimet && avoin == null && !aaniValikko && !kohtausValikko && !ajoitusValikko && !loppu }?.let { OhitaPainike(it) }
     ohitusIlmoitus?.let { (n, t) -> YlaBanneri(listOf(t), avain = n, kestoMs = 4_000, ylhaalla = 36.dp) }
     r.eta?.let { EtaBanneri(it) }
     // TV beta.43: kieli-ilmoitus (vain ytimen omasta valinnasta, kuten verkossa) ja "Vain kuvailutulkattu ääni".
@@ -497,6 +564,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                 aaniValikko = false
                 if (i != valittuAani) {
                     Diagnostiikka.kirjaa("soitin", "ääniraita vaihdettu: $valittuAani → $i")
+                    jatkuu.set(true)
                     nav.korvaa(r.copy(alkuTicks = player.currentPosition * TICKS_PER_MS, aani = i))
                 } else {
                     nakyma?.showController()
@@ -507,6 +575,18 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
                 aaniValikko = false
                 nakyma?.showController()
                 aaniNappi?.requestFocus()
+            },
+        )
+    }
+    if (ajoitusValikko) {
+        AjoitusValikko(
+            siirto = tekstiSiirto,
+            onMuuta = { tekstiSiirto = (tekstiSiirto + it).coerceIn(-Tekstisiirto.RAJA_MS, Tekstisiirto.RAJA_MS) },
+            onNollaa = { tekstiSiirto = 0 },
+            onSulje = {
+                ajoitusValikko = false
+                nakyma?.showController()
+                ajoitusNappi?.requestFocus()
             },
         )
     }
@@ -793,6 +873,99 @@ internal fun lisaaKohtausNappi(pv: PlayerView, onClick: () -> Unit, onFokus: (Bo
     val kohta = ennen?.let { rivi.indexOfChild(it) }?.takeIf { it >= 0 } ?: 0
     rivi.addView(nappi, kohta)
     return nappi
+}
+
+/**
+ * TV beta.51: tekstityksen ajoituspainike ohjainriville tekstitysvalinnan vasemmalle puolelle:
+ * ötökkä, kohtaukset, ääniraita, ajoitus, tekstitys.
+ */
+@OptIn(UnstableApi::class)
+internal fun lisaaAjoitusNappi(pv: PlayerView, onClick: () -> Unit, onFokus: (Boolean, IntOffset) -> Unit): View? {
+    val rivi = pv.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls) ?: return null
+    val nappi = ImageButton(pv.context, null, 0, androidx.media3.ui.R.style.ExoStyledControls_Button_Bottom).apply {
+        id = R.id.ajoitus_nappi
+        setImageResource(R.drawable.ic_ajoitus)
+        contentDescription = Teksti.ajoitus
+        setOnClickListener { onClick() }
+        setOnFocusChangeListener { v, paalla ->
+            val sijainti = IntArray(2)
+            v.getLocationInWindow(sijainti)
+            onFokus(paalla, IntOffset(sijainti[0] + v.width / 2, sijainti[1]))
+        }
+    }
+    val tekstitys = pv.findViewById<View>(androidx.media3.ui.R.id.exo_subtitle)
+    val kohta = tekstitys?.let { rivi.indexOfChild(it) }?.takeIf { it >= 0 } ?: 0
+    rivi.addView(nappi, kohta)
+    return nappi
+}
+
+/** TV beta.51: tekstityksen ajoituksen tallennus (laitekohtainen, kohdekohtainen) ja apurit. */
+internal object Tekstisiirto {
+    const val ASKEL_MS = 250
+    const val RAJA_MS = 60_000
+
+    private fun prefs(c: Context) = c.getSharedPreferences("tekstisiirto", Context.MODE_PRIVATE)
+
+    fun lue(c: Context, id: String): Int = prefs(c).getInt(id, 0).coerceIn(-RAJA_MS, RAJA_MS)
+
+    fun tallenna(c: Context, id: String, ms: Int) {
+        prefs(c).edit().apply { if (ms == 0) remove(id) else putInt(id, ms) }.apply()
+    }
+
+    /** Tekstityksen osoite siirrolla (0 = sellaisenaan). */
+    fun osoite(url: String?, ms: Int): String? = if (url == null || ms == 0) url else url + (if ('?' in url) "&" else "?") + "siirto=" + ms
+
+    /** Juuri nyt valittu tekstitysraita (ytimen raitanumero) tai null, jos mikään ei ole valittuna. */
+    @OptIn(UnstableApi::class)
+    fun valittuRaita(player: Player): Int? {
+        for (g in player.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_TEXT || !g.isSelected) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSelected(i)) continue
+                // Media3 voi lisätä tunnisteen eteen lähteen numeron ("1:t3").
+                g.getTrackFormat(i).id?.substringAfterLast(':')?.removePrefix("t")?.toIntOrNull()?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** "+0,50 s", "−1,25 s" tai "0,00 s". */
+    fun teksti(ms: Int): String {
+        val etu = if (ms > 0) "+" else if (ms < 0) "−" else ""
+        val a = kotlin.math.abs(ms)
+        return "%s%d,%02d s".format(etu, a / 1000, a % 1000 / 10)
+    }
+}
+
+/**
+ * TV beta.51: tekstityksen ajoitus. Pieni paneeli ruudun yläreunassa, jotta kuva ja tekstitys näkyvät säädön aikana.
+ * Vasen/oikea siirtää kohdistusta painikkeiden välillä, OK painaa; Takaisin sulkee.
+ */
+@Composable
+private fun AjoitusValikko(siirto: Int, onMuuta: (Int) -> Unit, onNollaa: () -> Unit, onSulje: () -> Unit) {
+    val fokus = remember { FocusRequester() }
+    BackHandler { onSulje() }
+    Box(Modifier.fillMaxSize().padding(top = 36.dp), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .background(Color(0xF20D1628), RoundedCornerShape(14.dp))
+                .padding(horizontal = 28.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(Teksti.ajoitus, style = MaterialTheme.typography.titleLarge, color = Vari.lumi)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { onMuuta(-Tekstisiirto.ASKEL_MS) }) { Text("−  " + Teksti.ajoitusAiemmin) }
+                Text(Tekstisiirto.teksti(siirto), color = Vari.aurinko, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.width(150.dp), textAlign = TextAlign.Center)
+                Button(onClick = { onMuuta(Tekstisiirto.ASKEL_MS) }, modifier = Modifier.focusRequester(fokus)) { Text(Teksti.ajoitusMyohemmin + "  +") }
+                Button(onClick = onNollaa) { Text(Teksti.ajoitusNollaa) }
+                Button(onClick = onSulje) { Text(Teksti.sulje) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(Teksti.ajoitusHuom, color = Vari.kuura, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    LaunchedEffect(Unit) { runCatching { fokus.requestFocus() } }
 }
 
 /** TV beta.50: kohtaus ytimen vastauksesta: alku sekunteina, nimi (luvun oma) ja rooli (alkutunnus, lopputekstit, kertaus). */

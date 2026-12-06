@@ -236,32 +236,57 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
     }
     val kohtausKuvat = remember(esikatselu) { esikatselu?.let { KohtausKuvat(api, it) }?.takeIf { it.kaytossa } }
 
-    val player = remember(p) {
-        val oletusTekstitys: Int? = if (p.has("defaultSubtitleIndex")) p.optInt("defaultSubtitleIndex", -1) else null
-        val tekstitykset = p.optJSONArray("subtitles")?.objects().orEmpty()
-            .filter { it.optString("kind") == "text" && it.str("url") != null }
-            .map { s ->
-                val oletus = if (oletusTekstitys != null) s.optInt("index", -2) == oletusTekstitys else s.optBoolean("isForced") || s.optBoolean("isDefault")
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(api.url(s.str("url"))))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLanguage(s.str("language"))
-                    .setLabel(s.str("title"))
-                    .setSelectionFlags(if (oletus) C.SELECTION_FLAG_DEFAULT else 0)
-                    .build()
-            }
-        val item = MediaItem.Builder()
+    // alpha.12 (ydin 1.6): tekstityksen ajoitus (Ajoitus.kt). Tekstiraidat = tekstimuotoiset tekstitykset.
+    val tekstiRaidat = remember(p) {
+        p.optJSONArray("subtitles")?.objects().orEmpty().filter { it.optString("kind") == "text" && it.str("url") != null }
+    }
+    var tekstiSiirto by remember(p) { mutableStateOf(Tekstisiirto.lue(ctx, r.id)) }
+    var ajoitusPaneeli by remember(p) { mutableStateOf(false) }
+    // `valittu`: null = ytimen oletusvalinta (toiston alussa), muuten juuri nyt valittu raita (-1 = ei mikään).
+    fun kohde(siirto: Int, valittu: Int?): MediaItem {
+        val oletusTekstitys: Int? = valittu ?: if (p.has("defaultSubtitleIndex")) p.optInt("defaultSubtitleIndex", -1) else null
+        val tekstitykset = tekstiRaidat.map { s ->
+            val oletus = if (oletusTekstitys != null) s.optInt("index", -2) == oletusTekstitys else s.optBoolean("isForced") || s.optBoolean("isDefault")
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(Tekstisiirto.osoite(api.url(s.str("url")), siirto)))
+                .setMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage(s.str("language"))
+                .setLabel(s.str("title"))
+                .setId("t${s.optInt("index", -1)}")
+                .setSelectionFlags(if (oletus) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+        return MediaItem.Builder()
             .setUri(api.url(p.getString("url")))
             .apply { if (p.optString("kind") == "hls") setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setSubtitleConfigurations(tekstitykset)
             .build()
+    }
+    val player = remember(p) {
         ExoPlayer.Builder(ctx)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(api.httpPitka)))
             .build()
             .apply {
-                setMediaItem(item, alkuMs)
+                setMediaItem(kohde(tekstiSiirto, null), alkuMs)
                 playWhenReady = true
                 prepare()
             }
+    }
+    // Ajoituksen muutos: tekstitys ladataan uudelleen samasta kohdasta, kun painallukset ovat loppuneet. Valittu
+    // raita säilyy: se merkitään oletukseksi ja käyttäjän aiempi raitavalinta puretaan.
+    var ladattuSiirto by remember(p) { mutableStateOf(tekstiSiirto) }
+    LaunchedEffect(player, tekstiSiirto) {
+        if (tekstiSiirto == ladattuSiirto) return@LaunchedEffect
+        delay(700)
+        val valittu = Tekstisiirto.valittuRaita(player) ?: -1
+        val kohta = player.currentPosition
+        val soi = player.playWhenReady
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+        player.setMediaItem(kohde(tekstiSiirto, valittu), kohta)
+        player.playWhenReady = soi
+        player.prepare()
+        ladattuSiirto = tekstiSiirto
+        Tekstisiirto.tallenna(ctx, r.id, tekstiSiirto)
+        Diagnostiikka.kirjaa("soitin", "tekstityksen ajoitus: $tekstiSiirto ms (raita $valittu)")
     }
 
     fun raportoi(sc: CoroutineScope, tapahtuma: String) {
@@ -334,6 +359,12 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
                         Icon(KohtausKuvake, Teksti.kohtaukset, tint = Color.White)
                     }
                 }
+                // alpha.12: tekstityksen ajoitus, kun tekstimuotoisia tekstityksiä on.
+                if (tekstiRaidat.isNotEmpty()) {
+                    IconButton(onClick = { ajoitusPaneeli = !ajoitusPaneeli }, modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(24.dp))) {
+                        Icon(AjoitusKuvake, Teksti.ajoitus, tint = Color.White)
+                    }
+                }
                 // alpha.4: Toista telkkarissa nykyisestä kohdasta; puhelin pysähtyy, kun televisio aloittaa.
                 IconButton(onClick = { telkkari = player.currentPosition * TICKS_PER_MS }, modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(24.dp))) {
                     Icon(TelkkariKuvake, Teksti.toistaTelkkarissa, tint = Color.White)
@@ -391,6 +422,14 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
                     Diagnostiikka.kirjaa("soitin", "kohtaus valittu: ${alku.toInt()} s")
                 },
                 onSulje = { kohtausPaneeli = false },
+            )
+        }
+        if (ajoitusPaneeli && !PipTila.pipissa) {
+            AjoitusPaneeli(
+                siirto = tekstiSiirto,
+                onMuuta = { tekstiSiirto = (tekstiSiirto + it).coerceIn(-Tekstisiirto.RAJA_MS, Tekstisiirto.RAJA_MS) },
+                onNollaa = { tekstiSiirto = 0 },
+                onSulje = { ajoitusPaneeli = false },
             )
         }
         telkkari?.let { kohta ->

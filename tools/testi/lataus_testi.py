@@ -12,16 +12,21 @@ Ajetaan puhtaalla kannalla testipinoa vasten: python3 tools/testi/lataus_testi.p
 """
 import os
 import sys
+import time
 import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from api_testi import CORE, FAILS, check, request  # noqa: E402
+from api_testi import CORE, FAILS, check, request, ydin_log_count  # noqa: E402
 from omat_testi import login  # noqa: E402
 
 TOINEN = "fedcba9876543210fedcba9876543210"
 
 
 def main():
+    # Kirjastot syntyvät Jellyfiniin käynnistyksen jälkeen: odotetaan, ettei lista ole vielä tyhjä (6.12.2026).
+    end = time.time() + 30
+    while ydin_log_count("Jellyfin valmiina") < 1 and time.time() < end:
+        time.sleep(0.3)
     a, me = login("testi-sub-lataus", "Lataus Testi", ["role-admin"])
     ac = me["csrf"]
     _, items, _ = a.api("GET", "/api/items?type=movie&limit=50")

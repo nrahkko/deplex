@@ -81,6 +81,9 @@ open class TekstitFi {
     open fun toistoEiKaynnistynyt(tila: Int) = "Toisto ei käynnistynyt ($tila)."
     open val toistoKeskeytyi = "Toisto keskeytyi."
     open val aani = "Ääni"
+    // alpha.13 (ydin 1.7): Media-television kaukosäädin.
+    open val tekstitys = "Tekstitys"
+    open val eiTekstitysta = "Ei tekstitystä"
     open fun raita(i: Int) = "Raita $i"
     open val seuraavaksi = "Seuraavaksi"
     open fun alkaa(s: Int) = "Alkaa $s s kuluttua"
@@ -430,4 +433,14 @@ open class TekstitFi {
     protected open val kohtausRoolit: Map<String, String> = mapOf("alkutunnus" to "Alkutunnus", "lopputekstit" to "Lopputekstit", "kertaus" to "Kertaus")
     fun kohtausRooli(rooli: String?): String? = rooli?.let { kohtausRoolit[it] }
     open val kohtauksetAuto = "Viiden minuutin välein"
+    // alpha.12 (ydin 1.6): tekstityksen ajoitus ja puuttuvat jaksot (samat sanat kuin verkossa).
+    open val ajoitus = "Tekstityksen ajoitus"
+    open val ajoitusAiemmin = "Aiemmin"
+    open val ajoitusMyohemmin = "Myöhemmin"
+    open val ajoitusNollaa = "Nollaa"
+    open val ajoitusHuom = "Koskee vain tätä laitetta ja tätä ohjelmaa."
+    open fun puuttuu(n: Int) = if (n == 1) "1 jakso puuttuu" else "$n jaksoa puuttuu"
+    open val pyydaPuuttuvat = "Pyydä puuttuvat jaksot"
+    open val puuttuvatPyydetty = "Pyydetty. Jaksoja haetaan, ja ne ilmestyvät tähän latauduttuaan."
+    open val puuttuvatVirhe = "Pyyntö ei onnistunut. Yritä hetken kuluttua uudelleen."
 }

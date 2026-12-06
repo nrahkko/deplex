@@ -1,5 +1,9 @@
 //! Etätoisto Media TV -sovellukseen (beta.23, cast vaihe 1).
 //!
+//! 1.7 (päätös 5.12.2026): **kaukosäädin** (vaihe 2). Puhelin tai selain voi keskeyttää, jatkaa, kelata ja vaihtaa
+//! tekstityksen tai ääniraidan; komento kulkee samaa komentokanavaa (`tyyppi: "ohjaus"`). Televisio kertoo
+//! komentokyselyssä osaavansa ohjauksen (`ohjaus=1`, TV beta.52); vanhemmalle sovellukselle tarjotaan vain lopetus.
+//!
 //! Päätös 31.10.2026 (vikailmoitus 89904d3b, päätökset C1 = A, C2 = a, C3 = a): puhelimen
 //! "Toista telkkarissa" -listalle tulevat Chromecastien rinnalle televisiot, joissa Media
 //! TV -sovellus on auki. Ydin välittää komennot televisiolle avoimen pyynnön kautta
@@ -191,6 +195,11 @@ struct Status {
     media_source_id: Option<String>,
     /// Puhelin pyysi lopetusta.
     stopping: bool,
+    /// 1.7: toiston raidat kaukosäätimelle (ytimen toistovastauksesta) ja valitut raidat.
+    audio_tracks: Vec<Value>,
+    subtitles: Vec<Value>,
+    audio_index: Option<i64>,
+    subtitle_index: Option<i64>,
 }
 
 struct Tv {
@@ -211,6 +220,8 @@ struct Tv {
     left: bool,
     /// beta.55: kioskitelevisio (kioski tai kioskin vierasistunto): lupakysely aina, ei "Salli aina".
     kioski: bool,
+    /// 1.7: sovellus osaa kaukosäätimen komennot (tauko, jatko, kelaus, tekstitys, ääniraita).
+    ohjaus: bool,
 }
 
 impl Tv {
@@ -273,6 +284,8 @@ impl Etatoisto {
 #[serde(default)]
 pub struct PollQuery {
     odota: Option<u64>,
+    /// 1.7: televisio osaa kaukosäätimen komennot (TV beta.52).
+    ohjaus: Option<u8>,
 }
 
 /// `GET /api/laite/komennot?odota=25`: television komentojono. Vastaa heti, kun komento tulee
@@ -322,10 +335,12 @@ pub async fn poll(State(state): State<AppState>, auth: Auth, headers: HeaderMap,
                 last_error: None,
                 left: false,
                 kioski: false,
+                ohjaus: false,
             }
         });
         tv.left = false;
         tv.kioski = auth.kioski.on() || auth.kioski.vieras;
+        tv.ohjaus = q.ohjaus == Some(1);
         tv.ip = ip;
         tv.seen = Instant::now();
         if paivitys && !tv.pending.iter().any(|(c, _)| c["tyyppi"] == "paivitys") {
@@ -470,13 +485,33 @@ pub fn viewer(state: &AppState, auth: Auth, header: &str, path: &str) -> AppResu
 }
 
 /// Toisto alkoi televisiossa (vastaus `/api/playback/<kohde>`): kesto ja Jellyfinin toistoistunto.
-pub fn started(state: &AppState, id: Uuid, duration_ticks: Option<i64>, play_session_id: &str, media_source_id: &str) {
+pub fn started(state: &AppState, id: Uuid, duration_ticks: Option<i64>, play_session_id: &str, media_source_id: &str, raidat: Raidat<'_>) {
     if let Some(s) = state.etatoisto.session(id) {
         let mut st = s.status.lock().unwrap_or_else(|e| e.into_inner());
         st.duration = duration_ticks.map(|t| t as f64 / TICKS);
         st.play_session_id = Some(play_session_id.to_string()).filter(|p| !p.is_empty());
         st.media_source_id = Some(media_source_id.to_string()).filter(|m| !m.is_empty());
+        // 1.7: raidat kaukosäätimelle. Osoitteet (allekirjoitetut striimit) eivät kuulu puhelimelle.
+        let karsi = |l: &[Value]| -> Vec<Value> {
+            l.iter()
+                .map(|t| json!({ "index": t.get("index"), "language": t.get("language"), "title": t.get("title"), "kind": t.get("kind") }))
+                .collect()
+        };
+        st.audio_tracks = karsi(raidat.audio);
+        st.subtitles = karsi(raidat.subtitles);
+        st.audio_index = raidat.audio_index;
+        st.subtitle_index = raidat.subtitle_index.filter(|i| *i >= 0);
+        // Uusi aloitus (raidan vaihto) ei ole lopetus.
+        st.stopped = false;
     }
+}
+
+/// 1.7: toiston raidat ja valinnat ytimen toistovastauksesta.
+pub struct Raidat<'a> {
+    pub audio: &'a [Value],
+    pub subtitles: &'a [Value],
+    pub audio_index: Option<i64>,
+    pub subtitle_index: Option<i64>,
 }
 
 /// Television raportti (`/api/playback/report`). Kohteen pitää olla etätoiston kohde.
@@ -488,20 +523,22 @@ pub fn check_report_item(state: &AppState, id: Uuid, item_id: &str) -> AppResult
 }
 
 /// Raportti välitetty Jellyfiniin: tila puhelimelle; `stop` päättää etätoiston.
-pub fn reported(state: &AppState, id: Uuid, event: &str, position_ticks: Option<i64>, paused: bool) {
+pub fn reported(state: &AppState, id: Uuid, event: &str, position_ticks: Option<i64>, paused: bool, jatkuu: bool) {
     let Some(s) = state.etatoisto.session(id) else { return };
+    // 1.7: raidan vaihto aloittaa toiston televisiossa uudelleen; välissä tuleva `stop` ei päätä etätoistoa.
+    let lopetus = event == "stop" && !jatkuu;
     {
         let mut st = s.status.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(t) = position_ticks {
             st.position = t.max(0) as f64 / TICKS;
         }
-        st.paused = paused;
+        st.paused = paused || (event == "stop" && jatkuu);
         st.reported = Some(Instant::now());
-        if event == "stop" {
+        if lopetus {
             st.stopped = true;
         }
     }
-    if event == "stop" {
+    if lopetus {
         let state = state.clone();
         tokio::spawn(async move { finish(&state, s, "televisio lopetti").await });
     }
@@ -595,6 +632,11 @@ fn status_json(tv: &Tv, viewer_account: Uuid) -> Value {
             "position": position,
             "duration": st.duration,
             "startedAt": s.started.format(&Rfc3339).ok(),
+            // 1.7: raidat kaukosäätimelle (vain kun televisio osaa ohjauksen).
+            "audioTracks": if tv.ohjaus { json!(st.audio_tracks) } else { json!([]) },
+            "subtitles": if tv.ohjaus { json!(st.subtitles) } else { json!([]) },
+            "audioIndex": st.audio_index,
+            "subtitleIndex": st.subtitle_index,
         })
     });
     json!({
@@ -607,8 +649,8 @@ fn status_json(tv: &Tv, viewer_account: Uuid) -> Value {
         "muted": null,
         "session": session,
         "error": tv.last_error,
-        // Vaihe 1: aloitus ja lopetus. Kaukosäädin (tauko, kelaus, ääni) vaiheessa 2.
-        "controls": ["stop"],
+        // Vaihe 1 (beta.23): aloitus ja lopetus. 1.7: kaukosäädin, kun television sovellus osaa sen.
+        "controls": if tv.ohjaus { json!(["stop", "play", "pause", "seek", "subtitle", "audio"]) } else { json!(["stop"]) },
     })
 }
 
@@ -896,11 +938,88 @@ pub async fn lupa_vastaus(State(state): State<AppState>, auth: Auth, Json(b): Js
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-/// Puhelimen kaukosäädin. Vaihe 1: vain lopetus.
-pub async fn control(state: &AppState, v: &Viewer, headers: &HeaderMap, handle: &str, action: &str) -> AppResult<Json<Value>> {
+/// 1.7: kaukosäätimen komento televisiolle (`tyyppi: "ohjaus"`). Tila päivitetään heti, jotta puhelin näkee
+/// muutoksen; television seuraava raportti korjaa sen todelliseksi.
+fn ohjaa(state: &AppState, v: &Viewer, headers: &HeaderMap, tv_id: Uuid, action: &str, value: Option<f64>) -> AppResult<Json<Value>> {
+    let mut tvs = state.etatoisto.lock();
+    let tv = tvs.get_mut(&tv_id).filter(|_| ohjain(v, headers)).ok_or(AppError::NotFound)?;
+    let Some(s) = tv.session.clone().filter(|s| !s.ended.load(Ordering::SeqCst)) else {
+        return Err(AppError::Conflict("televisiossa ei ole toistoa"));
+    };
+    // Ohjata saa oma tili tai ylläpitäjä (kuten lopetus).
+    if s.account.id != v.auth.account.id && !v.auth.is_admin() {
+        return Err(AppError::Forbidden("toisto on toisen tilin"));
+    }
+    if !tv.ohjaus {
+        return Err(AppError::BadRequest("television sovellus ei osaa kaukosäädintä (päivitä Media TV)".into()));
+    }
+    let mut cmd = json!({ "tyyppi": "ohjaus", "id": s.id });
+    {
+        let mut st = s.status.lock().unwrap_or_else(|e| e.into_inner());
+        if st.picked.is_none() || st.stopping || st.stopped {
+            return Err(AppError::Conflict("televisiossa ei ole toistoa"));
+        }
+        // Kohta juuri nyt (kuten status_json): tauko ja jatko eivät saa hypätä.
+        let nyt = match (st.paused, st.reported) {
+            (false, Some(at)) => st.position + at.elapsed().as_secs_f64(),
+            _ => st.position,
+        };
+        let indeksi = |l: &[Value], sallittu_pois: bool| -> AppResult<i64> {
+            let i = value.filter(|x| x.is_finite() && x.fract() == 0.0).map(|x| x as i64).ok_or_else(|| AppError::BadRequest("raidan numero puuttuu".into()))?;
+            if (sallittu_pois && i == -1) || l.iter().any(|t| t["index"].as_i64() == Some(i)) {
+                Ok(i)
+            } else {
+                Err(AppError::BadRequest("raitaa ei ole tässä toistossa".into()))
+            }
+        };
+        match action {
+            "pause" => {
+                cmd["toiminto"] = json!("tauko");
+                st.position = nyt;
+                st.paused = true;
+            }
+            "play" => {
+                cmd["toiminto"] = json!("jatka");
+                st.paused = false;
+            }
+            "seek" => {
+                let raja = st.duration.unwrap_or(f64::MAX);
+                let kohta = value.filter(|x| x.is_finite()).ok_or_else(|| AppError::BadRequest("seek tarvitsee arvon".into()))?.clamp(0.0, raja);
+                cmd["toiminto"] = json!("siirry");
+                cmd["kohta"] = json!(kohta);
+                st.position = kohta;
+            }
+            "subtitle" => {
+                let i = indeksi(&st.subtitles, true)?;
+                cmd["toiminto"] = json!("tekstitys");
+                cmd["indeksi"] = json!(i);
+                st.position = nyt;
+                st.subtitle_index = Some(i).filter(|i| *i >= 0);
+            }
+            "audio" => {
+                let i = indeksi(&st.audio_tracks, false)?;
+                cmd["toiminto"] = json!("aani");
+                cmd["indeksi"] = json!(i);
+                st.position = nyt;
+                st.audio_index = Some(i);
+            }
+            _ => return Err(AppError::BadRequest("tuntematon toiminto".into())),
+        }
+        st.reported = Some(Instant::now());
+    }
+    // Jonossa jo oleva sama toiminto korvataan (esim. nopeat kelaukset): viimeisin voittaa.
+    tv.pending.retain(|(c, _)| !(c["tyyppi"] == "ohjaus" && c["toiminto"] == cmd["toiminto"]));
+    tv.pending.push_back((cmd, Instant::now()));
+    tv.notify.notify_waiters();
+    tracing::info!(laite = %tv_id, toiminto = action, "etätoisto: kaukosäädin");
+    Ok(Json(status_json(tv, v.auth.account.id)))
+}
+
+/// Puhelimen kaukosäädin. Vaihe 1 (beta.23): lopetus. 1.7: tauko, jatko, kelaus, tekstitys ja ääniraita.
+pub async fn control(state: &AppState, v: &Viewer, headers: &HeaderMap, handle: &str, action: &str, value: Option<f64>) -> AppResult<Json<Value>> {
     let tv_id = state.etatoisto.find_handle(handle).ok_or(AppError::NotFound)?;
     if action != "stop" {
-        return Err(AppError::BadRequest("Media-televisiossa vain lopetus (kaukosäädin myöhemmin)".into()));
+        return ohjaa(state, v, headers, tv_id, action, value);
     }
     let (session, unpicked) = {
         let mut tvs = state.etatoisto.lock();

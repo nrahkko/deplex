@@ -11,6 +11,10 @@ class Session {
 	version = $state('');
 	/** beta.18: toiveet Seerriin käytössä. */
 	wishes = $state(false);
+	/** 1.8: kappaletoiveet Radiopajaan. */
+	songWishes = $state(false);
+	/** 1.6: sarjan puuttuvat jaksot (Sonarr) käytössä. */
+	missingEpisodes = $state(false);
 	/** beta.44: pelivirta (RomM) käytössä. */
 	games = $state(false);
 	/** beta.26: osoitepalvelu (cast Media-televisioon myös mesh päällä); null = ei käytössä. */
@@ -45,6 +49,8 @@ class Session {
 				this.appName = c.appName;
 				this.version = c.version;
 				this.wishes = c.wishes === true;
+				this.songWishes = c.songWishes === true;
+				this.missingEpisodes = c.missingEpisodes === true;
 				this.games = c.games === true;
 				this.osoitepalvelu = typeof c.osoitepalvelu === 'string' ? c.osoitepalvelu : null;
 				document.title = c.appName;

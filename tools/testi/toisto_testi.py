@@ -226,6 +226,9 @@ def main():
         check("muunnos: Windows-1252 → UTF-8, kursiivi ja HTML-merkit", "<i>Päivää</i>\n&lt;hei&gt; &amp; moi" in vtt, vtt)
         st, hd, _ = request(CORE, "HEAD", md["url"], {})
         check("muunnos: HEAD", st == 200, st)
+        # 1.6: ajoituksen siirto toimii myös ytimen omassa MicroDVD-muunnoksessa.
+        st, _, raw = request(CORE, "GET", md["url"] + ("&" if "?" in md["url"] else "?") + "siirto=2000", {})
+        check("muunnos + siirto 2 s (11,411 → 13,411 s)", st == 200 and "00:00:13.411 --> 00:00:17.983\nITSE ILKIMYS" in raw.decode("utf-8", "replace"), (st, raw[:120]))
         bad = md["url"].replace("/microdvd/25000/", "/microdvd/25000/../")
         st, _, _ = request(CORE, "GET", bad, {})
         check("muunnosreitti ei päästä muualle", st in (403, 404), st)
@@ -233,6 +236,26 @@ def main():
     st, pb, info = play(webm, HOME_IP)
     srt = next((s for s in (pb.get("subtitles") or []) if s.get("index") == 3), None)
     check("SRT-tekstitys kulkee ennallaan Jellyfinin muunnoksella", srt and srt["url"] and "/Subtitles/3/0/Stream.vtt" in srt["url"], srt)
+
+    print("T7c. Tekstityksen ajoituksen siirto (1.6)")
+    if srt and srt.get("url"):
+        def vtt_of(lisa):
+            st, hd, raw = request(CORE, "GET", srt["url"] + (("&" if "?" in srt["url"] else "?") + lisa if lisa else ""), {})
+            return st, {k.lower(): v for k, v in hd}, raw.decode("utf-8", "replace")
+        st0, _, alku = vtt_of("")
+        check("alkuperäinen: ensimmäinen repliikki 1–5 s", st0 == 200 and "00:00:01.000 --> 00:00:05.000" in alku, (st0, alku[:120]))
+        st, hd, v = vtt_of("siirto=1500")
+        check("siirto +1,5 s: ajat siirtyvät, teksti säilyy",
+              st == 200 and hd.get("content-type", "").startswith("text/vtt") and v.startswith("WEBVTT")
+              and "00:00:02.500 --> 00:00:06.500\nTämä on testitekstitys." in v and "00:00:07.500 --> 00:00:11.500\nToinen rivi" in v, (st, hd, v[:200]))
+        st, _, v = vtt_of("siirto=-5000")
+        check("siirto −5 s: nollaan päättyvä repliikki jää pois, seuraava siirtyy",
+              st == 200 and "testitekstitys" not in v and "00:00:01.000 --> 00:00:05.000\nToinen rivi" in v, (st, v[:200]))
+        st, _, v = vtt_of("siirto=-1500")
+        check("siirto −1,5 s: alku rajataan nollaan", st == 200 and "00:00:00.000 --> 00:00:03.500\nTämä on testitekstitys." in v, (st, v[:200]))
+        check("siirto 0 ja kelvoton arvo: tiedosto sellaisenaan", vtt_of("siirto=0")[2] == alku and vtt_of("siirto=abc")[2] == alku, None)
+        st, _, _ = request(CORE, "HEAD", srt["url"] + ("&" if "?" in srt["url"] else "?") + "siirto=1500", {})
+        check("siirto: HEAD", st == 200, st)
 
     print("T8. Suora TV kodin ulkopuolelta")
     st, ch, _ = a.api("GET", "/api/livetv/channels")

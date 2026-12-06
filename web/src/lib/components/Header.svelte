@@ -7,6 +7,7 @@
 	import { t } from '$lib/i18n';
 	import { livetv } from '$lib/livetv.svelte';
 	import { music } from '$lib/music.svelte';
+	import { radiopaja } from '$lib/radiopaja.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { Me } from '$lib/types';
 	import Avatar from './Avatar.svelte';
@@ -35,6 +36,7 @@
 	async function switchProfile() {
 		menuOpen = false;
 		music.stop();
+		radiopaja.stop();
 		const me = await del<Me>('/api/session/profile');
 		catalog.reset();
 		livetv.reset();
@@ -51,6 +53,7 @@
 	async function logout() {
 		menuOpen = false;
 		music.stop();
+		radiopaja.stop();
 		try {
 			const r = await post<{ redirect: string }>('/auth/logout');
 			location.href = r.redirect || '/';
@@ -68,7 +71,11 @@
 	<nav aria-label={t.nav.menu}>
 		<a href="/" class:active={path === '/'}>{t.nav.home}</a>
 		{#each catalog.libraries as lib (lib.id)}
-			<a href={`/kirjasto/${lib.id}`} class:active={path === `/kirjasto/${lib.id}`}>{lib.name}</a>
+			{#if lib.radio}
+				<a href="/radiopaja" class:active={path === '/radiopaja'} data-nav-radiopaja>{lib.name}</a>
+			{:else}
+				<a href={`/kirjasto/${lib.id}`} class:active={path === `/kirjasto/${lib.id}`}>{lib.name}</a>
+			{/if}
 		{/each}
 		{#if livetv.enabled}
 			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>

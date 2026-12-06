@@ -391,12 +391,22 @@ pub async fn proxy(
     // beta.52: kioskitelevision antennilähetys pysyy varattuna niin kauan kuin striimiä haetaan.
     state.kioski.kosketa(claims.s);
 
+    // 1.6: `siirto=<ms>` ei mene Jellyfinille; se siirtää WebVTT-tekstityksen ajoitusta (tekstisiirto.rs).
+    let (kysely, siirto) = crate::tekstisiirto::erota(&uri.query().map(strip_secrets).unwrap_or_default());
     if let Some((source, index, fps)) = crate::microdvd::parse_tail(tail) {
-        return microdvd_subtitle(&state, &ctx, &claims.i, &source, index, fps, method).await;
+        return microdvd_subtitle(&state, &ctx, &claims.i, &source, index, fps, siirto, method).await;
+    }
+    if let Some(ms) = siirto.filter(|_| tail.to_ascii_lowercase().ends_with("/stream.vtt")) {
+        let mut url = format!("{}/{}/{}/{}", state.jf.base(), kind, claims.i, tail);
+        if !kysely.is_empty() {
+            url.push('?');
+            url.push_str(&kysely);
+        }
+        return siirretty_tekstitys(&state, &ctx, &url, ms, method).await;
     }
 
     // beta.50: `lataus=<tiedostonimi>` ei mene Jellyfinille; se pyytää tiedostolatausta (Content-Disposition).
-    let (query, lataus) = crate::lataus::erota_lataus(&uri.query().map(strip_secrets).unwrap_or_default());
+    let (query, lataus) = crate::lataus::erota_lataus(&kysely);
     // beta.69: lataus puhelimeen ei ole toisto Live-tilanteessa (tavut lasketaan datavirtaan).
     let on_lataus = lataus.is_some();
     let mut url = format!("{}/{}/{}/{}", state.jf.base(), kind, claims.i, tail);
@@ -469,6 +479,7 @@ async fn microdvd_subtitle(
     source: &str,
     index: u32,
     fps_milli: u32,
+    siirto: Option<i64>,
     method: Method,
 ) -> Response {
     let url = format!("{}/videos/{item}/{source}/Subtitles/{index}/0/Stream.sub", state.jf.base());
@@ -496,6 +507,14 @@ async fn microdvd_subtitle(
         return deny(StatusCode::BAD_GATEWAY);
     };
     let vtt = crate::microdvd::to_vtt(&crate::microdvd::decode(&raw), fps_milli);
+    let vtt = match siirto {
+        Some(ms) => crate::tekstisiirto::siirra(&vtt, ms),
+        None => vtt,
+    };
+    vtt_vastaus(vtt, method)
+}
+
+fn vtt_vastaus(vtt: String, method: Method) -> Response {
     let mut out = Response::builder().status(StatusCode::OK);
     let h = out.headers_mut().expect("rakentaja on kunnossa");
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/vtt; charset=utf-8"));
@@ -505,6 +524,34 @@ async fn microdvd_subtitle(
         return out.body(Body::empty()).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY));
     }
     out.body(Body::from(vtt)).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
+}
+
+/// 1.6: tekstitys Jellyfinistä kokonaan muistiin ja ajat siirrettynä (`siirto=<ms>`). Vain WebVTT (`Stream.vtt`).
+async fn siirretty_tekstitys(state: &AppState, ctx: &UserCtx, url: &str, siirto: i64, method: Method) -> Response {
+    let resp = match state
+        .jf
+        .stream_client()
+        .get(url)
+        .header("Authorization", auth_header("Media-selain", &ctx.device_id, Some(&ctx.token)))
+        .header(header::ACCEPT_ENCODING, "identity")
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(virhe = %e, "tekstitys: Jellyfin ei vastannut");
+            return deny(StatusCode::BAD_GATEWAY);
+        }
+    };
+    if !resp.status().is_success() {
+        let tila = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+        return deny(if tila == StatusCode::NOT_FOUND { tila } else { StatusCode::BAD_GATEWAY });
+    }
+    let Some(raw) = read_limited(resp, crate::tekstisiirto::MAX_BYTES).await else {
+        tracing::warn!("tekstitys: siirrettävä tiedosto liian suuri tai katkesi");
+        return deny(StatusCode::BAD_GATEWAY);
+    };
+    vtt_vastaus(crate::tekstisiirto::siirra(&String::from_utf8_lossy(&raw), siirto), method)
 }
 
 /// Suoran lähetyksen läpivienti (Ylen nettilähetys, omat kanavat): lähde allekirjoituksessa, polut

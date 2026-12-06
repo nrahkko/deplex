@@ -694,7 +694,15 @@ pub async fn start(
 
     let (audio, subtitles) = tracks(src, &state, &v, &id);
     if let Some(et) = v.etatoisto {
-        crate::etatoisto::started(&state, et, src.get("RunTimeTicks").and_then(Value::as_i64), &play_session_id, &media_source_id);
+        // 1.7: raidat ja valinnat kaukosäätimelle.
+        let raidat = crate::etatoisto::Raidat {
+            audio: &audio,
+            subtitles: &subtitles,
+            audio_index: b.audio_index.map(i64::from).or(pref_audio).or_else(|| src.get("DefaultAudioStreamIndex").and_then(Value::as_i64)),
+            // Pyydetty tekstitys (kaukosäätimen valinta, -1 = ei tekstitystä), muuten Jellyfinin valinta.
+            subtitle_index: b.subtitle_index.map(i64::from).or_else(|| src.get("DefaultSubtitleStreamIndex").and_then(Value::as_i64)),
+        };
+        crate::etatoisto::started(&state, et, src.get("RunTimeTicks").and_then(Value::as_i64), &play_session_id, &media_source_id, raidat);
     }
     Ok(Json(json!({
         "kind": kind,
@@ -739,6 +747,9 @@ pub struct ReportBody {
     /// beta.38: selaimen etätoisto (Remote Playback API): "Cast" tai "AirPlay". Tilastoihin
     /// laitteeksi kirjataan lähetyskohde selaimen sijaan.
     etalaite: Option<String>,
+    /// 1.7: etätoiston `stop`, jonka jälkeen televisio aloittaa saman kohteen heti uudelleen (tekstityksen tai
+    /// ääniraidan vaihto). Etätoisto ei pääty.
+    jatkuu: Option<bool>,
 }
 
 pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Json(b): Json<ReportBody>) -> AppResult<StatusCode> {
@@ -784,7 +795,7 @@ pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap
     }
     if let Some(et) = v.etatoisto {
         // beta.23: tila puhelimen kaukosäätimelle; stop päättää etätoiston (tunniste mitätöidään).
-        crate::etatoisto::reported(&state, et, &b.event, b.position_ticks, b.is_paused.unwrap_or(false));
+        crate::etatoisto::reported(&state, et, &b.event, b.position_ticks, b.is_paused.unwrap_or(false), b.jatkuu.unwrap_or(false));
     }
     Ok(StatusCode::NO_CONTENT)
 }

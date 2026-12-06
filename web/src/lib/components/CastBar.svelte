@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { cast } from '$lib/cast.svelte';
-	import { clock } from '$lib/format';
+	import { clock, language } from '$lib/format';
+	import type { CastTrack } from '$lib/types';
 	import { t } from '$lib/i18n';
 	import { music } from '$lib/music.svelte';
+	import { radiopaja } from '$lib/radiopaja.svelte';
 	import Icon from './Icon.svelte';
 
 	// Kaukosäädin: televisiossa käynnissä oleva toisto. Ydin ohjaa televisiota, tämä
@@ -22,6 +24,16 @@
 	const buffering = $derived(s?.playerState === 'BUFFERING' || s?.playerState === 'IDLE');
 	const volume = $derived(dev?.volume ?? 0.5);
 
+	// 1.7: Media TV:n kaukosäädin: tekstityksen ja ääniraidan valinta (televisio aloittaa toiston samasta kohdasta).
+	const tekstitykset = $derived(dev && cast.can('subtitle', dev) && dev.controls ? (s?.subtitles ?? []) : []);
+	const aanet = $derived(dev && cast.can('audio', dev) && dev.controls ? (s?.audioTracks ?? []) : []);
+
+	function raidanNimi(r: CastTrack, tekstitys: boolean): string {
+		const nimi = language(r.language) ?? r.title ?? '–';
+		if (tekstitys) return r.kind === 'burn' ? `${nimi}, ${t.player.burnIn}` : nimi;
+		return r.kind === 'descriptive' ? `${nimi} – ${t.player.audioDescriptive}` : r.kind === 'commentary' ? `${nimi} – ${t.player.audioCommentary}` : nimi;
+	}
+
 	function seekBy(delta: number): void {
 		cast.control('seek', Math.max(0, cast.position + delta));
 	}
@@ -39,7 +51,7 @@
 </script>
 
 {#if dev && s}
-	<section class="remote" aria-label={t.cast.playingOn(dev.name)} style:bottom={music.active ? 'calc(var(--player-h) + 1rem)' : '0'}>
+	<section class="remote" class:raidat={tekstitykset.length > 0 || aanet.length > 1} aria-label={t.cast.playingOn(dev.name)} style:bottom={music.active || radiopaja.active ? 'calc(var(--player-h) + 1rem)' : '0'}>
 		<div class="horizon" aria-hidden="true" style:--p={p} class:live></div>
 		{#if !live && duration > 0 && cast.can('seek', dev)}
 			<input
@@ -104,6 +116,27 @@
 				<button class="icon" type="button" onclick={() => cast.control('volume', Math.min(1, volume + 0.08))} aria-label={t.cast.volumeUp}>
 					<span class="vol" aria-hidden="true">+</span>
 				</button>
+			{/if}
+			{#if tekstitykset.length}
+				<label class="raita" data-cast-tekstitys>
+					<Icon name="subtitles" size="1.2em" />
+					<select
+						aria-label={t.player.subtitles}
+						value={String(s.subtitleIndex ?? -1)}
+						onchange={(e) => cast.control('subtitle', Number(e.currentTarget.value))}
+					>
+						<option value="-1">{t.player.noSubtitles}</option>
+						{#each tekstitykset as r (r.index)}<option value={String(r.index)}>{raidanNimi(r, true)}</option>{/each}
+					</select>
+				</label>
+			{/if}
+			{#if aanet.length > 1}
+				<label class="raita" data-cast-aani>
+					<Icon name="audio" size="1.2em" />
+					<select aria-label={t.player.audio} value={String(s.audioIndex ?? '')} onchange={(e) => cast.control('audio', Number(e.currentTarget.value))}>
+						{#each aanet as r (r.index)}<option value={String(r.index)}>{raidanNimi(r, false)}</option>{/each}
+					</select>
+				</label>
 			{/if}
 			{#if !live && s.mine}
 				<button class="btn quiet here" type="button" onclick={resumeHere} disabled={leaving}>{t.cast.resumeHere}</button>
@@ -251,6 +284,26 @@
 		justify-content: flex-end;
 	}
 
+	/* 1.7: raitavalinnat (Media TV). */
+	.raita {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--snow);
+	}
+
+	.raita select {
+		width: 6.5rem;
+		min-height: 2.4rem;
+		padding: 0.2rem 0.4rem;
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--night-2);
+		color: inherit;
+		font: inherit;
+		font-size: var(--fs-s);
+	}
+
 	.icon {
 		display: inline-grid;
 		place-items: center;
@@ -293,7 +346,26 @@
 		color: var(--lingon);
 	}
 
+	.tools .btn {
+		white-space: nowrap;
+	}
+
+	/* 1.7: raitavalinnat vievät kellon tilan kapeammalla ruudulla (aika on yhä liukusäätimen kuvauksessa). */
+	@media (min-width: 52.01rem) and (max-width: 84rem) {
+		.remote.raidat {
+			grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+		}
+
+		.remote.raidat .clock {
+			display: none;
+		}
+	}
+
 	@media (max-width: 52rem) {
+		.tools {
+			flex-wrap: wrap;
+		}
+
 		.remote {
 			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas: 'now controls' 'tools tools';

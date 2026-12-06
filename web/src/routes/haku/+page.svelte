@@ -6,7 +6,7 @@
 	import { t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import { music } from '$lib/music.svelte';
-	import type { Item, PersonHit, Wish, WishRow } from '$lib/types';
+	import type { Item, PersonHit, SongWishRow, Wish, WishRow } from '$lib/types';
 	import AlbumCard from '$lib/components/AlbumCard.svelte';
 	import ArtistCard from '$lib/components/ArtistCard.svelte';
 	import PersonCard from '$lib/components/PersonCard.svelte';
@@ -117,6 +117,55 @@
 		return w.status === 'none' || w.status === 'partial';
 	}
 
+	// 1.8: kappaletoiveet Radiopajaan (ei lapsiprofiileille: Radiopaja-kirjasto ei näy niille).
+	const songsOn = $derived(session.songWishes && !!session.me?.profile && session.me.profile.kind !== 'child');
+	let songArtist = $state('');
+	let songTitle = $state('');
+	let songState = $state<'idle' | 'sending' | 'sent' | 'exists' | 'failed' | 'toomany'>('idle');
+	let ownSongs = $state<SongWishRow[]>([]);
+	let songsLoadedFor = '';
+
+	async function loadOwnSongs(): Promise<void> {
+		try {
+			ownSongs = (await get<{ wishes: SongWishRow[] }>('/api/radiotoiveet/omat')).wishes;
+		} catch {
+			/* lisätieto: virhe ei näy */
+		}
+	}
+
+	$effect(() => {
+		const pid = session.me?.profile?.id ?? '';
+		if (!songsOn || !pid || songsLoadedFor === pid) return;
+		songsLoadedFor = pid;
+		loadOwnSongs();
+	});
+
+	/** Uusi hakusana muodossa "Esittäjä - Kappale" täyttää tyhjät kentät (vain haettaessa, ei kirjoitettaessa kenttiin). */
+	function prefillSong(q: string): void {
+		const m = q.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+		if (m && !songArtist.trim() && !songTitle.trim()) {
+			songArtist = m[1].slice(0, 120);
+			songTitle = m[2].slice(0, 160);
+		}
+	}
+
+	async function sendSong(e: SubmitEvent): Promise<void> {
+		e.preventDefault();
+		if (songState === 'sending' || !songArtist.trim() || !songTitle.trim()) return;
+		songState = 'sending';
+		try {
+			const r = await post<{ status: string }>('/api/radiotoiveet', { artist: songArtist.trim(), title: songTitle.trim() });
+			songState = r.status === 'exists' ? 'exists' : 'sent';
+			if (r.status !== 'exists') {
+				songArtist = '';
+				songTitle = '';
+			}
+			loadOwnSongs();
+		} catch (err) {
+			songState = err instanceof ApiError && err.status === 429 ? 'toomany' : 'failed';
+		}
+	}
+
 	const titles = $derived(results.filter((i) => i.type !== 'episode'));
 	const episodes = $derived(results.filter((i) => i.type === 'episode'));
 	const nothing = $derived(!results.length && !albums.length && !tracks.length && !artists.length && !people.length);
@@ -125,6 +174,7 @@
 		const mine = ++seq;
 		const trimmed = q.trim();
 		searchWishes(trimmed);
+		if (songsOn) prefillSong(trimmed);
 		if (trimmed.length < 2) {
 			results = [];
 			albums = [];
@@ -216,6 +266,26 @@
 					</ul>
 				</section>
 			{/if}
+			{#if songsOn && ownSongs.length}
+				<section class="own" aria-labelledby="omat-kappaleet" data-own-songs>
+					<h2 id="omat-kappaleet"><Icon name="wish" />{t.songs.ownTitle}</h2>
+					<ul>
+						{#each ownSongs as w (w.id)}
+							<li class={`st-${w.status}`} data-own-song={w.status}>
+								<div class="mini-cover square"><Icon name="musiikki" /></div>
+								<div class="own-text">
+									<span class="own-title">{w.title}</span>
+									<span class="own-status">{w.status === 'radiossa' && w.phase ? w.phase : (t.songs.statuses[w.status] ?? w.status)}</span>
+									{#if (w.status === 'hylatty' || w.status === 'ei_loytynyt') && w.reason}<span class="own-reason">{t.wishes.reasonLabel(w.reason)}</span>{/if}
+								</div>
+								{#if w.status === 'kirjastossa' && w.itemId}
+									<a class="btn quiet" href={`/albumi/${w.itemId}`}><Icon name="play" />{t.songs.listen}</a>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 		{:else if status === 'error'}
 			<p class="notice error">{t.app.offline}</p>
 		{:else if status === 'ready' && nothing}
@@ -282,6 +352,37 @@
 		<section class="songs">
 			<h2>{t.music.tracks}</h2>
 			<TrackList {tracks} showCover showAlbum onplay={(i) => music.play(tracks, i)} />
+		</section>
+	{/if}
+
+	{#if songsOn}
+		<section class="song-wish" aria-labelledby="kappaletoive" data-song-wish>
+			<h2 id="kappaletoive"><Icon name="musiikki" />{t.songs.title}</h2>
+			<p class="hint">{t.songs.hint}</p>
+			<form class="song-form" onsubmit={sendSong}>
+				<label>
+					<span>{t.songs.artist}</span>
+					<input bind:value={songArtist} maxlength="120" autocomplete="off" required data-song-artist />
+				</label>
+				<label>
+					<span>{t.songs.song}</span>
+					<input bind:value={songTitle} maxlength="160" autocomplete="off" required data-song-title />
+				</label>
+				<button class="btn" type="submit" disabled={songState === 'sending'} data-song-send><Icon name="wish" />{t.songs.send}</button>
+			</form>
+			<p class="state" class:error={songState === 'failed' || songState === 'toomany'} aria-live="polite" data-song-state={songState}>
+				{songState === 'sending'
+					? t.songs.sending
+					: songState === 'sent'
+						? t.songs.sent
+						: songState === 'exists'
+							? t.songs.exists
+							: songState === 'failed'
+								? t.songs.failed
+								: songState === 'toomany'
+									? t.songs.tooMany
+									: ''}
+			</p>
 		</section>
 	{/if}
 
@@ -490,6 +591,57 @@
 	.own-reason {
 		font-size: var(--fs-s);
 		color: var(--frost);
+	}
+
+	/* 1.8: kappaletoive */
+	.song-wish {
+		display: grid;
+		gap: 0.6rem;
+		max-width: 52rem;
+	}
+
+	.song-wish h2 {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.song-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.8rem;
+	}
+
+	.song-form label {
+		display: grid;
+		gap: 0.3rem;
+		flex: 1 1 14rem;
+		color: var(--frost);
+		font-size: var(--fs-s);
+	}
+
+	.song-form input {
+		min-height: 2.8rem;
+		padding: 0 0.8rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: var(--night-1);
+		font-size: var(--fs-m);
+	}
+
+	.song-form input:focus-visible {
+		outline: none;
+		border-color: var(--sun);
+		box-shadow: 0 0 0 3px var(--sun-soft);
+	}
+
+	.mini-cover.square {
+		aspect-ratio: 1;
+	}
+
+	.own li.st-ei_loytynyt {
+		border-left-color: var(--lingon);
 	}
 
 	/* beta.18: toiveet */

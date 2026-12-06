@@ -50,8 +50,12 @@ pub struct Inner {
     pub versions: crate::versiot::Versions,
     /// Seerr (beta.18): toiveet ja trailerit. `None` = ominaisuus pois.
     pub seerr: Option<crate::seerr::Seerr>,
+    /// 1.6: Sonarr (sillan kautta): sarjan puuttuvat jaksot. `None` = ominaisuus pois.
+    pub sonarr: Option<crate::puuttuvat::Sonarr>,
     /// beta.44: pelivirta (RomM). `None` = pelirivit pois.
     pub romm: Option<crate::pelit::Romm>,
+    /// 1.8: kappaletoiveet Radiopajaan. `None` = pois.
+    pub radio: Option<crate::radio::Radio>,
     /// Matrix-ilmoitukset toiveista (beta.21). `None` = pois.
     pub matrix: Option<crate::matrix::Matrix>,
     /// Tekstitysten haku ja lisäys (beta.39). `None` = pois.

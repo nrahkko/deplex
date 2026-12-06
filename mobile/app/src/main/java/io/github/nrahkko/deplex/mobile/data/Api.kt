@@ -325,7 +325,10 @@ class Api(private val store: TokenStore) {
      * Televisiot, joihin voi lähettää: Chromecastit (palvelin ohjaa) ja Media-televisiot, joissa Media on auki
      * samassa verkossa. `tvHint`: tilillä on Media-televisio, mutta se ei ole nyt näkyvissä.
      */
-    data class Telkkari(val id: String, val nimi: String, val media: Boolean, val tavoitettavissa: Boolean, val toisto: JSONObject?)
+    /** `ohjaus`: kaukosäätimen sallitut toiminnot (ydin 1.7); null = kaikki (Chromecast). */
+    data class Telkkari(val id: String, val nimi: String, val media: Boolean, val tavoitettavissa: Boolean, val toisto: JSONObject?, val ohjaus: Set<String>? = null) {
+        fun voi(toiminto: String): Boolean = ohjaus == null || toiminto in ohjaus
+    }
     data class Telkkarit(val laitteet: List<Telkkari>, val vihje: Boolean)
 
     private fun telkkari(d: JSONObject) = Telkkari(
@@ -334,6 +337,7 @@ class Api(private val store: TokenStore) {
         media = d.optString("kind") == "mediatv",
         tavoitettavissa = d.optBoolean("reachable", true),
         toisto = d.optJSONObject("session"),
+        ohjaus = d.optJSONArray("controls")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() },
     )
 
     suspend fun telkkarit(): Telkkarit {
@@ -351,7 +355,7 @@ class Api(private val store: TokenStore) {
         return call("POST", "/api/cast/${enc(id)}/play", b, pitka = true)!!
     }
 
-    /** `stop`, `pause`, `play` tai `seek` (arvo sekunteina). Media-televisiossa vain lopetus. */
+    /** `stop`, `pause`, `play`, `seek` (arvo sekunteina), `subtitle` tai `audio` (raidan numero; ydin 1.7). */
     suspend fun ohjaaTelkkaria(id: String, action: String, value: Double? = null) {
         val b = JSONObject().put("action", action)
         if (value != null) b.put("value", value)
@@ -438,6 +442,23 @@ class Api(private val store: TokenStore) {
         val q = if (lahde.isNullOrEmpty()) "" else "?lahde=${enc(lahde)}"
         call("GET", "/api/items/${enc(id)}/kohtaukset$q")
     }.getOrNull()?.takeIf { (it.optJSONArray("kohtaukset")?.length() ?: 0) > 0 }
+
+    /**
+     * alpha.12 (ydin 1.6): sarjan puuttuvat jaksot (Sonarr): `tuettu`, `puuttuvat` [{`kausi`, `jakso`, `nimi`, `esitetty`,
+     * `tila`}], `tulossa`, `voiPyytaa`, `pyydetty`. Vanha ydin tai virhe = null.
+     */
+    suspend fun puuttuvat(id: String): JSONObject? =
+        runCatching { call("GET", "/api/shows/${enc(id)}/puuttuvat") }.getOrNull()
+
+    /** alpha.12: pyydä puuttuvat jaksot (Sonarrin haku). 429 = jo pyydetty, haku käynnissä: sama lopputulos. */
+    suspend fun pyydaPuuttuvat(id: String): Boolean = try {
+        call("POST", "/api/shows/${enc(id)}/puuttuvat", JSONObject())
+        true
+    } catch (e: ApiException) {
+        e.status == 429
+    } catch (e: Exception) {
+        false
+    }
 
     /**
      * alpha.11 (ydin 1.5): elokuvan tai sarjan lisämateriaalit: `kirjasto` (kirjaston kohteita, lisäksi `laji` ja

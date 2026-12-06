@@ -79,6 +79,20 @@ python3 tools/testi/henkilolistat_e2e.py "$KUVAT"
 echo "== Sama sarja useassa kansiossa (1.5.2)"
 (export DEPLEX_VERSIOT_VALI_S=2; uusi_kanta; python3 tools/testi/sarjat_testi.py)
 
+echo "== Puuttuvat jaksot ja niiden pyytäminen (1.6)"
+uusi_kanta
+python3 tools/testi/puuttuvat_testi.py
+
+echo "== Kappaletoiveet Radiopajaan (1.8)"
+su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
+python3 tools/testi/radio_testi.py
+
+echo "== Radiopaja-osio: live-radio, podcastit, lisäykset (1.9)"
+su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
+python3 tools/testi/radio_osio_testi.py
+
 echo "== Uutuusilmoitukset ja Uutta sinulle (1.3)"
 (export DEPLEX_UUTUUS_ALKU_S=1 DEPLEX_UUTUUS_KIERROS_S=1 DEPLEX_UUTUUS_ASETTUMINEN_S=0 DEPLEX_UUTUUS_METATIEDOT_S=4; uusi_kanta
  python3 tools/testi/uutuudet_testi.py)
@@ -202,6 +216,10 @@ echo "== Etätoisto Media TV -sovellukseen (beta.23, cast vaihe 1)"
 (export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
 python3 tools/testi/etatoisto_testi.py
 
+echo "== Media-television kaukosäädin (1.7, cast vaihe 2)"
+uusi_kanta
+python3 tools/testi/kaukosaadin_testi.py
+
 echo "== Etätoiston lupakysely ja kioskitelevisio (beta.55)"
 (export DEPLEX_TV_PRESENT_S=3 DEPLEX_TV_LUPA_S=2; uusi_kanta)
 python3 tools/testi/lupa_testi.py
@@ -243,6 +261,24 @@ if [ -n "${YDIN_BIN_VANHA:-}" ]; then
   YDIN_BIN="${YDIN_BIN:-$PWD/target/release/media-ydin}" python3 tools/testi/peruutus69_testi.py
 fi
 
+if [ -n "${YDIN_BIN_170:-}" ]; then
+  # 1.8.0: YDIN_BIN_170 = 1.7.0:n ohjelma (commit 5c1c2e7); migraation 35 peruutus (kappaletoiveet).
+  echo "== Paluu 1.8.0 → 1.7.0 → 1.8.0 (migraation 35 peruutus: kappaletoiveet)"
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  (export TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja"
+   sh tools/testi/kaynnista.sh
+   YDIN_BIN="$PWD/target/debug/media-ydin" YDIN_BIN_VANHA="$YDIN_BIN_170" python3 tools/testi/peruutus180_testi.py)
+fi
+
+if [ -n "${YDIN_BIN_180:-}" ]; then
+  # 1.9.0: YDIN_BIN_180 = 1.8.0:n ohjelma (commit 80bc022); migraation 36 peruutus (Radiopaja-osio).
+  echo "== Paluu 1.9.0 → 1.8.0 → 1.9.0 (migraation 36 peruutus: Radiopaja-osio)"
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  (export TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja"
+   sh tools/testi/kaynnista.sh
+   YDIN_BIN="$PWD/target/debug/media-ydin" YDIN_BIN_VANHA="$YDIN_BIN_180" python3 tools/testi/peruutus190_testi.py)
+fi
+
 echo "== Profiilin vaihto kesken Jellyfin-pyynnön (B15, beta.43.6)"
 uusi_kanta
 python3 tools/testi/b15_testi.py
@@ -276,6 +312,17 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Toiveiden hallinta selaimessa (beta.19)"
   uusi_kanta
   python3 tools/testi/toive_hallinta_e2e.py "$KUVAT"
+  echo "== Kappaletoiveet selaimessa (1.8)"
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
+  python3 tools/testi/radio_e2e.py "$KUVAT"
+  echo "== Radiopaja-osio selaimessa (1.9)"
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
+  python3 tools/testi/radio_osio_e2e.py "$KUVAT"
+  echo "== Pitkä kuvaus kohdesivulla (1.9.1)"
+  uusi_kanta
+  python3 tools/testi/kuvaus_e2e.py "$KUVAT"
   echo "== Tilastot selaimessa (beta.22)"
   uusi_kanta
   python3 tools/testi/tilasto_e2e.py "$KUVAT"
@@ -363,6 +410,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Lisämateriaalit ja kohtaukset selaimessa (1.5)"
   uusi_kanta
   python3 tools/testi/lisamateriaalit_e2e.py "$KUVAT"
+  echo "== Puuttuvat jaksot ja tekstityksen ajoitus selaimessa (1.6)"
+  uusi_kanta
+  python3 tools/testi/v160_e2e.py "$KUVAT"
 else
   echo "Playwright puuttuu: selaintestit ohitettu."
 fi

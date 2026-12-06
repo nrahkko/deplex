@@ -279,6 +279,16 @@ pub struct RommConfig {
     pub token: String,
 }
 
+/// Radiopaja (1.8, päätös 5.12.2026: P-RADIO1–5 = B, B, B, A, A): kappaletoiveet radiosta talteen.
+/// Radiopaja on oma konttinsa omassa linkkiverkossaan; vain ydin puhuu sille.
+#[derive(Clone)]
+pub struct RadioConfig {
+    /// Sisäverkko-osoite, esim. `http://media-radio:8790`.
+    pub url: Url,
+    /// Rajapinnan avain (`DEPLEX_RADIO_KEY_FILE`), sama tiedosto kuin Radiopajan `RADIOPAJA_API_KEY_FILE`.
+    pub key: String,
+}
+
 /// Seerr (beta.18, päätös 31.10.2026): elokuva- ja sarjatoiveet sekä trailerit. Seerr hoitaa
 /// Radarrin ja Sonarrin; ydin vain välittää toiveen. Puuttuu = ominaisuus pois.
 #[derive(Clone)]
@@ -414,7 +424,12 @@ pub struct Config {
     pub osoitepalvelu: Option<Url>,
     pub osoite_avain: Option<String>,
     pub seerr: Option<SeerrConfig>,
+    /// 1.6: Sonarr media-arr-sillan kautta (`DEPLEX_SONARR_URL`, esim. `http://media-arr-silta:8989`): sarjan
+    /// puuttuvat jaksot ja niiden haku. Silta lisää API-avaimen; ydin ei saa sitä. Puuttuu = ominaisuus pois.
+    pub sonarr: Option<Url>,
     pub romm: Option<RommConfig>,
+    /// 1.8 (päätös 5.12.2026, P-RADIO1 = B): Radiopaja-moottori kappaletoiveille. `None` = pois.
+    pub radio: Option<RadioConfig>,
     /// beta.46: mainoskatkojen kansio (`DEPLEX_MAINOKSET`, deplex-adbreaks-kontin `.edl`-tulokset, vain luku). Tyhjä = pois.
     pub mainokset: Option<std::path::PathBuf>,
     /// beta.48: omien alkuteemavideoiden kansio (`DEPLEX_ALKUTEEMAT`, ydin kirjoittaa latauksessa). Tyhjä = vain
@@ -459,11 +474,13 @@ impl fmt::Debug for Config {
             .field("kioski_virittimet", &self.kioski_virittimet)
             .field("kioski_vieras_idle_min", &(self.kioski_vieras_idle.as_secs() / 60))
             .field("romm", &self.romm.as_ref().map(|r| r.url.to_string()))
+            .field("radio", &self.radio.as_ref().map(|r| r.url.to_string()))
             .field("mainokset", &self.mainokset)
             .field("alkuteemat", &self.alkuteemat)
             .field("alkuteema_ikkuna", &self.alkuteema_ikkuna)
             .field("trickplay", &self.trickplay)
             .field("seerr", &self.seerr.as_ref().map(|s| format!("{} toiveet käyttäjänä {}, ylläpitäjä {:?}", s.url, s.wish_user, s.admin_user)))
+            .field("sonarr", &self.sonarr.as_ref().map(Url::as_str))
             .field("matrix", &self.matrix.as_ref().map(|m| format!("{} palvelimella {}", m.url, m.server_name)))
             .field(
                 "subtitles",
@@ -594,6 +611,34 @@ fn parse_romm(dev_mode: bool) -> Result<Option<RommConfig>> {
     }
     let token = secret("DEPLEX_ROMM_TOKEN", dev_mode)?;
     Ok(Some(RommConfig { url, token }))
+}
+
+/// `DEPLEX_RADIO_URL` puuttuu = kappaletoiveet pois. Jos osoite on annettu, avain on pakollinen.
+fn parse_radio(dev_mode: bool) -> Result<Option<RadioConfig>> {
+    let Some(raw) = env("DEPLEX_RADIO_URL") else {
+        return Ok(None);
+    };
+    let url = Url::parse(raw.trim_end_matches('/')).context("DEPLEX_RADIO_URL")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        bail!("DEPLEX_RADIO_URL: http(s)-osoite, esim. http://media-radio:8790");
+    }
+    let key = secret("DEPLEX_RADIO_KEY", dev_mode)?;
+    if key.chars().count() < 16 || key.chars().any(char::is_control) {
+        bail!("DEPLEX_RADIO_KEY: vähintään 16 merkkiä, ei ohjausmerkkejä");
+    }
+    Ok(Some(RadioConfig { url, key }))
+}
+
+/// `DEPLEX_SONARR_URL` puuttuu = puuttuvien jaksojen näyttö ja pyytäminen pois.
+fn parse_sonarr() -> Result<Option<Url>> {
+    let Some(raw) = env("DEPLEX_SONARR_URL") else {
+        return Ok(None);
+    };
+    let url = Url::parse(raw.trim_end_matches('/')).context("DEPLEX_SONARR_URL")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        bail!("DEPLEX_SONARR_URL: http(s)-osoite, esim. http://media-arr-silta:8989");
+    }
+    Ok(Some(url))
 }
 
 /// `DEPLEX_SEERR_URL` puuttuu = toiveet ja Seerrin trailerit pois. Jos osoite on annettu,
@@ -1014,7 +1059,9 @@ impl Config {
             osoitepalvelu: osoite.0,
             osoite_avain: osoite.1,
             seerr: parse_seerr(dev_mode)?,
+            sonarr: parse_sonarr()?,
             romm: parse_romm(dev_mode)?,
+            radio: parse_radio(dev_mode)?,
             mainokset: Some(env_or("DEPLEX_MAINOKSET", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteemat: Some(env_or("DEPLEX_ALKUTEEMAT", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteema_ikkuna: std::time::Duration::from_secs(

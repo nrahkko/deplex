@@ -10,7 +10,7 @@
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
-	import { t } from '$lib/i18n';
+	import { dateLocale, t } from '$lib/i18n';
 	import { music } from '$lib/music.svelte';
 	import { getQuality, QUALITIES, setQuality, type Quality } from '$lib/quality';
 	import { soitin } from '$lib/soitin.svelte';
@@ -173,6 +173,7 @@
 		esikatseluLahde = '';
 		kohtaukset = null;
 		kohtauksetLahde = '';
+		tekstiSiirto = lueSiirto(itemId);
 		lopetaKurkistus();
 		try {
 			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
@@ -827,6 +828,41 @@
 		}
 	}
 
+	// 1.6: tekstityksen ajoitus (ms; positiivinen = teksti myöhemmin). Ydin siirtää WebVTT:n ajat (`siirto`),
+	// valinta tallentuu vain tälle laitteelle ja tälle kohteelle.
+	const SIIRTO_ASKEL = 250;
+	const SIIRTO_RAJA = 60_000;
+	let tekstiSiirto = $state(0);
+	const siirtoAvain = (itemId: string): string => `media.tekstisiirto.${itemId}`;
+
+	function lueSiirto(itemId: string): number {
+		try {
+			const n = Number(localStorage.getItem(siirtoAvain(itemId)));
+			return Number.isFinite(n) ? Math.max(-SIIRTO_RAJA, Math.min(SIIRTO_RAJA, Math.round(n))) : 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	async function asetaSiirto(ms: number): Promise<void> {
+		tekstiSiirto = Math.max(-SIIRTO_RAJA, Math.min(SIIRTO_RAJA, Math.round(ms)));
+		try {
+			if (tekstiSiirto === 0) localStorage.removeItem(siirtoAvain(id));
+			else localStorage.setItem(siirtoAvain(id), String(tekstiSiirto));
+		} catch {
+			/* yksityinen selaus: valinta pätee vain tämän toiston ajan */
+		}
+		await tick();
+		applyTracks();
+	}
+
+	const siirretty = (url: string): string => (tekstiSiirto ? `${url}${url.includes('?') ? '&' : '?'}siirto=${tekstiSiirto}` : url);
+	const siirtoTeksti = $derived(
+		`${tekstiSiirto > 0 ? '+' : tekstiSiirto < 0 ? '−' : ''}${(Math.abs(tekstiSiirto) / 1000).toLocaleString(dateLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} s`
+	);
+	/** Ajoitusta voi säätää, kun valittuna on tekstimuotoinen tekstitys (kuvaan poltettua ei voi siirtää). */
+	const siirrettavissa = $derived(burned === null && textSubs.some((s) => s.index === subIndex));
+
 	function applyTracks(): void {
 		if (!video) return;
 		for (const tt of Array.from(video.textTracks)) {
@@ -1370,7 +1406,7 @@
 		onerror={onVideoError}
 	>
 		{#each textSubs as s (s.index)}
-			<track id={`t${s.index}`} kind="subtitles" src={s.url} srclang={s.language ?? 'und'} label={subLabel(s)} onload={() => tekstitysKiinnitys?.paivita()} />
+			<track id={`t${s.index}`} kind="subtitles" src={siirretty(s.url)} srclang={s.language ?? 'und'} label={subLabel(s)} onload={() => tekstitysKiinnitys?.paivita()} />
 		{/each}
 	</video>
 
@@ -1697,6 +1733,18 @@
 					<button type="button" role="menuitem" data-testid="tekstitys-valikko" onclick={openSubSearch}>
 						<span class="mark"></span>{t.tekstitys.menuMore}
 					</button>
+				{/if}
+				{#if siirrettavissa}
+					<div class="ajoitus" role="group" aria-label={t.player.subtitleTiming} data-tekstisiirto={tekstiSiirto}>
+						<p class="menu-title">{t.player.subtitleTiming}</p>
+						<div class="ajoitus-rivi">
+							<button type="button" onclick={() => asetaSiirto(tekstiSiirto - SIIRTO_ASKEL)} disabled={tekstiSiirto <= -SIIRTO_RAJA} aria-label={`${t.player.subtitleEarlier} (−0,25 s)`} title={t.player.subtitleEarlier} data-siirto="aiemmin">−</button>
+							<output aria-live="polite">{siirtoTeksti}</output>
+							<button type="button" onclick={() => asetaSiirto(tekstiSiirto + SIIRTO_ASKEL)} disabled={tekstiSiirto >= SIIRTO_RAJA} aria-label={`${t.player.subtitleLater} (+0,25 s)`} title={t.player.subtitleLater} data-siirto="myohemmin">+</button>
+							<button type="button" class="ajoitus-nollaa" onclick={() => asetaSiirto(0)} disabled={tekstiSiirto === 0} data-siirto="nollaa">{t.player.subtitleTimingReset}</button>
+						</div>
+						<p class="menu-note">{t.player.subtitleTimingNote}</p>
+					</div>
 				{/if}
 			{:else}
 				{#each pb.audioTracks as a (a.index)}
@@ -2262,6 +2310,45 @@
 
 	.menu button[aria-checked='true'] {
 		color: var(--sun);
+	}
+
+	/* 1.6: tekstityksen ajoitus. */
+	.ajoitus {
+		display: grid;
+		margin-top: 0.3rem;
+		border-top: 1px solid rgb(255 255 255 / 0.14);
+	}
+
+	.ajoitus-rivi {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0 0.4rem 0.2rem;
+	}
+
+	.ajoitus-rivi button {
+		justify-content: center;
+		min-width: 2.8rem;
+		min-height: 2.8rem;
+		padding: 0.4rem 0.7rem;
+		border: 1px solid rgb(255 255 255 / 0.2);
+		font-size: var(--fs-l);
+	}
+
+	.ajoitus-rivi button.ajoitus-nollaa {
+		margin-left: auto;
+		font-size: inherit;
+	}
+
+	.ajoitus-rivi button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.ajoitus-rivi output {
+		min-width: 5.2rem;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
 	}
 
 	/* 1.5: kohtaukset kuvineen (kuva aikajanan esikatselukuvista). */
