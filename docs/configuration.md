@@ -188,6 +188,26 @@ the bridge itself, so Jellyfin's settings never leave it. Sonarr and Radarr neve
 
 The Sonarr/Radarr cards on the home screen (above) are separate from this and optional.
 
+### Missing episodes (Sonarr)
+
+With `deploy/compose.sonarr.yaml` added as well, a series page shows *N episodes missing*: aired, monitored episodes
+that Sonarr has no file for **and** that are not in the library. They appear dimmed in the episode list (*Downloading*
+when Sonarr already has them in the queue), and **Request missing episodes** starts Sonarr's search for them (at most
+60 episodes at a time, the same series again after 30 minutes at the earliest). Kids' profiles see the list but cannot
+request. Nothing is deleted and monitoring is not changed.
+
+The core does not get Sonarr's API key: the bridge adds it and passes only four calls (series list, episodes,
+download queue, episode search), and builds the search body itself from episode numbers. Port 8989 of the bridge
+answers only the core's own network `deplex-arr-core` (10.89.89.0/29); Sonarr, Radarr and Jellyfin get 403.
+
+1. Your Sonarr must be reachable as `sonarr` on the `deplex-arr` network (container name or network alias).
+2. Next to `compose.yaml`: `mkdir -p secrets && printf 'set $sonarr_avain "%s";\n' 'SONARR-API-KEY' > secrets/sonarr_bridge.conf && chmod 0444 secrets/sonarr_bridge.conf`
+   (Sonarr → Settings → General → API Key). Another path: `DEPLEX_SONARR_KEY_FILE`.
+3. Add `deploy/compose.sonarr.yaml` to the stack after `compose.arr.yaml`.
+
+Check: a series with a missing episode shows the count; `docker logs deplex-arr-bridge` shows `GET /api/v3/series 200`.
+Without the key file the bridge answers 503 on port 8989 and the series pages simply show no count.
+
 ### Games rows: RomM
 
 With RomM connected, the home page gets the rows *Latest games* and *Favourite games* (the key owner's ♡ marks in

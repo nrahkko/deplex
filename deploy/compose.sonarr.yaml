@@ -1,0 +1,29 @@
+# Optional overlay (with compose.yaml and compose.arr.yaml): series pages show missing episodes, and viewers can
+# ask Sonarr to search for them. The core talks to Sonarr only through deplex-arr-bridge, which adds Sonarr's API
+# key and passes four calls (series list, episodes, download queue, episode search). The core never sees the key.
+#
+# 1. Your Sonarr container must be reachable as "sonarr" on the deplex-arr network (container name or alias).
+# 2. Put the key in a file next to compose.yaml, readable by the bridge only:
+#      printf 'set $sonarr_avain "%s";\n' 'YOUR-SONARR-API-KEY' > secrets/sonarr_bridge.conf && chmod 0444 secrets/sonarr_bridge.conf
+#    (Sonarr → Settings → General → API Key.) Never paste the key into the stack variables.
+# 3. Add this file to the stack (Portainer: Additional paths; Compose: -f).
+# The network deplex-arr-core uses 10.89.89.0/29; the bridge only answers on port 8989 from that subnet.
+services:
+  deplex-arr-bridge:
+    volumes:
+      - ${DEPLEX_SONARR_KEY_FILE:-./secrets/sonarr_bridge.conf}:/etc/nginx/sonarr_avain.conf:ro
+    networks:
+      - deplex-arr-core
+
+  deplex:
+    environment:
+      DEPLEX_SONARR_URL: http://deplex-arr-bridge:8989
+    networks:
+      - deplex-arr-core
+
+networks:
+  deplex-arr-core:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.89.89.0/29
