@@ -487,7 +487,7 @@ class Api(private val store: TokenStore) {
     /** alpha.11: tiedosto tavuina omalta palvelimelta (esikatselukuva-arkki kohtausten kuviin); muu tai virhe = null. */
     suspend fun tavut(osoite: String, max: Long = 8L shl 20): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
-            val u = osoite.toHttpUrl()
+            val u = osoite.toHttpUrlOrNull() ?: return@runCatching null
             if (!omaPalvelin(u)) return@runCatching null
             http.newCall(Request.Builder().url(u).header("User-Agent", ua).build()).execute().use { res ->
                 val b = res.body
