@@ -5,6 +5,21 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.10.2] — 2026-12-06
+
+### Fixed
+
+- **Transcoded playback of interlaced live TV recordings no longer stops after about six minutes.** Jellyfin's
+  transcoding throttle paused ffmpeg for good on these recordings (their segments are longer than the playlist
+  promises). Deplex writes Jellyfin's transcoding settings on every start, so the fix is in Deplex: throttling is
+  now off, and old segments are still deleted.
+- **No more silent playback of E-AC-3 (Dolby Digital Plus) audio in browsers that cannot decode it.** Jellyfin can
+  offer direct play for a track the device cannot play; Deplex now checks the playing track's codec itself and asks
+  for the audio to be converted (the picture is copied). If a browser claims a codec it then does not play, the
+  player notices the missing sound after a few seconds and restarts that spot with converted audio.
+- **Clicking or dragging on the player's timeline seeks again** in Chrome (the release of the pointer came before the
+  change event, and the click was lost).
+
 ## [0.10.1] — 2026-12-05
 
 ### Fixed
