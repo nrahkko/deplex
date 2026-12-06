@@ -222,6 +222,22 @@ open class TekstitFi {
     open val eiYoutubea = "Traileria ei voi avata: televisiosta puuttuu YouTube-sovellus."
     open val samassaSarjassa = "Samassa sarjassa"
     open val samankaltaisia = "Samankaltaisia"
+    // TV beta.50 (ydin 1.5): lisämateriaalit ja kohtaukset (samat sanat kuin verkossa).
+    open val lisamateriaalit = "Lisämateriaalit"
+    protected open val lisaLajit: Map<String, String> = mapOf(
+        "kulissit" to "Kulissien takaa", "poistettu" to "Poistettu kohtaus", "featurette" to "Featurette",
+        "haastattelu" to "Haastattelu", "kohtaus" to "Kohtaus", "lyhyt" to "Lyhytelokuva", "traileri" to "Traileri",
+        "klippi" to "Klippi", "muu" to "Lisämateriaali", "mokat" to "Mokat", "teaser" to "Teaser", "alkutekstit" to "Alkutekstit",
+    )
+    fun lisaLaji(laji: String?): String = lisaLajit[laji] ?: lisaLajit["muu"].orEmpty()
+    open val youtube = "YouTube"
+    open fun kausi(n: Int) = if (n == 0) "Erikoisjaksot" else "Kausi $n"
+    open val eiYoutubeaVideo = "Videota ei voi avata: televisiosta puuttuu YouTube-sovellus."
+    open val kohtaukset = "Kohtaukset"
+    open fun kohtaus(n: Int) = "Kohtaus $n"
+    protected open val kohtausRoolit: Map<String, String> = mapOf("alkutunnus" to "Alkutunnus", "lopputekstit" to "Lopputekstit", "kertaus" to "Kertaus")
+    fun kohtausRooli(rooli: String?): String? = rooli?.let { kohtausRoolit[it] }
+    open val kohtauksetAuto = "Viiden minuutin välein"
 
     // Seuraava jakso (beta.17).
     open val katsotkoViela = "Katsotko vielä?"

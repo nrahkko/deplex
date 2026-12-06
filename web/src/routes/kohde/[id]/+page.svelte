@@ -10,7 +10,7 @@
 	import { isResumable, pickEpisode } from '$lib/nextup';
 	import { session } from '$lib/session.svelte';
 	import { loadTekstitysTila, openTekstitys, type TekstitysTila } from '$lib/tekstitys.svelte';
-	import type { Item, ItemDetail, Trailer, UserData } from '$lib/types';
+	import type { Item, ItemDetail, Lisamateriaalit, Trailer, UserData, YoutubeLisa } from '$lib/types';
 	import { versionLabel } from '$lib/versions';
 	import Arviointi from '$lib/components/Arviointi.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
@@ -19,6 +19,7 @@
 	import RatingBadge from '$lib/components/RatingBadge.svelte';
 	import Row from '$lib/components/Row.svelte';
 	import TrailerDialog from '$lib/components/TrailerDialog.svelte';
+	import Lisamateriaali from '$lib/components/Lisamateriaali.svelte';
 	import TallenneTunnistus from '$lib/components/TallenneTunnistus.svelte';
 	import TunnistusKorjaus from '$lib/components/TunnistusKorjaus.svelte';
 
@@ -33,6 +34,16 @@
 	/** beta.18: traileri (ei lapsiprofiileille; palvelin päättää). */
 	let trailer = $state<Trailer | null>(null);
 	let trailerDialog = $state<TrailerDialog>();
+	/** 1.5: lisämateriaalit (kirjasto ja YouTube; YouTube ei lapsiprofiileille, palvelin päättää). */
+	let lisat = $state<Lisamateriaalit | null>(null);
+	let lisaVideo = $state<YoutubeLisa | null>(null);
+	let lisaDialog = $state<TrailerDialog>();
+	const lisaKortit = $derived(lisat ? [...lisat.kirjasto, ...lisat.youtube] : []);
+	async function avaaLisaVideo(v: YoutubeLisa): Promise<void> {
+		lisaVideo = v;
+		await tick();
+		lisaDialog?.show();
+	}
 	/** beta.61: TV-tallenteen tunnistuksen korjaus. */
 	let tunnistusDialog = $state<TallenneTunnistus>();
 	/** 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili; palvelin päättää). */
@@ -165,7 +176,10 @@
 		}
 		seasons = [];
 		episodes = [];
-		if (!sibling) trailer = null;
+		if (!sibling) {
+			trailer = null;
+			lisat = null;
+		}
 		try {
 			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
 			if (itemId !== id) return;
@@ -182,6 +196,7 @@
 			if ((detail.type === 'movie' || detail.type === 'series') && session.me?.profile?.kind !== 'child') {
 				loadTrailer(itemId);
 			}
+			if ((detail.type === 'movie' || detail.type === 'series') && !sibling) loadLisat(itemId);
 			if (detail.type === 'series') {
 				const [s, e] = await Promise.all([
 					get<{ items: Item[] }>(`/api/shows/${itemId}/seasons`),
@@ -194,6 +209,15 @@
 			status = 'ready';
 		} catch (e) {
 			status = e instanceof ApiError && (e.status === 404 || e.status === 400) ? 'missing' : 'error';
+		}
+	}
+
+	async function loadLisat(itemId: string): Promise<void> {
+		try {
+			const r = await get<Lisamateriaalit>(`/api/items/${itemId}/lisamateriaalit`);
+			if (itemId === id) lisat = r;
+		} catch {
+			/* lisämateriaalit ovat lisä: virhe ei näy käyttäjälle */
 		}
 	}
 
@@ -573,6 +597,16 @@
 		</section>
 	{/if}
 
+	{#if lisaKortit.length}
+		<div data-lisamateriaalit>
+			<Row title={t.item.extras}>
+				{#each lisaKortit as l ('youtubeId' in l ? `yt-${l.youtubeId}` : l.id)}
+					<Lisamateriaali lisa={l} onyoutube={avaaLisaVideo} />
+				{/each}
+			</Row>
+		</div>
+	{/if}
+
 	{#if item.collection?.length}
 		<Row title={t.item.collection}>
 			{#each item.collection as s (s.id)}
@@ -591,6 +625,9 @@
 	<div class="end"></div>
 	{#if trailer}
 		<TrailerDialog bind:this={trailerDialog} {trailer} title={item.name} />
+	{/if}
+	{#if lisaVideo}
+		<TrailerDialog bind:this={lisaDialog} trailer={lisaVideo} title={item.name} otsikko={lisaVideo.name} />
 	{/if}
 	{#if item.tallenne?.voiKorjata}
 		<TallenneTunnistus bind:this={tunnistusDialog} itemId={item.id} nykyinen={item.tallenne.tmdbId} tila={item.tallenne.tila} onvalmis={() => load(id)} />

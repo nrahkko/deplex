@@ -62,6 +62,11 @@ pub struct Index {
     pub collections: HashMap<String, Vec<String>>,
     /// beta.17: elokuva (normalisoitu tunniste) → TMDb-kokoelma.
     pub collection_of: HashMap<String, String>,
+    /// 1.5.2: sama sarja useassa kirjastokansiossa (esim. sarjat-1 ja sarjat-3, 40 sarjaa 5.12.2026):
+    /// jäsenet Jellyfinin muodossa, eniten jaksoja ensin. Listoilla näkyy yksi, sivulla kaikkien kaudet.
+    pub sarjat: Vec<Vec<String>>,
+    /// Sarja (normalisoitu tunniste) → `sarjat`-ryhmä.
+    pub sarja_of: HashMap<String, usize>,
 }
 
 pub struct UserView {
@@ -74,6 +79,8 @@ pub struct UserView {
     /// Listoista piilotettavat (Jellyfinin muodossa).
     pub excluded: Vec<String>,
     pub excluded_set: HashSet<String>,
+    /// 1.5.2: sarjaryhmä → profiilin näkyvät jäsenet (normalisoitu), ensisijainen ensin.
+    pub sarja_jasenet: HashMap<usize, Vec<String>>,
 }
 
 impl UserView {
@@ -85,7 +92,20 @@ impl UserView {
             primary: HashMap::new(),
             excluded: Vec::new(),
             excluded_set: HashSet::new(),
+            sarja_jasenet: HashMap::new(),
         }
+    }
+
+    /// 1.5.2: sarjan kaikki profiilille näkyvät kopiot (Jellyfinin muodossa), ensisijainen ensin;
+    /// tyhjä, jos sarja ei ole ryhmässä.
+    pub fn sarjan_jasenet(&self, index: &Index, id: &str) -> Vec<String> {
+        let Some(g) = index.sarja_of.get(&norm(id)) else { return Vec::new() };
+        let Some(nakyvat) = self.sarja_jasenet.get(g) else { return Vec::new() };
+        index.sarjat[*g]
+            .iter()
+            .filter(|raw| nakyvat.contains(&norm(raw)))
+            .cloned()
+            .collect()
     }
 
     /// `excludeItemIds`-parametri, jos piilotettavia on ja ne mahtuvat pyyntöön.
@@ -330,9 +350,24 @@ pub fn view_from(index: &Index, visible: HashSet<String>, child: bool) -> UserVi
         primary.insert(gi, order[0].id.clone());
         excluded.extend(order[1..].iter().map(|m| m.raw_id.clone()));
     }
+    // 1.5.2: sarjat: ensimmäinen näkyvä jäsen (eniten jaksoja) jää listoille.
+    let mut sarja_jasenet = HashMap::new();
+    for (gi, g) in index.sarjat.iter().enumerate() {
+        let seen: Vec<&String> = g.iter().filter(|raw| visible.contains(&norm(raw))).collect();
+        if seen.len() < 2 {
+            continue;
+        }
+        excluded.extend(seen[1..].iter().map(|raw| raw.to_string()));
+        sarja_jasenet.insert(gi, seen.iter().map(|raw| norm(raw)).collect());
+    }
     excluded.sort();
     let excluded_set = excluded.iter().map(|id| norm(id)).collect();
-    UserView { generation: index.generation, made: Instant::now(), visible, primary, excluded, excluded_set }
+    UserView { generation: index.generation, made: Instant::now(), visible, primary, excluded, excluded_set, sarja_jasenet }
+}
+
+/// 1.5.2: listan rivin ryhmä: elokuvan versioryhmä tai sarjaryhmä (eri avaruudet).
+fn ryhma(index: &Index, id: &str) -> Option<(bool, usize)> {
+    index.group_of.get(id).map(|g| (false, *g)).or_else(|| index.sarja_of.get(id).map(|g| (true, *g)))
 }
 
 /// Versiovalinnan tiedot kohteelle (vähintään kaksi profiilille näkyvää versiota).
@@ -376,8 +411,8 @@ pub fn dedupe(items: Vec<Value>, index: &Index, view: &UserView, drop_excluded: 
             if drop_excluded && view.excluded_set.contains(&id) {
                 return false;
             }
-            match index.group_of.get(&id) {
-                Some(g) => groups_seen.insert(*g),
+            match ryhma(index, &id) {
+                Some(g) => groups_seen.insert(g),
                 None => true,
             }
         })
@@ -387,11 +422,15 @@ pub fn dedupe(items: Vec<Value>, index: &Index, view: &UserView, drop_excluded: 
 /// Raakalistan (Jellyfinin muoto) siivous etusivun riveille: saman ryhmän toistoista jää
 /// yksi, ensimmäisen esiintymän paikalle; profiilin paras versio, jos se on listalla.
 pub fn dedupe_raw(items: Vec<Value>, index: &Index, view: &UserView) -> Vec<Value> {
-    let gid = |i: &Value| i.get("Id").and_then(Value::as_str).map(norm).and_then(|id| index.group_of.get(&id).copied());
-    let mut best: HashMap<usize, usize> = HashMap::new();
+    let gid = |i: &Value| i.get("Id").and_then(Value::as_str).map(norm).and_then(|id| ryhma(index, &id));
+    let mut best: HashMap<(bool, usize), usize> = HashMap::new();
     for (pos, i) in items.iter().enumerate() {
         if let Some(g) = gid(i) {
-            let is_primary = view.primary.get(&g).is_some_and(|p| i.get("Id").and_then(Value::as_str).map(norm).as_deref() == Some(p));
+            let oma = i.get("Id").and_then(Value::as_str).map(norm);
+            let is_primary = match g {
+                (false, g) => view.primary.get(&g).is_some_and(|p| oma.as_deref() == Some(p)),
+                (true, g) => view.sarja_jasenet.get(&g).and_then(|j| j.first()).is_some_and(|p| oma.as_deref() == Some(p)),
+            };
             if is_primary || !best.contains_key(&g) {
                 best.insert(g, pos);
             }
@@ -432,7 +471,7 @@ impl Versions {
     /// Profiilin näkymä välimuistista tai uudelleen tarkistettuna. Virhe → ei piilotuksia.
     pub async fn view(&self, state: &AppState, v: &Viewer) -> (Arc<Index>, Arc<UserView>) {
         let index = self.index().await;
-        if index.groups.is_empty() {
+        if index.groups.is_empty() && index.sarjat.is_empty() {
             return (index, Arc::new(UserView::empty()));
         }
         let key = format!("{}:{}", v.jf.user_id, v.profile.kind);
@@ -441,7 +480,13 @@ impl Versions {
                 return (index, u.clone());
             }
         }
-        let ids: Vec<&str> = index.groups.iter().flatten().map(|m| m.raw_id.as_str()).collect();
+        let ids: Vec<&str> = index
+            .groups
+            .iter()
+            .flatten()
+            .map(|m| m.raw_id.as_str())
+            .chain(index.sarjat.iter().flatten().map(String::as_str))
+            .collect();
         let mut visible = HashSet::new();
         for chunk in ids.chunks(CHUNK) {
             let q = vec![
@@ -510,7 +555,86 @@ async fn build(state: &AppState, generation: u64) -> Result<Index, String> {
     let mut idx = index_from(groups, generation);
     idx.collections = collections;
     idx.collection_of = collection_of;
+    // 1.5.2: sarjat, jotka ovat useassa kansiossa. Virhe ei kaada elokuvien ryhmiä.
+    match sarjaryhmat(state).await {
+        Ok(sarjat) => {
+            for (gi, g) in sarjat.iter().enumerate() {
+                for raw in g {
+                    idx.sarja_of.insert(norm(raw), gi);
+                }
+            }
+            idx.sarjat = sarjat;
+        }
+        Err(e) => tracing::warn!(virhe = %e, "sarjojen kopioita ei saatu koottua (sarjat näkyvät erikseen)"),
+    }
     Ok(idx)
+}
+
+/// 1.5.2: sarjan tunniste ryhmittelyyn: TMDb, sitten TVDB, sitten IMDb.
+pub fn sarjan_avain(i: &Value) -> Option<String> {
+    let p = i.get("ProviderIds")?;
+    for (k, etu) in [("Tmdb", "tmdb"), ("Tvdb", "tvdb"), ("Imdb", "imdb")] {
+        if let Some(t) = p.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && *t != "0") {
+            return Some(format!("{etu}:{t}"));
+        }
+    }
+    None
+}
+
+/// Sarjat samalla tunnisteella (vähintään kaksi), Jellyfinin muodossa.
+pub fn ryhmittele_sarjat(items: &[Value]) -> Vec<Vec<String>> {
+    let mut by: HashMap<String, Vec<String>> = HashMap::new();
+    for i in items {
+        if let (Some(k), Some(id)) = (sarjan_avain(i), i.get("Id").and_then(Value::as_str)) {
+            by.entry(k).or_default().push(id.to_string());
+        }
+    }
+    let mut g: Vec<Vec<String>> = by.into_values().filter(|g| g.len() > 1).collect();
+    for x in &mut g {
+        x.sort();
+    }
+    g.sort();
+    g
+}
+
+/// Järjestys: eniten jaksoja ensin, tasatilanteessa tunnisteen mukaan (pysyvä).
+pub fn jarjesta_sarjat(ryhma: &mut [String], jaksoja: &HashMap<String, i64>) {
+    ryhma.sort_by(|a, b| {
+        let ja = jaksoja.get(&norm(a)).copied().unwrap_or(0);
+        let jb = jaksoja.get(&norm(b)).copied().unwrap_or(0);
+        jb.cmp(&ja).then_with(|| a.cmp(b))
+    });
+}
+
+async fn sarjaryhmat(state: &AppState) -> Result<Vec<Vec<String>>, String> {
+    let q = vec![
+        ("includeItemTypes", "Series".to_string()),
+        ("recursive", "true".to_string()),
+        ("fields", "ProviderIds".to_string()),
+        ("enableImages", "false".to_string()),
+        ("enableUserData", "false".to_string()),
+    ];
+    let all = state.jf.admin(Method::GET, "/Items", &q, None).await.map_err(|e| e.to_string())?;
+    let items = all.get("Items").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut ryhmat = ryhmittele_sarjat(&items);
+    // Jaksomäärä kopioittain (ryhmissä on vain kymmeniä sarjoja).
+    let mut jaksoja = HashMap::new();
+    for raw in ryhmat.iter().flatten() {
+        let q = vec![
+            ("parentId", raw.clone()),
+            ("recursive", "true".to_string()),
+            ("includeItemTypes", "Episode".to_string()),
+            ("limit", "0".to_string()),
+            ("enableTotalRecordCount", "true".to_string()),
+        ];
+        if let Ok(r) = state.jf.admin(Method::GET, "/Items", &q, None).await {
+            jaksoja.insert(norm(raw), r.get("TotalRecordCount").and_then(Value::as_i64).unwrap_or(0));
+        }
+    }
+    for g in &mut ryhmat {
+        jarjesta_sarjat(g, &jaksoja);
+    }
+    Ok(ryhmat)
 }
 
 /// Taustatehtävä: ryhmät heti, kun Jellyfin on valmis, sitten puolen tunnin välein.
@@ -525,9 +649,10 @@ pub async fn run(state: AppState) {
         let wait = match build(&state, generation).await {
             Ok(idx) => {
                 let files: usize = idx.groups.iter().map(Vec::len).sum();
-                tracing::info!(ryhmia = idx.groups.len(), tiedostoja = files, kokoelmia = idx.collections.len(), "elokuvien versiot koottu");
+                tracing::info!(ryhmia = idx.groups.len(), tiedostoja = files, kokoelmia = idx.collections.len(), sarjaryhmia = idx.sarjat.len(), "elokuvien versiot koottu");
                 state.versions.store(idx).await;
-                REBUILD
+                // Testeissä lyhyempi väli (DEPLEX_VERSIOT_VALI_S), jotta uudet kopiot ryhmittyvät heti.
+                std::env::var("DEPLEX_VERSIOT_VALI_S").ok().and_then(|x| x.parse().ok()).map(Duration::from_secs).unwrap_or(REBUILD)
             }
             Err(e) => {
                 tracing::warn!(virhe = %e, "elokuvien versioita ei saatu koottua (tuplat näkyvät)");

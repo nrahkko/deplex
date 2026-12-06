@@ -22,6 +22,8 @@
 		volumeMute: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5',
 		check: 'M5 12.5l4.5 4.5L19 7.5',
 		trailer: 'M3.5 5.5h17v13h-17zM10 9.2v5.6l4.8-2.8Z',
+		// 1.5: kohtaukset (kuvalista: pikkukuva ja rivit).
+		kohtaukset: 'M3.5 5h7v5h-7zM13.5 6h7M13.5 9h5M3.5 14h7v5h-7zM13.5 15h7M13.5 18h5',
 		wish: 'M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1L12 16.3l-4.6 2.4.9-5.1-3.8-3.6 5.2-.8Z',
 		heart: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z',
 		// 1.4: omat arviot (peukku ylös ja alas; kaksi peukkua kerroksina alla) ja yksityisyys (kilpi).

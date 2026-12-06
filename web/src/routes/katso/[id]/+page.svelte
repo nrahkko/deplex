@@ -19,8 +19,9 @@
 	import { session } from '$lib/session.svelte';
 	import { moveFocus } from '$lib/spatial';
 	import { loadTekstitysTila, openTekstitys, tekstitys, type Muutos, type TekstitysTila } from '$lib/tekstitys.svelte';
-	import type { Esikatselu, Item, ItemDetail, PlaybackStart, SubtitleTrack, Track, AudioTrack } from '$lib/types';
+	import type { Esikatselu, Item, ItemDetail, Kohtaukset, Kohtaus, PlaybackStart, SubtitleTrack, Track, AudioTrack } from '$lib/types';
 	import AikajanaKurkistus from '$lib/components/AikajanaKurkistus.svelte';
+	import KohtausKuva from '$lib/components/KohtausKuva.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 
@@ -55,7 +56,7 @@
 	let muted = $state(false);
 	let fullscreen = $state(false);
 	let visible = $state(true);
-	let menu = $state<null | 'subs' | 'audio' | 'quality'>(null);
+	let menu = $state<null | 'subs' | 'audio' | 'quality' | 'kohtaukset'>(null);
 	/** beta.14: laatuvalinta tälle laitteelle (automaattinen = ydin päättää sijainnin mukaan).
 	 *  beta.33: oletus erikseen kotona ja kodin ulkopuolella; tämä on vain soittimessa valittu. */
 	let quality = $state<Quality | null>(null);
@@ -112,6 +113,15 @@
 	 *  pelkkä aika). `kurkistus` = näytettävä kohta: hiiri aikajanan päällä, sormen veto tai kelaus näppäimillä. */
 	let esikatselu = $state<Esikatselu | null>(null);
 	let esikatseluLahde = '';
+	/** 1.5: kohtaukset toistettavalle versiolle (luvut tai viiden minuutin välein; tyhjä = ei nappia). */
+	let kohtaukset = $state<Kohtaukset | null>(null);
+	let kohtauksetLahde = '';
+	const nykyinenKohtaus = $derived.by(() => {
+		const l = kohtaukset?.kohtaukset ?? [];
+		let i = -1;
+		for (let j = 0; j < l.length && l[j].alku <= time + 0.5; j++) i = j;
+		return i;
+	});
 	let kurkistus = $state<{ aika: number; osuus: number } | null>(null);
 	let kurkistusTimer: ReturnType<typeof setTimeout> | undefined;
 	let aikajanaLeveys = $state(0);
@@ -161,6 +171,8 @@
 		peruttava = null;
 		esikatselu = null;
 		esikatseluLahde = '';
+		kohtaukset = null;
+		kohtauksetLahde = '';
 		lopetaKurkistus();
 		try {
 			const detail = await get<ItemDetail>(`/api/items/${itemId}`);
@@ -217,6 +229,7 @@
 		if (gen !== generation) return;
 		pb = r;
 		if (r.mediaSourceId && r.mediaSourceId !== esikatseluLahde) haeEsikatselu(item.id, r.mediaSourceId);
+		if (r.mediaSourceId && r.mediaSourceId !== kohtauksetLahde) haeKohtaukset(item.id, r.mediaSourceId);
 		audioIndex = sel.audioIndex ?? r.defaultAudioIndex;
 		// beta.43.4: ilmoitus vain ytimen omasta valinnasta (ei käyttäjän valitsemasta raidasta eikä laadun vaihdosta).
 		if (sel.audioIndex == null && r.audioNotice) naytaAaniIlmoitus(r.audioNotice);
@@ -748,6 +761,30 @@
 			.catch(() => {});
 	}
 
+	/** 1.5: kohtaukset taustalla; puuttuminen tai virhe vain piilottaa napin. */
+	function haeKohtaukset(id: string, lahde: string): void {
+		kohtauksetLahde = lahde;
+		kohtaukset = null;
+		get<Kohtaukset>(`/api/items/${id}/kohtaukset?lahde=${encodeURIComponent(lahde)}`)
+			.then((r) => {
+				if (item?.id === id && kohtauksetLahde === lahde) kohtaukset = r.kohtaukset.length ? r : null;
+			})
+			.catch(() => {});
+	}
+
+	function kohtauksenNimi(k: Kohtaus, i: number): string {
+		return k.nimi ?? (k.rooli ? t.player.sceneRole[k.rooli] : t.player.scene(i + 1));
+	}
+
+	/** Kohtauksen valinta: kelaus alkuun ja toisto jatkuu (valinta on käyttäjän ele, joten toisto saa alkaa). */
+	function valitseKohtaus(k: Kohtaus): void {
+		menu = null;
+		seekTo(k.alku);
+		if (video?.paused) video.play().catch(() => {});
+		poke();
+		controlsEl?.querySelector<HTMLButtonElement>('[data-menu="kohtaukset"]')?.focus();
+	}
+
 	/** Hiiren kohta aikajanalla → aika. Nupin keskikohta kulkee 7 px reunoista (nuppi 14 px), kuten selaimen arvo. */
 	function kurkistaKohdasta(e: PointerEvent): void {
 		if (!duration || phase !== 'ready' || e.pointerType === 'touch') return;
@@ -859,7 +896,7 @@
 		return `${t.player.qualityAuto} (${t.player.qualityAutoHint(!!pb?.quality?.remote)})`;
 	}
 
-	async function openMenu(which: 'subs' | 'audio' | 'quality'): Promise<void> {
+	async function openMenu(which: 'subs' | 'audio' | 'quality' | 'kohtaukset'): Promise<void> {
 		menu = menu === which ? null : which;
 		poke();
 		await tick();
@@ -1553,6 +1590,19 @@
 				<button class="icon tipped" type="button" onclick={reportBug} aria-label={t.bug.button} data-tip={t.bug.button}>
 					<Icon name="bug" size="1.45em" />
 				</button>
+				{#if pb && kohtaukset}
+					<button
+						class="icon"
+						type="button"
+						data-menu="kohtaukset"
+						aria-haspopup="menu"
+						aria-expanded={menu === 'kohtaukset'}
+						aria-label={t.player.scenes}
+						onclick={() => openMenu('kohtaukset')}
+					>
+						<Icon name="kohtaukset" size="1.5em" />
+					</button>
+				{/if}
 				{#if pb && (pb.subtitles.length || subTila?.canAdd)}
 					<button
 						class="icon"
@@ -1606,9 +1656,28 @@
 	</div>
 
 	{#if menu && pb}
-		<div class="menu" role="menu" aria-label={menu === 'subs' ? t.player.subtitles : menu === 'quality' ? t.player.quality : t.player.audio} bind:this={menuEl}>
-			<p class="menu-title">{menu === 'subs' ? t.player.subtitles : menu === 'quality' ? t.player.quality : t.player.audio}</p>
-			{#if menu === 'quality'}
+		{@const otsikko = menu === 'subs' ? t.player.subtitles : menu === 'quality' ? t.player.quality : menu === 'kohtaukset' ? t.player.scenes : t.player.audio}
+		<div class="menu" class:kohtausvalikko={menu === 'kohtaukset'} role="menu" aria-label={otsikko} bind:this={menuEl} data-valikko={menu}>
+			<p class="menu-title">{otsikko}</p>
+			{#if menu === 'kohtaukset' && kohtaukset}
+				{#if kohtaukset.laji === 'automaattinen'}<p class="menu-note">{t.player.scenesAuto}</p>{/if}
+				{#each kohtaukset.kohtaukset as k, i (k.alku)}
+					<button
+						type="button"
+						class="kohtaus"
+						role="menuitemradio"
+						aria-checked={i === nykyinenKohtaus}
+						onclick={() => valitseKohtaus(k)}
+						data-kohtaus={k.alku}
+					>
+						<KohtausKuva tiedot={esikatselu} aika={k.alku} leveys={112} />
+						<span class="kohtaus-teksti">
+							<span class="kohtaus-nimi">{kohtauksenNimi(k, i)}</span>
+							<span class="kohtaus-aika">{clock(k.alku)}</span>
+						</span>
+					</button>
+				{/each}
+			{:else if menu === 'quality'}
 				{#each QUALITIES as q (q)}
 					<button type="button" role="menuitemradio" aria-checked={(quality ?? pb.quality?.setting) === q} onclick={() => chooseQuality(q)}>
 						<span class="mark">{#if (quality ?? pb.quality?.setting) === q}<Icon name="check" />{/if}</span>{qualityLabel(q)}
@@ -2193,6 +2262,39 @@
 
 	.menu button[aria-checked='true'] {
 		color: var(--sun);
+	}
+
+	/* 1.5: kohtaukset kuvineen (kuva aikajanan esikatselukuvista). */
+	.menu.kohtausvalikko {
+		width: min(24rem, calc(100vw - 2 * var(--gutter)));
+		max-height: min(70vh, 36rem);
+	}
+
+	.menu button.kohtaus {
+		gap: 0.8rem;
+		padding: 0.45rem 0.6rem;
+	}
+
+	.menu button.kohtaus[aria-checked='true'] {
+		background: rgb(255 255 255 / 0.08);
+	}
+
+	.kohtaus-teksti {
+		display: grid;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+
+	.kohtaus-nimi {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.kohtaus-aika {
+		font-size: var(--fs-s);
+		font-variant-numeric: tabular-nums;
+		color: rgb(255 255 255 / 0.6);
 	}
 
 	.mark {

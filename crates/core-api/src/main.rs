@@ -23,6 +23,7 @@ mod invite;
 mod jarjestelma;
 mod henkilot;
 mod jellyfin;
+mod kohtaukset;
 mod kokoelmat;
 mod kioski;
 mod kirjastot;
@@ -35,6 +36,7 @@ mod omat_jako;
 mod omat_opas;
 mod matrix;
 mod lataus;
+mod lisamateriaalit;
 mod media;
 mod microdvd;
 mod modules;
@@ -46,6 +48,7 @@ mod profiles;
 mod proxy;
 mod reuna;
 mod ilme;
+mod sarjat;
 mod segmentit;
 mod pelit;
 mod seerr;
@@ -246,6 +249,10 @@ fn router(state: AppState) -> Router {
         .route("/items/{id}/favorite", post(media::add_favorite).delete(media::remove_favorite))
         .route("/items/{id}/trailer", get(toiveet::trailer))
         .route("/items/{id}/segmentit", get(segmentit::hae))
+        // 1.5: lisämateriaalit (kirjasto ja TMDb:n YouTube-videot) ja kohtaukset (luvut tai 5 min välein).
+        .route("/items/{id}/lisamateriaalit", get(lisamateriaalit::hae))
+        .route("/lisamateriaalit/kuva/{id}", get(lisamateriaalit::kuva))
+        .route("/items/{id}/kohtaukset", get(kohtaukset::hae))
         // 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili) ja ylläpidon lista.
         .route("/items/{id}/tunnistus", post(tunnistus::korjaa).delete(tunnistus::peru))
         .route("/items/{id}/tunnistus/haku", get(tunnistus::haku))

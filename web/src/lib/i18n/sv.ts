@@ -1,4 +1,5 @@
 // Svenska (beta.29, 2.11.2026). Samma nycklar som den finska ordlistan i ../i18n.ts.
+import type { LisaLaji } from '../types';
 import type { Dict } from '../i18n';
 
 export const sv: Dict = {
@@ -460,6 +461,11 @@ export const sv: Dict = {
 		forcedTrack: 'tvingad',
 		file: 'Fil',
 		similar: 'Liknande',
+		// 1.5: lisämateriaalit.
+		extras: 'Extramaterial',
+		extraKind: { kulissit: 'Bakom kulisserna', poistettu: 'Borttagen scen', featurette: 'Featurette', haastattelu: 'Intervju', kohtaus: 'Scen', lyhyt: 'Kortfilm', traileri: 'Trailer', klippi: 'Klipp', muu: 'Extramaterial', mokat: 'Bloopers', teaser: 'Teaser', alkutekstit: 'Förtexter' } as Record<LisaLaji, string>,
+		youtube: 'YouTube',
+		youtubeNote: 'Videon spelas upp från YouTube.',
 		collection: 'I samma serie',
 		unrated: 'Ingen åldersgräns angiven',
 		studios: 'Produktion',
@@ -543,6 +549,11 @@ export const sv: Dict = {
 		starting: 'Laddar låten'
 	},
 	player: {
+		// 1.5: kohtaukset.
+		scenes: 'Scener',
+		scene: (n: number) => `Scen ${n}`,
+		sceneRole: { alkutunnus: 'Vinjett', lopputekstit: 'Eftertexter', kertaus: 'Repris' },
+		scenesAuto: 'Var femte minut',
 		skipAd: 'Hoppa över reklam',
 		skipIntro: 'Hoppa över vinjett',
 		skipOutro: 'Hoppa över eftertexter',

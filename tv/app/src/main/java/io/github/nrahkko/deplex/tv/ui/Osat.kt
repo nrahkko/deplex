@@ -50,7 +50,8 @@ fun koko(url: String?, w: Int): String? = url?.let { "$it${if ('?' in it) '&' el
 fun JSONObject.katsottuOsuus(): Float? {
     val u = optJSONObject("userData") ?: return null
     if (u.isNull("progress")) return null
-    return (u.optDouble("progress") / 100.0).toFloat().takeIf { it > 0f && it < 1f }
+    // 1.5.1: ydin antaa osuuden 0–1 (ei prosentteja); jako sadalla piirsi palkin sadasosan levyisenä.
+    return u.optDouble("progress").toFloat().takeIf { it > 0f && it < 1f }
 }
 
 fun JSONObject.alkukohta(): Long = optJSONObject("userData")?.optLong("positionTicks", 0) ?: 0

@@ -7,7 +7,10 @@
 	// beta.18: traileri YouTuben evästeettömästä upotuksesta. Upotus ladataan vasta, kun
 	// käyttäjä avaa trailerin, ja poistetaan sulkiessa (toisto loppuu).
 
-	let { trailer, title }: { trailer: Trailer; title: string } = $props();
+	// 1.5: sama ikkuna lisämateriaalien YouTube-videoille (`otsikko` = videon nimi). Ikkuna kertoo, että video tulee
+	// YouTubesta (suunnitelma 4.5).
+	let { trailer, title, otsikko }: { trailer: Trailer; title: string; otsikko?: string } = $props();
+	const heading = $derived(otsikko ?? t.item.trailerTitle(title));
 
 	let dialog = $state<HTMLDialogElement>();
 	let open = $state(false);
@@ -29,9 +32,9 @@
 	}
 </script>
 
-<dialog class="trailer" bind:this={dialog} aria-label={t.item.trailerTitle(title)} oncancel={() => (open = false)} onclose={() => (open = false)} data-trailer-dialog>
+<dialog class="trailer" bind:this={dialog} aria-label={heading} oncancel={() => (open = false)} onclose={() => (open = false)} data-trailer-dialog>
 	<header>
-		<h2>{t.item.trailerTitle(title)}</h2>
+		<h2>{heading}</h2>
 		<button class="icon" type="button" onclick={close} aria-label={t.item.closeTrailer} data-autofocus>
 			<Icon name="close" />
 		</button>
@@ -40,7 +43,7 @@
 		{#if open}
 			<iframe
 				{src}
-				title={t.item.trailerTitle(title)}
+				title={heading}
 				allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
 				allowfullscreen
 				referrerpolicy="strict-origin-when-cross-origin"
@@ -49,6 +52,7 @@
 			></iframe>
 		{/if}
 	</div>
+	<p class="lahde" data-youtube-huomio>{t.item.youtubeNote}</p>
 </dialog>
 
 <style>
@@ -112,5 +116,11 @@
 		height: 100%;
 		border: 0;
 		display: block;
+	}
+
+	.lahde {
+		margin-top: 0.6rem;
+		font-size: var(--fs-xs);
+		color: var(--frost);
 	}
 </style>

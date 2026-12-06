@@ -145,6 +145,15 @@ class H(BaseHTTPRequestHandler):
             if m.group(2) == "puuttuu.jpg":
                 return self.send(404, raw=b"", ctype="text/plain")
             return self.send(200, raw=JPEG, ctype="image/jpeg")
+        m = re.fullmatch(r"/vi/([A-Za-z0-9_-]{11})/mqdefault\.jpg", path)
+        if m:
+            # 1.5: YouTube-pikkukuvat (i.ytimg.com); "puuttuu____" = 404 kuten YouTubella, "htmlsivu___" = väärä tyyppi.
+            S.setdefault("kuvahaut", []).append(m.group(1))
+            if m.group(1) == "puuttuu____":
+                return self.send(404, raw=b"", ctype="text/plain")
+            if m.group(1) == "htmlsivu___":
+                return self.send(200, raw=b"<html>ei kuva</html>", ctype="text/html")
+            return self.send(200, raw=JPEG, ctype="image/jpeg")
         if not path.startswith("/api/v1/"):
             return self.send(404, {"message": "ei"})
         if not self.authorized():
@@ -206,6 +215,12 @@ class H(BaseHTTPRequestHandler):
                 videos = [
                     {"site": "YouTube", "type": "Teaser", "key": "aaaaaaaaaaa", "name": "Teaser"},
                     {"site": "YouTube", "type": "Trailer", "key": "bbbbbbbbbbb", "name": "Virallinen traileri"},
+                    # 1.5: lisämateriaalit (Vimeo ja tuntematon tyyppi jäävät pois).
+                    {"site": "YouTube", "type": "Clip", "key": "fffffffffff", "name": "Kohtaus tunturilla"},
+                    {"site": "YouTube", "type": "Featurette", "key": "ddddddddddd", "name": "Revontulten tekeminen"},
+                    {"site": "Vimeo", "type": "Featurette", "key": "123456", "name": "Vimeo-video"},
+                    {"site": "YouTube", "type": "Behind the Scenes", "key": "eeeeeeeeeee", "name": "Kuvauksissa Inarissa"},
+                    {"site": "YouTube", "type": "Recap", "key": "ggggggggggg", "name": "Tuntematon tyyppi"},
                 ]
             if kind == "tv" and tmdb == "5151":
                 videos = [{"site": "YouTube", "type": "Trailer", "key": "ccccccccccc", "name": "Sarjan traileri"}]

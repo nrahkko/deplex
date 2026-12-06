@@ -4,4 +4,6 @@
     <item name="vika_nappi" type="id" />
     <!-- TV beta.43: ääniraitapainike -->
     <item name="aani_nappi" type="id" />
+    <!-- TV beta.50: kohtausvalikko -->
+    <item name="kohtaus_nappi" type="id" />
 </resources>

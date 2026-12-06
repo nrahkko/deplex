@@ -150,6 +150,18 @@ object TekstitEn : TekstitFi() {
     override val eiYoutubea = "Cannot open the trailer: the YouTube app is missing on this TV."
     override val samassaSarjassa = "In the same series"
     override val samankaltaisia = "Similar"
+    override val lisamateriaalit = "Extras"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Behind the scenes", "poistettu" to "Deleted scene", "featurette" to "Featurette",
+        "haastattelu" to "Interview", "kohtaus" to "Scene", "lyhyt" to "Short", "traileri" to "Trailer",
+        "klippi" to "Clip", "muu" to "Extra", "mokat" to "Bloopers", "teaser" to "Teaser", "alkutekstit" to "Opening credits",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specials" else "Season $n"
+    override val eiYoutubeaVideo = "Cannot open the video: the YouTube app is missing on this TV."
+    override val kohtaukset = "Scenes"
+    override fun kohtaus(n: Int) = "Scene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "End credits", "kertaus" to "Recap")
+    override val kohtauksetAuto = "Every five minutes"
     override val katsotkoViela = "Are you still watching?"
     override fun alkaa(s: Int) = "Starts in $s s"
     override val jatkaHeti = "Continue now"
@@ -345,6 +357,18 @@ object TekstitSv : TekstitFi() {
     override val eiYoutubea = "Trailern kan inte öppnas: YouTube-appen saknas på tv:n."
     override val samassaSarjassa = "I samma serie"
     override val samankaltaisia = "Liknande"
+    override val lisamateriaalit = "Extramaterial"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Bakom kulisserna", "poistettu" to "Borttagen scen", "featurette" to "Featurette",
+        "haastattelu" to "Intervju", "kohtaus" to "Scen", "lyhyt" to "Kortfilm", "traileri" to "Trailer",
+        "klippi" to "Klipp", "muu" to "Extramaterial", "mokat" to "Bloopers", "teaser" to "Teaser", "alkutekstit" to "Förtexter",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specialavsnitt" else "Säsong $n"
+    override val eiYoutubeaVideo = "Videon kan inte öppnas: YouTube-appen saknas på tv:n."
+    override val kohtaukset = "Scener"
+    override fun kohtaus(n: Int) = "Scen $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Vinjett", "lopputekstit" to "Eftertexter", "kertaus" to "Repris")
+    override val kohtauksetAuto = "Var femte minut"
     override val katsotkoViela = "Tittar du fortfarande?"
     override fun alkaa(s: Int) = "Börjar om $s s"
     override val jatkaHeti = "Fortsätt nu"
@@ -540,6 +564,18 @@ object TekstitNb : TekstitFi() {
     override val eiYoutubea = "Traileren kan ikke åpnes: YouTube-appen mangler på TV-en."
     override val samassaSarjassa = "I samme serie"
     override val samankaltaisia = "Lignende"
+    override val lisamateriaalit = "Ekstramateriale"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Bak kulissene", "poistettu" to "Slettet scene", "featurette" to "Featurette",
+        "haastattelu" to "Intervju", "kohtaus" to "Scene", "lyhyt" to "Kortfilm", "traileri" to "Trailer",
+        "klippi" to "Klipp", "muu" to "Ekstramateriale", "mokat" to "Tabber", "teaser" to "Teaser", "alkutekstit" to "Åpningstekster",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Spesialepisoder" else "Sesong $n"
+    override val eiYoutubeaVideo = "Videoen kan ikke åpnes: YouTube-appen mangler på TV-en."
+    override val kohtaukset = "Scener"
+    override fun kohtaus(n: Int) = "Scene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Introduksjon", "lopputekstit" to "Rulletekster", "kertaus" to "Repetisjon")
+    override val kohtauksetAuto = "Hvert femte minutt"
     override val katsotkoViela = "Ser du fortsatt?"
     override fun alkaa(s: Int) = "Starter om $s s"
     override val jatkaHeti = "Fortsett nå"
@@ -735,6 +771,18 @@ object TekstitDe : TekstitFi() {
     override val eiYoutubea = "Der Trailer kann nicht geöffnet werden: Auf dem Fernseher fehlt die YouTube-App."
     override val samassaSarjassa = "Aus derselben Reihe"
     override val samankaltaisia = "Ähnliches"
+    override val lisamateriaalit = "Extras"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Hinter den Kulissen", "poistettu" to "Entfallene Szene", "featurette" to "Featurette",
+        "haastattelu" to "Interview", "kohtaus" to "Szene", "lyhyt" to "Kurzfilm", "traileri" to "Trailer",
+        "klippi" to "Clip", "muu" to "Extra", "mokat" to "Outtakes", "teaser" to "Teaser", "alkutekstit" to "Vorspann",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specials" else "Staffel $n"
+    override val eiYoutubeaVideo = "Das Video kann nicht geöffnet werden: Auf dem Fernseher fehlt die YouTube-App."
+    override val kohtaukset = "Szenen"
+    override fun kohtaus(n: Int) = "Szene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "Abspann", "kertaus" to "Rückblick")
+    override val kohtauksetAuto = "Alle fünf Minuten"
     override val katsotkoViela = "Schaust du noch?"
     override fun alkaa(s: Int) = "Beginnt in $s s"
     override val jatkaHeti = "Jetzt weiter"
@@ -931,6 +979,18 @@ object TekstitZh : TekstitFi() {
     override val eiYoutubea = "无法打开预告片：这台电视上没有 YouTube 应用。"
     override val samassaSarjassa = "同一系列"
     override val samankaltaisia = "相似内容"
+    override val lisamateriaalit = "花絮"
+    override val lisaLajit = mapOf(
+        "kulissit" to "幕后花絮", "poistettu" to "删减片段", "featurette" to "特辑",
+        "haastattelu" to "访谈", "kohtaus" to "片段", "lyhyt" to "短片", "traileri" to "预告片",
+        "klippi" to "剪辑", "muu" to "花絮", "mokat" to "NG 镜头", "teaser" to "先导预告", "alkutekstit" to "片头",
+    )
+    override fun kausi(n: Int) = if (n == 0) "特别篇" else "第 $n 季"
+    override val eiYoutubeaVideo = "无法打开视频：这台电视上没有 YouTube 应用。"
+    override val kohtaukset = "场景"
+    override fun kohtaus(n: Int) = "场景$n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "片头", "lopputekstit" to "片尾字幕", "kertaus" to "前情回顾")
+    override val kohtauksetAuto = "每五分钟"
     override val katsotkoViela = "你还在观看吗？"
     override fun alkaa(s: Int) = "$s 秒后开始"
     override val jatkaHeti = "立即继续"

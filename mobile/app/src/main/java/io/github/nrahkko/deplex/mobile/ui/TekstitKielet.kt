@@ -338,6 +338,19 @@ object TekstitEn : TekstitFi() {
     override fun nollataan(tehty: Int, yhteensa: Int) = "Resetting playback positions and watched marks: $tehty/$yhteensa"
     override val nollattu = "Playback positions and watched marks have been reset."
     override fun nollattuVirheita(n: Int) = "Playback positions have been reset, but $n items were left unchanged. Please try again later."
+
+    // alpha.11
+    override val lisamateriaalit = "Extras"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Behind the scenes", "poistettu" to "Deleted scene", "featurette" to "Featurette",
+        "haastattelu" to "Interview", "kohtaus" to "Scene", "lyhyt" to "Short", "traileri" to "Trailer",
+        "klippi" to "Clip", "muu" to "Extra", "mokat" to "Bloopers", "teaser" to "Teaser", "alkutekstit" to "Opening credits",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specials" else "Season $n"
+    override val kohtaukset = "Scenes"
+    override fun kohtaus(n: Int) = "Scene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "End credits", "kertaus" to "Recap")
+    override val kohtauksetAuto = "Every five minutes"
 }
 
 object TekstitSv : TekstitFi() {
@@ -676,6 +689,19 @@ object TekstitSv : TekstitFi() {
     override fun nollataan(tehty: Int, yhteensa: Int) = "Uppspelningspositioner och sett-markeringar nollställs: $tehty/$yhteensa"
     override val nollattu = "Uppspelningspositioner och sett-markeringar har nollställts."
     override fun nollattuVirheita(n: Int) = "Uppspelningspositionerna har nollställts, men $n titlar förblev oförändrade. Försök igen senare."
+
+    // alpha.11
+    override val lisamateriaalit = "Extramaterial"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Bakom kulisserna", "poistettu" to "Borttagen scen", "featurette" to "Featurette",
+        "haastattelu" to "Intervju", "kohtaus" to "Scen", "lyhyt" to "Kortfilm", "traileri" to "Trailer",
+        "klippi" to "Klipp", "muu" to "Extramaterial", "mokat" to "Bloopers", "teaser" to "Teaser", "alkutekstit" to "Förtexter",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specialavsnitt" else "Säsong $n"
+    override val kohtaukset = "Scener"
+    override fun kohtaus(n: Int) = "Scen $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Vinjett", "lopputekstit" to "Eftertexter", "kertaus" to "Repris")
+    override val kohtauksetAuto = "Var femte minut"
 }
 
 object TekstitNb : TekstitFi() {
@@ -1014,6 +1040,19 @@ object TekstitNb : TekstitFi() {
     override fun nollataan(tehty: Int, yhteensa: Int) = "Avspillingsposisjoner og sett-merker nullstilles: $tehty/$yhteensa"
     override val nollattu = "Avspillingsposisjoner og sett-merker er nullstilt."
     override fun nollattuVirheita(n: Int) = "Avspillingsposisjonene er nullstilt, men $n titler ble ikke endret. Prøv igjen senere."
+
+    // alpha.11
+    override val lisamateriaalit = "Ekstramateriale"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Bak kulissene", "poistettu" to "Slettet scene", "featurette" to "Featurette",
+        "haastattelu" to "Intervju", "kohtaus" to "Scene", "lyhyt" to "Kortfilm", "traileri" to "Trailer",
+        "klippi" to "Klipp", "muu" to "Ekstramateriale", "mokat" to "Tabber", "teaser" to "Teaser", "alkutekstit" to "Åpningstekster",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Spesialepisoder" else "Sesong $n"
+    override val kohtaukset = "Scener"
+    override fun kohtaus(n: Int) = "Scene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Introduksjon", "lopputekstit" to "Rulletekster", "kertaus" to "Repetisjon")
+    override val kohtauksetAuto = "Hvert femte minutt"
 }
 
 object TekstitDe : TekstitFi() {
@@ -1352,6 +1391,19 @@ object TekstitDe : TekstitFi() {
     override fun nollataan(tehty: Int, yhteensa: Int) = "Wiedergabepositionen und Gesehen-Markierungen werden zurückgesetzt: $tehty/$yhteensa"
     override val nollattu = "Wiedergabepositionen und Gesehen-Markierungen wurden zurückgesetzt."
     override fun nollattuVirheita(n: Int) = "Die Wiedergabepositionen wurden zurückgesetzt, aber $n Titel blieben unverändert. Bitte versuche es später erneut."
+
+    // alpha.11
+    override val lisamateriaalit = "Extras"
+    override val lisaLajit = mapOf(
+        "kulissit" to "Hinter den Kulissen", "poistettu" to "Entfallene Szene", "featurette" to "Featurette",
+        "haastattelu" to "Interview", "kohtaus" to "Szene", "lyhyt" to "Kurzfilm", "traileri" to "Trailer",
+        "klippi" to "Clip", "muu" to "Extra", "mokat" to "Outtakes", "teaser" to "Teaser", "alkutekstit" to "Vorspann",
+    )
+    override fun kausi(n: Int) = if (n == 0) "Specials" else "Staffel $n"
+    override val kohtaukset = "Szenen"
+    override fun kohtaus(n: Int) = "Szene $n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "Intro", "lopputekstit" to "Abspann", "kertaus" to "Rückblick")
+    override val kohtauksetAuto = "Alle fünf Minuten"
 }
 
 object TekstitZh : TekstitFi() {
@@ -1690,4 +1742,17 @@ object TekstitZh : TekstitFi() {
     override fun nollataan(tehty: Int, yhteensa: Int) = "正在重置播放进度和已看标记：$tehty/$yhteensa"
     override val nollattu = "播放进度和已看标记已重置。"
     override fun nollattuVirheita(n: Int) = "播放进度已重置，但有 $n 个条目未更改。请稍后重试。"
+
+    // alpha.11
+    override val lisamateriaalit = "花絮"
+    override val lisaLajit = mapOf(
+        "kulissit" to "幕后花絮", "poistettu" to "删减片段", "featurette" to "特辑",
+        "haastattelu" to "访谈", "kohtaus" to "片段", "lyhyt" to "短片", "traileri" to "预告片",
+        "klippi" to "剪辑", "muu" to "花絮", "mokat" to "NG 镜头", "teaser" to "先导预告", "alkutekstit" to "片头",
+    )
+    override fun kausi(n: Int) = if (n == 0) "特别篇" else "第 $n 季"
+    override val kohtaukset = "场景"
+    override fun kohtaus(n: Int) = "场景$n"
+    override val kohtausRoolit = mapOf("alkutunnus" to "片头", "lopputekstit" to "片尾字幕", "kertaus" to "前情回顾")
+    override val kohtauksetAuto = "每五分钟"
 }

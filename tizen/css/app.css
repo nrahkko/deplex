@@ -87,3 +87,15 @@ h2 { font-size: 40px; font-weight: 600; margin: 0 0 16px 0; }
 .hakukehys.kohd { border-color: #e0bc68; }
 .hakukentta { width: 1070px; height: 70px; padding: 0 20px; font-size: 34px; color: #f1ede4; background: transparent; border: 0; outline: none; font-family: inherit; }
 #soitin .lista h2 { margin-top: 14px; font-size: 30px; }
+/* lisämateriaalit ja kohtaukset (0.3.4) */
+.lisaikkuna .kortti .nimi { height: 34px; white-space: nowrap; text-overflow: ellipsis; }
+.kortti .lisatieto { font-size: 22px; color: #a9b0bd; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lisaikkuna { position: relative; width: 1780px; height: 780px; overflow: hidden; margin-top: 10px; }
+.lisaikkuna .vierij { position: absolute; left: 0; top: 0; width: 1780px; padding-top: 14px; }
+.lisaikkuna .kortti { margin-bottom: 30px; }
+.kikkuna { position: relative; height: 560px; overflow: hidden; }
+.kikkuna .vierij { position: absolute; left: 0; top: 0; }
+#soitin .kohtauslista { bottom: 200px; }
+.jakso.valittu { border-color: #e0bc68; }
+.jakso .kaika { display: inline-block; width: 120px; color: #a9b0bd; }
+.jakso.kohd .kaika { color: #3a3220; }

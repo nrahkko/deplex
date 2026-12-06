@@ -8,6 +8,7 @@
 //!   ylläpitäjän hyväksyntää Seerrissä.
 //! - Traileri: Jellyfinin `RemoteTrailers` kattaa vain osan elokuvista, joten puuttuvat
 //!   haetaan Seerrin TMDb-tiedoista (`relatedVideos`). Tulos pidetään muistissa vuorokauden.
+//! - Lisämateriaalit (1.5): samat TMDb-videot (kulissien takaa, featuretteja, klippejä …) samasta välimuistista.
 //!
 //! API-avain kulkee vain otsakkeessa `X-Api-Key` eikä päädy lokiin.
 
@@ -92,7 +93,7 @@ pub struct Details {
 }
 
 type UserList = Option<(Instant, Vec<(String, u32)>)>;
-type TrailerCache = HashMap<(Kind, u32), (Instant, Option<Trailer>)>;
+type VideoCache = HashMap<(Kind, u32), (Instant, Vec<Video>)>;
 
 pub struct Seerr {
     http: reqwest::Client,
@@ -103,7 +104,7 @@ pub struct Seerr {
     public: Option<String>,
     images: String,
     users: Mutex<UserList>,
-    trailers: Mutex<TrailerCache>,
+    videot: Mutex<VideoCache>,
 }
 
 /// Seerrin `mediaInfo.status`: 2 odottaa, 3 käsittelyssä, 4 osittain, 5 saatavilla, 6 estetty.
@@ -224,18 +225,45 @@ pub fn from_jellyfin(item: &Value) -> Option<Trailer> {
     })
 }
 
-/// Seerrin `relatedVideos`: traileri ennen teaseria, vain YouTube.
+/// Seerrin `relatedVideos`: traileri ennen teaseria, vain YouTube (testeissä; ydin käyttää `videot_from` +
+/// `valitse_traileri`).
+#[cfg(test)]
 pub fn pick_video(videos: &[Value]) -> Option<Trailer> {
-    let of = |kind: &str| {
-        videos.iter().find_map(|v| {
-            if v.get("site").and_then(Value::as_str) != Some("YouTube") || v.get("type").and_then(Value::as_str) != Some(kind) {
-                return None;
-            }
-            let id = v.get("key").and_then(Value::as_str).filter(|k| valid_youtube_id(k))?;
-            let name = v.get("name").and_then(Value::as_str).unwrap_or("").chars().take(200).collect();
-            Some(Trailer { youtube_id: id.to_string(), name })
-        })
-    };
+    valitse_traileri(&videot_from(videos))
+}
+
+/// TMDb-video YouTubessa (1.5). `tyyppi` on TMDb:n laji: Trailer, Teaser, Clip, Featurette, Behind the Scenes,
+/// Bloopers tai Opening Credits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Video {
+    pub youtube_id: String,
+    pub name: String,
+    pub tyyppi: String,
+}
+
+/// Seerrin `relatedVideos` → YouTube-videot TMDb:n järjestyksessä (vain kelvolliset tunnisteet, ei kaksoiskappaleita).
+pub fn videot_from(videos: &[Value]) -> Vec<Video> {
+    let mut out: Vec<Video> = Vec::new();
+    for v in videos {
+        if v.get("site").and_then(Value::as_str) != Some("YouTube") {
+            continue;
+        }
+        let Some(id) = v.get("key").and_then(Value::as_str).filter(|k| valid_youtube_id(k)) else { continue };
+        if out.iter().any(|x| x.youtube_id == id) {
+            continue;
+        }
+        out.push(Video {
+            youtube_id: id.to_string(),
+            name: v.get("name").and_then(Value::as_str).unwrap_or("").chars().take(200).collect(),
+            tyyppi: v.get("type").and_then(Value::as_str).unwrap_or("").chars().take(40).collect(),
+        });
+    }
+    out
+}
+
+/// Traileri videoista: ensimmäinen Trailer, muuten ensimmäinen Teaser.
+pub fn valitse_traileri(videot: &[Video]) -> Option<Trailer> {
+    let of = |kind: &str| videot.iter().find(|v| v.tyyppi == kind).map(|v| Trailer { youtube_id: v.youtube_id.clone(), name: v.name.clone() });
     of("Trailer").or_else(|| of("Teaser"))
 }
 
@@ -332,7 +360,7 @@ impl Seerr {
             public: cfg.public_url.as_ref().map(|u| u.as_str().trim_end_matches('/').to_string()),
             images: cfg.images.as_str().trim_end_matches('/').to_string(),
             users: Mutex::new(None),
-            trailers: Mutex::new(HashMap::new()),
+            videot: Mutex::new(HashMap::new()),
         })
     }
 
@@ -510,28 +538,34 @@ impl Seerr {
 
     /// Traileri Seerrin TMDb-tiedoista. Myös "ei traileria" muistetaan vuorokauden.
     pub async fn trailer(&self, kind: Kind, tmdb: u32) -> Option<Trailer> {
-        if let Some((at, t)) = self.trailers.lock().expect("lukko").get(&(kind, tmdb)) {
+        valitse_traileri(&self.videot(kind, tmdb).await?)
+    }
+
+    /// Kohteen YouTube-videot Seerrin TMDb-tiedoista (1.5: trailerit ja lisämateriaalit samasta haussa). Tulos, myös
+    /// tyhjä lista, pidetään muistissa vuorokauden. `None` = haku epäonnistui (ei muisteta: seuraava avaus yrittää
+    /// uudelleen).
+    pub async fn videot(&self, kind: Kind, tmdb: u32) -> Option<Vec<Video>> {
+        if let Some((at, l)) = self.videot.lock().expect("lukko").get(&(kind, tmdb)) {
             if at.elapsed() < TRAILER_TTL {
-                return t.clone();
+                return Some(l.clone());
             }
         }
-        let t = match self.get(&format!("/api/v1/{}/{tmdb}?language=fi", kind.seerr())).await {
-            Ok(v) => v.get("relatedVideos").and_then(Value::as_array).and_then(|a| pick_video(a)),
+        let l = match self.get(&format!("/api/v1/{}/{tmdb}?language=fi", kind.seerr())).await {
+            Ok(v) => v.get("relatedVideos").and_then(Value::as_array).map(|a| videot_from(a)).unwrap_or_default(),
             Err(e) => {
-                // Virhettä ei muisteta: seuraava avaus yrittää uudelleen.
-                tracing::debug!(virhe = %e, "trailerin haku Seerristä epäonnistui");
+                tracing::debug!(virhe = %e, "videoiden haku Seerristä epäonnistui");
                 return None;
             }
         };
-        let mut map = self.trailers.lock().expect("lukko");
+        let mut map = self.videot.lock().expect("lukko");
         if map.len() >= CACHE_MAX {
             map.retain(|_, (at, _)| at.elapsed() < TRAILER_TTL);
             if map.len() >= CACHE_MAX {
                 map.clear();
             }
         }
-        map.insert((kind, tmdb), (Instant::now(), t.clone()));
-        t
+        map.insert((kind, tmdb), (Instant::now(), l.clone()));
+        Some(l)
     }
 }
 

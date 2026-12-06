@@ -168,6 +168,8 @@ fun KohdeRuutu(id: String) {
     // alpha.6: traileri ja katsottu-merkintä.
     var traileri by remember(id) { mutableStateOf<String?>(null) }
     var katsottu by remember(id) { mutableStateOf(false) }
+    // alpha.11 (ydin 1.5): lisämateriaalit (kirjaston videot ja YouTube). Vanha ydin: ei riviä.
+    var lisat by remember(id) { mutableStateOf<List<JSONObject>>(emptyList()) }
     val pyydaLupa = rememberIlmoitusLupa()
     val lataukset by offline.lataukset.collectAsState()
     val kohteet by offline.kohteet.collectAsState()
@@ -186,6 +188,10 @@ fun KohdeRuutu(id: String) {
             suosikki = js.optJSONObject("userData")?.optBoolean("favorite") ?: false
             katsottu = js.optJSONObject("userData")?.optBoolean("played") ?: false
             launch { traileri = runCatching { api.traileri(id) }.getOrNull() }
+            if (js.optString("type") == "movie" || js.optString("type") == "series") launch {
+                val l = api.lisamateriaalit(id)
+                lisat = l?.optJSONArray("kirjasto")?.objects().orEmpty() + l?.optJSONArray("youtube")?.objects().orEmpty()
+            }
             if (js.optString("type") == "series") {
                 val s = api.seasons(id).objects()
                 kaudet = s
@@ -229,6 +235,12 @@ fun KohdeRuutu(id: String) {
 
     if (telkkari) {
         TelkkariDialogi(id, item.alkukohta(), onSulje = { telkkari = false })
+    }
+
+    /** alpha.11: kirjaston lisämateriaali soittimeen, YouTube-video YouTubeen (kuten traileri). */
+    fun avaaLisa(l: JSONObject) {
+        val yt = l.str("youtubeId")
+        if (yt != null) avaaTraileri(ctx, yt) else nav.mene(Ruutu.Toisto(l.getString("id"), l.alkukohta()))
     }
 
     dialogi?.let { lista ->
@@ -359,9 +371,11 @@ fun KohdeRuutu(id: String) {
                     }
                 }
             }
+            if (lisat.isNotEmpty()) item { LisaRivi(lisat) { avaaLisa(it) } }
         } else {
             val samat = item.optJSONArray("collection")?.objects().orEmpty()
             val samankaltaiset = item.optJSONArray("similar")?.objects().orEmpty()
+            if (lisat.isNotEmpty()) item { LisaRivi(lisat) { avaaLisa(it) } }
             if (samat.isNotEmpty()) item { Rivi(Teksti.samassaSarjassa, samat) { avaa(nav, it) } }
             if (samankaltaiset.isNotEmpty()) item { Rivi(Teksti.samankaltaisia, samankaltaiset) { avaa(nav, it) } }
         }

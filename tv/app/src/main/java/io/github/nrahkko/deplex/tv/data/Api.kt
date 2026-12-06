@@ -395,6 +395,39 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
         return js?.takeIf { it.optJSONObject("video") != null || it.optJSONObject("kortti") != null }
     }
 
+    /**
+     * TV beta.50 (ydin 1.5): toistettavan version kohtaukset: `laji` "luvut" (tiedoston luvut) tai "automaattinen"
+     * (viiden minuutin välein, kun esikatselukuvia on) ja `kohtaukset` [{`alku` s, `nimi`?, `rooli`?}]. Ei kohtauksia,
+     * vanha ydin tai virhe = null (ei kohtauspainiketta).
+     */
+    suspend fun kohtaukset(id: String, lahde: String?): JSONObject? = runCatching {
+        val q = if (lahde.isNullOrEmpty()) "" else "?lahde=${enc(lahde)}"
+        call("GET", "/api/items/${enc(id)}/kohtaukset$q")
+    }.getOrNull()?.takeIf { (it.optJSONArray("kohtaukset")?.length() ?: 0) > 0 }
+
+    /**
+     * TV beta.50 (ydin 1.5): elokuvan tai sarjan lisämateriaalit: `kirjasto` (kirjaston kohteita, lisäksi `laji` ja
+     * sarjoilla `kausi`) ja `youtube` [{`youtubeId`, `name`, `laji`, `kuva`}]. Vanha ydin tai virhe = null.
+     */
+    suspend fun lisamateriaalit(id: String): JSONObject? =
+        runCatching { call("GET", "/api/items/${enc(id)}/lisamateriaalit") }.getOrNull()
+
+    /**
+     * TV beta.50: tiedosto tavuina omalta palvelimelta (esikatselukuva-arkki kohtausten kuviin). Muu palvelin, yli
+     * `max` tavua tai virhe = null.
+     */
+    suspend fun tavut(osoite: String, max: Long = 8L shl 20): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            val u = osoite.toHttpUrl()
+            if (!omaPalvelin(u)) return@runCatching null
+            http.newCall(Request.Builder().url(u).header("User-Agent", ua).build()).execute().use { res ->
+                val b = res.body
+                if (!res.isSuccessful || b == null || b.contentLength() > max) return@use null
+                b.bytes().takeIf { it.size <= max }
+            }
+        }.getOrNull()
+    }
+
     suspend fun next(id: String): JSONObject? = call("GET", "/api/items/${enc(id)}/next")!!.optJSONObject("next")
 
     /**
