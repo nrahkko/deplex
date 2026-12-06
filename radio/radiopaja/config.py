@@ -85,6 +85,8 @@ DEFAULTS: dict[str, Any] = {
     # Toisen palvelun takana
     "recording": True,            # 0.4: kappaletoiveet ja nauhoitus kanavalta (False = vain live-radio ja podcastit)
     "shazam": True,               # 0.4: tunnistus Shazamilla (False = vain kanavan oma kappaletieto)
+    "live": True,                 # 0.5: live-radion kuuntelu ja opas (False = ei kuuntelua eikä opasta)
+    "podcast": True,              # 0.5: podcastit (False = ei tilauksia, syötteitä ei haeta)
     "engine": False,              # moottoritila: tiukemmat tarkistukset, ks. README
     "ui": True,                   # oma selainsivu
     "allowed_hosts": "",          # moottoritilassa sallitut sisäverkon isännät pilkuilla (esim. oma Icecast)
@@ -154,6 +156,11 @@ class Config:
             out["recording"] = _truthy(os.environ["RADIOPAJA_RECORDING"])
         if os.environ.get("RADIOPAJA_SHAZAM"):
             out["shazam"] = _truthy(os.environ["RADIOPAJA_SHAZAM"])
+        # 0.5: ominaisuudet valittavissa erikseen (Deplexin asennus: nauhoitin, live-radio, podcastit)
+        if os.environ.get("RADIOPAJA_LIVE"):
+            out["live"] = _truthy(os.environ["RADIOPAJA_LIVE"])
+        if os.environ.get("RADIOPAJA_PODCAST"):
+            out["podcast"] = _truthy(os.environ["RADIOPAJA_PODCAST"])
         return out
 
     def save(self) -> None:

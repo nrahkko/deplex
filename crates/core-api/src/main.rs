@@ -191,6 +191,9 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
         // Deplex 0.15: kappaletoiveet vain, kun nauhoitus on käytössä (DEPLEX_RADIO_RECORDING).
         "songWishes": state.radio.as_ref().is_some_and(|r| r.recording),
         "radio": state.radio.is_some(),
+        // Deplex 0.15: osiot erikseen valittavissa.
+        "radioLive": state.radio.as_ref().is_some_and(|r| r.live),
+        "radioPodcasts": state.radio.as_ref().is_some_and(|r| r.podcasts),
         "subtitleSearch": state.tekstitys.is_some(),
         // beta.26: selain kysyy julkisen osoitteensa täältä ennen televisiolistaa (cast mesh-laitteelta).
         "osoitepalvelu": state.osoite.url(),

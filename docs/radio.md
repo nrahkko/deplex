@@ -1,14 +1,14 @@
 # Radiopaja: live radio, podcasts and songs from the radio
 
 Radiopaja is an optional part of Deplex (`deploy/compose.radio.yaml`, image `deplex-radio`). It adds a **Radiopaja**
-page to the menu with three sections:
+page to the menu with three parts, and you choose each of them separately:
 
 - **Live radio**: your internet radio channels with a guide: what is playing now and what played recently (7 days).
   At most 4 listeners at the same time.
 - **Podcasts**: RSS subscriptions. Radiopaja keeps the 10 newest episodes of each and checks for new ones every
   3 hours. Each profile's listening position is remembered.
-- **Songs** (if recording is on): a profile wishes a song; when it plays on one of your channels, Radiopaja records
-  it into the music library *Radiopaja*. A wish that does not play within two weeks ends.
+- **Song recorder** (off unless you choose it): a profile wishes a song; when it plays on one of your channels,
+  Radiopaja records it into the music library *Radiopaja*. A wish that does not play within two weeks ends.
 
 Adults' profiles see Radiopaja; kids' profiles do not. Adults can add channels and podcasts: from a server that is
 already approved the addition goes through at once, a new server waits for the administrator's approval
@@ -21,8 +21,9 @@ Recording a song from a radio broadcast may be restricted where you live. Before
 laws and regulations that apply to you** (copyright, copying for private use, the broadcasters' terms of use).
 You are responsible for how you use your own server. With recording off, live radio and podcasts work as before.
 
-Recording is a switch: `DEPLEX_RADIO_RECORDING=0` turns it off (the wish form disappears, wish calls answer 403, and
-Radiopaja does not record anything). Songs already in the library stay.
+The song recorder is a switch: `DEPLEX_RADIO_RECORDING=0` (the default) keeps it off: the wish form is not shown, wish
+calls answer 403 and Radiopaja does not record anything. Songs already in the library stay. Live radio and podcasts
+never record anything.
 
 Deplex's Radiopaja has no internet download: a song is only ever recorded from your own radio channels.
 
@@ -31,20 +32,25 @@ Deplex's Radiopaja has no internet download: a song is only ever recorded from y
 With the installer (macOS and Linux; Windows: `-Radio on`, `-RadioRecording on|off`):
 
 ```sh
-sh install.sh --radio on                         # asks about recording, after the notice above
-sh install.sh --radio on --radio-recording off   # live radio and podcasts only
-sh install.sh --radio-recording on               # later: turn recording on (or off)
+sh install.sh --radio on                         # shows the reminder above, then asks about each part
+sh install.sh --radio on --radio-recording off --radio-live on --radio-podcasts on   # without questions
+sh install.sh --radio-recording on               # later: turn one part on or off
 sh install.sh --radio off                        # remove the Radiopaja containers (data volumes stay)
 ```
 
-The installer generates `DEPLEX_RADIO_KEY`, adds `compose.radio.yaml` to `COMPOSE_FILE` and restarts the stack.
+When you turn Radiopaja on, the installer first shows the reminder about recording broadcasts and then asks about the
+three parts one by one: **song recorder** (default no), **live radio** (default yes) and **podcasts** (default yes).
+Windows: `-Radio on`, `-RadioRecording`, `-RadioLive`, `-RadioPodcasts on|off`. If you choose none, Radiopaja stays
+off. The installer generates `DEPLEX_RADIO_KEY`, adds `compose.radio.yaml` to `COMPOSE_FILE` and restarts the stack.
 
 By hand (Compose or Portainer): add `deploy/compose.radio.yaml` to the stack and set the variables below.
 
 | Variable | |
 |---|---|
 | `DEPLEX_RADIO_KEY` | Shared key between the core and Radiopaja, at least 16 characters (e.g. `openssl rand -hex 24`). |
-| `DEPLEX_RADIO_RECORDING` | `1` = record wished songs (default in the compose file), `0` = live radio and podcasts only. |
+| `DEPLEX_RADIO_RECORDING` | Song recorder: `1` = record wished songs, `0` = off (default). |
+| `DEPLEX_RADIO_LIVE` | Live radio (listening and the guide): `1` = on (default), `0` = off. Channels stay for the song recorder. |
+| `DEPLEX_RADIO_PODCASTS` | Podcasts: `1` = on (default), `0` = off (feeds are not fetched). |
 | `DEPLEX_RADIO_SHAZAM` | `1` = recognise songs with Shazam on channels that do not send the song title themselves. Default `0`: only the channel's own *now playing* information is used. |
 | `DEPLEX_RADIO_PATH` | Host folder for the recorded songs (default: Docker volume `deplex-radio-library`). Must be writable by user 10006. |
 | `DEPLEX_RADIO_LIBRARY` | Name of the music library (default *Radiopaja*). |
@@ -65,4 +71,6 @@ restricted, so adults see it under Music too; kids' profiles see it only if you 
 1. `docker ps` shows `deplex-radio` as *healthy*; `docker logs deplex` shows that the Radiopaja library was created.
 2. In Deplex: menu → **Radiopaja** → *Live radio* → add a channel (its stream address). It plays, and *Now playing*
    fills in when the channel sends its titles.
-3. With recording on: *Songs* → wish a song that plays often; it appears in the library once it has played.
+3. With the song recorder on: *Songs* → wish a song that plays often; it appears in the library once it has played.
+
+Radiopaja starts with no channels: add the stations you want to listen to yourself.

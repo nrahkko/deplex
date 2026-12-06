@@ -44,8 +44,8 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Your own set of services around the core.** Plugin cards with API keys for whatever you run next to it (Sonarr,
   Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, a bridge that lets Sonarr and Radarr update the
   library the moment a download finishes, and missing episodes on series pages that viewers can request from Sonarr.
-- **Radiopaja (optional).** Live internet radio with a guide, podcasts, and songs recorded from your radio channels
-  when they play (a switch you can turn off; check your local rules first) ([docs/radio.md](docs/radio.md)).
+- **Radiopaja (optional).** Three parts you choose separately: live internet radio with a guide, podcasts, and a
+  song recorder for your own radio channels (off by default; check your local rules first) ([docs/radio.md](docs/radio.md)).
 - **Polish.** Home rows per profile, themes, timeline preview images, an intro before films, audio-language order,
   audio description tracks, and commercial-break skipping for recordings.
 - **Seven languages:** English, Finnish, North Sámi, Swedish, Norwegian Bokmål, German and Chinese.

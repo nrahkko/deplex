@@ -15,7 +15,7 @@
 #   T12 lisälevyt (0.9.0): --media-extra → DEPLEX_MEDIA_PATH_2…4, päivityksessä lisäys, sama kansio kerran, enintään kolme
 #   T13 aiemman asennuksen levyt (0.10.1): ensiasennus pysähtyy ennen .env:iä, päivitys ei
 #   T14 lähiverkko-osoite (0.10.1): DEPLEX_LAN_URL ja loppuohje (Linux), ei verkkotunnustasolla
-#   T15 Radiopaja (0.15.0): --radio/--radio-recording, avain, lakihuomautus, COMPOSE_FILE ja päällekirjoitus
+#   T15 Radiopaja (0.15.0): muistutus, kolme osaa (--radio-recording/-live/-podcasts), avain, COMPOSE_FILE
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -82,7 +82,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -266,24 +266,27 @@ else
   tarkista "ilman tunnistettavaa osoitetta: paikkamerkki loppuohjeessa" '[ "$(koodi)" = 0 ] && grep -q "this computer.s IP" "$T/tuloste"'
 fi
 
-echo "T15. Radiopaja (0.15.0)"
+echo "T15. Radiopaja (0.15.0): muistutus ja kolme erikseen valittavaa osaa"
 rm -rf "$T/deplex"
 aja --version v9.0.0 --yes --media "$T/media"
 tarkista "oletus: ei Radiopajaa" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && [ ! -e "$T/deplex/compose.radio.yaml" ]'
 aja --version v9.0.0 --yes --radio on
 K=$(env_arvo DEPLEX_RADIO_KEY)
-tarkista "päälle: avain, ei nauhoitusta ilman kysymystä, overlay" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO)" = 1 ] && [ ${#K} -ge 32 ] && [ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml:compose.radio.yaml ] && [ -f "$T/deplex/compose.radio.yaml" ]'
-tarkista "lakihuomautus näytetään ennen nauhoituksen valintaa" 'grep -q "check the laws and regulations where you live" "$T/tuloste" && grep -q "You are responsible for how you" "$T/tuloste"'
+tarkista "päälle: avain, nauhoitin oletuksena pois, live ja podcastit päälle, overlay" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO)" = 1 ] && [ ${#K} -ge 32 ] && [ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO_LIVE)" = 1 ] && [ "$(env_arvo DEPLEX_RADIO_PODCASTS)" = 1 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml:compose.radio.yaml ] && [ -f "$T/deplex/compose.radio.yaml" ]'
+tarkista "muistutus näytetään ennen osien valintaa" 'grep -q "check the laws and regulations" "$T/tuloste" && grep -q "You are responsible for how you use your own Deplex server" "$T/tuloste" && grep -q "Choose each part separately" "$T/tuloste"'
+tarkista "yhteenveto valituista osista" 'grep -q "Radiopaja: on — live radio, podcasts" "$T/tuloste"'
 aja --version v9.0.0 --yes --radio-recording on
-tarkista "nauhoitus päälle: huomautus, avain säilyy" '[ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 1 ] && [ "$(env_arvo DEPLEX_RADIO_KEY)" = "$K" ] && grep -q "check the laws and regulations" "$T/tuloste" && grep -q "recording wished songs on" "$T/tuloste"'
+tarkista "nauhoitin päälle: muistutus, avain säilyy" '[ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 1 ] && [ "$(env_arvo DEPLEX_RADIO_KEY)" = "$K" ] && grep -q "check the laws and regulations" "$T/tuloste" && grep -q "song recorder, live radio, podcasts" "$T/tuloste"'
+aja --version v9.0.0 --yes --radio-live off --radio-podcasts off
+tarkista "live ja podcastit pois, nauhoitin jää" '[ "$(env_arvo DEPLEX_RADIO_LIVE)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO_PODCASTS)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO)" = 1 ] && grep -q "Radiopaja: on — song recorder (change" "$T/tuloste"'
 aja --version v9.0.0 --yes --radio-recording off
-tarkista "nauhoitus pois: live-radio ja podcastit jäävät" '[ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 0 ] && [ "$(env_arvo DEPLEX_RADIO)" = 1 ] && grep -q "live radio and podcasts (recording off" "$T/tuloste"'
+tarkista "ei yhtään osaa: Radiopaja pois" '[ "$(env_arvo DEPLEX_RADIO)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && grep -q "no part chosen" "$T/tuloste"'
+aja --version v9.0.0 --yes --radio on --radio-live on
+tarkista "uudelleen päälle samalla avaimella" '[ "$(env_arvo DEPLEX_RADIO)" = 1 ] && [ "$(env_arvo DEPLEX_RADIO_KEY)" = "$K" ] && [ "$(env_arvo DEPLEX_RADIO_LIVE)" = 1 ]'
 aja --version v9.0.0 --yes --radio off
 tarkista "pois: overlay pois COMPOSE_FILEsta" '[ "$(env_arvo DEPLEX_RADIO)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ]'
-aja --version v9.0.0 --yes --radio on --radio-recording on
-tarkista "uudelleen päälle samalla avaimella" '[ "$(env_arvo DEPLEX_RADIO_KEY)" = "$K" ] && [ "$(env_arvo DEPLEX_RADIO_RECORDING)" = 1 ]'
-aja --version v9.0.0 --yes --radio maybe
-tarkista "väärä arvo: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -qi "radio is on or off" "$T/tuloste"'
+aja --version v9.0.0 --yes --radio-live maybe
+tarkista "väärä arvo: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -qi "radio-\?live is on or off\|radiolive is on or off" "$T/tuloste"'
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

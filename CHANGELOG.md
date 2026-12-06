@@ -5,6 +5,23 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.15.0] — 2026-12-06
+
+### Changed
+
+- **Radiopaja's three parts are chosen separately**: the song recorder, live radio and podcasts. When you turn
+  Radiopaja on, the installer first shows a reminder (check the laws and regulations where you live about recording
+  broadcasts; you are responsible for how you use your own server) and then asks about each part: song recorder
+  (default no), live radio and podcasts (default yes). New options `--radio-live` and `--radio-podcasts`
+  (Windows: `-RadioLive`, `-RadioPodcasts`) next to `--radio-recording`; choosing none keeps Radiopaja off.
+- The song recorder is now **off by default** (`DEPLEX_RADIO_RECORDING=0` in `compose.radio.yaml`). An existing
+  installation keeps its own setting.
+- The Radiopaja page shows only the parts that are on; turned-off parts answer 403 in the core and in Radiopaja
+  (`DEPLEX_RADIO_LIVE`, `DEPLEX_RADIO_PODCASTS`). Channels stay available to the song recorder when live radio is off.
+- Approving Radiopaja channels and podcasts in the administration no longer needs the song recorder.
+- Radiopaja 0.5 in `deplex-radio`. Song recognition with Shazam stays off by default, and Radiopaja still starts
+  with no channels.
+
 ## [0.14.0] — 2026-12-06
 
 ### Added

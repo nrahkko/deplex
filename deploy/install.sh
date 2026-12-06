@@ -36,16 +36,17 @@
 #   --email ADDR       with --proxy edge: Let's Encrypt warns this address about certificates that fail to renew
 #   --traefik-network NAME, --traefik-resolver NAME, --traefik-entrypoint NAME
 #                      with --proxy traefik (defaults traefik, letsencrypt, websecure)
-#   --radio on|off     Radiopaja: live radio, podcasts and recording wished songs (asked on a first install)
-#   --radio-recording on|off
-#                      with Radiopaja: record wished songs from the channels (off = live radio and podcasts only)
+#   --radio on|off     Radiopaja: song recorder, live radio and podcasts, each chosen separately (asked on a
+#                      first install, after a reminder about recording broadcasts)
+#   --radio-recording on|off, --radio-live on|off, --radio-podcasts on|off
+#                      with Radiopaja: the song recorder (default off), live radio and podcasts (default on)
 set -eu
 
 REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""
+PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -73,7 +74,9 @@ while [ $# -gt 0 ]; do
     --traefik-entrypoint) TEP=$2; shift 2 ;;
     --radio) RADIO=$2; shift 2 ;;
     --radio-recording) RADIO_REC=$2; shift 2 ;;
-    -h|--help) sed -n '2,45p' "$0" 2>/dev/null || true; exit 0 ;;
+    --radio-live) RADIO_LIVE=$2; shift 2 ;;
+    --radio-podcasts) RADIO_POD=$2; shift 2 ;;
+    -h|--help) sed -n '2,42p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -105,6 +108,8 @@ valid_domain() { case "$1" in *.*) ;; *) return 1 ;; esac; case "$1" in *[!a-zA-
 case "$EMAIL" in ""|-|?*@?*.?*) ;; *) die "--email is an address such as you@example.org (or - for none)" ;; esac
 case "$RADIO" in ""|on|off) ;; *) die "--radio is on or off" ;; esac
 case "$RADIO_REC" in ""|on|off) ;; *) die "--radio-recording is on or off" ;; esac
+case "$RADIO_LIVE" in ""|on|off) ;; *) die "--radio-live is on or off" ;; esac
+case "$RADIO_POD" in ""|on|off) ;; *) die "--radio-podcasts is on or off" ;; esac
 EMAIL_SET=0; [ -z "$EMAIL" ] || EMAIL_SET=1; [ "$EMAIL" != - ] || EMAIL=""
 for v in "$TNET" "$TRES" "$TEP"; do case "$v" in *[!a-zA-Z0-9_.-]*) die "Traefik names are letters, digits, . _ -" ;; esac; done
 
@@ -256,38 +261,53 @@ compose_files() {
 # 0.15.0: Radiopaja. Recording a broadcast may be restricted where you live: the notice is shown before the question.
 radio_notice() {
   say ""
-  say "Radiopaja can record a wished song from a radio channel when it plays, into the music library Radiopaja."
-  say "Before you turn recording on, check the laws and regulations where you live about recording radio"
-  say "broadcasts (copyright, copying for private use, the broadcasters' terms). You are responsible for how you"
-  say "use your own Deplex server. With recording off you still get live radio and podcasts."
+  say "Radiopaja — read this before you choose:"
+  say "  The song recorder records a wished song from your radio channels when it plays, into the music library"
+  say "  Radiopaja. Recording radio broadcasts may be restricted where you live: check the laws and regulations"
+  say "  that apply to you (copyright, copying for private use, the broadcasters' terms) before you turn it on."
+  say "  You are responsible for how you use your own Deplex server."
+  say "  Choose each part separately. Live radio and podcasts do not record anything."
 }
+# One part of Radiopaja: $1 = variable, $2 = option value (on/off/empty), $3 = question, $4 = default, $5 = option name.
+radio_part() {
+  case "$2" in
+    on) set_env "$1" 1; return 0 ;;
+    off) set_env "$1" 0; return 0 ;;
+  esac
+  grep -q "^$1=." "$ENV" && return 0
+  ask "$3 yes/no" "$4" "$5 on|off"
+  case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) set_env "$1" 1 ;; *) set_env "$1" 0 ;; esac
+}
+radio_on() { [ "$(sed -n "s/^$1=//p" "$ENV")" = 1 ]; }
 choose_radio() {
   cur=$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")
   if [ -z "$RADIO" ] && [ -z "$cur" ]; then
-    ask "Add Radiopaja (live radio with a guide, podcasts, songs recorded from the radio)? yes/no" "no" "--radio on|off"
+    ask "Add Radiopaja (song recorder, live radio, podcasts — you choose each)? yes/no" "no" "--radio on|off"
     case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) RADIO=on ;; *) RADIO=off ;; esac
   fi
   case "$RADIO" in
     on) set_env DEPLEX_RADIO 1 ;;
     off) set_env DEPLEX_RADIO 0; return 0 ;;
   esac
-  [ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" = 1 ] || return 0
+  radio_on DEPLEX_RADIO || return 0
   grep -q '^DEPLEX_RADIO_KEY=.' "$ENV" || set_env DEPLEX_RADIO_KEY "$(random_key)"
-  if [ -z "$RADIO_REC" ] && ! grep -q '^DEPLEX_RADIO_RECORDING=.' "$ENV"; then
-    radio_notice
-    ask "Record wished songs from the radio channels? yes/no" "no" "--radio-recording on|off"
-    case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) RADIO_REC=on ;; *) RADIO_REC=off ;; esac
-  elif [ "$RADIO_REC" = on ] && [ "$(sed -n 's/^DEPLEX_RADIO_RECORDING=//p' "$ENV")" != 1 ]; then
+  # The reminder whenever a part is still to be chosen, or the recorder is being turned on.
+  if ! grep -q '^DEPLEX_RADIO_RECORDING=.' "$ENV" || ! grep -q '^DEPLEX_RADIO_LIVE=.' "$ENV" \
+    || ! grep -q '^DEPLEX_RADIO_PODCASTS=.' "$ENV" || { [ "$RADIO_REC" = on ] && ! radio_on DEPLEX_RADIO_RECORDING; }; then
     radio_notice
   fi
-  case "$RADIO_REC" in
-    on) set_env DEPLEX_RADIO_RECORDING 1 ;;
-    off) set_env DEPLEX_RADIO_RECORDING 0 ;;
-  esac
-  if [ "$(sed -n 's/^DEPLEX_RADIO_RECORDING=//p' "$ENV")" = 1 ]; then
-    say "Radiopaja: on, recording wished songs on (change: --radio-recording off)"
+  radio_part DEPLEX_RADIO_RECORDING "$RADIO_REC" "  [ ] Song recorder: record wished songs from the radio channels?" "no" "--radio-recording"
+  radio_part DEPLEX_RADIO_LIVE "$RADIO_LIVE" "  [ ] Live radio: listen to the channels with a guide?" "yes" "--radio-live"
+  radio_part DEPLEX_RADIO_PODCASTS "$RADIO_POD" "  [ ] Podcasts: RSS subscriptions?" "yes" "--radio-podcasts"
+  parts=""
+  radio_on DEPLEX_RADIO_RECORDING && parts="$parts song recorder,"
+  radio_on DEPLEX_RADIO_LIVE && parts="$parts live radio,"
+  radio_on DEPLEX_RADIO_PODCASTS && parts="$parts podcasts,"
+  if [ -z "$parts" ]; then
+    set_env DEPLEX_RADIO 0
+    say "Radiopaja: no part chosen, so Radiopaja stays off (change: --radio on with --radio-live on, for example)"
   else
-    say "Radiopaja: on, live radio and podcasts (recording off; change: --radio-recording on)"
+    say "Radiopaja: on —${parts%,} (change: --radio-recording, --radio-live, --radio-podcasts on|off)"
   fi
 }
 

@@ -67,6 +67,32 @@ fn adult<'a>(state: &'a AppState, v: &Viewer) -> AppResult<&'a Radio> {
     Ok(radio)
 }
 
+/// Deplex 0.15: osio, joka on valittu käyttöön (asennus: nauhoitin, live-radio, podcastit erikseen).
+#[derive(Clone, Copy)]
+enum Osa {
+    Live,
+    Kanavat,
+    Podcastit,
+}
+
+fn adult_osa<'a>(state: &'a AppState, v: &Viewer, osa: Osa) -> AppResult<&'a Radio> {
+    let radio = adult(state, v)?;
+    let ok = match osa {
+        Osa::Live => radio.live,
+        // Kanavia tarvitaan sekä kuunteluun että nauhoitukseen.
+        Osa::Kanavat => radio.live || radio.recording,
+        Osa::Podcastit => radio.podcasts,
+    };
+    if !ok {
+        return Err(AppError::Forbidden(match osa {
+            Osa::Live => "live-radio ei ole käytössä",
+            Osa::Kanavat => "radiokanavat eivät ole käytössä",
+            Osa::Podcastit => "podcastit eivät ole käytössä",
+        }));
+    }
+    Ok(radio)
+}
+
 fn rfc3339(t: OffsetDateTime) -> Option<String> {
     t.format(&time::format_description::well_known::Rfc3339).ok()
 }
@@ -146,7 +172,7 @@ pub struct GuideQuery {
 
 /// Ohjelmaopas: päällä olevat kanavat, nyt soi ja äsken soineet. Pitää kanavat kuuntelussa oppaan ollessa auki.
 pub async fn opas(State(state): State<AppState>, v: Viewer, Query(q): Query<GuideQuery>) -> AppResult<Json<Value>> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Live)?;
     seed(&state).await;
     let rows = q.rows.unwrap_or(8).clamp(1, 20);
     let renew = {
@@ -201,7 +227,7 @@ fn audio_headers(h: &mut HeaderMap, upstream: &reqwest::header::HeaderMap, cache
 
 /// Kanavan suora lähetys Radiopajan kautta (metatiedot riisuttuina). Radiopaja rajaa kuuntelijamäärän.
 pub async fn kuuntele(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>) -> AppResult<Response> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Live)?;
     let resp = radio.virta(&format!("/api/channels/{id}/listen"), None).await?;
     let mut out = Response::builder().status(StatusCode::OK);
     let h = out.headers_mut().expect("rakentaja on kunnossa");
@@ -219,7 +245,7 @@ pub struct SearchBody {
 
 /// Kanavahaku (radio-browser Radiopajan kautta). Tulokset voi lisätä kuten käsin annetun osoitteen.
 pub async fn haku(State(state): State<AppState>, v: Viewer, Json(b): Json<SearchBody>) -> AppResult<Json<Value>> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Kanavat)?;
     let term = clean_name(Some(&b.term))?;
     if term.chars().count() < 2 {
         return Err(AppError::BadRequest("hakusana on liian lyhyt".into()));
@@ -271,7 +297,7 @@ async fn send(radio: &Radio, kind: &str, url: &str, name: &str) -> AppResult<(i6
 }
 
 async fn add(state: &AppState, v: &Viewer, kind: &'static str, b: AddBody) -> AppResult<Json<Value>> {
-    let radio = adult(state, v)?;
+    let radio = adult_osa(state, v, if kind == "podcast" { Osa::Podcastit } else { Osa::Kanavat })?;
     let (url, host) = clean_url(&b.url)?;
     let name = clean_name(b.name.as_deref())?;
     let account = &v.auth.account;
@@ -377,7 +403,7 @@ pub async fn pyynnot(State(state): State<AppState>, v: Viewer) -> AppResult<Json
 // ------------------------------------------------------------------ podcastit
 
 pub async fn podcastit(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Podcastit)?;
     let r = radio.call(Method::GET, "/api/podcasts", None).await?;
     let list: Vec<Value> = r
         .get("podcasts")
@@ -402,7 +428,7 @@ pub async fn podcastit(State(state): State<AppState>, v: Viewer) -> AppResult<Js
 }
 
 pub async fn jaksot(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>) -> AppResult<Json<Value>> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Podcastit)?;
     let r = radio.call(Method::GET, &format!("/api/podcasts/{id}/episodes?limit=50"), None).await?;
     let eps: Vec<Value> = r.get("episodes").and_then(Value::as_array).cloned().unwrap_or_default();
     let ids: Vec<i32> = eps.iter().filter_map(|e| e.get("id").and_then(Value::as_i64)).map(|i| i as i32).collect();
@@ -434,7 +460,7 @@ pub async fn jaksot(State(state): State<AppState>, v: Viewer, Path(id): Path<i64
 }
 
 pub async fn kansi(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>) -> AppResult<Response> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Podcastit)?;
     let resp = radio.virta(&format!("/api/podcasts/{id}/cover"), None).await?;
     let tyyppi = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
     let tyyppi = tyyppi.split(';').next().unwrap_or("").trim().to_string();
@@ -455,7 +481,7 @@ pub async fn kansi(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>
 
 /// Jakson ääni (Range välitetään, joten kelaus ja jatka-kohta toimivat).
 pub async fn aani(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>, headers: HeaderMap) -> AppResult<Response> {
-    let radio = adult(&state, &v)?;
+    let radio = adult_osa(&state, &v, Osa::Podcastit)?;
     let resp = radio.virta(&format!("/api/episodes/{id}/audio"), headers.get(header::RANGE)).await?;
     let status = StatusCode::from_u16(resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut out = Response::builder().status(status);
@@ -473,7 +499,7 @@ pub struct KohtaBody {
 }
 
 pub async fn kohta(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>, Json(b): Json<KohtaBody>) -> AppResult<Json<Value>> {
-    adult(&state, &v)?;
+    adult_osa(&state, &v, Osa::Podcastit)?;
     if !(0..=i32::MAX as i64).contains(&id) {
         return Err(AppError::NotFound);
     }

@@ -14,7 +14,13 @@
 	const TABS = ['kappaleet', 'live', 'podcastit'] as const;
 	type Tab = (typeof TABS)[number];
 
-	const tab = $derived<Tab>(TABS.includes(page.url.searchParams.get('osio') as Tab) ? (page.url.searchParams.get('osio') as Tab) : 'kappaleet');
+	// Deplex 0.15: osiot valitaan asennuksessa erikseen (nauhoitin, live-radio, podcastit); näytetään vain valitut.
+	const tabs = $derived(
+		TABS.filter((id) => (id === 'kappaleet' ? session.songWishes : id === 'live' ? session.radioLive : session.radioPodcasts))
+	);
+	const tab = $derived<Tab>(
+		tabs.includes(page.url.searchParams.get('osio') as Tab) ? (page.url.searchParams.get('osio') as Tab) : (tabs[0] ?? 'kappaleet')
+	);
 	const profile = $derived(session.me?.profile ?? null);
 	const allowed = $derived(session.radio && !!profile && profile.kind !== 'child');
 	const library = $derived(catalog.libraries.find((l) => l.radio));
@@ -41,7 +47,7 @@
 	function choose(next: Tab): void {
 		const url = new URL(page.url);
 		url.search = '';
-		if (next !== 'kappaleet') url.searchParams.set('osio', next);
+		if (next !== tabs[0]) url.searchParams.set('osio', next);
 		goto(url, { keepFocus: true, noScroll: true });
 	}
 
@@ -91,9 +97,11 @@
 		<p class="notice">{t.radiopaja.off}</p>
 	{:else if !allowed}
 		<p class="notice">{t.radiopaja.childOnly}</p>
+	{:else if tabs.length === 0}
+		<p class="notice">{t.radiopaja.off}</p>
 	{:else}
 		<div class="tabs" role="tablist" aria-label={t.radiopaja.title}>
-			{#each TABS as id (id)}
+			{#each tabs as id (id)}
 				<button type="button" role="tab" class="tab" aria-selected={tab === id} class:active={tab === id} onclick={() => choose(id)} data-radiopaja-tab={id}>
 					<Icon name={id === 'kappaleet' ? 'musiikki' : id === 'live' ? 'live' : 'audio'} />{t.radiopaja.tabs[id]}
 				</button>
@@ -137,7 +145,7 @@
 				{/if}
 			{:else if tab === 'live'}
 				<RadioLive {requests} onadded={loadRequests} />
-			{:else}
+			{:else if tab === 'podcastit'}
 				<RadioPodcasts {requests} onadded={loadRequests} />
 			{/if}
 		</div>

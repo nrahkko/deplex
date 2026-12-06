@@ -121,3 +121,28 @@ def test_aloituskanavat_pois(monkeypatch):
         assert db.one("SELECT COUNT(*) n FROM channels")["n"] == len(tuore.SEED)
     finally:
         tuore.seed_channels = lambda: None
+
+
+def test_live_pois(client, monkeypatch, channel):
+    monkeypatch.setitem(config._data, "live", False)
+    assert client.get("/api/guide").status_code == 403
+    assert client.post("/api/demand", json={}).status_code == 403
+    assert client.get(f"/api/channels/{channel['id']}/listen").status_code == 403
+    tila = client.get("/api/status").json()
+    assert tila["live"] is False and tila["podcast"] is True
+    assert client.get("/api/podcasts").status_code == 200
+
+
+def test_podcastit_pois(client, monkeypatch):
+    monkeypatch.setitem(config._data, "podcast", False)
+    assert client.get("/api/podcasts").status_code == 403
+    assert client.post("/api/podcasts", json={"url": "https://example.org/feed.xml"}).status_code == 403
+    assert client.get("/api/guide").status_code == 200
+    assert client.get("/api/status").json()["podcast"] is False
+
+
+def test_ymparisto_live_ja_podcast(monkeypatch):
+    monkeypatch.setenv("RADIOPAJA_LIVE", "0")
+    monkeypatch.setenv("RADIOPAJA_PODCAST", "0")
+    ymparisto = config._env()
+    assert ymparisto["live"] is False and ymparisto["podcast"] is False

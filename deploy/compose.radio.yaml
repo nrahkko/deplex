@@ -1,10 +1,11 @@
-# Optional overlay: Radiopaja — live radio with a guide (now playing and recently played), podcasts as RSS
-# subscriptions and, if you keep it on, songs recorded from the channels when a wished song plays.
+# Optional overlay: Radiopaja, three parts you choose separately: the song recorder (records a wished song from
+# your channels when it plays), live radio with a guide (now playing and recently played), and podcasts as RSS
+# subscriptions.
 # Use together with compose.yaml (Portainer: "Additional paths"; Compose: -f). See docs/radio.md.
 #
 # Recording radio broadcasts: check the laws and regulations where you live (copyright, private copying,
 # broadcasters' terms) before you turn it on. You are responsible for how you use your own server.
-# DEPLEX_RADIO_RECORDING=0 turns recording off: live radio and podcasts stay.
+# DEPLEX_RADIO_RECORDING (default 0), DEPLEX_RADIO_LIVE and DEPLEX_RADIO_PODCASTS (default 1) turn the parts on or off.
 #
 # Only the core talks to Radiopaja, over the internal network deplex-radio and with DEPLEX_RADIO_KEY (at least
 # 16 characters; the installer generates it). Radiopaja itself needs the internet for the streams and podcasts.
@@ -28,8 +29,11 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       DEPLEX_RADIO_KEY: ${DEPLEX_RADIO_KEY:?set DEPLEX_RADIO_KEY (at least 16 characters)}
-      # Recording wished songs from the channels (1 = on, 0 = off: live radio and podcasts only).
-      RADIOPAJA_RECORDING: ${DEPLEX_RADIO_RECORDING:-1}
+      # Song recorder: recording wished songs from the channels (1 = on; default off, the installer asks).
+      RADIOPAJA_RECORDING: ${DEPLEX_RADIO_RECORDING:-0}
+      # Live radio (listening and the guide) and podcasts.
+      RADIOPAJA_LIVE: ${DEPLEX_RADIO_LIVE:-1}
+      RADIOPAJA_PODCAST: ${DEPLEX_RADIO_PODCASTS:-1}
       # Song recognition with Shazam for channels that do not tell the song themselves (0 = off, default).
       RADIOPAJA_SHAZAM: ${DEPLEX_RADIO_SHAZAM:-0}
       # No built-in channel list: add your own channels under Radiopaja → Live radio.
@@ -46,7 +50,9 @@ services:
     environment:
       DEPLEX_RADIO_URL: http://deplex-radio:8790
       DEPLEX_RADIO_KEY: ${DEPLEX_RADIO_KEY:?set DEPLEX_RADIO_KEY (at least 16 characters)}
-      DEPLEX_RADIO_RECORDING: ${DEPLEX_RADIO_RECORDING:-1}
+      DEPLEX_RADIO_RECORDING: ${DEPLEX_RADIO_RECORDING:-0}
+      DEPLEX_RADIO_LIVE: ${DEPLEX_RADIO_LIVE:-1}
+      DEPLEX_RADIO_PODCASTS: ${DEPLEX_RADIO_PODCASTS:-1}
     networks:
       - deplex-radio
 

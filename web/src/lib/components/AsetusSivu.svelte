@@ -1043,7 +1043,7 @@
 					<WishesAdmin onnotice={(text) => (notice = text)} />
 				{/if}
 				{#if session.songWishes}<SongWishesAdmin onnotice={(text) => (notice = text)} />{/if}
-				{#if session.songWishes}<RadioSourcesAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if session.radio}<RadioSourcesAdmin onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'sisalto'}

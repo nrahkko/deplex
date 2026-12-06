@@ -41,6 +41,8 @@ Ilman niitä käytetään hakemiston `data/` oletuksia.
 | `RADIOPAJA_API_KEY_FILE` | tiedosto, jossa on rajapinnan avain; jokainen `/api/`-kutsu vaatii otsakkeen `X-Radiopaja-Avain` |
 | `RADIOPAJA_HOST`, `RADIOPAJA_PORT` | kuunneltava osoite ja portti |
 | `RADIOPAJA_RECORDING=0` | 0.4: kappaletoiveet ja nauhoitus kanavalta pois; live-radio, opas ja podcastit toimivat (toiveiden kutsut 403) |
+| `RADIOPAJA_LIVE=0` | 0.5: live-radion kuuntelu ja opas pois (403); kanavat jäävät nauhoitusta varten |
+| `RADIOPAJA_PODCAST=0` | 0.5: podcastit pois (403), syötteitä ei haeta |
 | `RADIOPAJA_SEED=0` | 0.4: ei aloituskanavia tyhjään kantaan (käyttäjä lisää kanavat itse) |
 | `RADIOPAJA_SHAZAM=0` | 0.4: tunnistus pois; vain kanavan oma kappaletieto (ICY), seuranta ei ota näytteitä, skannaus ja tutka 409 |
 

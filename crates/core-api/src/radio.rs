@@ -74,6 +74,9 @@ pub struct Radio {
     /// Deplex 0.15: kappaleiden nauhoitus kanavalta (`DEPLEX_RADIO_RECORDING`, oletus päällä). Pois = vain live-radio ja
     /// podcastit: kappaletoiveet piilossa ja niiden kutsut 403. Sama arvo menee Radiopajalle (`RADIOPAJA_RECORDING`).
     pub recording: bool,
+    /// Deplex 0.15: live-radio (`DEPLEX_RADIO_LIVE`) ja podcastit (`DEPLEX_RADIO_PODCASTS`), oletus päällä.
+    pub live: bool,
+    pub podcasts: bool,
 }
 
 /// Deplex 0.15: Radiopajan kirjaston kansio Jellyfinissä (compose.radio.yaml liittää sen vain luku -tilassa).
@@ -108,6 +111,8 @@ impl Radio {
             key: cfg.key.clone(),
             library: library.unwrap_or_else(|| "Radiopaja".to_string()),
             recording: nauhoitus_ymparistosta(std::env::var("DEPLEX_RADIO_RECORDING").ok().as_deref()),
+            live: nauhoitus_ymparistosta(std::env::var("DEPLEX_RADIO_LIVE").ok().as_deref()),
+            podcasts: nauhoitus_ymparistosta(std::env::var("DEPLEX_RADIO_PODCASTS").ok().as_deref()),
         })
     }
 

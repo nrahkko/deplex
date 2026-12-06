@@ -92,7 +92,8 @@ def startup() -> None:
         worker.wish_queue.start()
     from . import podcastit
 
-    podcastit.ajastin.start()
+    if config.get("podcast"):
+        podcastit.ajastin.start()  # 0.5: ilman podcasteja syötteitä ei haeta
     global _warmup_thread
     _warmup_stop.clear()
     _warmup_thread = threading.Thread(target=_warmup, name="warmup", daemon=True)

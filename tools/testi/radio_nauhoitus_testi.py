@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Deplex 0.14: Radiopajan nauhoitus kytkimenä ja kirjaston luonti (Niila 6.12.2026).
+"""Deplex 0.14–0.15: Radiopajan osat kytkiminä ja kirjaston luonti (Niila 6.12.2026).
 
   N1. Kirjasto Radiopaja luodaan Jellyfiniin itse (musiikki, /radiopaja), kun sitä ei ole
   N2. DEPLEX_RADIO_RECORDING=0: asetus kertoo Radiopajan olevan käytössä mutta kappaletoiveet pois
   N3. Kappaletoive 403 eikä mitään lähde Radiopajaan; live-radio ja podcastit vastaavat
-Ajetaan: TESTI_RADIO=1 DEPLEX_RADIO_RECORDING=0 ilman Radiopaja-kirjastoa (oletuskirjastot).
+  N4. 0.15: live-radio ja podcastit erikseen (DEPLEX_RADIO_LIVE, DEPLEX_RADIO_PODCASTS): pois = 403 ja asetus kertoo
+Ajetaan: TESTI_RADIO=1 DEPLEX_RADIO_RECORDING=0 ilman Radiopaja-kirjastoa (oletuskirjastot), ja lisäksi
+DEPLEX_RADIO_LIVE=0 tai DEPLEX_RADIO_PODCASTS=0.
 """
 import json
 import os
@@ -59,10 +61,18 @@ def main():
     check("kappaletoive 403", st == 403, (st, js))
     check("Radiopajaan ei lähtenyt toivetta", not rp("/_test/state")["wishes"]
           and len(rp("/_test/state").get("kutsut", [])) == kutsuja, rp("/_test/state"))
+    live = os.environ.get("DEPLEX_RADIO_LIVE", "1") != "0"
+    pod = os.environ.get("DEPLEX_RADIO_PODCASTS", "1") != "0"
+    print(f"N4. Osat: live-radio {'päällä' if live else 'pois'}, podcastit {'päällä' if pod else 'pois'}")
+    check("asetus kertoo osat", cfg.get("radioLive") is live and cfg.get("radioPodcasts") is pod, cfg)
     st, js, _ = a.api("GET", "/api/radio/opas")
-    check("live-radion opas vastaa", st == 200, (st, js))
+    check("live-radion opas " + ("vastaa" if live else "403"), st == (200 if live else 403), (st, js))
+    st, js, _ = a.api("GET", "/api/radio/kanavat/1/kuuntele")
+    check("kuuntelu " + ("ei 403" if live else "403"), (st != 403) if live else st == 403, st)
     st, js, _ = a.api("GET", "/api/radio/podcastit")
-    check("podcastit vastaavat", st == 200, (st, js))
+    check("podcastit " + ("vastaavat" if pod else "403"), st == (200 if pod else 403), (st, js))
+    st, js, _ = a.api("POST", "/api/radio/podcastit", {"url": "https://example.org/syote.xml", "name": "Testi"}, csrf=csrf)
+    check("podcastin lisäys " + ("ei 403" if pod else "403"), (st != 403) if pod else st == 403, (st, js))
 
     if FAILS:
         print(f"\n{len(FAILS)} VIRHETTÄ")

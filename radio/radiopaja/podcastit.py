@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 import requests
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from . import db, verkko
@@ -37,7 +37,13 @@ AANI = re.compile(r"^audio/|^video/mp4$|^application/octet-stream$")
 PAATTEET = {"audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".aac",
             "audio/ogg": ".ogg", "audio/opus": ".opus", "video/mp4": ".m4a"}
 
-router = APIRouter()
+def _vaadi_podcast() -> None:
+    """0.5: podcastit vain, kun ne ovat käytössä (podcast)."""
+    if not config.get("podcast"):
+        raise HTTPException(403, "Podcastit ovat pois käytöstä")
+
+
+router = APIRouter(dependencies=[Depends(_vaadi_podcast)])
 
 
 class PodcastVirhe(RuntimeError):

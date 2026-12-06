@@ -86,10 +86,13 @@ su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'crea
 TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
 python3 tools/testi/radio_testi.py
 
-echo "== Radiopajan nauhoitus pois ja kirjaston luonti (Deplex 0.14)"
+echo "== Radiopajan osat kytkiminä ja kirjaston luonti (Deplex 0.14–0.15)"
 su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
-TESTI_RADIO=1 DEPLEX_RADIO_RECORDING=0 sh tools/testi/kaynnista.sh
-python3 tools/testi/radio_nauhoitus_testi.py
+TESTI_RADIO=1 DEPLEX_RADIO_RECORDING=0 DEPLEX_RADIO_PODCASTS=0 sh tools/testi/kaynnista.sh
+DEPLEX_RADIO_PODCASTS=0 python3 tools/testi/radio_nauhoitus_testi.py
+su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+TESTI_RADIO=1 DEPLEX_RADIO_RECORDING=0 DEPLEX_RADIO_LIVE=0 sh tools/testi/kaynnista.sh
+DEPLEX_RADIO_LIVE=0 python3 tools/testi/radio_nauhoitus_testi.py
 
 echo "== Radiopaja-osio: live-radio, podcastit, lisäykset (1.9)"
 su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"

@@ -27,13 +27,19 @@ else:  # nettihaun lisäosa jätetty pois
     api_lataus = None
 
 STATIC = BASE_DIR / "static"
-VERSION = "0.4"
+VERSION = "0.5"
 
 
 def _vaadi_nauhoitus() -> None:
     """0.4: kappaletoiveet ja nauhoitus vain, kun ne ovat käytössä (recording)."""
     if not config.get("recording"):
         raise HTTPException(403, "Kappaleiden nauhoitus on pois käytöstä")
+
+
+def _vaadi_live() -> None:
+    """0.5: live-radion kuuntelu ja opas vain, kun ne ovat käytössä (live)."""
+    if not config.get("live"):
+        raise HTTPException(403, "Live-radio on pois käytöstä")
 
 
 def _vaadi_tunnistus() -> None:
@@ -791,6 +797,7 @@ _kuuntelu_lukko = threading.Lock()
 @app.get("/api/guide")
 def guide(rows: int = Query(8, ge=1, le=50)) -> dict:
     """Ohjelmaopas: päällä olevat kanavat, nyt soi ja äsken soineet."""
+    _vaadi_live()
     from . import historia
 
     return {"channels": historia.opas(rows), "listening": demand.active()}
@@ -799,6 +806,7 @@ def guide(rows: int = Query(8, ge=1, le=50)) -> dict:
 @app.post("/api/demand")
 def lease_demand(payload: dict = Body(default={})) -> dict:
     """Kanavat kuunteluun hetkeksi (esim. opas on auki), jotta nyt soi -tieto pysyy tuoreena."""
+    _vaadi_live()
     try:
         seconds = float(payload.get("seconds", 300))
     except (TypeError, ValueError):
@@ -813,6 +821,7 @@ def lease_demand(payload: dict = Body(default={})) -> dict:
 def listen(channel_id: int) -> StreamingResponse:
     """Kanavan suora lähetys sellaisenaan (metatiedot riisuttuina). Enintään `listen_max` yhtä aikaa."""
     global _kuuntelijoita
+    _vaadi_live()
     channel = db.one("SELECT * FROM channels WHERE id = ?", (channel_id,))
     if not channel:
         raise HTTPException(404, "Kanavaa ei ole")
@@ -878,6 +887,8 @@ def status() -> dict:
         "engine": bool(config.get("engine")),
         "recording": bool(config.get("recording")),
         "shazam": bool(config.get("shazam")),
+        "live": bool(config.get("live")),
+        "podcast": bool(config.get("podcast")),
         "listening": demand.active(),
         "waiting": counts.get("waiting", 0),
         "downloads": lataus.status(),
