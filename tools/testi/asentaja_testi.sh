@@ -20,6 +20,7 @@
 #       Radiopajan vaihdossa, tiedostot päivittyvät julkaisusta, oma tiedosto säilyy, asetusta vaativa lisäys perutaan
 #   T17 päivitys (0.18.0): tietokannan varmuuskopio ennen version vaihtoa (5 uusinta, --no-backup, virhe ei muuta
 #       mitään, sammunut kanta käynnistetään), asennustapa ja -kansio .enviin, puuttuva lisätiedosto palauttaa COMPOSE_FILEn
+#   T18 putki (0.18.1): `curl … | sh` -päivitys menee loppuun, vaikka docker compose exec lukisi vakiosyötteen
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -58,7 +59,7 @@ case "\$1" in
       version) [ -z "\${EI_COMPOSEA:-}" ] || exit 1; echo "Docker Compose version v2" ;;
       config) [ -z "\${CONFIG_VIRHE:-}" ] || { echo "required variable DEPLEX_TEKSTI_LAHDE is missing a value" >&2; exit 1; } ;;
       ps) [ -n "\${KANTA_SEIS:-}" ] || echo abc123 ;;
-      exec) case "\$*" in *pg_dump*) [ -z "\${VARMISTUS_VIRHE:-}" ] || exit 1 ;; esac ;;
+      exec) [ -z "\${PUTKI:-}" ] || cat >/dev/null; case "\$*" in *pg_dump*) [ -z "\${VARMISTUS_VIRHE:-}" ] || exit 1 ;; esac ;;
       cp) eval "kohde=\\\${\$#}"; printf 'PGDMP-testi' > "\$kohde" ;;
       up) TILA=\${TILA:-asennus} python3 -c 'import http.server,os,sys
 t=os.environ["TILA"]
@@ -357,6 +358,18 @@ tarkista "puuttuva lisätiedosto: virhe ja COMPOSE_FILE ennallaan" '[ "$(koodi)"
 mv "$T/intel.tallessa" "$T/julkaisu/download/v9.1.0/compose.intel.yaml"; mv "$T/sums.tallessa" "$T/julkaisu/download/v9.1.0/SHA256SUMS"
 aja --version v9.1.0 --yes
 tarkista "seuraava ajo toimii" '[ "$(koodi)" = 0 ]'
+
+if [ "$KIELI" = sh ]; then
+echo "T18. Päivitys putken kautta (0.18.1)"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media"
+: > "$T/kutsut"
+# Kuten curl … | sh: skripti tulee vakiosyötteestä, ja docker compose exec (jäljitelmä) lukee sen, jos voi.
+PUTKI=1 DEPLEX_RELEASES_URL="file://$T/julkaisu" sh -s -- --dir "$T/deplex" --port $PORTTI --no-browser --version v9.1.0 --yes < "$JUURI/deploy/install.sh" > "$T/tuloste" 2>&1; echo $? > "$T/koodi"
+lopeta_palvelin
+tarkista "päivitys menee loppuun: varmuuskopio, käynnistys ja asennustieto" '[ "$(koodi)" = 0 ] && grep -q "pg_dump" "$T/kutsut" && grep -q "compose up -d --remove-orphans" "$T/kutsut" && [ "$(env_arvo DEPLEX_INSTALL_METHOD)" = sh ] && grep -q "^Folder: " "$T/tuloste"'
+tarkista "jokainen docker compose exec lukee tyhjästä" '! grep -n "docker compose exec" "$JUURI/deploy/install.sh" | grep -v "^[0-9]*: *#" | grep -v "</dev/null"'
+fi
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "asentaja_testi ($KIELI): kaikki OK"; else echo "asentaja_testi ($KIELI): $VIRHEET virhettä"; cat "$T/tuloste"; exit 1; fi

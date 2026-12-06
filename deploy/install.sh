@@ -265,10 +265,12 @@ backup_db() {
   if [ "$BACKUP" = 0 ]; then say "No database backup (--no-backup)"; return 0; fi
   if [ -z "$(cd "$DIR" && docker compose ps -q deplex-db 2>/dev/null)" ]; then
     say "Starting the database for the backup…"
-    (cd "$DIR" && docker compose up -d deplex-db >/dev/null 2>&1) || die "the database did not start for the backup; nothing was changed (--no-backup updates without one)"
+    (cd "$DIR" && docker compose up -d deplex-db </dev/null >/dev/null 2>&1) || die "the database did not start for the backup; nothing was changed (--no-backup updates without one)"
   fi
   n=0
-  until (cd "$DIR" && docker compose exec -T deplex-db pg_isready -U deplex -d deplex >/dev/null 2>&1); do
+  # 0.18.1: every `docker compose exec` reads stdin, which is this script itself with `curl … | sh`: without
+  # </dev/null it swallowed the rest of the script and the update stopped silently after the backup.
+  until (cd "$DIR" && docker compose exec -T deplex-db pg_isready -U deplex -d deplex </dev/null >/dev/null 2>&1); do
     n=$((n + 1)); [ "$n" -lt 30 ] || die "the database is not ready for the backup; nothing was changed (--no-backup updates without one)"
     sleep 2
   done
@@ -276,9 +278,9 @@ backup_db() {
   (umask 077 && mkdir -p "$b")
   f="$b/deplex-db-$1-$(date +%Y%m%d-%H%M%S).dump"
   say "Backing up the database to $f"
-  if (cd "$DIR" && docker compose exec -T deplex-db pg_dump -U deplex -Fc -f /tmp/deplex-backup.dump deplex \
-      && docker compose cp deplex-db:/tmp/deplex-backup.dump "$f" >/dev/null \
-      && docker compose exec -T deplex-db rm -f /tmp/deplex-backup.dump) && [ -s "$f" ]; then
+  if (cd "$DIR" && docker compose exec -T deplex-db pg_dump -U deplex -Fc -f /tmp/deplex-backup.dump deplex </dev/null \
+      && docker compose cp deplex-db:/tmp/deplex-backup.dump "$f" </dev/null >/dev/null 2>&1 \
+      && docker compose exec -T deplex-db rm -f /tmp/deplex-backup.dump </dev/null) && [ -s "$f" ]; then
     chmod 600 "$f"
     # The names are the installer's own (no spaces); ls -t is the portable way to sort by age (macOS has no find -printf).
     # shellcheck disable=SC2012

@@ -5,6 +5,17 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-12-06
+
+### Fixed
+
+- **An update with `curl … | sh` stopped silently after the database backup** (0.18.0). With a pipe, the shell reads
+  the installer from standard input, and `docker compose exec` (used for the backup) read the rest of it, so the
+  installer ended after the backup without an error: `.env` already named the new version, but the containers kept
+  running the earlier one. Nothing was lost. Every `docker compose exec` in the installer now reads from
+  `/dev/null`, and a test runs an update through a pipe. If you updated to 0.18.0 that way and Deplex still shows
+  the earlier version, run the installer once more. `install.ps1` was not affected.
+
 ## [0.18.0] — 2026-12-06
 
 ### Added

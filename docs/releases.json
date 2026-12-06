@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.18.1",
+      "date": "2026-12-06",
+      "summary": {
+        "en": "Fix: an update with curl … | sh stopped silently after the database backup (0.18.0).",
+        "fi": "Korjaus: päivitys komennolla curl … | sh pysähtyi hiljaa tietokannan varmuuskopion jälkeen (0.18.0)."
+      },
+      "warnings": [
+        {
+          "kind": "action",
+          "level": "notice",
+          "en": "If you updated to 0.18.0 with curl … | sh and Deplex still shows the earlier version, run the installer once more: the backup was taken, but the new version was not started.",
+          "fi": "Jos päivitit 0.18.0:aan komennolla curl … | sh ja Deplex näyttää yhä aiempaa versiota, aja asennusohjelma vielä kerran: varmuuskopio otettiin, mutta uutta versiota ei käynnistetty."
+        }
+      ]
+    },
+    {
       "version": "0.18.0",
       "date": "2026-12-06",
       "summary": {
