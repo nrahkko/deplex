@@ -29,7 +29,6 @@ def main():
         time.sleep(0.3)
     a, me = login("testi-sub-lataus", "Lataus Testi", ["role-admin"])
     ac = me["csrf"]
-    import time
     by_name = {}
     for _ in range(30):  # profiilin Jellyfin-käyttäjän kirjasto-oikeudet voivat valmistua hetken kirjautumisen jälkeen
         _, items, _ = a.api("GET", "/api/items?type=movie&limit=50")
