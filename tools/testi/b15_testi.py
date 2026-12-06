@@ -34,7 +34,6 @@ def main():
     print("K1. Hidas pyyntö ja profiilin vaihto kesken")
     b, me = login("testi-sub-b15", "B15 Testi", ["role-admin"])
     csrf = me["csrf"]
-    import time
     for _ in range(30):  # profiilin kirjasto-oikeudet voivat valmistua hetken kirjautumisen jälkeen
         st, libs, _ = b.api("GET", "/api/libraries")
         if st == 200 and any(l["name"] == "Elokuvat" for l in libs["libraries"]):
