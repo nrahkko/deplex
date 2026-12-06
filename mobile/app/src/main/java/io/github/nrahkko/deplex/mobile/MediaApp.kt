@@ -21,6 +21,9 @@ class MediaApp : Application() {
         api = Api(TokenStore(this))
         paikallinen = Paikallinen(this)
         offline = Offline(this, api, paikallinen)
+        // alpha.9: uutuusilmoitusten kanava ja ajastus (jos tilattu).
+        io.github.nrahkko.deplex.mobile.data.Uutuudet.kanava(this)
+        io.github.nrahkko.deplex.mobile.data.Uutuudet.varmista(this)
     }
 }
 

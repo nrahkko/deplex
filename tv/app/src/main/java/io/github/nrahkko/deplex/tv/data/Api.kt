@@ -408,6 +408,10 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
     /** beta.17: Oma lista (profiilin Jellyfin-suosikki). Palauttaa uuden tilan. */
     suspend fun favorite(id: String, on: Boolean): Boolean =
         call(if (on) "POST" else "DELETE", "/api/items/${enc(id)}/favorite")!!.optJSONObject("userData")?.optBoolean("favorite", on) ?: on
+    /** TV beta.49 (ydin 1.4): oma arvio -1, 1 tai 2; null poistaa. Kohteen tunniste rungossa (ei pyyntölokiin). */
+    suspend fun arvio(id: String, arvo: Int?) {
+        call("PUT", "/api/me/arvio", JSONObject().put("itemId", id).put("arvo", arvo ?: JSONObject.NULL))
+    }
     /** beta.18: YouTube-trailerin tunniste tai null (ei lapsiprofiileille, ydin päättää). */
     suspend fun trailer(id: String): String? =
         call("GET", "/api/items/${enc(id)}/trailer")!!.optJSONObject("trailer")?.optString("youtubeId")

@@ -56,6 +56,15 @@ object Istunto {
 object Syvalinkki {
     var tvKoodi by mutableStateOf<String?>(null)
 
+    /** alpha.9: uutuusilmoituksen napautus (kohde ja laji); avataan, kun profiili on valittu. */
+    var kohde by mutableStateOf<Pair<String, String>?>(null)
+
+    fun uutuus(intent: android.content.Intent?) {
+        val id = intent?.getStringExtra(io.github.nrahkko.deplex.mobile.data.Uutuudet.KOHDE)?.takeIf { it.isNotBlank() } ?: return
+        kohde = id to (intent.getStringExtra(io.github.nrahkko.deplex.mobile.data.Uutuudet.LAJI) ?: "")
+        intent.removeExtra(io.github.nrahkko.deplex.mobile.data.Uutuudet.KOHDE)
+    }
+
     fun kasittele(data: android.net.Uri?) {
         if (data == null || data.path?.trimEnd('/') != "/liita") return
         data.getQueryParameter("koodi")?.trim()?.takeIf { it.length in 4..16 }?.let { tvKoodi = it }
@@ -91,6 +100,15 @@ fun MediaSovellus() {
             kotlinx.coroutines.delay(400)
             Syvalinkki.tvKoodi = null
             nav.mene(Ruutu.TvKoodi(k))
+        }
+    }
+    // alpha.9: uutuusilmoituksesta kohteen sivulle (albumi omalle sivulleen), kun profiili on auki.
+    LaunchedEffect(Syvalinkki.kohde, Istunto.profiili, Istunto.offline) {
+        val (id, laji) = Syvalinkki.kohde ?: return@LaunchedEffect
+        if (Istunto.profiili != null && !Istunto.offline) {
+            kotlinx.coroutines.delay(400)
+            Syvalinkki.kohde = null
+            nav.mene(if (laji == "albumi") Ruutu.Albumi(id) else Ruutu.Kohde(id))
         }
     }
     // alpha.5: päivitystarkistus avattaessa ja palattaessa (enintään 15 min välein).

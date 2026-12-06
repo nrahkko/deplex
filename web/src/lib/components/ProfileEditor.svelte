@@ -22,6 +22,7 @@
 	import type { Library, Profile } from '$lib/types';
 	import Avatar from './Avatar.svelte';
 	import AvatarUpload from './AvatarUpload.svelte';
+	import YksityisyysAsetukset from './YksityisyysAsetukset.svelte';
 
 	// Profiilin luonti ja muokkaus. Tallennus, PIN ja poisto tulevat sivulta,
 	// koska ne vaativat pääprofiilin tuoreen PIN-koodin.
@@ -33,6 +34,8 @@
 		remove,
 		setPin,
 		clearPin,
+		vartioitu,
+		onnotice,
 		onclose
 	}: {
 		profile: Profile | null;
@@ -43,6 +46,9 @@
 		remove?: () => Promise<string | null>;
 		setPin?: () => void;
 		clearPin?: () => Promise<string | null>;
+		/** 1.4: lapsiprofiilin yksityisyysasetukset (pääprofiilin tuore PIN). */
+		vartioitu?: (fn: () => Promise<unknown>) => Promise<string | null>;
+		onnotice?: (text: string) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -246,6 +252,14 @@
 							</label>
 						{/each}
 					</div>
+				</fieldset>
+			{/if}
+
+			{#if profile && profile.kind === 'child' && vartioitu}
+				<!-- 1.4: lapsiprofiilin suositukset ja yksityisyys; muutos tallentuu heti (ei Tallenna-painiketta). -->
+				<fieldset data-lapsen-yksityisyys>
+					<legend>{t.asetukset.osiot.yksityisyys}</legend>
+					<YksityisyysAsetukset lapsi={{ id: profile.id, name: profile.name }} {vartioitu} {onnotice} />
 				</fieldset>
 			{/if}
 

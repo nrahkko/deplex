@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, del, get, post, sized } from '$lib/api';
@@ -12,6 +12,7 @@
 	import { loadTekstitysTila, openTekstitys, type TekstitysTila } from '$lib/tekstitys.svelte';
 	import type { Item, ItemDetail, Trailer, UserData } from '$lib/types';
 	import { versionLabel } from '$lib/versions';
+	import Arviointi from '$lib/components/Arviointi.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Poster from '$lib/components/Poster.svelte';
@@ -135,7 +136,23 @@
 	const placeholder = $derived(item ? blurhashUrl(item.images.backdropHash, 32, 18) : undefined);
 	const directors = $derived(item?.people?.filter((p) => p.type === 'Director') ?? []);
 	const writers = $derived(item?.people?.filter((p) => p.type === 'Writer') ?? []);
-	const cast = $derived(item?.people?.filter((p) => p.type === 'Actor' || p.type === 'GuestStar').slice(0, 12) ?? []);
+	const cast = $derived(item?.people?.filter((p) => p.type === 'Actor' || p.type === 'GuestStar') ?? []);
+	// 1.4.2 (päätös 5.12.2026): henkilölistoista näkyy aluksi kolme, loput napista. Neljää ei katkaista, koska
+	// nappi yhden nimen takana olisi turha.
+	const NAKYVAT = 3;
+	let auki = $state({ ohjaus: false, kasikirjoitus: false, nayttelijat: false });
+	function nakyvat<T>(lista: T[], avoin: boolean): T[] {
+		return avoin || lista.length <= NAKYVAT + 1 ? lista : lista.slice(0, NAKYVAT);
+	}
+	let castNappi = $state<HTMLButtonElement | null>(null);
+	async function vaihdaNayttelijat(): Promise<void> {
+		auki.nayttelijat = !auki.nayttelijat;
+		// Sulkiessa lista lyhenee napin yläpuolelta: pidetään nappi näkyvissä, ettei sivu hyppää ohi.
+		if (!auki.nayttelijat) {
+			await tick();
+			castNappi?.scrollIntoView({ block: 'nearest' });
+		}
+	}
 
 	async function load(itemId: string): Promise<void> {
 		// Saman elokuvan toinen versio: sivu pysyy näkyvissä, kunnes uuden tiedot tulevat.
@@ -144,6 +161,7 @@
 		if (!sibling) {
 			status = 'loading';
 			loaded = false;
+			auki = { ohjaus: false, kasikirjoitus: false, nayttelijat: false };
 		}
 		seasons = [];
 		episodes = [];
@@ -382,6 +400,10 @@
 				>
 					<Icon name="heart" />{item.userData?.favorite ? t.item.removeFavorite : t.item.addFavorite}
 				</button>
+				{#if item.omaArvio !== undefined}
+					<!-- 1.4: oma arvio (vain elokuvat ja sarjat; ydin lähettää kentän vain niille). -->
+					<Arviointi itemId={item.id} bind:arvo={item.omaArvio} />
+				{/if}
 				<button class="btn quiet" type="button" onclick={togglePlayed} disabled={busy} aria-pressed={!!item.userData?.played}>
 					<Icon name="check" />{item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
 				</button>
@@ -460,20 +482,42 @@
 		<section class="page facts">
 			{#if directors.length || writers.length || cast.length || item.studios?.length}
 				<dl>
-					{#snippet nimet(lista: typeof directors)}
-						{#each lista as p, i (p.name + i)}{#if i > 0}, {/if}{#if p.id}<a class="henkilolinkki" href={`/henkilo/${p.id}`} data-henkilo-linkki={p.id}>{p.name}</a>{:else}{p.name}{/if}{/each}
+					{#snippet nimet(lista: typeof directors, avain: 'ohjaus' | 'kasikirjoitus')}
+						{@const naytetaan = nakyvat(lista, auki[avain])}
+						{#each naytetaan as p, i (p.name + i)}{#if i > 0}{', '}{/if}{#if p.id}<a class="henkilolinkki" href={`/henkilo/${p.id}`} data-henkilo-linkki={p.id}>{p.name}</a>{:else}{p.name}{/if}{/each}{#if naytetaan.length < lista.length}{' '}<button
+								type="button"
+								class="lisaa-nimet"
+								aria-expanded="false"
+								data-henkilot-lisaa={avain}
+								onclick={() => (auki[avain] = true)}>{t.item.peopleMore(lista.length - naytetaan.length)}</button
+							>{/if}
 					{/snippet}
-					{#if directors.length}<div><dt>{t.item.director}</dt><dd>{@render nimet(directors)}</dd></div>{/if}
-					{#if writers.length}<div><dt>{t.item.writer}</dt><dd>{@render nimet(writers)}</dd></div>{/if}
+					{#if directors.length}<div data-henkilot={'ohjaus'}><dt>{t.item.director}</dt><dd>{@render nimet(directors, 'ohjaus')}</dd></div>{/if}
+					{#if writers.length}<div data-henkilot={'kasikirjoitus'}><dt>{t.item.writer}</dt><dd>{@render nimet(writers, 'kasikirjoitus')}</dd></div>{/if}
 					{#if cast.length}
-						<div class="cast">
+						<div class="cast" data-henkilot={'nayttelijat'}>
 							<dt>{t.item.cast}</dt>
 							<dd>
-								<ul>
-									{#each cast as p (p.name + (p.role ?? ''))}
+								<ul id="nayttelijat">
+									{#each nakyvat(cast, auki.nayttelijat) as p (p.name + (p.role ?? ''))}
 										<li>{#if p.id}<a class="person henkilolinkki" href={`/henkilo/${p.id}`} data-henkilo-linkki={p.id}>{p.name}</a>{:else}<span class="person">{p.name}</span>{/if}{#if p.role}<span class="role">{p.role}</span>{/if}</li>
 									{/each}
 								</ul>
+								{#if cast.length > NAKYVAT + 1}
+									<button
+										bind:this={castNappi}
+										type="button"
+										class="btn quiet kaikki-nayttelijat"
+										aria-expanded={auki.nayttelijat}
+										aria-controls="nayttelijat"
+										data-henkilot-lisaa={'nayttelijat'}
+										onclick={vaihdaNayttelijat}
+										>{auki.nayttelijat ? t.item.peopleLess : t.item.peopleAll(cast.length)}<Icon
+											name={auki.nayttelijat ? 'chevronUp' : 'chevronDown'}
+											size="1em"
+										/></button
+									>
+								{/if}
 							</dd>
 						</div>
 					{/if}
@@ -973,6 +1017,29 @@
 	.role {
 		color: var(--frost);
 		font-size: var(--fs-s);
+	}
+
+	/* 1.4.2: lyhennettyjen henkilölistojen napit. */
+	.kaikki-nayttelijat {
+		margin: 0.5rem 0 0 -0.5rem;
+		padding-inline: 0.5rem;
+	}
+
+	.lisaa-nimet {
+		padding: 0.2rem 0;
+		border: 0;
+		background: none;
+		color: var(--sun);
+		font: inherit;
+		text-decoration: underline;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		text-underline-offset: 0.18em;
+		cursor: pointer;
+	}
+
+	.lisaa-nimet:hover,
+	.lisaa-nimet:focus-visible {
+		text-decoration-color: currentColor;
 	}
 
 	.track {

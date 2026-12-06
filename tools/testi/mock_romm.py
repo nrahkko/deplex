@@ -2,7 +2,7 @@
 """Testi-RomM (beta.44, pelivirta), portti 9950. Vastaa RomM 5.4:n `/api/roms`-rajapintaa siltä osin kuin ydin käyttää:
 asiakasavain Bearer-otsakkeessa, `order_by=created_at`, `favorite=true`, `limit`; kansikuvat `/assets/romm/resources/…`.
 
-Testiohjaus: POST /_test/romm {"delay": s, "fail": bool, "reset": true} · GET /_test/romm/log (pyynnöt: polku, avain ok).
+Testiohjaus: POST /_test/romm {"delay": s, "fail": bool, "reset": true, "lisaa": [...]} · GET /_test/romm/log (pyynnöt: polku, avain ok).
 """
 import base64
 import json
@@ -82,6 +82,9 @@ class H(BaseHTTPRequestHandler):
                     S["delay"] = float(b["delay"])
                 if "fail" in b:
                     S["fail"] = bool(b["fail"])
+                # 1.3: uusi peli ({"lisaa": [id, nimi, alusta, päivä, suosikki, ikärajat]}).
+                if b.get("lisaa"):
+                    PELIT.append(tuple(b["lisaa"]))
             return self.send(200, {k: v for k, v in S.items() if k != "log"})
         return self.send(404, {})
 

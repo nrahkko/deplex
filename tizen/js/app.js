@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var VERSIO = '0.3.0';
+  var VERSIO = '0.3.3';
   var LAHDE = window.MEDIA_KEVYT_LAHDE || 'paketti';
   var KAYNNISTETTY = Date.now();
   var BASE = typeof window.MEDIA_BASE === 'string' ? window.MEDIA_BASE : '';
@@ -450,8 +450,9 @@
         tyhjenna(v);
         (h.rows || []).forEach(function (rivi) {
           if (!rivi.items || !rivi.items.length || rivi.libraryType === 'music') return;
-          if (['resume', 'nextup', 'latest', 'favorites', 'genre', 'random', 'unplayed'].indexOf(rivi.kind) < 0) return;
-          var otsikot = { resume: 'Jatka katselua', nextup: 'Seuraavaksi', favorites: 'Oma lista', latest: 'Uusimmat: ' + (rivi.title || '') };
+          // 0.3.1 (ydin 1.3): Uutta sinulle -rivi. 0.3.2 (ydin 1.4): Sinulle ja Koska tykkäsit … (otsikko ytimeltä).
+          if (['resume', 'nextup', 'uutuudet', 'sinulle', 'koska', 'latest', 'favorites', 'genre', 'random', 'unplayed'].indexOf(rivi.kind) < 0) return;
+          var otsikot = { resume: 'Jatka katselua', nextup: 'Seuraavaksi', uutuudet: 'Uutta sinulle', sinulle: 'Sinulle', favorites: 'Oma lista', latest: 'Uusimmat: ' + (rivi.title || '') };
           var hy = el('div', 'hylly');
           var nauha = el('div', 'nauha');
           var leve = rivi.kind === 'resume' || rivi.kind === 'nextup';
@@ -663,7 +664,11 @@
       if (it.genres && it.genres.length) meta.push(it.genres.slice(0, 3).join(', '));
       lisaa(t, el('h1', null, otsikko), el('div', 'meta', meta.join(' · ')), el('div', 'kuvaus', it.overview || ''));
       verho.appendChild(t);
-      if (it.type === 'series') return sarja(it);
+      if (it.type === 'series') {
+        var sa = arviot(it);
+        if (sa) verho.appendChild(sa);
+        return sarja(it);
+      }
       var napit = el('div', null);
       var ud = it.userData || {};
       var kohta = ud.positionTicks || 0;
@@ -674,7 +679,38 @@
         napit.appendChild(valittava(el('div', 'nappi', 'Toista'), function () { Soitin.toista(it, 0); }, 'Toista'));
       }
       verho.appendChild(napit);
+      var ar = arviot(it);
+      if (ar) verho.appendChild(ar);
       kohdista(napit.firstChild);
+    }
+
+    // 0.3.3 (ydin 1.4): oma arvio. Sama painike uudelleen poistaa arvion. Vanha ydin ei lähetä kenttää: ei painikkeita.
+    function arviot(it) {
+      if (!it.hasOwnProperty('omaArvio')) return null;
+      var rivi = el('div', 'arviot');
+      var nykyinen = it.omaArvio;
+      var napit = [];
+      function paivita() {
+        napit.forEach(function (b) {
+          var valittu = b._arvo === nykyinen;
+          b.textContent = (valittu ? '✓ ' : '') + b._nimi;
+          if (valittu) b.classList.add('valittu'); else b.classList.remove('valittu');
+        });
+      }
+      [[-1, 'Ei minun juttuni'], [1, 'Pidin'], [2, 'Rakastin']].forEach(function (v) {
+        var b = valittava(el('div', 'nappi', v[1]), function () {
+          var vanha = nykyinen;
+          nykyinen = nykyinen === v[0] ? null : v[0];
+          paivita();
+          kutsu('PUT', '/api/me/arvio', { itemId: it.id, arvo: nykyinen }).then(function () { it.omaArvio = nykyinen; }, function () { nykyinen = vanha; paivita(); });
+        }, 'arvio ' + v[1]);
+        b._arvo = v[0];
+        b._nimi = v[1];
+        napit.push(b);
+        rivi.appendChild(b);
+      });
+      paivita();
+      return rivi;
     }
 
     function sarja(it) {

@@ -140,6 +140,10 @@ if [ -n "${TESTI_OSOITE:-}" ]; then
 else
   unset DEPLEX_OSOITEPALVELU DEPLEX_OSOITE_AVAIN_FILE
 fi
+# 1.3: uutuuksien havainnointi. Testeissä oletuksena pois (kierros ei sotke muiden testien Jellyfin-kyselylokia);
+# uutuudet_testi.py ajetaan nopeilla väleillä (aja_testit.sh).
+export DEPLEX_UUTUUS_ALKU_S=${DEPLEX_UUTUUS_ALKU_S:-86400} DEPLEX_UUTUUS_KIERROS_S=${DEPLEX_UUTUUS_KIERROS_S:-600}
+export DEPLEX_UUTUUS_ASETTUMINEN_S=${DEPLEX_UUTUUS_ASETTUMINEN_S:-600} DEPLEX_UUTUUS_METATIEDOT_S=${DEPLEX_UUTUUS_METATIEDOT_S:-10800}
 sleep 0.5
 # Deplex 0.3: TESTI_VAPAA=1 = asennus ilman ympäristön integraatioita (osoite, OIDC, Seerr, RomM, OpenSubtitles,
 # viritin, kiihdytys), jotta ne voidaan asettaa velhosta ja ylläpidosta (jarjestelma_testi.py).

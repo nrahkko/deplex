@@ -41,6 +41,12 @@ pub enum Rivi {
     Nextup,
     Favorites,
     Services,
+    /// 1.3: Uutta sinulle (katsomattomat uutuudet edellisen käynnin jälkeen; ks. `uutuudet::rivi`).
+    Uutuudet,
+    /// 1.4: Sinulle (suositukset arvioiden ja katselun perusteella; ks. `suositukset`).
+    Sinulle,
+    /// 1.4: Koska tykkäsit … (yhtä tykättyä tai katsottua muistuttavat; ks. `suositukset`).
+    Koska,
     /// Kirjaston uusimmat (`library` = Jellyfinin kirjaston tunniste).
     Latest { library: String },
     /// Lajityypin uusimmat elokuvat tai sarjat.
@@ -120,7 +126,16 @@ pub fn tarkista(rivit: &[Rivi], profile: &Profile) -> Result<(), String> {
                     return Err("virheellinen kanavan tunniste".into());
                 }
             }
-            Rivi::Resume | Rivi::Nextup | Rivi::Favorites | Rivi::Services | Rivi::Random { .. } | Rivi::Unplayed { .. } | Rivi::Games { .. } => {}
+            Rivi::Resume
+            | Rivi::Nextup
+            | Rivi::Favorites
+            | Rivi::Services
+            | Rivi::Uutuudet
+            | Rivi::Sinulle
+            | Rivi::Koska
+            | Rivi::Random { .. }
+            | Rivi::Unplayed { .. }
+            | Rivi::Games { .. } => {}
         }
     }
     // Samaa kiinteää riviä ei kahdesti (kirjasto- ja lajityyppirivit saavat toistua eri parametrein).
@@ -158,7 +173,8 @@ pub async fn lue(db: &PgPool, profile: Uuid) -> Option<Vec<Rivi>> {
 /// Oletusjärjestys = beta.42: Palvelut ennen rivejä; kirjastot Jellyfinin järjestyksessä.
 /// Oletusrivit. beta.44: pelirivit (uusimmat, suosikit) kirjastojen jälkeen, kun pelivirta on käytössä profiilille.
 pub fn oletus(kirjastot: &[Kirjasto], pelit: bool) -> Vec<Rivi> {
-    let mut v = vec![Rivi::Services, Rivi::Resume, Rivi::Nextup, Rivi::Favorites];
+    // 1.4: Sinulle Uutta sinulle -rivin perään, Koska tykkäsit … Oma listan perään (näkyvät vain, kun on suositeltavaa).
+    let mut v = vec![Rivi::Services, Rivi::Resume, Rivi::Nextup, Rivi::Uutuudet, Rivi::Sinulle, Rivi::Favorites, Rivi::Koska];
     v.extend(kirjastot.iter().map(|k| Rivi::Latest { library: k.id.clone() }));
     if pelit {
         v.push(Rivi::Games { list: crate::pelit::Lista::Latest });
@@ -332,15 +348,23 @@ mod tests {
         assert_eq!(o[0], Rivi::Services);
         assert_eq!(o[1], Rivi::Resume);
         assert_eq!(o[2], Rivi::Nextup);
-        assert_eq!(o[3], Rivi::Favorites);
-        assert_eq!(o[4], Rivi::Latest { library: "a".into() });
-        assert_eq!(o.len(), 6);
+        // 1.3: Uutta sinulle Seuraavaksi-rivin perään.
+        assert_eq!(o[3], Rivi::Uutuudet);
+        assert_eq!(serde_json::to_value(&o[3]).unwrap(), json!({"kind": "uutuudet"}));
+        // 1.4: Sinulle Uutta sinulle -rivin perään, Koska tykkäsit … Oma listan perään.
+        assert_eq!(o[4], Rivi::Sinulle);
+        assert_eq!(serde_json::to_value(&o[4]).unwrap(), json!({"kind": "sinulle"}));
+        assert_eq!(o[5], Rivi::Favorites);
+        assert_eq!(o[6], Rivi::Koska);
+        assert_eq!(serde_json::to_value(&o[6]).unwrap(), json!({"kind": "koska"}));
+        assert_eq!(o[7], Rivi::Latest { library: "a".into() });
+        assert_eq!(o.len(), 9);
         // beta.44: pelirivit kirjastojen jälkeen, kun pelivirta on käytössä.
         let p = oletus(&libs, true);
-        assert_eq!(&p[..6], &o[..]);
-        assert_eq!(p[6], Rivi::Games { list: crate::pelit::Lista::Latest });
-        assert_eq!(p[7], Rivi::Games { list: crate::pelit::Lista::Favorites });
-        let j = serde_json::to_value(&p[6]).unwrap();
+        assert_eq!(&p[..9], &o[..]);
+        assert_eq!(p[9], Rivi::Games { list: crate::pelit::Lista::Latest });
+        assert_eq!(p[10], Rivi::Games { list: crate::pelit::Lista::Favorites });
+        let j = serde_json::to_value(&p[9]).unwrap();
         assert_eq!(j, json!({"kind": "games", "list": "latest"}));
     }
 }

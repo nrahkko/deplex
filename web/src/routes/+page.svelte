@@ -58,6 +58,10 @@
 		if (row.kind === 'random') return t.etusivu.randomTitle[row.type ?? 'movie'];
 		if (row.kind === 'unplayed') return t.etusivu.unplayedTitle[row.type ?? 'movie'];
 		if (row.kind === 'games') return t.etusivu.gameLists[row.list ?? 'latest'];
+		if (row.kind === 'uutuudet') return t.uutuudet.rivi;
+		if (row.kind === 'sinulle') return t.suositukset.sinulle;
+		if (row.kind === 'koska' && row.seed)
+			return row.seed.syy === 'katsoit' ? t.suositukset.koskaKatsoit(row.seed.name) : t.suositukset.koskaTykkasit(row.seed.name);
 		return row.title ?? '';
 	}
 
@@ -118,6 +122,20 @@
 			<Row title={rowTitle(row)} href={`/kirjasto/${row.libraryId}`}>
 				{#each row.items as item (item.id)}
 					<AlbumCard {item} />
+				{/each}
+			</Row>
+		{:else if row.kind === 'sinulle' || row.kind === 'koska'}
+			<!-- 1.4: suositukset arvioiden ja katselun perusteella (vain tälle profiilille). -->
+			<Row title={rowTitle(row)}>
+				{#each row.items as item (item.id)}
+					<Poster {item} />
+				{/each}
+			</Row>
+		{:else if row.kind === 'uutuudet'}
+			<!-- 1.3: katsomattomat uutuudet edellisen käynnin jälkeen (sarjoissa uusien jaksojen määrä). -->
+			<Row title={rowTitle(row)}>
+				{#each row.items as item (item.id)}
+					<Poster {item} />
 				{/each}
 			</Row>
 		{:else if row.kind === 'latest' || row.kind === 'genre' || row.kind === 'random' || row.kind === 'unplayed'}

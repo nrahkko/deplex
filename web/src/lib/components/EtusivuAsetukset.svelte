@@ -13,7 +13,8 @@
 	let { onnotice }: { onnotice: (text: string) => void } = $props();
 
 	type Kind = EtusivuRivi['kind'];
-	const KINDS: Kind[] = ['resume', 'nextup', 'favorites', 'services', 'latest', 'genre', 'random', 'unplayed', 'livetv', 'games'];
+	// 1.3: Uutta sinulle Seuraavaksi-rivin perään.
+	const KINDS: Kind[] = ['resume', 'nextup', 'uutuudet', 'sinulle', 'favorites', 'koska', 'services', 'latest', 'genre', 'random', 'unplayed', 'livetv', 'games'];
 	const GAME_LISTS: GameList[] = ['latest', 'favorites'];
 	const TYPES: EtusivuTyyppi[] = ['movie', 'series'];
 

@@ -44,7 +44,7 @@ android {
         applicationId = sovellusId
         minSdk = 26 // Android 8
         targetSdk = 35
-        versionCode = 8
+        versionCode = 10
         versionName = asetus("versionName", "0.1.0-alpha.8")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         resValue("string", "app_name", sovellusNimi)

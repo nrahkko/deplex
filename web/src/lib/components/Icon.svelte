@@ -24,6 +24,10 @@
 		trailer: 'M3.5 5.5h17v13h-17zM10 9.2v5.6l4.8-2.8Z',
 		wish: 'M12 4.5l2.3 4.7 5.2.8-3.8 3.6.9 5.1L12 16.3l-4.6 2.4.9-5.1-3.8-3.6 5.2-.8Z',
 		heart: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z',
+		// 1.4: omat arviot (peukku ylös ja alas; kaksi peukkua kerroksina alla) ja yksityisyys (kilpi).
+		peukkuYlos: 'M3.5 10.5H7V20H3.5Z M7 10.5L10.7 4.2C11.3 3.2 12.9 3.5 13 4.7L13.1 9.5H18.4C19.6 9.5 20.5 10.6 20.2 11.8L18.9 18.6C18.7 19.4 18 20 17.1 20H7',
+		peukkuAlas: 'M3.5 13.5H7V4H3.5Z M7 13.5L10.7 19.8C11.3 20.8 12.9 20.5 13 19.3L13.1 14.5H18.4C19.6 14.5 20.5 13.4 20.2 12.2L18.9 5.4C18.7 4.6 18 4 17.1 4H7',
+		kilpi: 'M12 3.5l7 2.8v5.2c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6.3Z',
 		lock: 'M7 11V8a5 5 0 0 1 10 0v3M5.5 11h13v9h-13z',
 		plus: 'M12 5v14M5 12h14',
 		close: 'M6 6l12 12M18 6L6 18',
@@ -62,12 +66,21 @@
 		series: 'M8.5 7.2a4.8 4.8 0 1 1 0 9.6 4.8 4.8 0 0 1 0-9.6ZM14.8 7.6a4.8 4.8 0 0 1 0 8.8M18.2 8.6a4.8 4.8 0 0 1 0 6.8',
 		guide: 'M4 5h16v14H4zM4 10h16M9.5 10v9M15 10v9',
 		// Vikailmoitus (beta.12): ötökkä
+		// 1.3: uutuusilmoitukset.
+		bell: 'M12 4a5 5 0 0 0-5 5v3.3c0 .8-.3 1.6-.8 2.3L5 16.5h14l-1.2-1.9a4.3 4.3 0 0 1-.8-2.3V9a5 5 0 0 0-5-5ZM10 19.2a2.1 2.1 0 0 0 4 0',
 		bug: 'M12 8.5a4.5 5.5 0 1 1 0 11 4.5 5.5 0 0 1 0-11ZM9.5 8.8a2.5 2.5 0 0 1 5 0M12 11.2v8.2M10.6 6.7 9.2 4.6M13.4 6.7l1.4-2.1M7.8 12H4.5M7.7 15.5 4.6 17M8.9 10 6.3 8.2M16.2 12h3.3M16.3 15.5l3.1 1.5M15.1 10l2.6-1.8',
 		idea: 'M9.5 18h5M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z',
 		chevronUp: 'M5 15l7-7 7 7',
 		chevronDown: 'M5 9l7 7 7-7'
 	};
 	const filled = new Set(['play', 'pause', 'next', 'skipNext', 'skipPrev', 'record']);
+	// 1.4: kerroksittaiset kuvakkeet (kaksi peukkua: takimmainen ääriviivana, etummainen täytettynä).
+	const kerrokset: Record<string, { d: string; taytetty?: boolean }[]> = {
+		peukkuKaksi: [
+			{ d: 'M1.43 6.28H4.05V13.4H1.43Z M4.05 6.28L6.82 1.55C7.28 0.8 8.48 1.02 8.55 1.93L8.62 5.53H12.6C13.5 5.53 14.18 6.35 13.95 7.25L12.97 12.35C12.82 12.95 12.3 13.4 11.63 13.4H4.05' },
+			{ d: 'M8.82 13.28H11.45V20.4H8.82Z M11.45 13.28L14.22 8.55C14.68 7.8 15.88 8.03 15.95 8.93L16.02 12.53H20C20.9 12.53 21.57 13.35 21.35 14.25L20.38 19.35C20.22 19.95 19.7 20.4 19.03 20.4H11.45', taytetty: true }
+		]
+	};
 </script>
 
 <svg
@@ -83,5 +96,11 @@
 	stroke-linecap="round"
 	stroke-linejoin="round"
 >
-	<path d={paths[name] ?? ''} />
+	{#if kerrokset[name]}
+		{#each kerrokset[name] as k, i (i)}
+			<path d={k.d} fill={k.taytetty ? 'currentColor' : 'none'} />
+		{/each}
+	{:else}
+		<path d={paths[name] ?? ''} />
+	{/if}
 </svg>

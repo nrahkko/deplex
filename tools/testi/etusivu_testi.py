@@ -46,8 +46,10 @@ def main():
     oletus = [r["kind"] for r in js["rows"]]
     # beta.44: pelivirta käytössä (testi-RomM) → pelirivit kirjastojen jälkeen; ilman RomM:ää oletus = beta.42.
     pelit = ["games", "games"] if js["options"].get("games") else []
-    check("oletusjärjestys = beta.42 (+ beta.44 pelirivit)", oletus[:4] == ["services", "resume", "nextup", "favorites"]
-          and oletus[4:] == ["latest"] * len(libs) + pelit, oletus)
+    # 1.3: Uutta sinulle Seuraavaksi-rivin perään. 1.4: Sinulle sen perään, Koska tykkäsit … Oma listan perään.
+    check("oletusjärjestys = beta.42 (+ beta.44 pelirivit, 1.3 Uutta sinulle, 1.4 suositukset)",
+          oletus[:7] == ["services", "resume", "nextup", "uutuudet", "sinulle", "favorites", "koska"]
+          and oletus[7:] == ["latest"] * len(libs) + pelit, oletus)
     check("rajat valikoimassa", js["options"]["maxRows"] == 20 and js["options"]["maxChannels"] == 12 and js["options"]["liveTv"] is True, js["options"])
     st, home, _ = a.api("GET", "/api/home")
     check("home: custom=false", st == 200 and home.get("custom") is False, (st, home.get("custom")))

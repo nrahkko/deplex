@@ -484,6 +484,42 @@ class Api(private val store: TokenStore) {
         return call("POST", "/api/ilmoitukset", b)!!
     }
 
+    // ------------------------------------------------------------ uutuusilmoitukset (1.3)
+
+    /** Taustakysely: kaikki profiilit, jotka ovat tilanneet uutuudet tähän puhelimeen (ei pidä istuntoa auki). */
+    suspend fun uutuudet(): JSONObject = call("GET", "/api/laite/uutuudet")!!
+
+    /** Profiilin valinnat ja tieto, onko tämä puhelin tilattu (`tamaLaite`). */
+    suspend fun uutuusAsetukset(): JSONObject = call("GET", "/api/me/uutuudet")!!
+
+    suspend fun uutuusAseta(asetukset: JSONObject): JSONObject = call("PUT", "/api/me/uutuudet", asetukset)!!
+
+    suspend fun uutuusLaite(paalle: Boolean): JSONObject = call(if (paalle) "PUT" else "DELETE", "/api/me/uutuudet/laite")!!
+
+    /** alpha.10 (ydin 1.4): oma arvio -1, 1 tai 2; null poistaa. Kohteen tunniste rungossa (ei pyyntölokiin). */
+    suspend fun arvio(id: String, arvo: Int?) {
+        call("PUT", "/api/me/arvio", JSONObject().put("itemId", id).put("arvo", arvo ?: JSONObject.NULL))
+    }
+
+    /** alpha.10 (ydin 1.4): suositukset ja yksityisyys (oma profiili; lapsen asetukset pääprofiili selaimessa). */
+    suspend fun yksityisyys(): JSONObject = call("GET", "/api/me/yksityisyys")!!
+
+    suspend fun asetaKeruu(pois: Boolean): JSONObject = call("PUT", "/api/me/yksityisyys", JSONObject().put("keruuPois", pois))!!
+
+    suspend fun poistaKatseludata(arviot: Boolean, kohdat: Boolean): JSONObject =
+        call("POST", "/api/me/yksityisyys/poista", JSONObject().put("arviot", arviot).put("katselukohdat", kohdat))!!
+
+    /** Ilmoituksen kuva (oma palvelin, tunnisteella). Virhe = ei kuvaa. */
+    suspend fun kuvaBitmap(polku: String, leveys: Int = 256): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val u = url(polku) ?: return@runCatching null
+            val req = Request.Builder().url(u + (if ('?' in u) "&" else "?") + "w=$leveys").header("User-Agent", ua).get().build()
+            http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) null else r.body?.byteStream()?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            }
+        }.getOrNull()
+    }
+
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     companion object {
