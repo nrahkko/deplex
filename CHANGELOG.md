@@ -37,6 +37,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ### Fixed
 
+- **Security:** `serde_json` 1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650, published 6 December 2026: a
+  deeply nested JSON value could overflow the stack, and `RawValue` from a map skipped validation).
 - The setup wizard and the library folder browser no longer offer macOS app packages (an iMovie library, an iMovie
   theater, a Photos library, Final Cut bundles …) as library folders. They are app databases, and choosing them
   filled the top bar with libraries such as *iMovie Library.imovielibrary*.
