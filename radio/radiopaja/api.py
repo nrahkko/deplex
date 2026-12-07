@@ -27,7 +27,7 @@ else:  # nettihaun lisäosa jätetty pois
     api_lataus = None
 
 STATIC = BASE_DIR / "static"
-VERSION = "0.6"
+VERSION = "0.7"
 
 
 def _vaadi_nauhoitus() -> None:

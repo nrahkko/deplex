@@ -27,4 +27,6 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=20s \
 # The key comes from the stack (DEPLEX_RADIO_KEY, same as the core's). Radiopaja reads it from a file only: the
 # entrypoint writes it to the container's private tmpfs and starts the service without it in the environment.
 ENV RADIOPAJA_API_KEY_FILE=/tmp/radiopaja.key
-ENTRYPOINT ["/bin/sh", "-c", "umask 077 && printf '%s' \"${DEPLEX_RADIO_KEY:?DEPLEX_RADIO_KEY missing}\" > /tmp/radiopaja.key && unset DEPLEX_RADIO_KEY && exec python -m radiopaja.main"]
+# 0.20.1: umask 077 only for the key file (a subshell). The service itself runs with umask 022: the media engine reads
+# the library as another user, and files created with 077 (600) could not be read (no duration, no playback).
+ENTRYPOINT ["/bin/sh", "-c", "(umask 077 && printf '%s' \"${DEPLEX_RADIO_KEY:?DEPLEX_RADIO_KEY missing}\" > /tmp/radiopaja.key) && unset DEPLEX_RADIO_KEY && umask 022 && exec python -m radiopaja.main"]

@@ -121,7 +121,7 @@ def main():
         for alue, osio, osat in [("asetukset", "perhe", ["profiilit", "laitteet"]), ("asetukset", "turvallisuus", ["tili", "avaimet", "pin"]),
                                  ("asetukset", "laite", ["kieli", "toisto"]), ("yllapito", "tehtavat", ["vikailmoitukset"]),
                                  ("yllapito", "sisalto", ["alkuteemat", "kanavalahteet"]), ("yllapito", "laitteet", ["tv", "mobiili"])]:
-            a.goto(BASE + f"/{alue}?osio={osio}")
+            a.goto(BASE + f"/{alue}?osio={osio}", wait_until="domcontentloaded")  # reitin jäljittely ei hidasta latausta
             av = a.locator(f"[data-osat={osio}]")
             expect(av).to_be_visible(timeout=10000)
             expect(av.locator(f"a[data-kohta={osat[-1]}]")).to_be_visible(timeout=5000)

@@ -56,6 +56,15 @@ By hand (Compose or Portainer): add `deploy/compose.radio.yaml` to the stack and
 | `DEPLEX_RADIO_PATH` | Host folder for the recorded songs (default: Docker volume `deplex-radio-library`). Must be writable by user 10006. |
 | `DEPLEX_RADIO_LIBRARY` | Name of the music library (default *Radiopaja*). |
 
+### File permissions
+
+The media engine reads the song library as another user (10002) and mounts it read-only, so every song must be
+readable by others (files `644`, folders `755`). Radiopaja sets this itself when it saves a song, and at every start
+it fixes its own files and folders that others cannot read (the log says how many). It cannot change files owned by
+someone else: if you copy songs into `DEPLEX_RADIO_PATH` yourself, make them readable, for example
+`chmod -R a+rX /path/to/folder`. Songs the engine could not read appear without a length and do not play;
+*Administration → Status → Media engine* shows how many there are in each music library.
+
 ### The example podcast
 
 Podcasts start with one example: the European Parliament's research service (EPRS) policy podcasts, short

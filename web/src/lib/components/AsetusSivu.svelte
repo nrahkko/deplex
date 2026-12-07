@@ -48,7 +48,7 @@
 
 	interface AdminStatus {
 		engine: { ready: boolean; version: string | null; error: string | null };
-		libraries: { id: string; name: string; type: string; paths: number | null; refreshStatus: string | null; refreshProgress: number | null }[];
+		libraries: { id: string; name: string; type: string; paths: number | null; refreshStatus: string | null; refreshProgress: number | null; unreadable?: number | null }[];
 		counts: { movies: number; series: number; episodes: number; albums?: number | null; songs?: number | null } | null;
 		scan: { state: string; progress: number | null; lastResult: { status: string; endTime: string } | null } | null;
 		hwaccel: string | null;
@@ -1172,7 +1172,13 @@
 					{#if status.libraries.length}
 						<ul class="libs">
 							{#each status.libraries as lib (lib.id)}
-								<li><span>{lib.name}</span><span class="muted">{t.settings.folders(lib.paths ?? 0)}</span></li>
+								<li>
+									<span>{lib.name}</span><span class="muted">{t.settings.folders(lib.paths ?? 0)}</span>
+									<!-- 0.20.1: kappaleet, joita moottori ei pystynyt lukemaan (yleensä tiedosto-oikeudet). -->
+									{#if lib.unreadable}
+										<span class="lukematta" role="note" data-lukemattomat={lib.unreadable}><Icon name="bug" />{ts.lukemattomat(lib.unreadable)}</span>
+									{/if}
+								</li>
 							{/each}
 						</ul>
 					{/if}
@@ -1814,11 +1820,24 @@
 
 	.libs li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 1rem;
 		max-width: 30rem;
 		padding-bottom: 0.4rem;
 		border-bottom: 1px solid var(--line);
+	}
+
+	.libs .lukematta {
+		flex-basis: 100%;
+		display: flex;
+		gap: 0.5rem;
+		align-items: flex-start;
+		font-size: var(--fs-s);
+		color: var(--snow);
+		padding: 0.45rem 0.6rem;
+		border-radius: 6px;
+		background: color-mix(in oklab, var(--sun, #d9a441) 16%, transparent);
 	}
 
 	.small {

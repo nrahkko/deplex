@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.20.1",
+      "date": "2026-12-07",
+      "summary": {
+        "en": "Fix: Radiopaja's recorded songs were saved so that the media engine could not read them (no length, no playback). Radiopaja now fixes the permissions itself, and Status shows unreadable songs.",
+        "fi": "Korjaus: Radiopaja tallensi kappaleet niin, ettei mediamoottori voinut lukea niitä (ei kestoa eikä toistoa). Radiopaja korjaa nyt oikeudet itse, ja Tila näyttää kappaleet, joita ei voitu lukea."
+      },
+      "warnings": [
+        {
+          "kind": "media",
+          "level": "notice",
+          "en": "After the update Radiopaja makes its songs readable at the first start; run a library scan (Status → Media engine) so the engine reads them again. Songs you copied into the Radiopaja folder yourself must be readable by others (chmod -R a+rX).",
+          "fi": "Päivityksen jälkeen Radiopaja tekee kappaleensa luettaviksi ensimmäisellä käynnistyksellä; aja kirjastojen skannaus (Tila → Mediamoottori), jotta moottori lukee ne uudelleen. Itse Radiopajan kansioon kopioitujen kappaleiden pitää olla muiden luettavissa (chmod -R a+rX)."
+        }
+      ]
+    },
+    {
       "version": "0.20.0",
       "date": "2026-12-07",
       "summary": {

@@ -1,8 +1,10 @@
 """Kirjasto: kappaleiden tallennus, tägit, levykuvat ja soittolistat."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -91,6 +93,58 @@ def matches_wish(wish: dict, hit: dict) -> tuple[bool, str]:
     if score < threshold:
         return False, f"eri kappale ({hit_artist} – {hit_title})"
     return True, f"osuma {score:.2f}"
+
+
+# --------------------------------------------------------------------------
+# Oikeudet (Deplex 0.20.1)
+# --------------------------------------------------------------------------
+# Mediamoottori (Jellyfin) lukee kirjastoa eri käyttäjänä ja vain luku -liitoksena. Kappaleiden pitää siksi olla
+# muiden luettavissa (644) ja kansioiden avattavissa (755) prosessin umaskista riippumatta: ffmpeg, kopiointi ja
+# väliaikaistiedostot luovat muuten tiedostot oikeuksilla 600, eikä moottori saa niistä kestoa eikä toistoa.
+TIEDOSTO_OIKEUDET = 0o644
+KANSIO_OIKEUDET = 0o755
+
+
+def julkaise(path: Path, juuri: Path | None = None) -> None:
+    """Kirjaston tiedosto muiden luettavaksi ja kansiot juureen asti avattaviksi (vain omat; omistaja ei vaihdu)."""
+    try:
+        if path.is_file() and not path.is_symlink():
+            os.chmod(path, (stat.S_IMODE(path.stat().st_mode) | TIEDOSTO_OIKEUDET) & ~0o022)
+        kansio = path.parent
+        while juuri is not None and (kansio == juuri or juuri in kansio.parents):
+            tila = kansio.stat()
+            if tila.st_uid == os.getuid() and stat.S_IMODE(tila.st_mode) & KANSIO_OIKEUDET != KANSIO_OIKEUDET:
+                os.chmod(kansio, stat.S_IMODE(tila.st_mode) | KANSIO_OIKEUDET)
+            if kansio == juuri:
+                break
+            kansio = kansio.parent
+    except OSError as exc:
+        db.log("warn", f"Kirjaston oikeuksia ei voitu asettaa ({path.name}): {exc}")
+
+
+def korjaa_oikeudet(juuri: Path | None) -> int:
+    """Käynnistyksessä: korjaa kirjaston omat tiedostot (644) ja kansiot (755), joita muut eivät voi lukea.
+
+    Vain tämän prosessin käyttäjän omistamat; omistajaa ei vaihdeta, eikä symbolisia linkkejä seurata.
+    Palauttaa korjattujen määrän.
+    """
+    if juuri is None or not juuri.is_dir():
+        return 0
+    oma = os.getuid()
+    korjattu = 0
+    for kansio, alikansiot, tiedostot in os.walk(juuri):
+        for nimi, oikeus in [(kansio, KANSIO_OIKEUDET)] + [(os.path.join(kansio, t), TIEDOSTO_OIKEUDET) for t in tiedostot]:
+            try:
+                tila = os.lstat(nimi)
+                if stat.S_ISLNK(tila.st_mode) or tila.st_uid != oma:
+                    continue
+                nyt = stat.S_IMODE(tila.st_mode)
+                if nyt & oikeus != oikeus:
+                    os.chmod(nimi, nyt | oikeus)
+                    korjattu += 1
+            except OSError:
+                continue
+    return korjattu
 
 
 # --------------------------------------------------------------------------
@@ -308,6 +362,7 @@ def target_base(artist: str, title: str, source_kind: str) -> Path:
     if root:
         folder = root / safe_name(artist or "Tuntematon esittäjä", 60)
         folder.mkdir(parents=True, exist_ok=True)
+        julkaise(folder / ".", root)  # kansio 755 (umaskista riippumatta)
         return folder / name
     return (config.track_dir if source_kind == "radio" else config.download_dir) / name
 
@@ -343,6 +398,7 @@ def save_track(
             {"title": title, "artist": artist, "album": info.get("album", ""),
              "year": info.get("year", ""), "cover": cover},
         )
+        julkaise(dest, config.library_dir)  # 0.20.1: moottori lukee kirjastoa eri käyttäjänä
         if not keep_raw:
             raw.unlink(missing_ok=True)
         else:

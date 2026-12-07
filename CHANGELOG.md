@@ -5,6 +5,25 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.20.1] — 2026-12-07
+
+### Fixed
+
+- **Radiopaja's recorded songs could not be read by the media engine** (since 0.14.0). The container ran the service
+  with `umask 077`, meant only for its key file, so every saved song was `600` and every artist folder `700`, owned
+  by the Radiopaja user. The engine reads the library as another user through a read-only mount, so the songs showed
+  up without a length, did not play, and were read again (and failed again) at every scan; nothing in the
+  administration showed it. Now:
+  - the service runs with `umask 022` (the key file keeps `600`), and Radiopaja sets `644` on each saved song and
+    `755` on its folders itself, whatever the umask;
+  - at every start Radiopaja fixes its own files and folders in the library that others cannot read, and logs how
+    many it fixed (only its own files; the owner is never changed, links are not followed);
+  - *Administration → Status → Media engine* shows, under each music library, how many songs the engine could not
+    read (no length), with the likely cause.
+  Songs you copy into `DEPLEX_RADIO_PATH` yourself must be readable by others: see
+  [docs/radio.md](docs/radio.md#file-permissions). The same fault was found and fixed by hand on the family media
+  platform this project is derived from, where 218 of 221 imported songs were `600`.
+
 ## [0.20.0] — 2026-12-07
 
 ### Added

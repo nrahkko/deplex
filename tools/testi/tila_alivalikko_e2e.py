@@ -11,8 +11,11 @@
       korostaa otsikon, haku tyhjenee
   T7. Haku toimii osion ollessa auki; omien asetusten haku ennallaan
   T8. Vanhat osoitteet: ?osio=liitannaiset → Tila › Liitännäiset, ?osio=palvelin → Tila › Mediamoottori
+  T9. (0.20.1) Musiikkikirjaston kappale, jota moottori ei pystynyt lukemaan (ei kestoa), näkyy Mediamoottori-osassa
+      kirjaston kohdalla; kun kesto palaa, ilmoitus poistuu
 Kuvakaappaukset hakemistoon, joka annetaan ensimmäisenä argumenttina.
 """
+import hashlib
 import os
 import sys
 
@@ -20,6 +23,7 @@ from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from omat_e2e import BASE, FAILS, check, kirjaudu, shot  # noqa: E402
+from api_testi import JF, request  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/media-kuvat"
 os.makedirs(OUT, exist_ok=True)
@@ -131,6 +135,24 @@ def main():
         a.wait_for_url("**/yllapito?osio=tila&kohta=palvelin", timeout=10000)
         expect(a.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=10000)
         check("vanha ?osio=palvelin → Mediamoottori", True)
+
+        print("T9. Kappaleet, joita moottori ei pystynyt lukemaan")
+        a.goto(BASE + "/yllapito?osio=tila&kohta=palvelin")
+        expect(a.locator("section[aria-labelledby=palvelin] .libs")).to_be_visible(timeout=10000)
+        check("ei ilmoitusta, kun kaikilla kappaleilla on kesto", a.locator("[data-lukemattomat]").count() == 0)
+        kappale = hashlib.md5("al1:Ruoktu".encode()).hexdigest()  # testi-Jellyfinin tunniste (gid)
+        request(JF, "POST", "/_test/patch", {"Content-Type": "application/json"}, {"id": kappale, "fields": {"RunTimeTicks": None}})
+        a.reload()
+        ilmoitus = a.locator("[data-lukemattomat]")
+        expect(ilmoitus).to_be_visible(timeout=10000)
+        check("Musiikki: 1 kappale, jota moottori ei lukenut", ilmoitus.get_attribute("data-lukemattomat") == "1"
+              and "Musiikki" in ilmoitus.locator("xpath=..").inner_text() and "644" in ilmoitus.inner_text(), ilmoitus.locator("xpath=..").inner_text())
+        shot(a, "tila_9_lukemattomat")
+        request(JF, "POST", "/_test/patch", {"Content-Type": "application/json"}, {"id": kappale, "fields": {"RunTimeTicks": 12 * 10_000_000}})
+        a.reload()
+        expect(a.locator("section[aria-labelledby=palvelin] .libs")).to_be_visible(timeout=10000)
+        a.wait_for_timeout(500)
+        check("kesto palasi: ilmoitus poistui", a.locator("[data-lukemattomat]").count() == 0)
 
         vakavat = [e for e in errors if "favicon" not in e]
         check("ei konsolivirheitä", not vakavat, vakavat[:3])

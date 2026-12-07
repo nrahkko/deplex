@@ -41,6 +41,8 @@ const en = {
 	} as Record<string, string>,
 	osatOtsikko: 'Parts',
 	osatKaikki: 'All',
+	lukemattomat: (n: number) =>
+		`${n === 1 ? '1 track' : `${n} tracks`} the media engine could not read (no length). Usually the files are not readable for the engine: they must be readable by others (644).`,
 	hakutulokset: 'Search results',
 	// 0.18.0: Administration → Status → Updates (Deplex does not update itself; Niila's choice C, 6 Dec 2026).
 	upd: {
@@ -462,6 +464,8 @@ const fi: SetupDict = {
 	},
 	osatOtsikko: 'Osat',
 	osatKaikki: 'Kaikki',
+	lukemattomat: (n: number) =>
+		`${n === 1 ? '1 kappale' : `${n} kappaletta`}, joita mediamoottori ei pystynyt lukemaan (ei kestoa). Yleensä moottori ei saa tiedostoja auki: niiden pitää olla muiden luettavissa (644).`,
 	hakutulokset: 'Hakutulokset',
 	upd: {
 		title: 'Päivitykset',

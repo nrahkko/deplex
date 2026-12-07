@@ -80,6 +80,19 @@ def cleanup_tmp(max_age_hours: float = 2.0) -> None:
             pass
 
 
+def korjaa_kirjaston_oikeudet() -> None:
+    """0.20.1: kirjaston tiedostot, joita moottori ei voi lukea (esim. tuodut kappaleet 600), luettaviksi."""
+    from . import library
+
+    try:
+        n = library.korjaa_oikeudet(config.library_dir)
+    except Exception as exc:  # käynnistys ei saa kaatua tähän
+        db.log("warn", f"Kirjaston oikeuksien tarkistus epäonnistui: {exc}")
+        return
+    if n:
+        db.log("info", f"Kirjaston oikeudet korjattu: {n} tiedostoa tai kansiota (muiden luettaviksi)")
+
+
 _warmup_thread: threading.Thread | None = None
 _warmup_stop = threading.Event()
 
@@ -99,6 +112,7 @@ def startup() -> None:
     seed_channels()
     seed_podcasts()
     cleanup_tmp()
+    korjaa_kirjaston_oikeudet()
     if watcher and config.get("watcher"):
         watcher.start()
     from . import worker
