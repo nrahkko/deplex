@@ -30,8 +30,9 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   Home videos and libraries of other kinds are under *Videos*.
 - **Every settings and administration section with more than one part has a sub-menu**, like *Status* in 0.19.0:
   *Device*, *Security* and *Family* in the settings, *Tasks*, *Content* and *Devices and apps* in the administration.
-  Each part opens on its own; on a phone the parts are a row of buttons. Pressing the open section again folds its
-  sub-menu away (and opens it again). Search results and old links (for example `#kanavalahteet` in notifications)
+  A section first shows all its parts (*All*), and a part in the sub-menu shows only that part (*Status* still opens
+  its first part); on a phone the parts are a row of buttons. Pressing the open section again folds its sub-menu
+  away (and opens it again). Search results and old links (for example `#kanavalahteet` in notifications)
   open the right part.
 - **A new logo**: a midnight sun over the horizon and its reflection, next to the name. Only the mark on a phone.
 
