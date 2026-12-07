@@ -59,6 +59,22 @@ def opas():
             askel, siirto, luokka = 1800, "+0000", None
         alku = nyt - (nyt % askel) - 2 * 3600
         n = 0
+        if site_id == "kotikokki":
+            # 1.12.0: sarja. Joka toinen lähetys on Kotikokki, jaksoja kolme (A, B, C) kiertäen = uusintoja;
+            # välissä vaihtuvanimisiä ohjelmia.
+            while alku < nyt + 30 * 3600:
+                n += 1
+                if n % 2:
+                    jakso = "ABC"[(n // 2) % 3]
+                    rivit.append(f'  <programme start="{xmltv(alku)}" stop="{xmltv(alku + askel)}" channel="{avain}">')
+                    rivit.append(f'    <title lang="{lang}">Kotikokki</title>')
+                    rivit.append(f'    <desc lang="{lang}">Jakso {jakso}: kotikokki valmistaa ruokaa koko perheelle {jakso * 3}.</desc>')
+                else:
+                    rivit.append(f'  <programme start="{xmltv(alku)}" stop="{xmltv(alku + askel)}" channel="{avain}">')
+                    rivit.append(f'    <title lang="{lang}">Välissä {n}</title>')
+                rivit.append("  </programme>")
+                alku += askel
+            continue
         while alku < nyt + 30 * 3600:
             n += 1
             rivit.append(f'  <programme start="{xmltv(alku, siirto)}" stop="{xmltv(alku + askel, siirto)}" channel="{avain}">')

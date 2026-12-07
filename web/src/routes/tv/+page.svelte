@@ -223,8 +223,10 @@
 	}
 
 	function onProgramChange(p: Program): void {
-		if (guide) guide.programs = guide.programs.map((x) => (x.id === p.id ? p : x));
-		if (catGuide) catGuide.programs = catGuide.programs.map((x) => (x.id === p.id ? p : x));
+		// 1.11.0: omien kanavien ohjelmissa sama tunniste voi olla usealla kanavalla (sama opas).
+		const same = (x: Program) => x.id === p.id && x.channelId === p.channelId;
+		if (guide) guide.programs = guide.programs.map((x) => (same(x) ? p : x));
+		if (catGuide) catGuide.programs = catGuide.programs.map((x) => (same(x) ? p : x));
 		channels = channels.map((c) => (c.now?.id === p.id ? { ...c, now: p } : c));
 	}
 

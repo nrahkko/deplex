@@ -1729,7 +1729,9 @@ pub async fn admin_lista(State(state): State<AppState>, AdminAuth(auth): AdminAu
     let oppaat = crate::omat_opas::admin_json(&state).await;
     // beta.37: jaetut kanavat (odottavat ja jaetut).
     let jaot = crate::omat_jako::admin_json(&state).await;
-    Ok(Json(json!({ "palvelimet": out, "odottaa": odottaa, "oppaat": oppaat, "jaot": jaot })))
+    // 1.11.0: omien kanavien tallennus (tila ylläpidolle).
+    let tallennus = crate::omat_tallennus::admin_json(&state).await;
+    Ok(Json(json!({ "palvelimet": out, "odottaa": odottaa, "oppaat": oppaat, "jaot": jaot, "tallennus": tallennus })))
 }
 
 #[derive(Deserialize)]

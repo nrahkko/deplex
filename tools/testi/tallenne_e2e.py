@@ -3,8 +3,8 @@
 
   E1. Tallenteet-lista: siistitty nimi, juliste ja vuosi tunnistetulla; Tiedot-linkki kohdesivulle
   E2. Kohdesivu: elokuvan tiedot, merkintä "TV-tallenne" ja oppaan nimi
-  E3. Korjaus: "Väärä elokuva? Vaihda" → haku → Valitse; sivu päivittyy
-  E4. Tunnistamaton: "Tunnista elokuva" → valinta; "Ei mikään näistä" palauttaa oppaan tiedot
+  E3. Korjaus: "Väärä tunnistus? Vaihda" → haku → Valitse; sivu päivittyy
+  E4. Tunnistamaton: "Tunnista elokuva tai sarja" → valinta; "Ei mikään näistä" palauttaa oppaan tiedot
   E5. Puhelimen leveys: ikkuna mahtuu; ei konsolivirheitä
 """
 import os
@@ -58,12 +58,15 @@ def main():
               and "Oppaassa: Elokuva: Top Gun: Maverick (12)" in m.inner_text(), m.inner_text())
         shot(a, "beta61_kohdesivu")
 
-        print("E3. Väärä elokuva? Vaihda")
+        print("E3. Väärä tunnistus? Vaihda")
         nappi = a.locator("[data-tunnistus-avaa]")
-        check("painikkeen teksti", nappi.inner_text().strip() == "Väärä elokuva? Vaihda", nappi.inner_text())
+        check("painikkeen teksti", nappi.inner_text().strip() == "Väärä tunnistus? Vaihda", nappi.inner_text())
         nappi.click()
         d = a.locator("[data-tallenne-tunnistus]")
-        expect(d.locator("[data-tunnistus-tulos]")).to_have_count(2, timeout=8000)
+        # 1.12.0: myös sarja (Top Gun: Maverick -sarja), merkitty lajilla.
+        expect(d.locator("[data-tunnistus-tulos]")).to_have_count(3, timeout=8000)
+        check("sarja merkitty sarjaksi", d.locator("[data-tunnistus-tyyppi='series']").count() == 1 and "sarja" in d.locator("[data-tunnistus-tyyppi='series']").inner_text(),
+              d.locator("[data-tunnistus-tyyppi='series']").all_inner_texts())
         check("haku esitäytetty tallenteen nimellä", d.locator("[data-tunnistus-haku]").input_value() == "Top Gun: Maverick")
         check("nykyinen merkitty, toinen valittavissa", "Nykyinen" in d.locator("[data-tunnistus-tulos='613001']").inner_text()
               and d.locator("[data-tunnistus-tulos='613002'] [data-tunnistus-valitse]").count() == 1)
@@ -76,7 +79,7 @@ def main():
         a.goto(BASE + f"/kohde/{beck}")
         expect(a.locator("h1#otsikko")).to_have_text("Beck: Kartelli", timeout=10000)
         nappi = a.locator("[data-tunnistus-avaa]")
-        check("painike: Tunnista elokuva", nappi.inner_text().strip() == "Tunnista elokuva", nappi.inner_text())
+        check("painike: Tunnista elokuva tai sarja", nappi.inner_text().strip() == "Tunnista elokuva tai sarja", nappi.inner_text())
         nappi.click()
         d = a.locator("[data-tallenne-tunnistus]")
         expect(d.locator("[data-tunnistus-tulos='613003']")).to_be_visible(timeout=8000)

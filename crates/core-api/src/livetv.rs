@@ -342,6 +342,12 @@ async fn channels_raw(state: &AppState, v: &Viewer) -> AppResult<Vec<Value>> {
     Ok(list)
 }
 
+/// 1.11.0: näkyvien kanavien tunnisteet ohjelmahakuun (`channelIds`). Tyhjä lista = ei rajausta.
+fn channel_ids(chans: &[Value]) -> Option<String> {
+    let ids: Vec<&str> = chans.iter().filter_map(|c| c["Id"].as_str()).collect();
+    (!ids.is_empty()).then(|| ids.join(","))
+}
+
 async fn programs_between(
     state: &AppState,
     v: &Viewer,
@@ -408,12 +414,10 @@ pub async fn status(State(state): State<AppState>, v: Viewer) -> AppResult<Json<
 pub async fn channels(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
     require_live(&v, &state)?;
     let now = OffsetDateTime::now_utc();
-    let (chans, progs) = tokio::join!(
-        channels_raw(&state, &v),
-        programs_between(&state, &v, now, now + time::Duration::hours(8), None),
-    );
-    let chans = chans?;
-    let progs = progs.unwrap_or_default();
+    // 1.11.0: ohjelmat vain näkyviltä kanavilta (piilotetut tallennuskanavat veisivät hakurajan).
+    let chans = channels_raw(&state, &v).await?;
+    let ids = channel_ids(&chans);
+    let progs = programs_between(&state, &v, now, now + time::Duration::hours(8), ids.as_deref()).await.unwrap_or_default();
     let out: Vec<Value> = chans
         .iter()
         .map(|c| {
@@ -444,6 +448,21 @@ pub async fn channels(State(state): State<AppState>, v: Viewer) -> AppResult<Jso
     // beta.52: kioskissa vain palvelimen kanavat (omien ja jaettujen lähettäjä ei ole hyväksynyt yleisökäyttöä).
     let (omat, yksityiset) = if v.auth.kioski.on() { (Vec::new(), json!({ "available": false, "unlocked": false, "until": null })) } else { crate::omat::kanavat_listaan(&state, &v).await };
     out.extend(omat);
+    // 1.11.0: omien kanavien ohjelmille tallennustieto.
+    {
+        let mut ohjelmat: Vec<&mut Value> = Vec::new();
+        for c in out.iter_mut().filter(|c| c["own"] == true) {
+            let Some(o) = c.as_object_mut() else { continue };
+            for (k, x) in o.iter_mut() {
+                match k.as_str() {
+                    "now" if x.is_object() => ohjelmat.push(x),
+                    "upcoming" => ohjelmat.extend(x.as_array_mut().into_iter().flatten()),
+                    _ => {}
+                }
+            }
+        }
+        crate::omat_tallennus::merkitse(&state, &v, &mut ohjelmat).await;
+    }
     Ok(Json(json!({ "channels": out, "serverTime": iso(now), "privateChannels": yksityiset })))
 }
 
@@ -475,8 +494,9 @@ pub async fn guide(State(state): State<AppState>, v: Viewer, Query(g): Query<Gui
     }
     let hours = if kind.is_some() { g.hours.unwrap_or(216).clamp(1, 216) } else { g.hours.unwrap_or(6).clamp(1, 24) };
     let end = start + time::Duration::hours(hours);
-    let (chans, progs) = tokio::join!(channels_raw(&state, &v), programs_filtered(&state, &v, start, end, None, kind));
-    let chans = chans?;
+    let chans = channels_raw(&state, &v).await?;
+    let ids = channel_ids(&chans);
+    let progs = programs_filtered(&state, &v, start, end, ids.as_deref(), kind).await;
     // Vain näkyvien kanavien ohjelmat (varakanavilla voi olla sama opas kuin ensisijaisella).
     let shown: HashSet<String> = chans.iter().filter_map(|c| c["Id"].as_str()).map(normalize_id).collect();
     let mut programs: Vec<Value> = progs?
@@ -502,6 +522,9 @@ pub async fn guide(State(state): State<AppState>, v: Viewer, Query(g): Query<Gui
             programs.extend(mine);
             channels.push(c);
         }
+        // 1.11.0: tallennettavien omien kanavien ohjelmille tallennustieto.
+        let mut omat_ohjelmat: Vec<&mut Value> = programs.iter_mut().filter(|p| p["own"] == true).collect();
+        crate::omat_tallennus::merkitse(&state, &v, &mut omat_ohjelmat).await;
     }
     Ok(Json(json!({
         "start": iso(start),
@@ -528,6 +551,9 @@ pub async fn program(State(state): State<AppState>, v: Viewer, Path(id): Path<St
 #[serde(rename_all = "camelCase")]
 pub struct TimerBody {
     program_id: String,
+    /// 1.11.0: oman kanavan ohjelman kanava (oman ohjelman tunniste ei yksin kerro kanavaa).
+    #[serde(default)]
+    channel_id: Option<String>,
 }
 
 async fn timer_defaults(state: &AppState, v: &Viewer, program_id: &str) -> AppResult<Value> {
@@ -538,15 +564,48 @@ async fn timer_defaults(state: &AppState, v: &Viewer, program_id: &str) -> AppRe
 /// Yksittäisen ohjelman tallennus.
 pub async fn create_timer(State(state): State<AppState>, v: Viewer, Json(b): Json<TimerBody>) -> AppResult<Json<Value>> {
     require_manage(&v, &state)?;
+    if b.program_id.starts_with("oma-") {
+        return create_own_timer(state, v, b).await;
+    }
     let defaults = timer_defaults(&state, &v, &b.program_id).await?;
     call(&state, &v, Method::POST, "/LiveTv/Timers", &[], Some(&defaults)).await?;
     tracing::info!(ohjelma = %b.program_id, "tallennus ajastettu");
     program(State(state), v, Path(b.program_id)).await
 }
 
+/// 1.11.0: oman kanavan ohjelman tallennus. Jellyfinin ohjelma haetaan tallennuskanavalta saman alun mukaan.
+async fn create_own_timer(state: AppState, v: Viewer, b: TimerBody) -> AppResult<Json<Value>> {
+    let kanava = b.channel_id.as_deref().ok_or_else(|| AppError::BadRequest("kanava puuttuu".into()))?;
+    let jf = crate::omat_tallennus::jf_ohjelma(&state, &v, kanava, &b.program_id).await?;
+    let defaults = timer_defaults(&state, &v, &jf).await?;
+    call(&state, &v, Method::POST, "/LiveTv/Timers", &[], Some(&defaults)).await?;
+    tracing::info!(ohjelma = %jf, "oman kanavan tallennus ajastettu");
+    let p = call(&state, &v, Method::GET, &format!("/LiveTv/Programs/{jf}"), &[uid(&v)], None).await?;
+    Ok(Json(json!({ "id": b.program_id, "timerId": p.get("TimerId"), "seriesTimerId": null, "recordable": true })))
+}
+
+/// 1.11.0: ajastus tai sarja-ajastus vain, jos katsoja näkee sen kanavan (oman kanavan ajastukset rajattu).
+async fn require_visible_timer(state: &AppState, v: &Viewer, path: &str, id: &str) -> AppResult<()> {
+    let r = crate::omat_tallennus::rajaus(state, v).await;
+    if !r.on_omia() {
+        return Ok(());
+    }
+    let lista = call(state, v, Method::GET, path, &[], None).await?;
+    let haettu = normalize_id(id);
+    let kanava = lista["Items"]
+        .as_array()
+        .and_then(|a| a.iter().find(|x| x["Id"].as_str().map(normalize_id).as_deref() == Some(haettu.as_str())))
+        .map(|x| x["ChannelId"].as_str().map(str::to_string));
+    match kanava {
+        Some(k) if r.sallii(k.as_deref()) => Ok(()),
+        _ => Err(AppError::NotFound),
+    }
+}
+
 pub async fn delete_timer(State(state): State<AppState>, v: Viewer, Path(id): Path<String>) -> AppResult<StatusCode> {
     require_manage(&v, &state)?;
     check_id(&id)?;
+    require_visible_timer(&state, &v, "/LiveTv/Timers", &id).await?;
     call(&state, &v, Method::DELETE, &format!("/LiveTv/Timers/{id}"), &[], None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -554,6 +613,11 @@ pub async fn delete_timer(State(state): State<AppState>, v: Viewer, Path(id): Pa
 /// Sarjan tallennus: kaikki tulevat uudet jaksot samalta kanavalta.
 pub async fn create_series_timer(State(state): State<AppState>, v: Viewer, Json(b): Json<TimerBody>) -> AppResult<Json<Value>> {
     require_manage(&v, &state)?;
+    if b.program_id.starts_with("oma-") {
+        // 1.12.0: omien kanavien sarjatallennus = ytimen sääntö (kanava + ohjelman nimi).
+        let kanava = b.channel_id.as_deref().ok_or_else(|| AppError::BadRequest("kanava puuttuu".into()))?;
+        return Ok(Json(crate::omat_sarjat::luo(&state, &v, kanava, &b.program_id).await?));
+    }
     let mut defaults = timer_defaults(&state, &v, &b.program_id).await?;
     defaults["RecordNewOnly"] = json!(true);
     defaults["RecordAnyChannel"] = json!(false);
@@ -565,7 +629,12 @@ pub async fn create_series_timer(State(state): State<AppState>, v: Viewer, Json(
 
 pub async fn delete_series_timer(State(state): State<AppState>, v: Viewer, Path(id): Path<String>) -> AppResult<StatusCode> {
     require_manage(&v, &state)?;
+    if id.starts_with("oma-") {
+        crate::omat_sarjat::poista(&state, &v, &id).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     check_id(&id)?;
+    require_visible_timer(&state, &v, "/LiveTv/SeriesTimers", &id).await?;
     call(&state, &v, Method::DELETE, &format!("/LiveTv/SeriesTimers/{id}"), &[], None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -573,17 +642,24 @@ pub async fn delete_series_timer(State(state): State<AppState>, v: Viewer, Path(
 /// Tulevat ja käynnissä olevat tallennukset sekä sarjatallennukset.
 pub async fn timers(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Value>> {
     require_live(&v, &state)?;
-    let (t, s) = tokio::join!(
+    let (t, s, r) = tokio::join!(
         call(&state, &v, Method::GET, "/LiveTv/Timers", &[], None),
         call(&state, &v, Method::GET, "/LiveTv/SeriesTimers", &[], None),
+        crate::omat_tallennus::rajaus(&state, &v),
     );
+    // 1.11.0: oman kanavan ajastus näkyy vain kanavan katsojille, ja kanavana on oma kanava (toisto, linkit).
+    let kanava = |x: &Value| match r.oma(x["ChannelId"].as_str()) {
+        Some(oma) => json!(oma.simple().to_string()),
+        None => x.get("ChannelId").cloned().unwrap_or(Value::Null),
+    };
     let map_timer = |x: &Value| {
         json!({
             "id": x.get("Id"),
             "programId": x.get("ProgramId"),
             "seriesTimerId": x.get("SeriesTimerId"),
             "name": x.get("Name"),
-            "channelId": x.get("ChannelId"),
+            "channelId": kanava(x),
+            "own": r.oma(x["ChannelId"].as_str()).is_some(),
             "channelName": x.get("ChannelName"),
             "start": x.get("StartDate"),
             "end": x.get("EndDate"),
@@ -593,14 +669,15 @@ pub async fn timers(State(state): State<AppState>, v: Viewer) -> AppResult<Json<
     };
     let list = |r: &Value| r.get("Items").and_then(Value::as_array).cloned().unwrap_or_default();
     let t = t?;
+    let omat_saannot = crate::omat_sarjat::saannot(&state, &v).await;
     Ok(Json(json!({
-        "timers": list(&t).iter().map(map_timer).collect::<Vec<_>>(),
-        "seriesTimers": s.map(|s| list(&s).iter().map(|x| json!({
+        "timers": list(&t).iter().filter(|x| r.sallii(x["ChannelId"].as_str())).map(map_timer).collect::<Vec<_>>(),
+        "seriesTimers": s.map(|s| list(&s).iter().filter(|x| r.sallii(x["ChannelId"].as_str())).map(|x| json!({
             "id": x.get("Id"),
             "name": x.get("Name"),
-            "channelId": x.get("ChannelId"),
+            "channelId": kanava(x),
             "channelName": x.get("ChannelName"),
-        })).collect::<Vec<_>>()).unwrap_or_default(),
+        })).chain(omat_saannot).collect::<Vec<_>>()).unwrap_or_default(),
     })))
 }
 
@@ -614,10 +691,17 @@ pub async fn recordings(State(state): State<AppState>, v: Viewer) -> AppResult<J
         ("fields", "Overview,PrimaryImageAspectRatio,ChannelInfo,DateCreated".into()),
         ("limit", "300".into()),
     ];
-    let r = call(&state, &v, Method::GET, "/LiveTv/Recordings", &q, None).await?;
+    let (r, rajaus) = tokio::join!(call(&state, &v, Method::GET, "/LiveTv/Recordings", &q, None), crate::omat_tallennus::rajaus(&state, &v));
+    let r = r?;
     let raw = r.get("Items").and_then(Value::as_array).cloned().unwrap_or_default();
+    // 1.11.0: oman kanavan tallenne vain kanavan katsojille.
+    let nakyvat: Vec<bool> = raw.iter().map(|i| rajaus.sallii(i["ChannelId"].as_str())).collect();
+    let raw: Vec<Value> = raw.into_iter().zip(nakyvat.iter()).filter(|(_, n)| **n).map(|(i, _)| i).collect();
     let items: Vec<Value> = items_of(&r)
         .into_iter()
+        .zip(nakyvat.iter())
+        .filter(|(_, n)| **n)
+        .map(|(i, _)| i)
         .zip(raw.iter())
         .map(|(mut it, src)| {
             it["channelName"] = src.get("ChannelName").cloned().unwrap_or(Value::Null);
@@ -635,11 +719,11 @@ pub async fn recordings(State(state): State<AppState>, v: Viewer) -> AppResult<J
         it["tunnistus"] = r.map(|r| json!(r.tila)).unwrap_or(Value::Null);
         crate::tallenne::sovita(it, r, false);
     }
-    let puuttuvat: Vec<(String, String)> = raw
+    let puuttuvat: Vec<crate::tallenne::Tunnistettava> = raw
         .iter()
         .filter(|i| i["Status"] != "InProgress")
-        .filter_map(|i| Some((i["Id"].as_str()?.to_string(), i["Name"].as_str()?.to_string())))
-        .filter(|(id, _)| !rivit.contains_key(&crate::versiot::norm(id)))
+        .filter_map(crate::tallenne::tunnistettava)
+        .filter(|t| !rivit.contains_key(&crate::versiot::norm(&t.id)))
         .collect();
     if !puuttuvat.is_empty() {
         tokio::spawn(crate::tallenne::tunnista_puuttuvat(state.clone(), puuttuvat));
@@ -664,6 +748,9 @@ pub async fn delete_recording(State(state): State<AppState>, v: Viewer, Path(id)
         .and_then(Value::as_array)
         .and_then(|a| a.iter().find(|i| i["Id"].as_str().map(crate::versiot::norm).as_deref() == Some(haettu.as_str())))
         .ok_or(AppError::NotFound)?;
+    if !crate::omat_tallennus::rajaus(&state, &v).await.sallii(tallenne["ChannelId"].as_str()) {
+        return Err(AppError::NotFound);
+    }
     if !polku_tallennuskansiossa(tallenne["Path"].as_str(), state.cfg.livetv.recording_path.as_deref()) {
         tracing::error!(tallenne = %id, "tallenteen tiedosto ei ole tallennuskansiossa; poistoa ei tehdä");
         return Err(AppError::Upstream("tallenteen tiedosto ei ole tallennuskansiossa".into()));

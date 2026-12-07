@@ -153,7 +153,26 @@ pub struct LiveTvConfig {
     pub omat_estetyt: Vec<String>,
     /// beta.35: omien kanavien ohjelmaopas (`DEPLEX_LIVETV_OMAT_OPAS` = media-epg-kontin osoite). `None` = pois.
     pub omat_opas: Option<OmatOpasConfig>,
+    /// 1.11.0 (päätös 7.12.2026, A): omien ja jaettujen kanavien tallennus Jellyfinin DVR:llä. `None` = pois.
+    pub omat_tallennus: Option<OmatTallennusConfig>,
 }
+
+/// 1.11.0: ydin antaa Jellyfinille M3U-listan tallennettavista omista kanavista (oma viritin, piilotetut
+/// numerot 10000–). Lähetys kulkee ytimen läpiviennin kautta, kuten katsottaessa.
+#[derive(Clone, Debug)]
+pub struct OmatTallennusConfig {
+    /// Yhtäaikaisia tallennuksia (virittimen TunerCount).
+    pub virittimia: u32,
+    /// Ytimen osoite Jellyfin-kontista katsottuna (`DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE`).
+    pub osoite: Url,
+    /// Lähetyspalvelimet, joiden kanavia ei tarjota tallennettaviksi (`DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT`).
+    pub estetyt: Vec<String>,
+}
+
+/// Tallennettavien omien kanavien numerot Jellyfinissä alkavat tästä (piilotetaan kanavalistasta ja oppaasta).
+pub const TALLENNUS_NRO_ALKU: u32 = 10_000;
+/// Tallennusvirittimen kanavalistan polku ytimessä.
+pub const TALLENNUS_M3U_POLKU: &str = "/sisainen/tallennus/kanavat.m3u";
 
 /// beta.35 (päätös 2.11.2026, A): kanavakohtainen opas iptv-org-hakijalla omassa kontissa.
 #[derive(Clone, Debug)]
@@ -211,8 +230,14 @@ impl LiveTvConfig {
 
     /// Kanavat, joita ei näytetä katsojalle: varakanavat ja tekstitetyt rinnakkaiskanavat.
     pub fn is_hidden_channel(&self, number: &str) -> bool {
-        self.is_fallback_channel(number) || self.tekstitys.iter().any(|(_, b)| b == number)
+        self.is_fallback_channel(number) || self.tekstitys.iter().any(|(_, b)| b == number) || is_tallennus_numero(number)
     }
+}
+
+/// 1.11.0: omien kanavien tallennusvirittimen kanava (numero 10000–). Piilossa aina, myös kun tallennus on
+/// pois päältä (Jellyfin voi vielä hetken muistaa kanavat).
+pub fn is_tallennus_numero(number: &str) -> bool {
+    number.trim().parse::<u32>().is_ok_and(|n| n >= TALLENNUS_NRO_ALKU)
 }
 
 /// Kuka saa käyttää televisiota. Oikeus kuuluu tilille, ja sen saavat kaikki tilin
@@ -873,6 +898,35 @@ fn default_blocked(public_url: &Url) -> Vec<String> {
 }
 
 /// `DEPLEX_LIVETV_FALLBACK`: `1=901, 2=902` (ensisijaisen kanavan numero = varakanavan numero).
+/// 1.11.0: `DEPLEX_LIVETV_OMAT_TALLENNUS` = yhtäaikaisten tallennusten määrä (1–8; tyhjä tai 0 = pois).
+/// Vaatii suoran TV:n, omat kanavat ja omien kanavien oppaan Jellyfinissä (`DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN`):
+/// Jellyfin yhdistää kanavan ohjelmat oppaan avaimesta (`tvg-id`).
+fn parse_omat_tallennus(lt: &LiveTvConfig) -> Result<Option<OmatTallennusConfig>> {
+    let n = env_or("DEPLEX_LIVETV_OMAT_TALLENNUS", "0");
+    let virittimia: u32 = n.trim().parse().map_err(|_| anyhow!("DEPLEX_LIVETV_OMAT_TALLENNUS: luku 0–8"))?;
+    if virittimia == 0 {
+        return Ok(None);
+    }
+    if virittimia > 8 {
+        bail!("DEPLEX_LIVETV_OMAT_TALLENNUS: enintään 8 yhtäaikaista tallennusta");
+    }
+    if !lt.enabled() || !lt.omat {
+        bail!("DEPLEX_LIVETV_OMAT_TALLENNUS vaatii suoran TV:n (DEPLEX_LIVETV_TUNERS) ja omat kanavat (DEPLEX_LIVETV_OMAT=1)");
+    }
+    if lt.omat_opas.as_ref().and_then(|o| o.jellyfin_polku.as_ref()).is_none() {
+        bail!("DEPLEX_LIVETV_OMAT_TALLENNUS vaatii omien kanavien oppaan Jellyfinissä (DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN)");
+    }
+    let osoite = Url::parse(env_or("DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE", "http://media-ydin:8080").trim()).context("DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE")?;
+    if !matches!(osoite.scheme(), "http" | "https") || osoite.host_str().is_none() || osoite.path() != "/" || osoite.query().is_some() {
+        bail!("DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE: ytimen osoite ilman polkua, esim. http://media-ydin:8080");
+    }
+    if lt.tuners.iter().any(|t| t.url.starts_with(osoite.as_str().trim_end_matches('/'))) {
+        bail!("DEPLEX_LIVETV_TUNERS: ytimen oma tallennusviritin lisätään itse, älä lisää sitä listaan");
+    }
+    let estetyt = parse_hosts(&env_or("DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT", "")).context("DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT")?;
+    Ok(Some(OmatTallennusConfig { virittimia, osoite, estetyt }))
+}
+
 fn parse_fallback(spec: &str) -> Result<Vec<(String, String)>> {
     parse_parit("DEPLEX_LIVETV_FALLBACK", spec)
 }
@@ -1014,7 +1068,7 @@ impl Config {
             }
         }
 
-        Ok(Self {
+        let mut cfg = Self {
             public_url,
             listen,
             app_name: env_or("DEPLEX_APP_NAME", "Media"),
@@ -1086,6 +1140,7 @@ impl Config {
                     }),
                     None => None,
                 },
+                omat_tallennus: None,
             },
             cast_devices: parse_cast_devices(&env_or("DEPLEX_CAST_DEVICES", ""))?,
             tv_cast_access: parse_cast_access(env_or("DEPLEX_TV_CAST_ACCESS", "yllapitaja").trim())
@@ -1111,7 +1166,14 @@ impl Config {
             matrix: parse_matrix(dev_mode)?,
             subtitles: parse_subtitles(dev_mode)?,
             dev_mode,
-        })
+        };
+        cfg.livetv.omat_tallennus = parse_omat_tallennus(&cfg.livetv)?;
+        if let Some(t) = &cfg.livetv.omat_tallennus {
+            let mut url = t.osoite.clone();
+            url.set_path(TALLENNUS_M3U_POLKU);
+            cfg.livetv.tuners.push(TunerSpec { name: "Omat kanavat (tallennus)".into(), kind: "m3u".into(), url: url.to_string(), count: t.virittimia });
+        }
+        Ok(cfg)
     }
 
     /// Osoitteen origin ilman polkua, esim. `https://media.example.org`.

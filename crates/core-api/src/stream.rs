@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use axum::{
     body::Body,
-    extract::{Path, State},
+    extract::{ConnectInfo, Path, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
@@ -364,6 +364,7 @@ async fn authorize(state: &AppState, claims: &StreamClaims) -> Option<UserCtx> {
 
 pub async fn proxy(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>,
     method: Method,
     Path((token, rest)): Path<(String, String)>,
     uri: Uri,
@@ -377,7 +378,11 @@ pub async fn proxy(
         // kauttaviivaksi ja lähde vastaisi 404).
         let raw = uri.path().strip_prefix("/stream/").and_then(|p| p.split_once('/')).map_or(rest.as_str(), |(_, r)| r);
         let ext = raw.strip_prefix("ext/").unwrap_or_default();
-        return passthrough(&state, &claims, &token, ext, uri.query(), method, &headers).await;
+        return passthrough(&state, &claims, &token, ext, uri.query(), method, &headers, peer.ip()).await;
+    }
+    if claims.t.is_some() {
+        // 1.11.0: tallennuksen allekirjoitus kelpaa vain läpivientiin.
+        return deny(StatusCode::FORBIDDEN);
     }
     if let Some(kind) = rest.strip_prefix("kuva/") {
         return cast_image(&state, &claims, kind).await;
@@ -565,6 +570,7 @@ async fn passthrough(
     query: Option<&str>,
     method: Method,
     headers: &HeaderMap,
+    peer: std::net::IpAddr,
 ) -> Response {
     let Some(source) = claims.u.as_deref().and_then(|u| crate::livetv::passthrough_source(state, u)) else {
         return deny(StatusCode::FORBIDDEN);
@@ -575,7 +581,14 @@ async fn passthrough(
     if normalize_id(channel) != claims.i {
         return deny(StatusCode::NOT_FOUND);
     }
-    if authorize(state, claims).await.is_none() {
+    // 1.11.0: omien kanavien tallennus — ei istuntoa; vain Jellyfin-kontista ja vain kun tallennus on päällä.
+    let tallennus = claims.t == Some(true);
+    if tallennus {
+        if !crate::omat_tallennus::kaytossa(state) || !state.omat_tallennus.jellyfinilta(peer).await {
+            tracing::warn!(vertainen = %peer, "läpivienti: tallennuksen osoitetta käytettiin muualta kuin Jellyfinistä");
+            return deny(StatusCode::FORBIDDEN);
+        }
+    } else if authorize(state, claims).await.is_none() {
         return deny(StatusCode::FORBIDDEN);
     }
     let liittyva = path.starts_with("_/");
@@ -629,6 +642,8 @@ async fn passthrough(
         let Ok(text) = String::from_utf8(raw) else {
             return deny(StatusCode::BAD_GATEWAY);
         };
+        // 1.11.0: tallennukseen yksi laatu (paras enintään 1080p).
+        let text = if tallennus { crate::omat_tallennus::paras_variantti(&text) } else { text };
         let prefix = format!("/stream/{token}/ext/{channel}/");
         let kaikki = liittyva || eff != upstream;
         let (body, uudet) =
@@ -640,6 +655,10 @@ async fn passthrough(
     }
     if let Some(len) = resp.headers().get(header::CONTENT_LENGTH).and_then(|v| HeaderValue::from_bytes(v.as_bytes()).ok()) {
         h.insert(header::CONTENT_LENGTH, len);
+    }
+    if tallennus {
+        // Tallennus ei ole katselua (ei tilastoja eikä toistotilaa).
+        return out.body(Body::from_stream(resp.bytes_stream())).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY));
     }
     // beta.69: suoran lähetyksen palat datavirtaan; striimin liikenne pitää kanavan toistona (ei raportteja).
     let koti = crate::modules::at_home(headers, &state.cfg.home_networks);

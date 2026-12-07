@@ -640,6 +640,7 @@ fn claims_for(v: &Viewer, item_id: &str, cast_id: Uuid, upstream: Option<String>
         e: OffsetDateTime::now_utc().unix_timestamp() + CAST_URL_TTL_SECS.max(stream_ttl_secs()),
         u: upstream,
         c: Some(cast_id),
+        t: None,
     }
 }
 

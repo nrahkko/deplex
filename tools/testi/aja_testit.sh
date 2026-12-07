@@ -120,6 +120,12 @@ echo "== Omien kanavien ohjelmaopas (beta.35) ja kiinteät opaskanavat (beta.36)
 (export DEPLEX_LIVETV_OMAT_OPAS_KIINTEAT=$PWD/tools/testi/kiinteat_testi.channels.xml DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml; uusi_kanta)
 python3 tools/testi/omat_opas_testi.py
 
+echo "== Omien kanavien tallennus (1.11.0)"
+(export DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml DEPLEX_LIVETV_OMAT_TALLENNUS=2 DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE=http://127.0.0.1:8080; uusi_kanta)
+python3 tools/testi/tallennus_testi.py
+(export DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml; uusi_kanta)
+TESTI_TALLENNUS_POIS=1 python3 tools/testi/tallennus_testi.py
+
 echo "== Jaetut omat kanavat (beta.37)"
 uusi_kanta
 python3 tools/testi/omat_jako_testi.py
@@ -362,6 +368,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Omien kanavien ohjelmaopas selaimessa (beta.35)"
   uusi_kanta
   python3 tools/testi/omat_opas_e2e.py "$KUVAT"
+  echo "== Omien kanavien tallennus selaimessa (1.11.0)"
+  (export DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml DEPLEX_LIVETV_OMAT_TALLENNUS=2 DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE=http://127.0.0.1:8080; uusi_kanta)
+  python3 tools/testi/tallennus_e2e.py "$KUVAT"
   echo "== Jaetut omat kanavat selaimessa (beta.37)"
   uusi_kanta
   python3 tools/testi/omat_jako_e2e.py "$KUVAT"

@@ -176,6 +176,9 @@ pub struct StreamClaims {
     /// siitä, mitä selaimessa tehdään (profiilin vaihto ei katkaise toistoa).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub c: Option<Uuid>,
+    /// 1.11.0: omien kanavien tallennus (Jellyfinin DVR). Ei istuntoa: hyväksytään vain Jellyfin-kontista.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub t: Option<bool>,
 }
 
 /// Allekirjoituksen lisätiedot: läpivienti tai cast-istunto.
@@ -204,6 +207,7 @@ pub fn sign_stream_with(state: &AppState, v: &Viewer, item_id: &str, rest: &str,
         u: extra.upstream,
         // beta.23: etätoisto sitoo osoitteen etätoistoon (kuten Chromecastin cast-istunto).
         c: extra.cast.or(v.etatoisto),
+        t: None,
     };
     sign_claims(state, &claims, rest)
 }
