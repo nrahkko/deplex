@@ -14,7 +14,7 @@
 
 	type Kind = EtusivuRivi['kind'];
 	// 1.3: Uutta sinulle Seuraavaksi-rivin perään.
-	const KINDS: Kind[] = ['resume', 'nextup', 'uutuudet', 'sinulle', 'favorites', 'koska', 'services', 'latest', 'genre', 'random', 'unplayed', 'livetv', 'games'];
+	const KINDS: Kind[] = ['resume', 'nextup', 'uutuudet', 'sinulle', 'favorites', 'koska', 'services', 'latest', 'genre', 'random', 'unplayed', 'livetv', 'games', 'kuvat'];
 	const GAME_LISTS: GameList[] = ['latest', 'favorites'];
 	const TYPES: EtusivuTyyppi[] = ['movie', 'series'];
 
@@ -43,10 +43,12 @@
 	const maxRows = $derived(data?.options.maxRows ?? 20);
 	const maxChannels = $derived(data?.options.maxChannels ?? 12);
 	const games = $derived(data?.options.games ?? false);
+	const photos = $derived(data?.options.photos ?? false);
 	const kindsAvailable = $derived(
 		KINDS.filter((k) => k !== 'livetv' || liveTv)
 			.filter((k) => k !== 'latest' || libraries.length)
 			.filter((k) => k !== 'games' || games)
+			.filter((k) => k !== 'kuvat' || photos)
 	);
 	const libraryName = (id: string) => libraries.find((l) => l.id === id)?.name ?? '?';
 	const channelName = (id: string) => channels.find((c) => c.id === id)?.name ?? id;

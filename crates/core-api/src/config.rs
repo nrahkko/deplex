@@ -279,6 +279,16 @@ pub struct RommConfig {
     pub token: String,
 }
 
+/// Kuvat (1.10, päätös 6.12.2026: B): Immichin kuvat Mediaan. Avaimet ovat käyttäjäkohtaisia (kannassa salattuina);
+/// ytimelle annetaan vain osoitteet. Puuttuu = Kuvat-osio pois (Immich voi silti näkyä moduulina).
+#[derive(Clone)]
+pub struct ImmichConfig {
+    /// Osoite, josta ydin tavoittaa Immichin, esim. `http://immich-server:2283` (yhteinen verkko).
+    pub url: Url,
+    /// Selaimen osoite (Avaa Immichissä, avaimen luontiohje), esim. `https://photos.example.org`.
+    pub julkinen: Url,
+}
+
 /// Radiopaja (1.8, päätös 5.12.2026: P-RADIO1–5 = B, B, B, A, A): kappaletoiveet radiosta talteen.
 /// Radiopaja on oma konttinsa omassa linkkiverkossaan; vain ydin puhuu sille.
 #[derive(Clone)]
@@ -428,6 +438,8 @@ pub struct Config {
     /// puuttuvat jaksot ja niiden haku. Silta lisää API-avaimen; ydin ei saa sitä. Puuttuu = ominaisuus pois.
     pub sonarr: Option<Url>,
     pub romm: Option<RommConfig>,
+    /// 1.10: Kuvat-osio Immichistä. `None` = pois.
+    pub immich: Option<ImmichConfig>,
     /// 1.8 (päätös 5.12.2026, P-RADIO1 = B): Radiopaja-moottori kappaletoiveille. `None` = pois.
     pub radio: Option<RadioConfig>,
     /// beta.46: mainoskatkojen kansio (`DEPLEX_MAINOKSET`, deplex-adbreaks-kontin `.edl`-tulokset, vain luku). Tyhjä = pois.
@@ -474,6 +486,7 @@ impl fmt::Debug for Config {
             .field("kioski_virittimet", &self.kioski_virittimet)
             .field("kioski_vieras_idle_min", &(self.kioski_vieras_idle.as_secs() / 60))
             .field("romm", &self.romm.as_ref().map(|r| r.url.to_string()))
+            .field("immich", &self.immich.as_ref().map(|r| r.url.to_string()))
             .field("radio", &self.radio.as_ref().map(|r| r.url.to_string()))
             .field("mainokset", &self.mainokset)
             .field("alkuteemat", &self.alkuteemat)
@@ -611,6 +624,28 @@ fn parse_romm(dev_mode: bool) -> Result<Option<RommConfig>> {
     }
     let token = secret("DEPLEX_ROMM_TOKEN", dev_mode)?;
     Ok(Some(RommConfig { url, token }))
+}
+
+/// `DEPLEX_IMMICH_URL` puuttuu = Kuvat-osio pois. `DEPLEX_IMMICH_PUBLIC_URL` oletuksena sama.
+fn parse_immich(dev_mode: bool) -> Result<Option<ImmichConfig>> {
+    let Some(raw) = env("DEPLEX_IMMICH_URL") else {
+        return Ok(None);
+    };
+    let url = Url::parse(raw.trim_end_matches('/')).context("DEPLEX_IMMICH_URL")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        bail!("DEPLEX_IMMICH_URL: http(s)-osoite, esim. http://immich-server:2283");
+    }
+    let julkinen = match env("DEPLEX_IMMICH_PUBLIC_URL") {
+        Some(j) => Url::parse(j.trim_end_matches('/')).context("DEPLEX_IMMICH_PUBLIC_URL")?,
+        None => url.clone(),
+    };
+    if !matches!(julkinen.scheme(), "http" | "https") || julkinen.host_str().is_none() {
+        bail!("DEPLEX_IMMICH_PUBLIC_URL: http(s)-osoite");
+    }
+    if julkinen.scheme() != "https" && !dev_mode {
+        bail!("DEPLEX_IMMICH_PUBLIC_URL:n pitää olla https-osoite (selain avaa Immichin siitä)");
+    }
+    Ok(Some(ImmichConfig { url, julkinen }))
 }
 
 /// `DEPLEX_RADIO_URL` puuttuu = kappaletoiveet pois. Jos osoite on annettu, avain on pakollinen.
@@ -1061,6 +1096,7 @@ impl Config {
             seerr: parse_seerr(dev_mode)?,
             sonarr: parse_sonarr()?,
             romm: parse_romm(dev_mode)?,
+            immich: parse_immich(dev_mode)?,
             radio: parse_radio(dev_mode)?,
             mainokset: Some(env_or("DEPLEX_MAINOKSET", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteemat: Some(env_or("DEPLEX_ALKUTEEMAT", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),

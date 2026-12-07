@@ -76,6 +76,8 @@ pub async fn me_json(state: &AppState, auth: &Auth) -> AppResult<Value> {
         "kioski": false,
         "vieras": auth.kioski.vieras,
         "vierasIdleMinutes": auth.kioski.vieras.then(|| state.cfg.kioski_vieras_idle.as_secs() / 60),
+        // 1.10: Kuvat-osio (käytössä, tilillä avain, näkyykö tälle profiilille).
+        "kuvat": crate::kuvat::me_tila(state, auth).await,
     }))
 }
 

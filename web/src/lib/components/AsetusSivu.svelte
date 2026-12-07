@@ -32,6 +32,7 @@
 	import ProfileEditor, { type ProfileInput } from '$lib/components/ProfileEditor.svelte';
 	import AlkuteemaAdmin from '$lib/components/AlkuteemaAdmin.svelte';
 	import LiitetytLaitteet from '$lib/components/LiitetytLaitteet.svelte';
+	import KuvatAsetukset from '$lib/components/KuvatAsetukset.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { lista as listaaAvaimet } from '$lib/avain';
 	import { soitin } from '$lib/soitin.svelte';
@@ -255,6 +256,7 @@
 		{ osio: 'turvallisuus', nimi: t.settings.changePin, sanat: 'pin koodi code' },
 		{ osio: 'turvallisuus', nimi: t.nav.logout, sanat: 'kirjaudu ulos logout sign out tili account' },
 		{ osio: 'perhe', nimi: t.settings.profiles, sanat: 'profiili profile lapsi child ikäraja' },
+		{ osio: 'perhe', nimi: t.kuvat.asetukset.title, sanat: 'kuvat photos immich valokuvat albumi album avain key' },
 		{ osio: 'perhe', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
 		{ osio: 'perhe', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
 		{ osio: 'tila', nimi: t.settings.server, sanat: 'jellyfin palvelin server skannaa scan kirjasto library' },
@@ -626,6 +628,10 @@
 				{#if alue === 'asetukset' && yllapitoAuki}
 					<ul class="lista"><li><a href="/yllapito" data-avaa-yllapito><Icon name="grid" /><span><strong>{t.asetukset.yllapito}</strong><span class="arvo">{t.asetukset.yKuvaus.tila}</span></span><Icon name="chevronRight" /></a></li></ul>
 				{/if}
+				<!-- 1.10.2 (päätös 7.12.2026): ylläpidosta suoraan asetuksiin myös puhelimella (sivupalkki ei näy kapealla). -->
+				{#if alue === 'yllapito'}
+					<ul class="lista"><li><a href="/asetukset" data-avaa-asetukset><Icon name="settings" /><span><strong>{t.settings.title}</strong><span class="arvo">{t.asetukset.aKuvaus}</span></span><Icon name="chevronRight" /></a></li></ul>
+				{/if}
 				{#if alue === 'asetukset' && me?.account.isAdmin && adminReach === 'sisaverkko'}
 					<p class="muted small" data-testid="yllapito-sisaverkko">{t.settings.adminInternalOnly}</p>
 				{/if}
@@ -842,6 +848,10 @@
 						<button class="btn" type="button" onclick={() => openEditor(null)}>{t.settings.addProfile}</button>
 					</div>
 				</section>
+				{/if}
+				<!-- 1.10: Kuvat (Immich): oma avain ja muiden profiilien albumit. -->
+				{#if isOwner && session.photos}
+					<KuvatAsetukset {guarded} onnotice={(x) => (notice = x)} />
 				{/if}
 				{#if manageDevices}
 				<section aria-labelledby="laitteet">

@@ -67,6 +67,8 @@ export interface Me {
 	reauthFresh: boolean;
 	pinFresh: boolean;
 	engine: EngineStatus;
+	/** 1.10: Kuvat (Immich): käytössä palvelimella, tilillä avain, näkyykö tälle profiilille. */
+	kuvat?: { kaytossa: boolean; avain?: boolean; nakyy?: boolean };
 }
 
 export interface Images {
@@ -291,7 +293,9 @@ export interface Library {
 export interface HomeRow {
 	id: string;
 	/** beta.43: services ja livetv ovat selaimen rivejä ilman kohteita; genre, random ja unplayed uusia sisältörivejä. */
-	kind: 'resume' | 'nextup' | 'latest' | 'favorites' | 'services' | 'genre' | 'random' | 'unplayed' | 'livetv' | 'games' | 'uutuudet' | 'sinulle' | 'koska';
+	kind: 'resume' | 'nextup' | 'latest' | 'favorites' | 'services' | 'genre' | 'random' | 'unplayed' | 'livetv' | 'games' | 'uutuudet' | 'sinulle' | 'koska' | 'kuvat';
+	/** 1.10 kuvat: rivin kuvat ovat päivän muistoja (muuten uusimmat). Kohteet ovat `KuvaRiviKohde`-muotoisia. */
+	memories?: boolean;
 	title?: string;
 	/** 1.4 koska: mihin rivi perustuu (tykätty tai katsottu elokuva tai sarja). */
 	seed?: { id: string; name: string; type: 'movie' | 'series'; syy: 'tykkasit' | 'katsoit' };
@@ -337,7 +341,8 @@ export type EtusivuRivi =
 	| { kind: 'random'; type: EtusivuTyyppi }
 	| { kind: 'unplayed'; type: EtusivuTyyppi }
 	| { kind: 'livetv'; channels: string[] }
-	| { kind: 'games'; list: GameList };
+	| { kind: 'games'; list: GameList }
+	| { kind: 'kuvat' };
 
 export interface EtusivuResponse {
 	custom: boolean;
@@ -347,6 +352,8 @@ export interface EtusivuResponse {
 		liveTv: boolean;
 		/** beta.44: pelirivit käytettävissä tälle profiilille (RomM käytössä, ei televisio, lapsen tila ≠ no). */
 		games?: boolean;
+		/** 1.10: kuvarivi käytettävissä (tilillä Immich-avain, profiilille kuvia). */
+		photos?: boolean;
 		maxRows: number;
 		maxChannels: number;
 	};
@@ -931,4 +938,60 @@ export interface RadioSourceRow {
 	profileName?: string;
 	accountName?: string;
 	decidedBy?: string | null;
+}
+
+/** 1.10: Kuvat (Immich). Kuva tai video; `pvm` UTC-aikaleima, `siirto` paikallisen ajan erotus tunteina. */
+export interface Kuva {
+	id: string;
+	video: boolean;
+	pvm: string | null;
+	siirto?: number | null;
+	paikallinen?: string | null;
+	suhde: number;
+	kesto: number | null;
+	suosikki: boolean;
+	vuottaSitten?: number;
+}
+
+export interface KuvaRiviKohde {
+	id: string;
+	image: string;
+	video: boolean;
+	date: string | null;
+	ratio: number;
+	yearsAgo: number | null;
+}
+
+export interface KuvaAlbumi {
+	id: string;
+	nimi: string;
+	kuvaus: string;
+	maara: number;
+	kansi: string | null;
+	alku: string | null;
+	loppu: string | null;
+	jaettu: boolean;
+}
+
+export interface KuvaHenkilo {
+	id: string;
+	nimi: string;
+	suosikki: boolean;
+}
+
+export interface KuvaMuisto {
+	id: string;
+	vuosi: number;
+	vuottaSitten: number;
+	kuvat: Kuva[];
+}
+
+export interface KuvatTila {
+	kaytossa: boolean;
+	avain?: boolean;
+	omistaja?: boolean;
+	nakyy?: boolean;
+	nimi?: string | null;
+	immichUrl?: string;
+	oikeudet?: string[];
 }

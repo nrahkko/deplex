@@ -80,6 +80,10 @@
 		{#if livetv.enabled}
 			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>
 		{/if}
+		<!-- 1.10: Kuvat (Immich), kun tilillä on avain ja profiilille on kuvia. -->
+		{#if session.me?.kuvat?.nakyy}
+			<a href="/kuvat" class:active={path === '/kuvat'} data-nav-kuvat>{t.kuvat.nav}</a>
+		{/if}
 	</nav>
 	<div class="tools">
 		<a class="icon-btn" href="/haku" aria-label={t.nav.search} class:active={path === '/haku'}><Icon name="search" size="1.35em" /></a>

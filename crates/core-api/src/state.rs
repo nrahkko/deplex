@@ -54,6 +54,8 @@ pub struct Inner {
     pub sonarr: Option<crate::puuttuvat::Sonarr>,
     /// beta.44: pelivirta (RomM). `None` = pelirivit pois.
     pub romm: Option<crate::pelit::Romm>,
+    /// 1.10: Kuvat (Immich). `None` = osio pois.
+    pub immich: Option<crate::kuvat::Immich>,
     /// 1.8: kappaletoiveet Radiopajaan. `None` = pois.
     pub radio: Option<crate::radio::Radio>,
     /// Matrix-ilmoitukset toiveista (beta.21). `None` = pois.
