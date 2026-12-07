@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.21.1",
+      "date": "2026-12-07",
+      "summary": {
+        "en": "Fix for your own reverse proxy: Deplex now trusts it, so the sign-in rate limit and home devices work. Guides for an own proxy, an address only for home and VPN, and getting a domain.",
+        "fi": "Korjaus omaan välityspalvelimeen: Deplex luottaa siihen nyt, joten kirjautumisen nopeusrajoitus ja kotiverkon laitteet toimivat. Ohjeet omalle välityspalvelimelle, vain kotona ja VPN:ssä toimivalle osoitteelle ja verkkotunnuksen hankintaan."
+      },
+      "warnings": [
+        {
+          "kind": "action",
+          "level": "notice",
+          "en": "If you use your own reverse proxy (installer choice 3, --proxy other), run the installer once with --proxy other, or set DEPLEX_PROXY_HOST=gateway in .env and run docker compose up -d.",
+          "fi": "Jos käytät omaa välityspalvelinta (asennuksen valinta 3, --proxy other), aja asentaja kerran valinnalla --proxy other, tai aseta .env-tiedostoon DEPLEX_PROXY_HOST=gateway ja aja docker compose up -d."
+        }
+      ]
+    },
+    {
       "version": "0.21.0",
       "date": "2026-12-07",
       "summary": {

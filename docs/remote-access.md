@@ -14,6 +14,11 @@ Choose the level that fits your family. You can move to another level later; not
 | [2. VPN](#level-2-vpn) | Also your own phones and laptops away from home | Nothing (or one UDP port for plain WireGuard) | An app on each travelling device |
 | [3. Your own domain](#level-3-your-own-domain) | Anyone you give an account, at `https://media.example.org` | 443 (and 80 for the certificate), only to the reverse proxy | A domain, a reverse proxy, protection |
 
+Level 3 also covers an address that works **only at home and on your VPN**, such as
+`https://media.home.example.org` with your own DNS and a certificate, and nothing opened in the router: see
+[An address only for home and VPN](#an-address-only-for-home-and-vpn). Need a domain first? See
+[Getting a domain](#getting-a-domain).
+
 **Recommendation:** start at level 1. Add a VPN (level 2) when you want Deplex on the road; it is the safest way to
 use Deplex away from home. Choose level 3 only for family members who cannot use a VPN, and only with everything in
 its checklist.
@@ -102,7 +107,7 @@ The installer asks how your address reaches Deplex:
 |---|---|
 | **1. First time** (`--proxy edge`) | The installer sets up the [bundled reverse proxy](#the-bundled-reverse-proxy): Traefik with a free certificate from Let's Encrypt, and CrowdSec. You only set up the DNS and forward ports 80 and 443. |
 | **2. I already run Traefik** (`--proxy traefik`) | Deplex joins your Traefik's network ([Traefik](#traefik) below); it has no port of its own. |
-| **3. Another reverse proxy** (`--proxy other`) | Deplex listens only on this computer; point your proxy at `http://127.0.0.1:8080` ([Caddy](#caddy-on-the-same-computer) below). |
+| **3. Another reverse proxy** (`--proxy other`) | Caddy, nginx, Nginx Proxy Manager, HAProxy …, on this computer or on another one ([Your own reverse proxy](#your-own-reverse-proxy) below). |
 
 **Checklist**
 
@@ -116,9 +121,10 @@ The installer asks how your address reaches Deplex:
   Never 8080.
 - [ ] **Address in Deplex:** `https://media.example.org` in the setup wizard, **Administration → Status**, or
   `DEPLEX_PUBLIC_URL`. With https, session cookies get the `Secure` flag.
-- [ ] **Trusted proxy:** `DEPLEX_PROXY_HOST` names the proxy whose `X-Real-Ip` header Deplex believes (the Traefik
-  overlay sets `traefik`). For a proxy running on the host itself, use the gateway address of Deplex's network
-  (`docker network inspect deplex_default`, *Gateway*). Without it Deplex cannot tell home devices from outside ones.
+- [ ] **Trusted proxy:** `DEPLEX_PROXY_HOST` names the proxy whose `X-Real-Ip` header Deplex believes. The installer
+  sets it for every choice: `deplex-edge`, `traefik`, `gateway` (your proxy on this computer) or your proxy's
+  address. Without it Deplex sees every visitor as the proxy: it cannot tell home devices from outside ones, and the
+  sign-in rate limit is shared by the whole family.
 - [ ] **CrowdSec** (or fail2ban) at the proxy: blocks known attackers and repeated failed sign-ins before they
   reach Deplex.
 - [ ] **Two-factor sign-in** (TOTP) on every account, at least the administrators: **Settings → Account**.
@@ -192,17 +198,101 @@ DEPLEX_HOST=media.example.org
 DEPLEX_PUBLIC_URL=https://media.example.org
 ```
 
-### Caddy on the same computer
+### Your own reverse proxy
+
+Choice 3 (`--proxy other`) is for any other reverse proxy. The installer asks where it runs:
+
+| Where your proxy runs | Option | Deplex listens on | Deplex believes the client address from |
+|---|---|---|---|
+| **On this computer**, also inside the same container or VM (LXC, Proxmox, Unraid …) | `--proxy-host gateway` (the default) | `127.0.0.1:8080` only | connections from this computer (`DEPLEX_PROXY_HOST=gateway`) |
+| **On another computer** | `--proxy-host 192.168.1.5` | the network (`0.0.0.0:8080`) | that address only |
+
+With your proxy on another computer, port 8080 is open on your home network: allow only the proxy's address to it
+in the computer's firewall. Either way, run the installer again with these options to change the setting later.
+
+What Deplex needs from the proxy:
+
+1. **https** with a certificate browsers trust (Let's Encrypt, or a wildcard certificate you already have).
+2. Pass the client's address in **`X-Real-Ip`**, overwriting anything the client sent.
+3. **WebSockets** and long responses (video) must pass; the examples below do that.
+4. Set the https address in the setup wizard or **Administration → Status**.
+
+Deplex itself publishes only port 8080. Its database and media engine (Jellyfin) have no published ports, so a
+listener such as SSH on the same machine belongs to the machine, not to Deplex.
+
+**Caddy:**
 
 ```
 media.example.org {
 	reverse_proxy 127.0.0.1:8080 {
-		header_up X-Real-Ip {remote_host}
+		header_up X-Real-Ip {client_ip}
 	}
 }
 ```
 
-Caddy gets the certificate itself. Set `DEPLEX_PROXY_HOST` to the gateway address of Deplex's network as above.
+**nginx:**
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+**Nginx Proxy Manager:** a proxy host to `127.0.0.1` port `8080` (or this computer's address) with *Websockets
+Support* on, and under *Advanced*: `proxy_set_header X-Real-IP $remote_addr;`.
+
+#### A proxy in front of another proxy
+
+Some homelabs have one front proxy for the whole network and a second one next to each service (for example a
+Caddy on every VM or container that keeps the service on `127.0.0.1`). Deplex then sees the inner proxy, and the
+inner proxy must pass on the address the front proxy saw. In Caddy, trust the front proxy in the inner one's global
+options; `{client_ip}` is then the real client:
+
+```
+{
+	servers {
+		trusted_proxies static 192.168.1.2
+	}
+}
+
+media.home.example.org {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-Ip {client_ip}
+	}
+}
+```
+
+Replace `192.168.1.2` with your front proxy's address. If the inner proxy uses a certificate from your own CA (for
+example step-ca), only the front proxy has to trust that CA; Deplex itself stays on plain http behind
+`127.0.0.1`.
+
+### An address only for home and VPN
+
+You can give Deplex a real name and a trusted certificate without opening anything in the router:
+
+1. **A name in your own DNS.** Your home DNS server (router, AdGuard Home, Pi-hole, Unbound …) answers
+   `media.home.example.org` with the address of your proxy. Add the same record in your VPN's DNS (Tailscale: split
+   DNS, NetBird: DNS settings) so phones away from home find it too. Nothing points to your home in public DNS.
+2. **A certificate through the DNS challenge.** Let's Encrypt cannot reach your proxy, so it checks a temporary TXT
+   record instead: your proxy creates it through your DNS provider's API ([Caddy](https://caddyserver.com/docs/automatic-https#dns-challenge):
+   a build with your provider's DNS module; Traefik: `dnsChallenge`). A **wildcard** certificate
+   (`*.home.example.org`) covers every service and keeps their names out of the public certificate logs (see
+   [Getting a domain](#getting-a-domain)). The bundled reverse proxy (choice 1) uses the http challenge and needs
+   ports 80 and 443, so use your own proxy here.
+3. **Install:** `--access domain --proxy other --domain media.home.example.org` and your home and VPN networks with
+   `--home-network 192.168.1.0/24,100.64.0.0/10`, so devices there count as home.
+
+**TVs and Chromecast.** A TV app or a Chromecast must find the name too. Chromecast and some other Google devices
+are known to ask Google's DNS (8.8.8.8) instead of yours, and Google's DNS does not know a name that exists only at
+home. If casting does not start, either let your router answer DNS queries to 8.8.8.8 and 8.8.4.4 itself (a DNS
+redirect rule), or add the name to public DNS with your proxy's private address (for example `192.168.1.2`): the name
+becomes public, but the address leads nowhere outside your home.
 
 ### CrowdSec
 
@@ -226,3 +316,55 @@ A VPS has a public address on the machine itself, so any port Docker publishes i
 firewall blocks it, and Docker's published ports bypass `ufw`. Use level 3 with `DEPLEX_BIND=127.0.0.1` or the
 Traefik overlay, or level 2 with Deplex reachable only through the VPN. The installer warns when it sees a public
 address and then suggests level 3.
+
+## Getting a domain
+
+A domain (`example.org`) costs about 5–20 € a year. You need it for level 3; for levels 1 and 2 you do not. Three
+companies see something about you: the **registrar** you buy the domain from, the **DNS provider** that answers for
+it (often the same company), and the **certificate authority** (Let's Encrypt). Choose them with your family's privacy
+in mind.
+
+**What to look for**
+
+- **A registrar in Europe.** Your name, address and payment details stay under the GDPR and an authority you can
+  contact in your own language. EU registrars hide private persons' contact details from the public WHOIS by
+  default; for a `.fi` domain owned by a private person Traficom publishes only the domain name itself.
+- **A DNS API**, if you want the DNS challenge (an address only for home and VPN, or a wildcard certificate). Check
+  that your proxy supports the provider: Traefik and the bundled proxy use [lego](https://go-acme.github.io/lego/dns/),
+  Caddy needs a build with the provider's module ([caddyserver.com/download](https://caddyserver.com/download)).
+  Use an API key limited to DNS changes, and keep it next to the proxy only.
+- **Two-factor sign-in and a transfer lock** on the registrar account. Whoever controls the account can point your
+  name elsewhere.
+
+**European choices** (examples, not endorsements; prices and terms change, so compare yourself)
+
+| Provider | Country | Registrar | DNS with an API |
+|---|---|---|---|
+| [Gandi](https://www.gandi.net) | France | ✓ | ✓ |
+| [OVHcloud](https://www.ovhcloud.com) | France | ✓ | ✓ |
+| [INWX](https://www.inwx.com) | Germany | ✓ | ✓ |
+| [netcup](https://www.netcup.com) | Germany | ✓ | ✓ |
+| [Infomaniak](https://www.infomaniak.com) | Switzerland | ✓ | ✓ |
+| [deSEC](https://desec.io) | Germany (non-profit) | – | ✓ free, with DNSSEC |
+
+For a `.fi` domain, Traficom lists the registrars that sell them: [Search for registrars](https://traficom.fi/en/communications/fi-domains/search-registrars).
+You can buy the domain from one company and move its DNS to another (for example deSEC), by changing the name
+servers at the registrar.
+
+**Privacy beyond the registrar**
+
+- **Every name in a certificate is public.** Certificate authorities log each certificate in public
+  *Certificate Transparency* logs, which anyone can search ([crt.sh](https://crt.sh)). A certificate for
+  `deplex.example.org` tells the world that the name exists. A wildcard certificate (`*.home.example.org`) shows only
+  the wildcard.
+- **Public DNS records are public too.** For an address only for home and VPN, keep the records in your own DNS
+  and publish nothing but the temporary challenge records.
+- **Do not put a decrypting CDN in front of Deplex.** A proxying CDN or tunnel service (for example Cloudflare's
+  proxy or Tunnel) ends the https connection on its own servers and sees every password, every page and every video
+  your family opens. Many also limit video streaming in their terms. Point your name straight at your home, or use a
+  VPN.
+- **The name itself** is public. It does not have to contain your family name.
+
+Guides: [Caddy: Automatic HTTPS](https://caddyserver.com/docs/automatic-https),
+[Let's Encrypt: challenge types](https://letsencrypt.org/docs/challenge-types/),
+[Traefik: ACME](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/).

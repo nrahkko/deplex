@@ -35,6 +35,7 @@ def main():
         page.goto(BASE + "/asetukset?osio=perhe")
         osio = page.locator("[data-kuvat-asetukset]")
         expect(osio).to_be_visible(timeout=10000)
+        check("Immichin kotisivulinkki (0.21.1)", osio.locator("[data-immich-koti]").get_attribute("href") == "https://immich.app")
         check("ohjeessa vaaditut oikeudet", osio.locator("code").all_inner_texts() == ["user.read", "asset.read", "asset.view", "album.read", "memory.read", "person.read"],
               osio.locator("code").all_inner_texts())
         osio.locator("[data-kuvat-avain]").fill("testi-immich-kaikki-avain-001")

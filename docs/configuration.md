@@ -43,7 +43,7 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_EDGE_HTTP_PORT`, `DEPLEX_EDGE_HTTPS_PORT` *stack* | `80`, `443` | Bundled reverse proxy: host ports. Let's Encrypt needs 80. |
 | `DEPLEX_EDGE_ACME_CA` *stack* | Let's Encrypt | Bundled reverse proxy: ACME directory, e.g. Let's Encrypt's staging server for testing. |
 | `DEPLEX_HOME_NETWORKS` *stack* | empty | Networks that count as *home*, comma separated CIDR (`192.168.1.0/24,10.8.0.0/24`). Used for home-only plugin cards, Chromecast and quality limits away from home. Behind a reverse proxy, also set `DEPLEX_PROXY_HOST`. |
-| `DEPLEX_PROXY_HOST` *stack* | empty (`traefik` with `compose.traefik.yaml`) | Container name of the reverse proxy whose `X-Real-Ip` header is trusted. Requests from any other address get their `X-Real-Ip` and `X-Forwarded-For` replaced with the connection's own address, so another container in the same network cannot pretend to be a device at home. Empty = no proxy is trusted. |
+| `DEPLEX_PROXY_HOST` *stack* | empty (`traefik` with `compose.traefik.yaml`, `deplex-edge` with the bundled proxy) | The reverse proxy whose `X-Real-Ip` header is trusted: a container name, an IP address, or `gateway` (0.21.1) for a proxy on the same computer while Deplex listens only on `127.0.0.1` (the gateway of Deplex's network, read from the routing table). The installer sets it with `--proxy`. Requests from any other address get their `X-Real-Ip` and `X-Forwarded-For` replaced with the connection's own address, so another container in the same network cannot pretend to be a device at home. Empty = no proxy is trusted. |
 | `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard and **Administration → Libraries**. Libraries set here are locked there. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
 | `DEPLEX_LOG` *stack* | `info` | Log level (`warn`, `info`, `debug`, or a filter such as `info,sqlx=warn`). |
 | `DEPLEX_LOG_FORMAT` | `json` | `text` for human-readable logs. |
@@ -170,6 +170,11 @@ DEPLEX_MODULE_KEY_RADARR=<Radarr: Settings → General → API Key>
 The core must reach the health addresses: put the `deplex` container in the same Docker network as the services
 (or use addresses it can reach). The keywords are Finnish for historical reasons; English aliases are planned.
 
+New to Sonarr and Radarr? Start with their official quick start guides:
+[Sonarr](https://wiki.servarr.com/sonarr/quick-start-guide) and
+[Radarr](https://wiki.servarr.com/radarr/quick-start-guide) (Servarr wiki). [TRaSH Guides](https://trash-guides.info)
+explain a folder layout where downloads and the library live on the same disk, so files are not copied twice.
+
 ### Sonarr and Radarr: new files appear right away
 
 Jellyfin's own folder watching is off in Deplex, so new downloads show up
@@ -276,6 +281,9 @@ The same addresses as stack variables lock the card:
 ## Integrations
 
 ### Requests and trailers: Jellyseerr / Overseerr
+
+[Seerr](https://docs.seerr.dev/getting-started/) (the joint successor of Overseerr and Jellyseerr) is where requests
+go to Sonarr and Radarr. Its getting started guide covers installing it and connecting it to them.
 
 | Variable | |
 |---|---|

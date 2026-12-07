@@ -145,12 +145,14 @@ it inside your home network.
 
 The proxy must pass the client's address in the **`X-Real-Ip`** header and must overwrite any value the client sends.
 Deplex uses it to tell home-network devices from outside ones (`DEPLEX_HOME_NETWORKS`). Traefik and the nginx
-`proxy_set_header X-Real-IP $remote_addr;` line both do this.
+`proxy_set_header X-Real-IP $remote_addr;` line both do this; in Caddy use `header_up X-Real-Ip {client_ip}`.
 
 Deplex trusts the header only from the proxy named in **`DEPLEX_PROXY_HOST`**: a container name in a shared Docker
-network (the Traefik overlay sets `traefik`) or an IP address. For a proxy running on the host itself, use the
-gateway address of Deplex's network (`docker network inspect deplex_default`, *Gateway*). From any other address the
-header is replaced with the connection's own address, so nobody can pretend to be at home.
+network (the Traefik overlay sets `traefik`), an IP address, or `gateway` for a proxy running on the same computer
+while Deplex listens only on `127.0.0.1` (the installer sets this with `--proxy other`). From any other address the
+header is replaced with the connection's own address, so nobody can pretend to be at home. Examples for Caddy,
+nginx, Nginx Proxy Manager and a proxy in front of another proxy:
+[remote-access.md → Your own reverse proxy](remote-access.md#your-own-reverse-proxy).
 
 **Traefik.** Add the overlay `deploy/compose.traefik.yaml` (Portainer: **Additional paths**;
 Compose: `docker compose -f compose.yaml -f compose.traefik.yaml up -d`) and set:
@@ -169,8 +171,8 @@ The overlay removes the published port 8080 and adds a rate limit (100 requests/
 
 ```
 media.example.org {
-	reverse_proxy 192.168.1.10:8080 {
-		header_up X-Real-Ip {remote_host}
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-Ip {client_ip}
 	}
 }
 ```
@@ -198,7 +200,7 @@ The overlay also tells Deplex which acceleration to configure in Jellyfin.
 
 | Overlay | What it adds | Read |
 |---|---|---|
-| `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away) |
+| `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away); new to them: [Sonarr](https://wiki.servarr.com/sonarr/quick-start-guide), [Radarr](https://wiki.servarr.com/radarr/quick-start-guide) |
 | `deploy/compose.sonarr.yaml` | Missing episodes on series pages and requesting them from Sonarr (with `compose.arr.yaml`) | [configuration.md → Missing episodes](configuration.md#missing-episodes-sonarr) |
 | `deploy/compose.radio.yaml` | Radiopaja: live radio with a guide, podcasts and (optionally) the song recorder | [radio.md](radio.md) |
 | `deploy/compose.adbreaks.yaml` | `deplex-adbreaks`: commercial breaks in live TV recordings, with *Skip ad* in the players | [live-tv.md → Commercial breaks](live-tv.md#commercial-breaks-composeadbreaksyaml) |

@@ -45,7 +45,7 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Your own set of services around the core.** Plugin cards with API keys for whatever you run next to it (Sonarr,
   Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, a bridge that lets Sonarr and Radarr update the
   library the moment a download finishes, and missing episodes on series pages that viewers can request from Sonarr.
-- **Photos from Immich (optional).** Memories from this day, a timeline, albums and people in a Photos section and on
+- **Photos from [Immich](https://immich.app) (optional).** Memories from this day, a timeline, albums and people in a Photos section and on
   the home page. Each person adds their own read-only Immich key; other profiles see only the albums they are allowed
   ([docs/configuration.md](docs/configuration.md#photos-immich)).
 - **Radiopaja (optional).** Three parts you choose separately: live internet radio with a guide, podcasts, and a
@@ -98,7 +98,9 @@ docker logs deplex 2>&1 | grep "Setup token"
 ```
 
 Open `http://<server-ip>:8080`, choose **Get started** and enter the setup token. The wizard asks for your media
-folders, optionally Sonarr, Radarr and Seerr, and the server address (with a short guide to domains, certificates
+folders, optionally [Sonarr](https://wiki.servarr.com/sonarr/quick-start-guide),
+[Radarr](https://wiki.servarr.com/radarr/quick-start-guide) and [Seerr](https://docs.seerr.dev/getting-started/)
+(links: their getting started guides), and the server address (with a short guide to domains, certificates
 and reverse proxies). Everything else is in **Administration → Status**. The full guide,
 including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/install.md).
 

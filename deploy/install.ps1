@@ -21,9 +21,11 @@ Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -MediaExtra PATH[,PATHâ
 seen as /media2 â€¦ /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
 -NoPull, -NoBackup (update without the database backup saved in backups\ before the version changes),
 -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
-127.0.0.1 with -Access domain), -VpnNetwork CIDR (with -Access vpn; default 100.64.0.0/10),
+127.0.0.1 with -Access domain), -HomeNetwork CIDR (also -VpnNetwork; networks that count as home, with -Access vpn
+or domain; with vpn the default is 100.64.0.0/10),
 -Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
-another reverse proxy), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
+another reverse proxy), -ProxyHost gateway|ADDR (with -Proxy other: gateway = the proxy runs on this computer and
+Deplex listens only on 127.0.0.1; an IPv4 address = the proxy runs on that computer), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
 -TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure),
 -Radio on|off (Radiopaja: song recorder, live radio and podcasts, each chosen separately; asked on a first install),
 -RadioRecording, -RadioLive, -RadioPodcasts on|off (with Radiopaja: the song recorder, default off; live radio and podcasts, default on),
@@ -43,8 +45,9 @@ param(
   [string]$Compose = '',
   [string]$Access = '',
   [string]$Bind = '',
-  [string]$VpnNetwork = '',
+  [Alias('HomeNetwork')][string]$VpnNetwork = '',
   [string]$Proxy = '',
+  [string]$ProxyHost = '',
   [string]$Domain = '',
   [string]$Email = '',
   [string]$TraefikNetwork = '',
@@ -156,7 +159,7 @@ function Choose-Proxy {
     Write-Host '  1  First time: install a ready reverse proxy here (Traefik with a free https certificate from'
     Write-Host "     Let's Encrypt, and CrowdSec, which bans attacking addresses)"
     Write-Host '  2  I already run Traefik'
-    Write-Host '  3  I use another reverse proxy (Caddy, Nginx Proxy Manager, ...)'
+    Write-Host '  3  I use another reverse proxy (Caddy, nginx, Nginx Proxy Manager, HAProxy ...)'
     $r = Ask 'Choose 1, 2 or 3' '1' '-Proxy edge|traefik|other'
     switch -Regex ($r) { '^(1|edge)$' { $script:Proxy = 'edge' } '^(2|traefik)$' { $script:Proxy = 'traefik' } '^(3|other)$' { $script:Proxy = 'other' } default { Fail 'choose 1, 2 or 3' } }
   }
@@ -188,7 +191,34 @@ function Choose-Proxy {
       if ($LASTEXITCODE -ne 0) { Fail "Docker network '$($script:TraefikNetwork)' not found: give your Traefik's network with -TraefikNetwork NAME" }
       if (-not $script:Bind) { $script:Bind = '127.0.0.1' }
     }
-    default { if (-not $script:Bind) { $script:Bind = '127.0.0.1' } }
+    default {
+      # 0.21.1: Deplex must know the proxy, or every family member looks like one address (the proxy's): the
+      # sign-in rate limit would then be shared and the home network not recognised.
+      # An explicit -Bind to the network without -ProxyHost: nobody is trusted (as before 0.21.1).
+      if (-not $script:ProxyHost -and $script:Bind -and $script:Bind -notlike '127.*') { $script:ProxyHost = 'none' }
+      if (-not $script:ProxyHost -and -not $Yes) {
+        Write-Host 'Where does your reverse proxy run?'
+        Write-Host '  1  On this computer (also: in this same container or VM). Deplex listens only on 127.0.0.1.'
+        Write-Host "  2  On another computer. Deplex listens on the network; give that computer's address."
+        $r = Ask 'Choose 1 or 2' '1' '-ProxyHost gateway|ADDR'
+        switch -Regex ($r) {
+          '^(1|gateway)$' { $script:ProxyHost = 'gateway' }
+          '^2$' { $script:ProxyHost = Ask "The reverse proxy's IPv4 address" '' '-ProxyHost ADDR' }
+          '^\d+\.\d+\.\d+\.\d+$' { $script:ProxyHost = $r }
+          default { Fail 'choose 1 or 2' }
+        }
+        if ($script:ProxyHost -notmatch '^(gateway|\d+\.\d+\.\d+\.\d+)$') { Fail "not an IPv4 address: $($script:ProxyHost)" }
+      }
+      if (-not $script:ProxyHost) { $script:ProxyHost = 'gateway' }
+      if ($script:ProxyHost -eq 'none') {
+        $script:ProxyHost = ''
+        Write-Host "Note: Deplex listens on $($script:Bind) and trusts no reverse proxy, so it sees every visitor as the proxy's address."
+        Write-Host "Give the proxy's address with -ProxyHost ADDR."
+      } elseif ($script:ProxyHost -eq 'gateway') {
+        if (-not $script:Bind) { $script:Bind = '127.0.0.1' }
+        if ($script:Bind -notlike '127.*') { Fail "with the reverse proxy on this computer Deplex listens on 127.0.0.1 (-Bind $($script:Bind) would let other machines pose as your proxy); give the proxy's address with -ProxyHost instead" }
+      } elseif (-not $script:Bind) { $script:Bind = '0.0.0.0' }
+    }
   }
 }
 function Write-Proxy($file) {
@@ -209,6 +239,9 @@ function Write-Proxy($file) {
       Set-EnvLine $file 'DEPLEX_TRAEFIK_ENTRYPOINT' $script:TraefikEntrypoint
     }
   }
+  # The bundled proxy and Traefik overlays name their proxy themselves.
+  if ($script:Proxy -eq 'other') { Set-EnvLine $file 'DEPLEX_PROXY_HOST' $script:ProxyHost }
+  elseif (Get-EnvLine $file 'DEPLEX_PROXY_HOST') { Set-EnvLine $file 'DEPLEX_PROXY_HOST' '' }
 }
 function Choose-Access {
   Write-Host "Before you start: Deplex holds your family's accounts and decides what children may watch."
@@ -219,16 +252,19 @@ function Choose-Access {
     Write-Host 'How will you use Deplex?'
     Write-Host '  1  At home only: devices on your home network'
     Write-Host '  2  At home, and on your own phones and laptops away from home through a VPN'
-    Write-Host '  3  At your own address such as https://media.example.org, behind a reverse proxy'
+    Write-Host '  3  At your own address such as https://media.example.org, behind a reverse proxy: open to the'
+    Write-Host '     internet, or only on your home network and VPN (your own DNS name and certificate)'
     $r = Ask 'Choose 1, 2 or 3' '1' '-Access home|vpn|domain'
     switch -Regex ($r) { '^(1|home)$' { $script:Access = 'home' } '^(2|vpn)$' { $script:Access = 'vpn' } '^(3|domain)$' { $script:Access = 'domain' } default { Fail 'choose 1, 2 or 3' } }
   }
   if ($script:Access -eq 'domain') { Write-Host ''; Choose-Proxy }
   if (-not $script:Bind) { $script:Bind = if ($script:Access -eq 'domain') { '127.0.0.1' } else { '0.0.0.0' } }
-  if ($script:Access -eq 'vpn' -and -not $script:VpnNetwork) {
-    Write-Host 'Networks that count as home (full quality, home-only links): your VPN, and comma separated your home'
-    Write-Host 'network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird use 100.64.0.0/10.'
-    $r = Ask 'Home networks (- to skip)' '100.64.0.0/10' '-VpnNetwork CIDR'
+  if ($script:Access -ne 'home' -and -not $script:VpnNetwork) {
+    Write-Host 'Networks that count as home (full quality, home-only links, casting to TVs): your VPN, and comma'
+    Write-Host 'separated your home network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird'
+    Write-Host 'use 100.64.0.0/10.'
+    $def = if ($script:Access -eq 'vpn') { '100.64.0.0/10' } else { '-' }
+    $r = Ask 'Home networks (- to skip)' $def '-HomeNetwork CIDR'
     if ($r -eq '-') { $script:VpnNetwork = '' } elseif ($r -notmatch '^[0-9a-fA-F.:/,]+$') { Fail "not a network: $r" } else { $script:VpnNetwork = $r }
   }
   Write-Host ''
@@ -236,7 +272,10 @@ function Choose-Access {
 
 if ($Access -and $Access -notin 'home', 'vpn', 'domain') { Fail '-Access is home, vpn or domain' }
 if ($Bind -and $Bind -notmatch '^[0-9.]+$') { Fail '-Bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0' }
-if ($VpnNetwork -and $VpnNetwork -notmatch '^[0-9a-fA-F.:/,]+$') { Fail '-VpnNetwork is a network such as 100.64.0.0/10' }
+if ($VpnNetwork -and $VpnNetwork -notmatch '^[0-9a-fA-F.:/,]+$') { Fail '-HomeNetwork is a network such as 192.168.1.0/24,100.64.0.0/10' }
+if ($ProxyHost -and $ProxyHost -notmatch '^(gateway|\d+\.\d+\.\d+\.\d+)$') { Fail '-ProxyHost is gateway or an IPv4 address' }
+if ($ProxyHost -and $Proxy -and $Proxy -ne 'other') { Fail '-ProxyHost goes with -Proxy other' }
+if ($ProxyHost) { $Proxy = 'other' }
 if ($Proxy -and $Proxy -notin 'edge', 'traefik', 'other') { Fail '-Proxy is edge, traefik or other' }
 if ($Proxy -and $Access -and $Access -ne 'domain') { Fail '-Proxy goes with -Access domain' }
 if ($Proxy) { $Access = 'domain' }
@@ -335,6 +374,7 @@ try {
     [IO.File]::WriteAllLines($EnvFile, [string[]]$out)
     if ($Proxy) {
       if (-not $Domain) { $Domain = Get-EnvLine $EnvFile 'DEPLEX_HOST' }
+      if ($Proxy -eq 'other' -and -not $ProxyHost -and -not $Bind) { $ProxyHost = Get-EnvLine $EnvFile 'DEPLEX_PROXY_HOST' }
       Choose-Proxy
       Write-Proxy $EnvFile
       Write-Host "Reverse proxy: $Proxy for https://$Domain"
@@ -349,6 +389,7 @@ try {
       # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
       if ($Access -ne 'domain' -and (Get-EnvLine $EnvFile 'DEPLEX_PROXY')) {
         Set-EnvLine $EnvFile 'DEPLEX_PROXY' ''
+        if (Get-EnvLine $EnvFile 'DEPLEX_PROXY_HOST') { Set-EnvLine $EnvFile 'DEPLEX_PROXY_HOST' '' }
       }
       Write-Host "Access level: $Access (listening on $Bind)"
     }
@@ -615,8 +656,26 @@ switch ($Access) {
       Write-Host "Deplex is connected to your Traefik (network $TraefikNetwork) at https://$Domain; it has no port of its own."
       Write-Host "Guide: $Guide#traefik"
     } else {
-      Write-Host "Deplex listens only on this computer (${Bind}:$Port). Point your reverse proxy at http://127.0.0.1:$Port"
-      Write-Host "and read the guide (https, CrowdSec, port forwarding, sign-in): $Guide#level-3-your-own-domain"
+      $ph = Get-EnvLine $EnvFile 'DEPLEX_PROXY_HOST'
+      if (-not $ph -or $ph -eq 'gateway') {
+        Write-Host "Deplex listens only on this computer (${Bind}:$Port). Point your reverse proxy at http://127.0.0.1:$Port,"
+        Write-Host 'for example in Caddy:'
+        $up = '127.0.0.1'
+      } else {
+        Write-Host "Deplex listens at ${Bind}:$Port and believes the client address only from $ph. Let only $ph reach"
+        Write-Host "port $Port (a firewall rule), and point your reverse proxy at http://<this computer's IP>:$Port, e.g. in Caddy:"
+        $up = Get-LanIp; if (-not $up) { $up = "<this computer's IP>" }
+      }
+      $d = if ($Domain) { $Domain } else { 'media.example.org' }
+      Write-Host ''
+      Write-Host "  $d {"
+      Write-Host "      reverse_proxy ${up}:$Port {"
+      Write-Host '          header_up X-Real-Ip {client_ip}'
+      Write-Host '      }'
+      Write-Host '  }'
+      Write-Host ''
+      Write-Host 'Then set the address in the setup wizard. Guide (internal-only names, certificates, a proxy in front of'
+      Write-Host "another proxy, CrowdSec): $Guide#your-own-reverse-proxy"
     }
   }
   'vpn' {

@@ -5,6 +5,38 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.21.1] — 2026-12-07
+
+### Fixed
+
+- **Your own reverse proxy: every visitor looked like the proxy.** With `--proxy other` (Caddy, nginx, Nginx Proxy
+  Manager …) the installer did not tell Deplex which proxy to trust, so Deplex saw every request as coming from the
+  proxy. The sign-in rate limit was then shared by everyone (failed attempts from outside could hold back the
+  family's sign-ins), and devices at home were not recognised (quality, home-only links, casting). The installer now
+  sets `DEPLEX_PROXY_HOST`: `gateway` for a proxy on the same computer, also inside the same container or VM, or the
+  proxy's address with `--proxy-host ADDR` for a proxy on another computer. **Existing installs with your own
+  proxy:** run the installer once with `--proxy other` (PowerShell `-Proxy other`), or set
+  `DEPLEX_PROXY_HOST=gateway` in `.env` and run `docker compose up -d`.
+
+### Added
+
+- `DEPLEX_PROXY_HOST=gateway`: trust connections from the computer itself when Deplex listens only on `127.0.0.1`
+  (the gateway of Deplex's network, read from the routing table, so it follows if the network is created again).
+  The installer refuses `gateway` together with a `--bind` to the network.
+- Installer: `--proxy-host gateway|ADDR` (`-ProxyHost`) and `--home-network CIDR` (`-HomeNetwork`, the old
+  `--vpn-network` still works), which now also works with an own domain. With your own proxy the installer prints a
+  ready Caddy example.
+- Guides in [docs/remote-access.md](docs/remote-access.md): **Your own reverse proxy** (Caddy, nginx, Nginx Proxy
+  Manager, a proxy on another computer, and a proxy in front of another proxy), **An address only for home and VPN**
+  (your own DNS, a wildcard certificate with the DNS challenge, TVs and Chromecast) and **Getting a domain**
+  (European registrars and DNS providers, and what the registrar, DNS provider and certificate logs reveal).
+- Getting started links for Sonarr, Radarr and Seerr in the setup wizard and **Administration → Status**, and links
+  to Immich's home page in the Immich cards and the docs.
+
+### Changed
+
+- The setup wizard's domain tips recommend a European registrar and describe an address only for home and VPN.
+
 ## [0.21.0] — 2026-12-07
 
 ### Added

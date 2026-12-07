@@ -20,6 +20,8 @@
 #       Radiopajan vaihdossa, tiedostot päivittyvät julkaisusta, oma tiedosto säilyy, asetusta vaativa lisäys perutaan
 #   T17 päivitys (0.18.0): tietokannan varmuuskopio ennen version vaihtoa (5 uusinta, --no-backup, virhe ei muuta
 #       mitään, sammunut kanta käynnistetään), asennustapa ja -kansio .enviin, puuttuva lisätiedosto palauttaa COMPOSE_FILEn
+#   T19 oma välityspalvelin (0.21.1): DEPLEX_PROXY_HOST (gateway tai osoite), kotiverkot verkkotunnustasolla,
+#       Caddy-esimerkki loppuohjeessa, ristiriitaiset valinnat hylätään, kotitasolle palatessa luotto pois
 #   T18 putki (0.18.1): `curl … | sh` -päivitys menee loppuun, vaikka docker compose exec lukisi vakiosyötteen
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
@@ -91,7 +93,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -176,7 +178,7 @@ echo "T10. Käyttötasot"
 rm -rf "$T/deplex"
 aja --version v9.0.0 --yes --media "$T/media" --access domain
 tarkista "verkkotunnus: kuuntelee vain tätä konetta" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = domain ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ]'
-tarkista "verkkotunnus: käänteisvälityspalvelimen ohje" 'grep -q "Point your reverse proxy at http://127.0.0.1:$PORTTI" "$T/tuloste" && grep -q "#level-3-your-own-domain" "$T/tuloste"'
+tarkista "verkkotunnus: käänteisvälityspalvelimen ohje" 'grep -q "Point your reverse proxy at http://127.0.0.1:$PORTTI" "$T/tuloste" && grep -q "#your-own-reverse-proxy" "$T/tuloste"'
 tarkista "verkkotunnus: ei VPN-verkkoa" '! grep -q DEPLEX_HOME_NETWORKS "$T/deplex/.env"'
 aja --version v9.0.0 --access home
 tarkista "päivitys --accessilla vaihtaa tason" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = home ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && [ "$(grep -c "^DEPLEX_BIND=" "$T/deplex/.env")" = 1 ]'
@@ -358,6 +360,30 @@ tarkista "puuttuva lisätiedosto: virhe ja COMPOSE_FILE ennallaan" '[ "$(koodi)"
 mv "$T/intel.tallessa" "$T/julkaisu/download/v9.1.0/compose.intel.yaml"; mv "$T/sums.tallessa" "$T/julkaisu/download/v9.1.0/SHA256SUMS"
 aja --version v9.1.0 --yes
 tarkista "seuraava ajo toimii" '[ "$(koodi)" = 0 ]'
+
+echo "T19. Oma välityspalvelin: luotettu osoite, kotiverkot ja Caddy-esimerkki (0.21.1)"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy other --domain media.koti.example --home-network 192.168.1.0/24,100.64.0.0/10
+tarkista "samalla koneella: gateway, vain 127.0.0.1" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_PROXY_HOST)" = gateway ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ] && [ "$(env_arvo DEPLEX_PUBLIC_URL)" = https://media.koti.example ]'
+tarkista "kotiverkot myös verkkotunnustasolla" '[ "$(env_arvo DEPLEX_HOME_NETWORKS)" = 192.168.1.0/24,100.64.0.0/10 ]'
+tarkista "loppuohjeessa Caddy-esimerkki" 'grep -q "media.koti.example {" "$T/tuloste" && grep -q "reverse_proxy 127.0.0.1:$PORTTI" "$T/tuloste" && grep -q "header_up X-Real-Ip {client_ip}" "$T/tuloste"'
+aja --version v9.1.0 --yes
+tarkista "päivitys säilyttää luotetun välityspalvelimen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_PROXY_HOST)" = gateway ] && [ "$(grep -c "^DEPLEX_PROXY_HOST=" "$T/deplex/.env")" = 1 ]'
+aja --version v9.1.0 --yes --proxy-host 192.168.1.5
+tarkista "toisella koneella: osoite, kuuntelee verkkoa, palomuurimuistutus" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_PROXY_HOST)" = 192.168.1.5 ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && [ "$(env_arvo DEPLEX_PROXY)" = other ] && grep -q "Let only 192.168.1.5 reach" "$T/tuloste"'
+aja --version v9.1.0 --yes --access home
+tarkista "kotitasolle palatessa luotettu välityspalvelin pois" '[ "$(koodi)" = 0 ] && [ -z "$(env_arvo DEPLEX_PROXY_HOST)" ] && [ -z "$(env_arvo DEPLEX_PROXY)" ]'
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media" --proxy other --proxy-host gateway --bind 0.0.0.0
+tarkista "gateway ja verkkoon kuuntelu hylätään" '[ "$(koodi)" != 0 ] && grep -q "listens on 127.0.0.1" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --proxy edge --proxy-host gateway --domain media.example.org
+tarkista "--proxy-host vain muun välityspalvelimen kanssa" '[ "$(koodi)" != 0 ] && [ ! -f "$T/deplex/.env" ]'
+aja --version v9.0.0 --yes --media "$T/media" --proxy-host jossain
+tarkista "virheellinen --proxy-host hylätään" '[ "$(koodi)" != 0 ] && [ ! -f "$T/deplex/.env" ]'
+export DEPLEX_EDGE_WAIT=0
+aja --version v9.0.0 --yes --media "$T/media" --proxy edge --domain media.example.org --email -
+tarkista "valmis reuna ei kirjoita omaa luotettua osoitetta" '[ "$(koodi)" = 0 ] && [ -z "$(env_arvo DEPLEX_PROXY_HOST)" ]'
+unset DEPLEX_EDGE_WAIT
 
 if [ "$KIELI" = sh ]; then
 echo "T18. Päivitys putken kautta (0.18.1)"

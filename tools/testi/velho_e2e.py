@@ -99,6 +99,15 @@ def main():
         expect(page.locator("[data-yhteys=sonarr]")).to_be_visible(timeout=10000)
         check("Sonarr, Radarr, Seerr ja RomM tarjolla", page.locator("[data-yhteys]").count() == 4)
         son = page.locator("[data-yhteys=sonarr]")
+        # 0.21.1: aloitusohje uudelle käyttäjälle (Servarr-wiki, Seerrin ohje), RomM:llä ei.
+        ohjeet = {r: page.locator(f"[data-yhteys={r}] [data-ohjelinkki]") for r in ("sonarr", "radarr", "seerr", "romm")}
+        check("aloitusohjeet Sonarrille, Radarrille ja Seerrille",
+              ohjeet["sonarr"].get_attribute("href") == "https://wiki.servarr.com/sonarr/quick-start-guide"
+              and ohjeet["radarr"].get_attribute("href") == "https://wiki.servarr.com/radarr/quick-start-guide"
+              and ohjeet["seerr"].get_attribute("href") == "https://docs.seerr.dev/getting-started/"
+              and ohjeet["romm"].count() == 0
+              and ohjeet["sonarr"].get_attribute("rel") == "noopener noreferrer"
+              and ohjeet["sonarr"].get_attribute("target") == "_blank")
         son.locator("input[type=url]").first.fill(f"http://127.0.0.1:{ARR_PORT}")
         son.locator("[data-avain]").fill(KEY)
         son.locator("button[type=submit]").click()

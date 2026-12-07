@@ -174,7 +174,7 @@
 				{/each}
 			{/if}
 		{:else}
-			<p class="muted">{t.kuvat.asetukset.intro}</p>
+			<p class="muted">{t.kuvat.asetukset.intro} <a href="https://immich.app" target="_blank" rel="noopener noreferrer" data-immich-koti>immich.app ↗</a></p>
 			<p>{t.kuvat.asetukset.ohje}</p>
 			<ol class="ohje">
 				<li>

@@ -106,10 +106,21 @@
 		romm: 'http://romm:8080',
 		immich: 'http://immich-server:2283'
 	};
+	// 0.21.1: aloitusohje uudelle käyttäjälle (Immichille sen kotisivu). Palvelun omat, viralliset sivut.
+	const ohje: Record<Ryhma, { url: string; nimi: string } | null> = {
+		sonarr: { url: 'https://wiki.servarr.com/sonarr/quick-start-guide', nimi: 'Sonarr' },
+		radarr: { url: 'https://wiki.servarr.com/radarr/quick-start-guide', nimi: 'Radarr' },
+		seerr: { url: 'https://docs.seerr.dev/getting-started/', nimi: 'Seerr' },
+		romm: null,
+		immich: { url: 'https://immich.app', nimi: 'Immich' }
+	};
 </script>
 
 <form class="yhteys" data-yhteys={ryhma} onsubmit={(e) => { e.preventDefault(); tallenna(); }}>
 	<h3>{nimi}{#if active}<span class="ok" aria-label="ok"> ●</span>{/if}</h3>
+	{#if ohje[ryhma]}
+		<p class="hint"><a href={ohje[ryhma]?.url} target="_blank" rel="noopener noreferrer" data-ohjelinkki>{immich ? ts.ob.svcHome(ohje[ryhma]?.nimi ?? '') : ts.ob.svcGuide(ohje[ryhma]?.nimi ?? '')}</a></p>
+	{/if}
 	{#if tila.locked}
 		<p class="hint">{ts.ob.svcLocked}</p>
 	{:else}

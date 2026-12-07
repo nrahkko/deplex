@@ -30,9 +30,13 @@
 #   --compose FILE     use a local compose.yaml instead of downloading (testing, offline)
 #   --access LEVEL     home, vpn or domain (asked on a first install; given on an update, it changes the level)
 #   --bind ADDR        the address Deplex listens on (default 0.0.0.0; 127.0.0.1 with --access domain)
-#   --vpn-network CIDR VPN addresses that count as home (with --access vpn; default 100.64.0.0/10)
+#   --home-network CIDR networks that count as home, comma separated (with --access vpn or domain; also
+#                      --vpn-network; with vpn the default is 100.64.0.0/10)
 #   --proxy KIND       with --access domain: edge (install the bundled Traefik + CrowdSec), traefik (your own
-#                      Traefik) or other (another reverse proxy)
+#                      Traefik) or other (another reverse proxy: Caddy, nginx, Nginx Proxy Manager …)
+#   --proxy-host ADDR  with --proxy other: where your reverse proxy runs. gateway (default) = on this computer,
+#                      Deplex listens only on 127.0.0.1; an IPv4 address = on another computer, Deplex listens on
+#                      the network and believes the client address only from that computer
 #   --domain NAME      with --access domain: your address, e.g. media.example.org
 #   --email ADDR       with --proxy edge: Let's Encrypt warns this address about certificates that fail to renew
 #   --traefik-network NAME, --traefik-resolver NAME, --traefik-entrypoint NAME
@@ -51,7 +55,7 @@ REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
+PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
 OV_ADD=""; OV_DEL=""; BACKUP=1
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
@@ -73,6 +77,8 @@ while [ $# -gt 0 ]; do
     --access) ACCESS=$2; shift 2 ;;
     --bind) BIND=$2; shift 2 ;;
     --vpn-network) VPNNET=$2; shift 2 ;;
+    --home-network) VPNNET=$2; shift 2 ;;
+    --proxy-host) PHOST=$2; shift 2 ;;
     --proxy) PROXY=$2; shift 2 ;;
     --domain) DOMAIN=$2; shift 2 ;;
     --email) EMAIL=$2; shift 2 ;;
@@ -85,7 +91,7 @@ while [ $# -gt 0 ]; do
     --radio-podcasts) RADIO_POD=$2; shift 2 ;;
     --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
     --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
-    -h|--help) sed -n '2,47p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,51p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -108,7 +114,10 @@ esac
 
 case "$ACCESS" in ""|home|vpn|domain) ;; *) die "--access is home, vpn or domain" ;; esac
 case "$BIND" in *[!0-9.]*) die "--bind is an IPv4 address such as 127.0.0.1 or 0.0.0.0" ;; esac
-case "$VPNNET" in *[!0-9a-fA-F.:/,]*) die "--vpn-network is a network such as 100.64.0.0/10" ;; esac
+case "$VPNNET" in *[!0-9a-fA-F.:/,]*) die "--home-network is a network such as 192.168.1.0/24,100.64.0.0/10" ;; esac
+case "$PHOST" in ""|gateway) ;; *[!0-9.]*|*.*.*.*.*) die "--proxy-host is gateway or an IPv4 address" ;; *.*.*.*) ;; *) die "--proxy-host is gateway or an IPv4 address" ;; esac
+[ -z "$PHOST" ] || [ -z "$PROXY" ] || [ "$PROXY" = other ] || die "--proxy-host goes with --proxy other"
+[ -z "$PHOST" ] || PROXY=other
 case "$PROXY" in ""|edge|traefik|other) ;; *) die "--proxy is edge, traefik or other" ;; esac
 [ -z "$PROXY" ] || [ -z "$ACCESS" ] || [ "$ACCESS" = domain ] || die "--proxy goes with --access domain"
 [ -z "$PROXY" ] || ACCESS=domain
@@ -174,16 +183,19 @@ choose_access() {
     say "How will you use Deplex?"
     say "  1  At home only: devices on your home network"
     say "  2  At home, and on your own phones and laptops away from home through a VPN"
-    say "  3  At your own address such as https://media.example.org, behind a reverse proxy"
+    say "  3  At your own address such as https://media.example.org, behind a reverse proxy: open to the"
+    say "     internet, or only on your home network and VPN (your own DNS name and certificate)"
     ask "Choose 1, 2 or 3" "$def" "--access home|vpn|domain"
     case "$REPLY" in 1|home) ACCESS=home ;; 2|vpn) ACCESS=vpn ;; 3|domain) ACCESS=domain ;; *) die "choose 1, 2 or 3" ;; esac
   fi
   [ "$ACCESS" != domain ] || { say ""; choose_proxy; }
   if [ -z "$BIND" ]; then if [ "$ACCESS" = domain ]; then BIND=127.0.0.1; else BIND=0.0.0.0; fi; fi
-  if [ "$ACCESS" = vpn ] && [ -z "$VPNNET" ]; then
-    say "Networks that count as home (full quality, home-only links): your VPN, and comma separated your home"
-    say "network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird use 100.64.0.0/10."
-    ask "Home networks (- to skip)" "100.64.0.0/10" "--vpn-network CIDR"
+  if [ "$ACCESS" != home ] && [ -z "$VPNNET" ]; then
+    say "Networks that count as home (full quality, home-only links, casting to TVs): your VPN, and comma"
+    say "separated your home network too, e.g. 192.168.1.0/24,100.64.0.0/10. Tailscale, Headscale and NetBird"
+    say "use 100.64.0.0/10."
+    if [ "$ACCESS" = vpn ]; then def=100.64.0.0/10; else def=-; fi
+    ask "Home networks (- to skip)" "$def" "--home-network CIDR"
     case "$REPLY" in -) VPNNET="" ;; *[!0-9a-fA-F.:/,]*) die "not a network: $REPLY" ;; *) VPNNET=$REPLY ;; esac
   fi
   say ""
@@ -206,7 +218,7 @@ choose_proxy() {
     say "  1  First time: install a ready reverse proxy here (Traefik with a free https certificate from"
     say "     Let's Encrypt, and CrowdSec, which bans attacking addresses)"
     say "  2  I already run Traefik"
-    say "  3  I use another reverse proxy (Caddy, Nginx Proxy Manager, ...)"
+    say "  3  I use another reverse proxy (Caddy, nginx, Nginx Proxy Manager, HAProxy ...)"
     ask "Choose 1, 2 or 3" "1" "--proxy edge|traefik|other"
     case "$REPLY" in 1|edge) PROXY=edge ;; 2|traefik) PROXY=traefik ;; 3|other) PROXY=other ;; *) die "choose 1, 2 or 3" ;; esac
   fi
@@ -236,7 +248,34 @@ choose_proxy() {
       docker network inspect "$TNET" >/dev/null 2>&1 || die "Docker network '$TNET' not found: give your Traefik's network with --traefik-network NAME"
       [ -n "$BIND" ] || BIND=127.0.0.1 ;;
     other)
-      [ -n "$BIND" ] || BIND=127.0.0.1 ;;
+      # 0.21.1: Deplex must know the proxy, or every family member looks like one address (the proxy's): the
+      # sign-in rate limit would then be shared and the home network not recognised.
+      # An explicit --bind to the network without --proxy-host: nobody is trusted (as before 0.21.1).
+      if [ -z "$PHOST" ] && [ -n "$BIND" ]; then case "$BIND" in 127.*) ;; *) PHOST=none ;; esac; fi
+      if [ -z "$PHOST" ] && [ "$YES" = 0 ]; then
+        say "Where does your reverse proxy run?"
+        say "  1  On this computer (also: in this same container or VM). Deplex listens only on 127.0.0.1."
+        say "  2  On another computer. Deplex listens on the network; give that computer's address."
+        ask "Choose 1 or 2" "1" "--proxy-host gateway|ADDR"
+        case "$REPLY" in
+          1|gateway) PHOST=gateway ;;
+          2) ask "The reverse proxy's IPv4 address" "" "--proxy-host ADDR"; PHOST=$REPLY ;;
+          *.*.*.*) PHOST=$REPLY ;;
+          *) die "choose 1 or 2" ;;
+        esac
+        case "$PHOST" in *[!0-9.]*|"") die "not an IPv4 address: $PHOST" ;; esac
+      fi
+      [ -n "$PHOST" ] || PHOST=gateway
+      if [ "$PHOST" = none ]; then
+        PHOST=""
+        say "Note: Deplex listens on $BIND and trusts no reverse proxy, so it sees every visitor as the proxy's address."
+        say "Give the proxy's address with --proxy-host ADDR."
+      elif [ "$PHOST" = gateway ]; then
+        [ -n "$BIND" ] || BIND=127.0.0.1
+        case "$BIND" in 127.*) ;; *) die "with the reverse proxy on this computer Deplex listens on 127.0.0.1 (--bind $BIND would let other machines pose as your proxy); give the proxy's address with --proxy-host instead" ;; esac
+      else
+        [ -n "$BIND" ] || BIND=0.0.0.0
+      fi ;;
   esac
 }
 
@@ -257,6 +296,9 @@ write_proxy() {
       set_env DEPLEX_TRAEFIK_RESOLVER "$TRES"
       set_env DEPLEX_TRAEFIK_ENTRYPOINT "$TEP" ;;
   esac
+  # The bundled proxy and Traefik overlays name their proxy themselves.
+  if [ "$PROXY" = other ]; then set_env DEPLEX_PROXY_HOST "$PHOST"
+  elif grep -q '^DEPLEX_PROXY_HOST=' "$ENV"; then set_env DEPLEX_PROXY_HOST ""; fi
 }
 
 # 0.18.0: a database backup before the version changes, in backups/ next to .env (the five newest are kept). Deplex
@@ -434,6 +476,7 @@ if [ -f "$ENV" ]; then
   if [ -n "$PROXY" ]; then
     PUB=$(public_ip)
     [ -n "$DOMAIN" ] || DOMAIN=$(sed -n 's/^DEPLEX_HOST=//p' "$ENV")
+    [ "$PROXY" != other ] || [ -n "$PHOST" ] || [ -n "$BIND" ] || PHOST=$(sed -n 's/^DEPLEX_PROXY_HOST=//p' "$ENV")
     choose_proxy
     write_proxy
     say "Reverse proxy: $PROXY for https://$DOMAIN"
@@ -448,6 +491,7 @@ if [ -f "$ENV" ]; then
     # Leaving level 3: the reverse proxy's overlay goes (its containers are removed below as orphans).
     if [ "$ACCESS" != domain ] && grep -q '^DEPLEX_PROXY=.' "$ENV"; then
       set_env DEPLEX_PROXY ""
+      ! grep -q '^DEPLEX_PROXY_HOST=' "$ENV" || set_env DEPLEX_PROXY_HOST ""
     fi
     say "Access level: $ACCESS (listening on $BIND)"
   fi
@@ -668,8 +712,25 @@ case "$ACCESS:$PROXY" in
     say "Deplex is connected to your Traefik (network $TNET) at https://$DOMAIN; it has no port of its own."
     say "Guide: $GUIDE#traefik" ;;
   domain:*)
-    say "Deplex listens only on this computer ($BIND:$PORT). Point your reverse proxy at http://127.0.0.1:$PORT"
-    say "and read the guide (https, CrowdSec, port forwarding, sign-in): $GUIDE#level-3-your-own-domain" ;;
+    PHOST=$(sed -n 's/^DEPLEX_PROXY_HOST=//p' "$ENV")
+    if [ "$PHOST" = gateway ] || [ -z "$PHOST" ]; then
+      say "Deplex listens only on this computer ($BIND:$PORT). Point your reverse proxy at http://127.0.0.1:$PORT,"
+      say "for example in Caddy:"
+      up=127.0.0.1
+    else
+      say "Deplex listens at $BIND:$PORT and believes the client address only from $PHOST. Let only $PHOST reach"
+      say "port $PORT (a firewall rule), and point your reverse proxy at http://<this computer's IP>:$PORT, e.g. in Caddy:"
+      up=$(lan_ip); [ -n "$up" ] || up="<this computer's IP>"
+    fi
+    say ""
+    say "  ${DOMAIN:-media.example.org} {"
+    say "      reverse_proxy $up:$PORT {"
+    say "          header_up X-Real-Ip {client_ip}"
+    say "      }"
+    say "  }"
+    say ""
+    say "Then set the address in the setup wizard. Guide (internal-only names, certificates, a proxy in front of"
+    say "another proxy, CrowdSec): $GUIDE#your-own-reverse-proxy" ;;
   vpn:*)
     say "At home: $HOMEURL    On your VPN: http://<this computer's VPN address>:$PORT"
     say "VPN guide: $GUIDE#level-2-vpn" ;;

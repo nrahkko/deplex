@@ -50,6 +50,19 @@ impl ProxyTrust {
         if let Some(set) = self.cached() {
             return set.contains(&peer);
         }
+        // Deplex 0.21.1: `gateway` = välityspalvelin ajaa samalla koneella (Caddy, nginx …) ja Deplex kuuntelee vain
+        // 127.0.0.1:ssä. Koneen omat yhteydet julkaistuun porttiin tulevat konttiin verkon yhdyskäytävän osoitteesta,
+        // joka luetaan reititystaulusta (osoite vaihtuu, jos verkko luodaan uudelleen).
+        if host == GATEWAY {
+            let gw = std::fs::read_to_string("/proc/net/route").ok().as_deref().and_then(default_gateway);
+            let Some(gw) = gw else {
+                self.warn(host, "oletusreittiä ei löytynyt (/proc/net/route)");
+                return false;
+            };
+            let set: HashSet<IpAddr> = [IpAddr::V4(gw)].into();
+            *self.cache.lock().expect("välityspalvelimen lukko") = Some((set, Instant::now()));
+            return IpAddr::V4(gw) == peer;
+        }
         match tokio::net::lookup_host((host, 0)).await {
             Ok(addrs) => {
                 let set: HashSet<IpAddr> = addrs.map(|a| a.ip()).collect();
@@ -80,6 +93,26 @@ impl ProxyTrust {
             *w = Some(Instant::now());
         }
     }
+}
+
+/// `DEPLEX_PROXY_HOST=gateway`: luotetaan konttiverkon yhdyskäytävään (välityspalvelin samalla koneella).
+pub const GATEWAY: &str = "gateway";
+
+/// Oletusreitin yhdyskäytävä Linuxin `/proc/net/route`-taulusta (osoitteet heksana, pienin tavu ensin).
+fn default_gateway(route: &str) -> Option<std::net::Ipv4Addr> {
+    route.lines().skip(1).find_map(|l| {
+        let c: Vec<&str> = l.split_whitespace().collect();
+        if c.len() < 4 || c[1] != "00000000" {
+            return None;
+        }
+        let flags = u16::from_str_radix(c[3], 16).ok()?;
+        // RTF_UP (1) ja RTF_GATEWAY (2)
+        if flags & 3 != 3 {
+            return None;
+        }
+        let gw = u32::from_str_radix(c[2], 16).ok()?;
+        (gw != 0).then(|| std::net::Ipv4Addr::from(gw.to_le_bytes()))
+    })
 }
 
 /// Puhdistaa osoiteotsakkeet, jos pyyntö ei tule luotetulta välityspalvelimelta.
@@ -127,6 +160,28 @@ mod tests {
         assert!(t.trusts("127.0.0.1".parse().unwrap()).await || t.trusts("::1".parse().unwrap()).await);
         assert!(!t.trusts("172.29.8.20".parse().unwrap()).await);
         assert!(t.cached().is_some(), "osoitteet jäävät välimuistiin");
+    }
+
+    #[test]
+    fn yhdyskaytava_reititystaulusta() {
+        let taulu = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
+                     eth1\t0000A8C0\t00000000\t0001\t0\t0\t0\t00FFFFFF\t0\t0\t0\n\
+                     eth0\t00000000\t010013AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n";
+        assert_eq!(default_gateway(taulu), Some("172.19.0.1".parse().unwrap()));
+        let ilman = "Iface\tDestination\tGateway \tFlags\n eth0\t0000A8C0\t00000000\t0001\n";
+        assert_eq!(default_gateway(ilman), None, "sisäverkossa ei oletusreittiä");
+        let alhaalla = "Iface\tDestination\tGateway \tFlags\n eth0\t00000000\t010013AC\t0002\n";
+        assert_eq!(default_gateway(alhaalla), None, "reitti ei ole käytössä");
+    }
+
+    #[tokio::test]
+    async fn gateway_luottaa_vain_yhdyskaytavaan() {
+        let t = ProxyTrust::new(Some(GATEWAY.into()));
+        let gw = std::fs::read_to_string("/proc/net/route").ok().as_deref().and_then(default_gateway);
+        if let Some(gw) = gw {
+            assert!(t.trusts(IpAddr::V4(gw)).await);
+        }
+        assert!(!t.trusts("203.0.113.7".parse().unwrap()).await);
     }
 
     #[tokio::test]
