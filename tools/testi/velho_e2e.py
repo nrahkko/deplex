@@ -188,7 +188,8 @@ def main():
 
         print("V5. Ylläpito")
         # pre.4 (media beta.59): palvelimen asetukset ovat ylläpidon Tila-osiossa.
-        page.goto(BASE + "/yllapito?osio=tila")
+        # 0.19.0: Tila on jaettu osiin (?kohta=).
+        page.goto(BASE + "/yllapito?osio=tila&kohta=palvelut")
         expect(page.locator("[data-jarjestelma]")).to_be_visible(timeout=10000)
         jar = page.locator("[data-jarjestelma]")
         try:
@@ -196,9 +197,15 @@ def main():
             check("Sonarr näkyy yhdistettynä", True)
         except AssertionError as e:
             check("Sonarr näkyy yhdistettynä", False, str(e)[:200])
-        check("osoite näkyy", jar.locator("[data-ryhma=osoite] input").input_value() == BASE, jar.locator("[data-ryhma=osoite] input").input_value())
-        check("kytkimet näkyvät", jar.locator("[data-kytkin]").count() == 4)
         shot(page, "6_yllapito")
+        page.goto(BASE + "/yllapito?osio=tila&kohta=osoite")
+        expect(jar.locator("[data-ryhma=osoite] input")).to_be_visible(timeout=10000)
+        check("osoite näkyy", jar.locator("[data-ryhma=osoite] input").input_value() == BASE, jar.locator("[data-ryhma=osoite] input").input_value())
+        page.goto(BASE + "/yllapito?osio=tila&kohta=ominaisuudet")
+        expect(jar.locator("[data-ryhma=ominaisuudet]")).to_be_visible(timeout=10000)
+        check("kytkimet näkyvät", jar.locator("[data-kytkin]").count() == 4)
+        page.goto(BASE + "/yllapito?osio=tila&kohta=suoratv")
+        expect(jar.locator("[data-ryhma=viritin]")).to_be_visible(timeout=10000)
         # 0.8.0: esimerkkikanava lisätään tavallisena, muokattavana rivinä (ei tallenneta tässä: A7b).
         vir = jar.locator("[data-ryhma=viritin]")
         vir.scroll_into_view_if_needed()
@@ -216,6 +223,16 @@ def main():
         r.locator("[data-poista-lahde]").click()
         check("rivin voi poistaa kuten muut", vir.locator("[data-lahde=esimerkki]").count() == 0 and vir.locator("[data-lisaa-esimerkki]").count() == 1)
         vir.locator("[data-lisaa-esimerkki]").click()
+        # 0.19.0: esimerkkirivi ei saa levittää lomaketta kortin yli (palaute 7.12.2026).
+        koko = page.viewport_size
+        for leveys in (1440, 1100, 390):
+            page.set_viewport_size({"width": leveys, "height": 900})
+            page.wait_for_timeout(300)
+            yli = page.evaluate("""() => { const a = document.querySelector('[data-ryhma=viritin]'); const raja = a.getBoundingClientRect().right + 1;
+                return Array.from(a.querySelectorAll('*')).filter(e => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > raja)
+                    .map(e => e.tagName + ' ' + Math.round(e.getBoundingClientRect().right - raja)); }""")
+            check(f"kanavalähteet kortin sisällä ({leveys} px)", not yli, yli[:4])
+        page.set_viewport_size(koko)
         vir.screenshot(path=os.path.join(OUT, "velho_5b_kanavalahteet.png"))
         # 0.8.1: versio profiilivalikon alareunassa, linkki julkaisun muutoksiin.
         page.evaluate("window.scrollTo(0, 0)")

@@ -62,7 +62,7 @@ def main():
         print("P1. Ei taustahakua")
         jf_ctl("/_test/julkaisut", {"data": julkaisut((v(MA, MI + 2, 0), []), (v(MA, MI + 1, 1), [HUOM]), (v(MA, MI + 1, 0), [KANTA]), (NYT, [])), "status": 200})
         haut0 = jf_ctl("/_test/julkaisut", {})["haut"]
-        a.goto(BASE + "/yllapito?osio=tila")
+        a.goto(BASE + "/yllapito?osio=tila&kohta=paivitykset")
         expect(a.locator("#paivitykset")).to_be_visible()
         a.wait_for_timeout(1500)
         check("sivun avaus ei hae julkaisutietoja", jf_ctl("/_test/julkaisut", {})["haut"] == haut0)
@@ -134,7 +134,7 @@ def main():
         print("P7. Englanniksi")
         jf_ctl("/_test/julkaisut", {"status": 200, "data": julkaisut((v(MA + 1, 0, 0), []), (NYT, []))})
         a.evaluate("() => localStorage.setItem('media-kieli', 'en')")
-        a.goto(BASE + "/yllapito?osio=tila")
+        a.goto(BASE + "/yllapito?osio=tila&kohta=paivitykset")
         a.wait_for_timeout(5200)
         tarkista(a)
         luokka = a.get_by_test_id("paivitys-luokka").inner_text()

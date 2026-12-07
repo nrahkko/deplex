@@ -9,6 +9,10 @@
 	import { session } from '$lib/session.svelte';
 	import PalveluYhteys from './PalveluYhteys.svelte';
 
+	// 0.19.0: Tila on jaettu osiin; `kohta` näyttää vain yhden ryhmän (ilman: kaikki, kuten ennen).
+	let { kohta = null }: { kohta?: string | null } = $props();
+	const nayta = (k: string) => !kohta || kohta === k;
+
 	type Ryhmat = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 	type Viritin = { name: string; kind: 'hdhomerun' | 'm3u'; url: string; count: number; guide?: string };
 
@@ -122,8 +126,8 @@
 	{#if viestit[ryhma]}<p class="msg" class:err={!viestit[ryhma].ok} role="status" data-viesti={ryhma}>{viestit[ryhma].text}</p>{/if}
 {/snippet}
 
-<section aria-labelledby="jarjestelma" data-jarjestelma>
-	<h2 id="jarjestelma">{ts.adm.title}</h2>
+<section aria-labelledby="jarjestelma" data-jarjestelma data-kohta={kohta}>
+	<h2 id="jarjestelma" class:piilossa={!!kohta}>{ts.adm.title}</h2>
 	<p class="muted small">{ts.adm.intro}</p>
 	{#if !data}
 		<p class="muted">…</p>
@@ -135,7 +139,7 @@
 			</div>
 		{/if}
 
-		{#if reuna?.kaytossa}
+		{#if reuna?.kaytossa && nayta('osoite')}
 			<!-- 0.8.0: valmis reuna -->
 			<article data-reuna>
 				<h3>{ts.adm.edgeTitle}</h3>
@@ -163,6 +167,7 @@
 		{/if}
 
 		<!-- Osoite -->
+		{#if nayta('osoite')}
 		<article data-ryhma="osoite">
 			<h3>{ts.adm.address}</h3>
 			{#if data.osoite.locked}
@@ -176,8 +181,10 @@
 			{/if}
 			{@render tila('osoite')}
 		</article>
+		{/if}
 
 		<!-- Palvelut -->
+		{#if nayta('palvelut')}
 		<article data-ryhma="palvelut">
 			<h3>{ts.adm.services}</h3>
 			<div class="grid">
@@ -187,8 +194,10 @@
 				<PalveluYhteys ryhma="romm" nimi="RomM" tila={data.romm} onsaved={() => { load(); session.loadConfig(); }} />
 			</div>
 		</article>
+		{/if}
 
 		<!-- Tekstitykset -->
+		{#if nayta('tekstitykset')}
 		<article data-ryhma="opensubtitles">
 			<h3>{ts.adm.subs}</h3>
 			{#if data.opensubtitles.locked}
@@ -207,8 +216,10 @@
 			{/if}
 			{@render tila('opensubtitles')}
 		</article>
+		{/if}
 
 		<!-- DVR -->
+		{#if nayta('suoratv')}
 		<article data-ryhma="viritin">
 			<h3>{ts.adm.dvr}</h3>
 			{#if data.viritin.locked}
@@ -257,8 +268,10 @@
 			{/if}
 			{@render tila('viritin')}
 		</article>
+		{/if}
 
 		<!-- GPU -->
+		{#if nayta('gpu')}
 		<article data-ryhma="kiihdytys">
 			<h3>{ts.adm.gpu}</h3>
 			{#if !data.kiihdytys.engineReady}
@@ -280,8 +293,10 @@
 			{/if}
 			{@render tila('kiihdytys')}
 		</article>
+		{/if}
 
 		<!-- Kirjautuminen -->
+		{#if nayta('kirjautuminen')}
 		<article data-ryhma="oidc">
 			<h3>{ts.adm.login}</h3>
 			<p class="muted small">{ts.adm.loginHint}</p>
@@ -306,8 +321,10 @@
 			{/if}
 			{@render tila('oidc')}
 		</article>
+		{/if}
 
 		<!-- Kytkimet -->
+		{#if nayta('ominaisuudet')}
 		<article data-ryhma="ominaisuudet">
 			<h3>{ts.adm.features}</h3>
 			<form class="stack" onsubmit={(e) => { e.preventDefault(); tallenna('ominaisuudet', kyt); }}>
@@ -321,6 +338,7 @@
 			</form>
 			{@render tila('ominaisuudet')}
 		</article>
+		{/if}
 	{/if}
 </section>
 
@@ -335,6 +353,23 @@
 	h3 {
 		font-size: var(--fs-m, 1.05rem);
 		margin: 0;
+	}
+	.piilossa {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	/* 0.19.0: kapeneminen sallittu; ennen kanavalähteiden rivi levitti lomakkeen kortin yli (palaute 7.12.2026). */
+	article,
+	article > *,
+	.stack,
+	.stack > *,
+	.lahde,
+	.lahde > * {
+		min-width: 0;
 	}
 	article {
 		display: grid;
@@ -400,8 +435,19 @@
 	}
 	.tuner {
 		display: grid;
-		grid-template-columns: 1fr auto 2fr 4.5rem auto;
+		grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 2fr) 4.5rem auto;
 		gap: 0.4rem;
+	}
+	.tuner > input,
+	.tuner > select,
+	.lahde label input {
+		min-width: 0;
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.esimerkki,
+	.small {
+		overflow-wrap: anywhere;
 	}
 	@media (max-width: 640px) {
 		.tuner {

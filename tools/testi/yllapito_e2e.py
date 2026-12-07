@@ -71,7 +71,7 @@ def main():
         check("ylläpitonäkymät latautuivat (useita polkuja, kaikki 200)",
               len(paths) >= 3 and all(s == 200 for _, s in admin_calls), admin_calls)  # beta.59: Tehtävät-osio = status, ilmoitukset, toiveet
         page.goto(BASE + "/yllapito?osio=tila")
-        expect(page.get_by_text("Mediamoottori", exact=True)).to_be_visible(timeout=8000)
+        expect(page.locator("section[aria-labelledby=palvelin]").get_by_text("Mediamoottori", exact=True).first).to_be_visible(timeout=8000)
         check("Palvelimen tila -osio näyttää mediamoottorin", True)
         check("ei ilmoitusta sisäverkosta", page.locator("[data-testid=yllapito-sisaverkko]").count() == 0)
         page.screenshot(path=os.path.join(OUT, "Y1-kotiverkko.png"))

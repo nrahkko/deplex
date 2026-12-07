@@ -362,6 +362,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Päivitysten tarkistus ylläpidossa (0.18.0)"
   uusi_kanta
   python3 tools/testi/paivitykset_e2e.py "$KUVAT"
+  echo "== Tilan alivalikko ja asetushaku (0.19.0)"
+  uusi_kanta
+  python3 tools/testi/tila_alivalikko_e2e.py "$KUVAT"
   echo "== Asennusvelho selaimessa (Deplex 0.3)"
   (export TESTI_VAPAA=1; uusi_kanta)
   python3 tools/testi/velho_e2e.py "$KUVAT"

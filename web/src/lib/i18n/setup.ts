@@ -3,6 +3,22 @@
 import { locale } from '../i18n';
 
 const en = {
+	// 0.19.0: Administration → Status split into parts (sub-menu under Status, Niila 7 Dec 2026).
+	tilaKohdat: {
+		palvelin: 'Media engine',
+		osoite: 'Address',
+		palvelut: 'Download services',
+		tekstitykset: 'Subtitle search',
+		suoratv: 'Live TV',
+		gpu: 'Hardware transcoding',
+		kirjautuminen: 'Sign-in (SSO)',
+		ominaisuudet: 'Features',
+		liitannaiset: 'Plugins',
+		jftehtavat: 'Engine tasks',
+		paivitykset: 'Updates'
+	} as Record<string, string>,
+	tilaKohdatOtsikko: 'Parts of Status',
+	hakutulokset: 'Search results',
 	// 0.18.0: Administration → Status → Updates (Deplex does not update itself; Niila's choice C, 6 Dec 2026).
 	upd: {
 		title: 'Updates',
@@ -384,6 +400,21 @@ const en = {
 type SetupDict = typeof en;
 
 const fi: SetupDict = {
+	tilaKohdat: {
+		palvelin: 'Mediamoottori',
+		osoite: 'Osoite',
+		palvelut: 'Lataus- ja toivepalvelut',
+		tekstitykset: 'Tekstitysten haku',
+		suoratv: 'Suora TV',
+		gpu: 'Laitteistomuunnos',
+		kirjautuminen: 'Kirjautuminen (SSO)',
+		ominaisuudet: 'Ominaisuudet',
+		liitannaiset: 'Liitännäiset',
+		jftehtavat: 'Moottorin tehtävät',
+		paivitykset: 'Päivitykset'
+	} as Record<string, string>,
+	tilaKohdatOtsikko: 'Tilan osat',
+	hakutulokset: 'Hakutulokset',
 	upd: {
 		title: 'Päivitykset',
 		lead: 'Deplex ei päivitä itseään. Tarkista täältä, onko uudempi versio julkaistu; päivität näytetyllä komennolla.',

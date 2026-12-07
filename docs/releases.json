@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.19.0",
+      "date": "2026-12-07",
+      "summary": {
+        "en": "Administration → Status is split into parts with a submenu, settings have a search field, and a long channel source address no longer runs over its card.",
+        "fi": "Ylläpito → Tila on jaettu osiin alivalikolla, asetuksissa on hakukenttä, eikä pitkä kanavalähteen osoite enää nouse kortin yli."
+      },
+      "warnings": [
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "Status now opens one part at a time (Media engine, Address, Download and request services, Subtitles, Live TV, Hardware transcoding, Sign-in, Features, Plugins, Engine tasks, Updates). Old addresses and bookmarks still lead to the right part.",
+          "fi": "Tila avaa nyt yhden osan kerrallaan (Mediamoottori, Osoite, Lataus- ja toivepalvelut, Tekstitykset, Suora TV, Laitteistomuunnos, Kirjautuminen, Ominaisuudet, Liitännäiset, Moottorin tehtävät, Päivitykset). Vanhat osoitteet ja kirjanmerkit vievät yhä oikeaan osaan."
+        }
+      ]
+    },
+    {
       "version": "0.18.1",
       "date": "2026-12-06",
       "summary": {

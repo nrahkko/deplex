@@ -132,6 +132,7 @@ def main():
 
         print("S4. Ylläpito → Palvelimen tila (Suora TV)")
         osio(a, "tila", "yllapito")
+        a.locator("[data-tila-kohdat] a[data-kohta=suoratv]").click()  # 0.19.0: Tila on jaettu osiin
         expect(a.locator("[data-suoratv-admin] [data-virittimet]")).to_be_visible(timeout=10000)
         txt = a.locator("[data-suoratv-admin]").inner_text()
         check("virittimet, tallenteet ja varakanavat", "Yle (netti)" in txt and "Antenni" in txt and "tallennetta" in txt and "1 → 901" in txt, txt)
@@ -143,7 +144,7 @@ def main():
         check("kanavalähteiden hyväksyntä Sisältö-osiossa", a.locator("[data-kanavalahteet]").count() == 1)
 
         print("S5. Liitännäiset (Palvelimen tila)")
-        osio(a, "tila", "yllapito")
+        a.goto(BASE + "/yllapito?osio=tila&kohta=liitannaiset")  # 0.19.0: Tila on jaettu osiin
         expect(a.locator("[data-moduuli=kuvat]")).to_be_visible(timeout=10000)
         check("Kuvat toimii, Pilvi ei vastaa", "Toimii" in a.locator("[data-moduuli=kuvat]").inner_text()
               and "Ei vastaa" in a.locator("[data-moduuli=pilvi]").inner_text())
@@ -154,9 +155,12 @@ def main():
         shot(a, "as_4_liitannaiset")
 
         print("S6. Jellyfin (Palvelimen tila)")
+        a.goto(BASE + "/yllapito?osio=tila&kohta=palvelin")
         expect(a.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=10000)
+        check("mediamoottori näkyy", a.get_by_text("Mediamoottori").count() >= 1)
+        a.goto(BASE + "/yllapito?osio=tila&kohta=jftehtavat")
         expect(a.locator("[data-tehtava=RefreshGuide]")).to_be_visible(timeout=10000)
-        check("mediamoottori ja tehtävät", a.get_by_text("Mediamoottori").count() >= 1 and a.locator("[data-tehtava]").count() >= 2)
+        check("moottorin tehtävät", a.locator("[data-tehtava]").count() >= 2)
         shot(a, "as_5_jellyfin")
 
         print("S7. Tavallinen käyttäjä")

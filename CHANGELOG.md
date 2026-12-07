@@ -5,6 +5,27 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-07
+
+### Changed
+
+- **Administration → Status is split into parts.** The page had grown long, so Status now opens a submenu under
+  it in the side bar, indented: Media engine, Address, Download and request services, Subtitles, Live TV, Hardware
+  transcoding, Sign-in (SSO), Features, Plugins, Engine tasks and Updates. Each part opens on its own
+  (`/yllapito?osio=tila&kohta=…`). On a phone the parts are a row of buttons above the content. Old addresses
+  (`?osio=palvelin`, `?osio=liitannaiset`, `?osio=jellyfin`) lead to the right part.
+
+### Added
+
+- **Search in settings.** A search field in the side bar of both *Settings* and *Administration* finds a setting by
+  its name or by a related word (for example "sonarr", "api key", "gpu", "xmltv"), also while a section is open.
+  A result opens the right section and part, scrolls to the setting and highlights it for a moment.
+
+### Fixed
+
+- **A long address ran over its card** in *Live TV → Channel sources* (for example the example source's XMLTV
+  address). Fields in Status cards now shrink to the card and long text wraps.
+
 ## [0.18.1] — 2026-12-06
 
 ### Fixed
