@@ -375,7 +375,10 @@ aja --version v9.1.0 --yes --access home
 tarkista "kotitasolle palatessa luotettu välityspalvelin pois" '[ "$(koodi)" = 0 ] && [ -z "$(env_arvo DEPLEX_PROXY_HOST)" ] && [ -z "$(env_arvo DEPLEX_PROXY)" ]'
 rm -rf "$T/deplex"
 aja --version v9.0.0 --yes --media "$T/media" --proxy other --proxy-host gateway --bind 0.0.0.0
-tarkista "gateway ja verkkoon kuuntelu hylätään" '[ "$(koodi)" != 0 ] && grep -q "listens on 127.0.0.1" "$T/tuloste" && [ ! -f "$T/deplex/.env" ]'
+# PowerShellin virheilmoitus rivittyy konsolin leveyteen ("     | " jatkoriveillä, CI): yhdeksi riviksi ennen hakua.
+# Värikoodit, rivinvaihdot, jatkorivien | ja välilyönnit pois, jolloin rivitys ei haittaa edes sanan keskellä.
+yksirivi() { sed 's/\x1b\[[0-9;]*m//g' "$T/tuloste" | tr -d ' \n|'; }
+tarkista "gateway ja verkkoon kuuntelu hylätään" '[ "$(koodi)" != 0 ] && yksirivi | grep -q "listenson127.0.0.1" && [ ! -f "$T/deplex/.env" ]'
 aja --version v9.0.0 --yes --media "$T/media" --proxy edge --proxy-host gateway --domain media.example.org
 tarkista "--proxy-host vain muun välityspalvelimen kanssa" '[ "$(koodi)" != 0 ] && [ ! -f "$T/deplex/.env" ]'
 aja --version v9.0.0 --yes --media "$T/media" --proxy-host jossain
