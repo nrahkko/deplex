@@ -976,7 +976,8 @@ impl Jellyfin {
         let mut changed = false;
         let opts = self.admin(Method::GET, "/System/Configuration/livetv", &[], None).await?;
         let hosts = opts["TunerHosts"].as_array().cloned().unwrap_or_default();
-        for spec in &cfg.tuners {
+        let tuners = cfg.jellyfin_tuners();
+        for spec in &tuners {
             let mut wanted = json!({
                 "Type": spec.kind,
                 "Url": spec.url,
@@ -1012,7 +1013,7 @@ impl Jellyfin {
         }
         for h in &hosts {
             let url = h["Url"].as_str().unwrap_or("");
-            if !cfg.tuners.iter().any(|t| t.url == url) {
+            if !tuners.iter().any(|t| t.url == url) {
                 if let Some(id) = h["Id"].as_str() {
                     self.admin(Method::DELETE, "/LiveTv/TunerHosts", &[("id", id.to_string())], None).await?;
                     tracing::info!(osoite = url, "viritin poistettu (ei asetuksissa)");

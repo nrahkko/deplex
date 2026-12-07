@@ -42,6 +42,8 @@ const HAKU_MAX: usize = 100;
 #[derive(Clone, Debug)]
 pub struct Rivi {
     pub tila: String,
+    /// 1.12.0: `movie` tai `tv`.
+    pub laji: String,
     pub alkuperainen: String,
     pub tmdb_id: Option<i32>,
     pub tiedot: Option<Value>,
@@ -73,20 +75,27 @@ pub fn puhdista(nimi: &str) -> String {
 }
 
 /// Vertailumuoto: pienet kirjaimet, vain kirjaimet ja numerot.
-fn avain(s: &str) -> String {
+pub fn avain(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
 /// Paras osuma hakutuloksista (Seerrin järjestys = TMDb:n osuvuus): ensimmäinen elokuva, jonka nimi tai
 /// alkuperäinen nimi vastaa täsmälleen. `None` = ei varmaa osumaa.
+#[cfg(test)]
 pub fn valitse(nimi: &str, tulokset: &[Value]) -> Option<u32> {
+    valitse_laji(nimi, tulokset, "movie")
+}
+
+/// 1.12.0: sama sarjoille (`laji` = `tv`; Seerrin hakutuloksen tyyppi `series`).
+pub fn valitse_laji(nimi: &str, tulokset: &[Value], laji: &str) -> Option<u32> {
     let k = avain(nimi);
     if k.chars().count() < 2 {
         return None;
     }
+    let tyyppi = if laji == "tv" { "series" } else { "movie" };
     tulokset
         .iter()
-        .filter(|r| r["type"] == "movie")
+        .filter(|r| r["type"] == tyyppi)
         .find(|r| {
             [r["title"].as_str(), r["originalTitle"].as_str()].into_iter().flatten().any(|t| avain(t) == k)
         })
@@ -103,8 +112,9 @@ pub fn tiedot_seerrista(v: &Value) -> Value {
     let teksti = |k: &str, max: usize| -> Option<String> {
         v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(|s| s.chars().take(max).collect())
     };
-    let title = teksti("title", 200);
-    let original = teksti("originalTitle", 200).filter(|o| Some(o) != title.as_ref());
+    // 1.12.0: sarjan kentät ovat name / originalName / firstAirDate.
+    let title = teksti("title", 200).or_else(|| teksti("name", 200));
+    let original = teksti("originalTitle", 200).or_else(|| teksti("originalName", 200)).filter(|o| Some(o) != title.as_ref());
     let genres: Vec<String> = v
         .get("genres")
         .and_then(Value::as_array)
@@ -135,7 +145,7 @@ pub fn tiedot_seerrista(v: &Value) -> Value {
     json!({
         "title": title,
         "originalTitle": original,
-        "year": v.get("releaseDate").and_then(Value::as_str).and_then(|d| d.get(..4)).and_then(|y| y.parse::<u32>().ok()),
+        "year": v.get("releaseDate").or_else(|| v.get("firstAirDate")).and_then(Value::as_str).and_then(|d| d.get(..4)).and_then(|y| y.parse::<u32>().ok()),
         "overview": teksti("overview", 2000),
         "tagline": teksti("tagline", 200),
         "genres": genres,
@@ -155,9 +165,15 @@ pub fn sovita(item: &mut Value, rivi: Option<&Rivi>, yksityiskohdat: bool) {
     if let Some(n) = item["name"].as_str() {
         item["name"] = json!(puhdista(n));
     }
-    let Some(t) = rivi.filter(|r| matches!(r.tila.as_str(), "auto" | "kasin")).and_then(|r| r.tiedot.as_ref()) else {
-        return;
-    };
+    let Some(r) = rivi.filter(|r| matches!(r.tila.as_str(), "auto" | "kasin")) else { return };
+    let Some(t) = r.tiedot.as_ref() else { return };
+    // 1.12.0: sarjaksi tunnistettu tallenne: nimeksi sarjan nimi, jakson nimi talteen.
+    item["tunnistusLaji"] = json!(r.laji);
+    if r.laji == "tv" && item["episodeTitle"].is_null() {
+        if let Some(n) = item["name"].as_str().filter(|n| avain(n) != t["title"].as_str().map(avain).unwrap_or_default()) {
+            item["episodeTitle"] = json!(n);
+        }
+    }
     for (kohde, lahde) in [("name", "title"), ("year", "year"), ("communityRating", "rating"), ("tagline", "tagline")] {
         if !t[lahde].is_null() {
             item[kohde] = t[lahde].clone();
@@ -192,14 +208,14 @@ pub fn sovita(item: &mut Value, rivi: Option<&Rivi>, yksityiskohdat: bool) {
 // ------------------------------------------------------------ tietokanta
 
 fn rivi_of(r: &sqlx::postgres::PgRow) -> Rivi {
-    Rivi { tila: r.get("tila"), alkuperainen: r.get("alkuperainen"), tmdb_id: r.get("tmdb_id"), tiedot: r.get("tiedot") }
+    Rivi { tila: r.get("tila"), laji: r.get("laji"), alkuperainen: r.get("alkuperainen"), tmdb_id: r.get("tmdb_id"), tiedot: r.get("tiedot") }
 }
 
 pub async fn rivit(state: &AppState, ids: &[String]) -> HashMap<String, Rivi> {
     if ids.is_empty() {
         return HashMap::new();
     }
-    match sqlx::query("select item_id, tila, alkuperainen, tmdb_id, tiedot from tallenne_tunnistus where item_id = any($1)")
+    match sqlx::query("select item_id, tila, laji, alkuperainen, tmdb_id, tiedot from tallenne_tunnistus where item_id = any($1)")
         .bind(ids)
         .fetch_all(&state.db)
         .await
@@ -217,11 +233,11 @@ pub async fn rivi(state: &AppState, id: &str) -> Option<Rivi> {
 }
 
 /// Automaattinen tulos: ei koskaan korvaa käsin tehtyä valintaa (`kasin`, `ei`).
-async fn tallenna_auto(state: &AppState, id: &str, nimi: &str, tmdb: Option<u32>, tiedot: Option<&Value>) -> Result<(), sqlx::Error> {
+async fn tallenna_auto(state: &AppState, id: &str, nimi: &str, laji: &str, tmdb: Option<u32>, tiedot: Option<&Value>) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "insert into tallenne_tunnistus (item_id, alkuperainen, tila, tmdb_id, tiedot) values ($1, $2, $3, $4, $5)
+        "insert into tallenne_tunnistus (item_id, alkuperainen, tila, tmdb_id, tiedot, laji) values ($1, $2, $3, $4, $5, $6)
          on conflict (item_id) do update set tila = excluded.tila, tmdb_id = excluded.tmdb_id, tiedot = excluded.tiedot,
-           alkuperainen = excluded.alkuperainen, updated_at = now()
+           alkuperainen = excluded.alkuperainen, laji = excluded.laji, updated_at = now()
          where tallenne_tunnistus.tila in ('auto', 'ei_loytynyt')",
     )
     .bind(norm(id))
@@ -229,21 +245,58 @@ async fn tallenna_auto(state: &AppState, id: &str, nimi: &str, tmdb: Option<u32>
     .bind(if tmdb.is_some() { "auto" } else { "ei_loytynyt" })
     .bind(tmdb.map(|t| t as i32))
     .bind(tiedot)
+    .bind(laji)
     .execute(&state.db)
     .await
     .map(|_| ())
+}
+
+/// Tunnistettava tallenne: Jellyfinin kohde, oppaan nimi, lajin vihje Jellyfiniltä ja kanava.
+#[derive(Clone, Debug)]
+pub struct Tunnistettava {
+    pub id: String,
+    pub nimi: String,
+    pub vihje: Option<&'static str>,
+    pub kanava: Option<String>,
+}
+
+/// Jellyfinin tallenteesta lajin vihje: jakso tai sarjaohjelma = sarja, elokuvaohjelma = elokuva.
+pub fn vihje(i: &Value) -> Option<&'static str> {
+    if i["Type"] == "Episode" || i["IsSeries"] == true || i["SeriesName"].as_str().is_some_and(|s| !s.is_empty()) {
+        Some("tv")
+    } else if i["IsMovie"] == true || i["Type"] == "Movie" {
+        Some("movie")
+    } else {
+        None
+    }
+}
+
+pub fn tunnistettava(i: &Value) -> Option<Tunnistettava> {
+    Some(Tunnistettava {
+        id: i["Id"].as_str()?.to_string(),
+        nimi: i["Name"].as_str()?.to_string(),
+        vihje: vihje(i),
+        kanava: i["ChannelId"].as_str().map(str::to_string),
+    })
 }
 
 // ------------------------------------------------------------ tunnistus
 
 /// Tunnistaa tallenteet, joilla ei vielä ole riviä. Yksi ajo kerrallaan; Seerrin virhe jättää rivin luomatta,
 /// jolloin tallennetta yritetään seuraavalla kerralla uudelleen.
-pub async fn tunnista_puuttuvat(state: AppState, tallenteet: Vec<(String, String)>) {
+pub async fn tunnista_puuttuvat(state: AppState, tallenteet: Vec<Tunnistettava>) {
     let Some(s) = state.seerr.get() else { return };
     let Ok(_vuoro) = state.tallenne_ajo.try_lock() else { return };
-    let ids: Vec<String> = tallenteet.iter().map(|(id, _)| norm(id)).collect();
+    let ids: Vec<String> = tallenteet.iter().map(|t| norm(&t.id)).collect();
     let on = rivit(&state, &ids).await;
-    for (id, nimi) in tallenteet.iter().filter(|(id, _)| !on.contains_key(&norm(id))) {
+    for t in tallenteet.iter().filter(|t| !on.contains_key(&norm(&t.id))) {
+        let (id, nimi) = (&t.id, &t.nimi);
+        // 1.12.0: laji Jellyfinin tiedoista; omien kanavien tallenteilla sarjasäännöstä (opas ei kerro).
+        let laji = match t.vihje {
+            Some(l) => l,
+            None if crate::omat_sarjat::on_sarja(&state, t.kanava.as_deref(), nimi).await => "tv",
+            None => "movie",
+        };
         let haku = puhdista(nimi);
         let tulokset = match s.search(&haku.chars().take(HAKU_MAX).collect::<String>()).await {
             Ok(t) => t,
@@ -252,8 +305,8 @@ pub async fn tunnista_puuttuvat(state: AppState, tallenteet: Vec<(String, String
                 continue;
             }
         };
-        let (tmdb, tiedot) = match valitse(&haku, &tulokset) {
-            Some(t) => match s.movie_raw(t).await {
+        let (tmdb, tiedot) = match valitse_laji(&haku, &tulokset, laji) {
+            Some(t) => match if laji == "tv" { s.tv_raw(t).await } else { s.movie_raw(t).await } {
                 Ok(v) => (Some(t), Some(tiedot_seerrista(&v))),
                 Err(e) => {
                     tracing::debug!(virhe = %e, "tallenteen tunnistus: tietojen haku epäonnistui");
@@ -262,8 +315,8 @@ pub async fn tunnista_puuttuvat(state: AppState, tallenteet: Vec<(String, String
             },
             None => (None, None),
         };
-        match tallenna_auto(&state, id, nimi, tmdb, tiedot.as_ref()).await {
-            Ok(()) => tracing::info!(tallenne = %id, tmdb = ?tmdb, "tallenne tunnistettu"),
+        match tallenna_auto(&state, id, nimi, laji, tmdb, tiedot.as_ref()).await {
+            Ok(()) => tracing::info!(tallenne = %id, tmdb = ?tmdb, laji, "tallenne tunnistettu"),
             Err(e) => tracing::warn!(virhe = %e, "tallenteen tunnistuksen tallennus epäonnistui"),
         }
     }
@@ -278,15 +331,10 @@ pub async fn run(state: AppState) {
     loop {
         let q = [("limit", "500".to_string())];
         if let Ok(r) = state.jf.admin(Method::GET, "/LiveTv/Recordings", &q, None).await {
-            let lista: Vec<(String, String)> = r
+            let lista: Vec<Tunnistettava> = r
                 .get("Items")
                 .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter(|i| i["Status"] != "InProgress")
-                        .filter_map(|i| Some((i["Id"].as_str()?.to_string(), i["Name"].as_str()?.to_string())))
-                        .collect()
-                })
+                .map(|a| a.iter().filter(|i| i["Status"] != "InProgress").filter_map(tunnistettava).collect())
                 .unwrap_or_default();
             let elossa: HashSet<String> = r
                 .get("Items")
@@ -322,9 +370,12 @@ fn vaadi_hallinta(v: &Viewer, state: &AppState) -> AppResult<()> {
 async fn tallenteen_nimi(state: &AppState, v: &Viewer, id: &str) -> AppResult<String> {
     let q = vec![uid(v), ("limit", "500".into())];
     let r = call(state, v, Method::GET, "/LiveTv/Recordings", &q, None).await?;
+    let rajaus = crate::omat_tallennus::rajaus(state, v).await;
     r.get("Items")
         .and_then(Value::as_array)
         .and_then(|a| a.iter().find(|i| i["Id"].as_str().map(norm).as_deref() == Some(norm(id).as_str())))
+        // 1.11.0: oman kanavan tallenne vain kanavan katsojille.
+        .filter(|i| rajaus.sallii(i["ChannelId"].as_str()))
         .and_then(|i| i["Name"].as_str())
         .map(str::to_string)
         .ok_or(AppError::NotFound)
@@ -346,7 +397,8 @@ pub async fn haku(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
     if sana.chars().count() < 2 {
         return Err(AppError::BadRequest("hakusana on liian lyhyt".into()));
     }
-    let tulokset: Vec<Value> = s.search(&sana).await?.into_iter().filter(|r| r["type"] == "movie").take(12).collect();
+    // 1.12.0: elokuvat ja sarjat (`type` = movie / series).
+    let tulokset: Vec<Value> = s.search(&sana).await?.into_iter().filter(|r| r["type"] == "movie" || r["type"] == "series").take(16).collect();
     Ok(Json(json!({ "q": sana, "tulokset": tulokset })))
 }
 
@@ -354,13 +406,16 @@ pub async fn haku(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
 #[serde(rename_all = "camelCase")]
 pub struct AsetaReq {
     tmdb_id: u32,
+    /// 1.12.0: `series` (sarja) tai `movie` (oletus).
+    #[serde(default)]
+    laji: Option<String>,
 }
 
-async fn tallenna_kasin(state: &AppState, v: &Viewer, id: &str, nimi: &str, tila: &str, tmdb: Option<u32>, tiedot: Option<&Value>) -> AppResult<()> {
+async fn tallenna_kasin(state: &AppState, v: &Viewer, id: &str, nimi: &str, tila: &str, laji: &str, tmdb: Option<u32>, tiedot: Option<&Value>) -> AppResult<()> {
     sqlx::query(
-        "insert into tallenne_tunnistus (item_id, alkuperainen, tila, tmdb_id, tiedot, by_profile) values ($1, $2, $3, $4, $5, $6)
+        "insert into tallenne_tunnistus (item_id, alkuperainen, tila, tmdb_id, tiedot, by_profile, laji) values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (item_id) do update set tila = excluded.tila, tmdb_id = excluded.tmdb_id, tiedot = excluded.tiedot,
-           alkuperainen = excluded.alkuperainen, by_profile = excluded.by_profile, updated_at = now()",
+           alkuperainen = excluded.alkuperainen, by_profile = excluded.by_profile, laji = excluded.laji, updated_at = now()",
     )
     .bind(norm(id))
     .bind(nimi)
@@ -368,6 +423,7 @@ async fn tallenna_kasin(state: &AppState, v: &Viewer, id: &str, nimi: &str, tila
     .bind(tmdb.map(|t| t as i32))
     .bind(tiedot)
     .bind(v.profile.id)
+    .bind(laji)
     .execute(&state.db)
     .await
     .map_err(|e| AppError::Internal(e.into()))?;
@@ -384,12 +440,18 @@ pub async fn aseta(State(state): State<AppState>, v: Viewer, Path(id): Path<Stri
     }
     let nimi = tallenteen_nimi(&state, &v, &id).await?;
     let s = state.seerr.get().ok_or(AppError::NotFound)?;
-    let tiedot = tiedot_seerrista(&s.movie_raw(req.tmdb_id).await?);
+    let laji = match req.laji.as_deref() {
+        Some("series" | "tv") => "tv",
+        None | Some("movie") => "movie",
+        Some(_) => return Err(AppError::BadRequest("laji movie tai series".into())),
+    };
+    let raw = if laji == "tv" { s.tv_raw(req.tmdb_id).await? } else { s.movie_raw(req.tmdb_id).await? };
+    let tiedot = tiedot_seerrista(&raw);
     if tiedot["title"].is_null() {
         return Err(AppError::NotFound);
     }
-    tallenna_kasin(&state, &v, &id, &nimi, "kasin", Some(req.tmdb_id), Some(&tiedot)).await?;
-    Ok(Json(json!({ "ok": true, "tila": "kasin", "tmdbId": req.tmdb_id, "title": tiedot["title"] })))
+    tallenna_kasin(&state, &v, &id, &nimi, "kasin", laji, Some(req.tmdb_id), Some(&tiedot)).await?;
+    Ok(Json(json!({ "ok": true, "tila": "kasin", "laji": laji, "tmdbId": req.tmdb_id, "title": tiedot["title"] })))
 }
 
 /// `DELETE /api/livetv/recordings/{id}/tunnistus`: ei mikään elokuva; tallenne näkyy oppaan tiedoilla.
@@ -397,13 +459,13 @@ pub async fn poista(State(state): State<AppState>, v: Viewer, Path(id): Path<Str
     vaadi_hallinta(&v, &state)?;
     check_id(&id)?;
     let nimi = tallenteen_nimi(&state, &v, &id).await?;
-    tallenna_kasin(&state, &v, &id, &nimi, "ei", None, None).await?;
+    tallenna_kasin(&state, &v, &id, &nimi, "ei", "movie", None, None).await?;
     Ok(Json(json!({ "ok": true, "tila": "ei" })))
 }
 
 /// Kohdesivun lisätieto: tunnistuksen tila ja saako tämä profiili korjata sen.
 pub fn tila_json(r: &Rivi, v: &Viewer) -> Value {
-    json!({ "tila": r.tila, "tmdbId": r.tmdb_id, "alkuperainen": r.alkuperainen, "voiKorjata": v.profile.live_tv_manage() })
+    json!({ "tila": r.tila, "laji": r.laji, "tmdbId": r.tmdb_id, "alkuperainen": r.alkuperainen, "voiKorjata": v.profile.live_tv_manage() })
 }
 
 // ------------------------------------------------------------ kuvat
@@ -495,7 +557,7 @@ mod tests {
         assert_eq!(t["rating"], 8.2);
         assert!(t["originalTitle"].is_null());
         assert_eq!(t["people"].as_array().unwrap().len(), 2);
-        let r = Rivi { tila: "auto".into(), alkuperainen: "Elokuva: Top Gun: Maverick (12)".into(), tmdb_id: Some(1), tiedot: Some(t) };
+        let r = Rivi { tila: "auto".into(), laji: "movie".into(), alkuperainen: "Elokuva: Top Gun: Maverick (12)".into(), tmdb_id: Some(1), tiedot: Some(t) };
         let mut item = json!({ "name": "Elokuva: Top Gun: Maverick (12)", "overview": "Oppaan kuvaus.", "images": { "poster": null } });
         sovita(&mut item, Some(&r), true);
         assert_eq!(item["name"], "Top Gun: Maverick");

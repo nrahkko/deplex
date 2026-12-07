@@ -71,6 +71,8 @@ pub struct Inner {
     pub tekstitys: Live<crate::tekstitys::Tekstitys>,
     /// beta.43.2 (T4): luotettu välityspalvelin (`DEPLEX_PROXY_HOST`), jolta X-Real-Ip hyväksytään.
     pub proxy: crate::proxy::ProxyTrust,
+    /// 1.11.0: omien kanavien tallennus (Jellyfin-kontin tunnistus, kanavakartta).
+    pub omat_tallennus: crate::omat_tallennus::Tallennus,
     /// beta.48: milloin profiilille näytettiin alkuteema (katselukerta).
     pub alkuteema: crate::alkuteema::Muisti,
     /// beta.52: kioskitelevisioiden antennilähetykset (`DEPLEX_KIOSKI_VIRITTIMET`).

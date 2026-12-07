@@ -67,7 +67,7 @@ def main():
           and d["images"]["backdrop"] == "/img/tmdb/tgmtausta.jpg?tag=t" and d["tagline"] == "Tunne tarve."
           and [(p["name"], p["type"]) for p in d["people"]] == [("Joseph Kosinski", "Director"), ("Tom Cruise", "Actor"), ("Miles Teller", "Actor")]
           and d["people"][1]["image"] == "/img/tmdb/tc1.jpg?tag=t" and d["people"][2]["image"] is None
-          and d["tallenne"] == {"tila": "auto", "tmdbId": 613001, "alkuperainen": "Elokuva: Top Gun: Maverick (12)", "voiKorjata": True}, (st, d))
+          and d["tallenne"] == {"tila": "auto", "laji": "movie", "tmdbId": 613001, "alkuperainen": "Elokuva: Top Gun: Maverick (12)", "voiKorjata": True}, (st, d))
     st, d2, _ = b.api("GET", f"/api/items/{beck}")
     check("tunnistamaton kohdesivu: siistitty nimi ja tila", d2["name"] == "Beck: Kartelli" and d2["tallenne"]["tila"] == "ei_loytynyt", d2.get("tallenne"))
 
@@ -88,7 +88,8 @@ def main():
     st, h, _ = b.api("GET", f"/api/livetv/recordings/{beck}/tunnistus/haku")
     check("haku ilman sanaa: tallenteen siistitty nimi", st == 200 and h["q"] == "Beck: Kartelli" and [t["tmdbId"] for t in h["tulokset"]] == [613003], (st, h))
     st, h, _ = b.api("GET", f"/api/livetv/recordings/{beck}/tunnistus/haku?q=top%20gun")
-    check("haku sanalla: vain elokuvat", st == 200 and [t["tmdbId"] for t in h["tulokset"]] == [613002, 613001], (st, h))
+    # 1.12.0: myös sarjat (Top Gun: Maverick -sarja 613009).
+    check("haku sanalla: elokuvat ja sarjat", st == 200 and [(t["type"], t["tmdbId"]) for t in h["tulokset"]] == [("movie", 613002), ("movie", 613001), ("series", 613009)], (st, h))
     st, _, _ = b.api("GET", f"/api/livetv/recordings/{beck}/tunnistus/haku?q=x")
     check("liian lyhyt hakusana 400", st == 400, st)
     st, js, _ = b.api("PUT", f"/api/livetv/recordings/{beck}/tunnistus", {"tmdbId": 613003}, csrf=csrf)

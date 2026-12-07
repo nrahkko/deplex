@@ -35,6 +35,8 @@ mod livetv;
 mod omat;
 mod omat_jako;
 mod omat_opas;
+mod omat_sarjat;
+mod omat_tallennus;
 mod matrix;
 mod lataus;
 mod lisamateriaalit;
@@ -480,6 +482,9 @@ fn router(state: AppState) -> Router {
         .route("/auth/backchannel-logout", post(auth::backchannel_logout))
         .route("/img/{id}/{kind}", get(images::image))
         .route("/pelikuva/{id}", get(pelit::kansikuva))
+        // 1.11.0: Jellyfinin tallennusviritin (vain Jellyfin-kontista; ks. omat_tallennus).
+        .route("/sisainen/tallennus/kanavat.m3u", get(omat_tallennus::kanavat_m3u))
+        .route("/sisainen/tallennus/{id}/index.m3u8", get(omat_tallennus::kanava))
         .route("/stream/{token}/{*rest}", get(stream::proxy).head(stream::proxy).options(stream::preflight))
         .nest("/api", api)
         .fallback(web::spa)
@@ -701,6 +706,7 @@ async fn run() -> anyhow::Result<()> {
         matrix: cfg.matrix.as_ref().map(matrix::Matrix::new).transpose()?,
         tekstitys: state::Live::new(cfg.subtitles.as_ref().map(tekstitys::Tekstitys::new).transpose()?),
         proxy: proxy::ProxyTrust::new(cfg.proxy_host.clone()),
+        omat_tallennus: omat_tallennus::Tallennus::new(&cfg),
         alkuteema: alkuteema::Muisti::default(),
         kioski: kioski::Virittimet::default(),
         julkinen: std::sync::RwLock::new(osoite_kannasta),
@@ -744,6 +750,8 @@ async fn run() -> anyhow::Result<()> {
     if state.cfg.livetv.enabled() && state.cfg.livetv.omat {
         tokio::spawn(omat::run(state.clone()));
         tokio::spawn(omat_opas::run(state.clone()));
+        tokio::spawn(omat_tallennus::run(state.clone()));
+        tokio::spawn(omat_sarjat::run(state.clone()));
     }
     tilastot::start(state.clone());
     tokio::spawn(tilastot::run(state.clone()));

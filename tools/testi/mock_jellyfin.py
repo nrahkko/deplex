@@ -420,13 +420,66 @@ build_programs()
 
 
 def tuner_types():
-    return {h.get("Type") for h in S["livetv"]["TunerHosts"]}
+    return {h.get("Type") for h in S["livetv"]["TunerHosts"] if not str(h.get("Url", "")).startswith("http://127.0.0.1:8080/")}
 
 
 def live_channels():
     types = tuner_types()
     hidden = {"901", "902"} if S["backups_unread"] else set()
-    return [c for c in CHANNEL_BY_ID.values() if c["Tuner"] in types and c["Number"] not in hidden]
+    urls = {h.get("Url") for h in S["livetv"]["TunerHosts"]}
+    return [c for c in CHANNEL_BY_ID.values()
+            if (c.get("HostUrl") in urls if c.get("HostUrl") else c["Tuner"] in types) and c["Number"] not in hidden]
+
+
+# 1.11.0: ytimen tallennusviritin (http-osoitteinen M3U). Kuten Jellyfin: lista luetaan oppaan päivityksessä,
+# ohjelmat samasta guide.xml:stä (testi-epg) tvg-id:n mukaan.
+def xmltv_aika(t):
+    from datetime import datetime
+    return datetime.strptime(t.strip(), "%Y%m%d%H%M%S %z").timestamp()
+
+
+def lue_http_virittimet():
+    for h in list(S["livetv"]["TunerHosts"]):
+        url = str(h.get("Url", ""))
+        if h.get("Type") != "m3u" or not url.startswith("http"):
+            continue
+        try:
+            import urllib.request
+            with urllib.request.urlopen(url, timeout=5) as r:
+                m3u = r.read().decode()
+        except Exception as e:  # noqa: BLE001
+            S.setdefault("http_viritin_virheet", []).append(str(e))
+            continue
+        S["http_viritin_luettu"] = S.get("http_viritin_luettu", 0) + 1
+        for cid in [k for k, c in CHANNEL_BY_ID.items() if c.get("HostUrl") == url]:
+            del CHANNEL_BY_ID[cid]
+            for pid in [pid for pid, x in PROGRAMS.items() if x["ChannelId"] == cid]:
+                del PROGRAMS[pid]
+        rivit = [r for r in m3u.splitlines() if r.strip()]
+        kanavat = []
+        for i, r in enumerate(rivit):
+            if r.startswith("#EXTINF") and i + 1 < len(rivit):
+                attr = dict(re.findall(r'([\w-]+)="([^"]*)"', r))
+                nimi = r.rsplit(",", 1)[-1].strip()
+                key = "oma-tallennus:" + attr.get("tvg-chno", "")
+                cid = gid("ch:" + key)
+                CHANNEL_BY_ID[cid] = {"Id": cid, "Key": key, "Name": nimi, "Number": attr.get("tvg-chno"), "Tuner": "m3u",
+                                      "Path": rivit[i + 1].strip(), "Logo": False, "HostUrl": url, "TvgId": attr.get("tvg-id")}
+                kanavat.append(cid)
+        try:
+            import urllib.request
+            with urllib.request.urlopen("http://127.0.0.1:9800/guide.xml", timeout=5) as r:
+                xml = r.read().decode()
+        except Exception:  # noqa: BLE001
+            xml = ""
+        for m in re.finditer(r'<programme start="([^"]+)" stop="([^"]+)" channel="([^"]+)">(.*?)</programme>', xml, re.S):
+            alku, loppu, avain, sis = xmltv_aika(m.group(1)), xmltv_aika(m.group(2)), m.group(3), m.group(4)
+            t = re.search(r"<title[^>]*>(.*?)</title>", sis, re.S)
+            for cid in kanavat:
+                if CHANNEL_BY_ID[cid].get("TvgId") == avain:
+                    pid = gid(f"prog:{cid}:{alku}")
+                    PROGRAMS[pid] = {"Id": pid, "Name": t.group(1) if t else "?", "Type": "Program", "ChannelId": cid,
+                                     "Start": int(alku), "End": int(loppu), "Overview": None}
 
 
 def lt_access(user):
@@ -980,6 +1033,7 @@ class H(BaseHTTPRequestHandler):
                 task["CurrentProgressPercentage"] = 1.5
             if key == "RefreshGuide":
                 S["backups_unread"] = False
+                threading.Thread(target=lue_http_virittimet, daemon=True).start()
             return self.send(204) or True
         if p == "/livestreams/close" and cmd == "POST":
             ls = lowq.get("livestreamid")
@@ -2057,6 +2111,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if path == "/_test/moduuli/alas":
             return self.send(503, {"ok": False})
+        if path == "/_test/lue_virittimet":
+            # 1.11.0: oppaan päivitys heti (http-osoitteiset viritinlistat ja niiden ohjelmat).
+            lue_http_virittimet()
+            omat = [dict(Id=c["Id"], Number=c["Number"], Name=c["Name"], Path=c["Path"]) for c in CHANNEL_BY_ID.values() if c.get("HostUrl")]
+            return self.send(200, {"kanavat": omat, "luettu": S.get("http_viritin_luettu", 0), "virheet": S.get("http_viritin_virheet", [])})
         if path == "/_test/state":
             with LOCK:
                 return self.send(200, {"poistetut_kansiot": S.get("poistetut_kansiot", []), "poistetut_tiedostot": S.get("poistetut_tiedostot", []), "jaaneet_tiedostot": S.get("jaaneet_tiedostot", []),

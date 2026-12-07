@@ -58,8 +58,12 @@
 		}
 	}
 
-	const record = () => run(() => post<Program>('/api/livetv/timers', { programId: program!.id }));
-	const recordSeries = () => run(() => post<Program>('/api/livetv/series-timers', { programId: program!.id }));
+	// 1.11.0: oman kanavan ohjelma tarvitsee kanavan (sama opas voi olla usealla kanavalla).
+	const record = () =>
+		run(() => post<Program>('/api/livetv/timers', { programId: program!.id, ...(program!.own ? { channelId: program!.channelId } : {}) }));
+	// 1.12.0: oman kanavan sarja = ytimen sääntö (kanava + ohjelman nimi).
+	const recordSeries = () =>
+		run(() => post<Program>('/api/livetv/series-timers', { programId: program!.id, ...(program!.own ? { channelId: program!.channelId } : {}) }));
 	const cancel = () =>
 		run(async () => {
 			await del(`/api/livetv/timers/${program!.timerId}`);
@@ -113,7 +117,7 @@
 				<button class="btn primary" type="button" onclick={watch} data-autofocus><Icon name="play" />{t.livetv.watchLive}</button>
 				<CastButton variant="button" live body={() => ({ channelId: program!.channelId })} onstarted={() => dialog?.close()} />
 			{/if}
-			{#if livetv.canManage && !past && !program.own}
+			{#if livetv.canManage && !past && (!program.own || program.recordable)}
 				{#if program.timerId}
 					<button class="btn" type="button" onclick={cancel} disabled={busy}>{t.livetv.cancelRecording}</button>
 				{:else}
@@ -121,7 +125,7 @@
 						<Icon name="record" />{t.livetv.record}
 					</button>
 				{/if}
-				{#if program.isSeries}
+				{#if program.isSeries || program.own}
 					{#if program.seriesTimerId}
 						<button class="btn quiet" type="button" onclick={cancelSeries} disabled={busy}>{t.livetv.cancelSeries}</button>
 					{:else}

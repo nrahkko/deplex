@@ -235,7 +235,7 @@ export interface ItemDetail extends Item {
 	/** beta.17: saman TMDb-kokoelman muut elokuvat (jatko-osat) julkaisuvuoden mukaan. */
 	collection?: Item[];
 	/** beta.61: TV-tallenteen tunnistus (vain tallenteilla). */
-	tallenne?: { tila: 'auto' | 'kasin' | 'ei_loytynyt' | 'ei'; tmdbId: number | null; alkuperainen: string; voiKorjata: boolean };
+	tallenne?: { tila: 'auto' | 'kasin' | 'ei_loytynyt' | 'ei'; laji?: 'movie' | 'tv'; tmdbId: number | null; alkuperainen: string; voiKorjata: boolean };
 	/** 1.1: kirjaston elokuvan tai sarjan tunnistuksen korjaus (aikuisen profiili; lapselle ei kenttää). */
 	tunnistus?: { voiKorjata: boolean; viimeisin: TunnistusKorjaus | null };
 	/** 1.4: profiilin oma arvio (-1 peukku alas, 1 peukku ylös, 2 rakastin); kenttä vain elokuvilla ja sarjoilla. */
@@ -464,8 +464,10 @@ export interface Program {
 	timerId: string | null;
 	seriesTimerId: string | null;
 	channelName?: string | null;
-	/** beta.35: oman kanavan ohjelma (iptv-org-opas): ei tallennusta. */
+	/** beta.35: oman kanavan ohjelma (iptv-org-opas). */
 	own?: boolean;
+	/** 1.11.0: oman kanavan ohjelman voi tallentaa (kanava on tallennettava ja katsoja saa hallita tallennuksia). */
+	recordable?: boolean;
 }
 
 export interface Channel {

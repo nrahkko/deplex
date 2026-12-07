@@ -34,7 +34,8 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
   and down, and recommendations computed on your own server (with privacy settings per profile).
 - **Live TV.** Works without a tuner device: an M3U channel list is enough (HDHomeRun tuners optional), with an XMLTV
   guide, recordings and series rules (through Jellyfin). The setup wizard offers a licensed example channel (EbS).
-  Users can add their own M3U channel lists, with a guide from [iptv-org/epg](https://github.com/iptv-org/epg).
+  Users can add their own M3U channel lists, with a guide from [iptv-org/epg](https://github.com/iptv-org/epg), and
+  record programmes and whole series from them too.
 - **On the big screen.** An Android TV app (pairing with a code or QR, automatic updates, kiosk mode for shared
   TVs), a lightweight app for older Samsung TVs, Chromecast control from the server and AirPlay/Cast from the browser.
 - **On the phone.** An Android app for phones and tablets with downloads for offline viewing, music in the background,

@@ -7,9 +7,10 @@
 	// beta.61 (päätös 11.11.2026): TV-tallenteen tunnistuksen korjaus. Aikuisen profiili valitsee oikean elokuvan
 	// tai poistaa tunnistuksen. Tallennetiedostoon ja Jellyfiniin ei kosketa; tiedot ovat ytimen omat.
 
-	type Tulos = { tmdbId: number; title: string; originalTitle: string | null; year: number | null; overview: string | null; poster: string | null };
+	// 1.12.0: myös sarjat (type = series).
+	type Tulos = { type: 'movie' | 'series'; tmdbId: number; title: string; originalTitle: string | null; year: number | null; overview: string | null; poster: string | null };
 
-	let { itemId, nykyinen, tila, onvalmis }: { itemId: string; nykyinen: number | null; tila: string; onvalmis: () => void } = $props();
+	let { itemId, nykyinen, tila, laji = 'movie', onvalmis }: { itemId: string; nykyinen: number | null; tila: string; laji?: string; onvalmis: () => void } = $props();
 
 	let dialog = $state<HTMLDialogElement>();
 	let sana = $state('');
@@ -58,7 +59,8 @@
 			tallentaa = false;
 		}
 	}
-	const valitse = (id: number) => tee(() => put(`/api/livetv/recordings/${itemId}/tunnistus`, { tmdbId: id }));
+	const valitse = (r: Tulos) => tee(() => put(`/api/livetv/recordings/${itemId}/tunnistus`, { tmdbId: r.tmdbId, laji: r.type }));
+	const nyt = (r: Tulos) => r.tmdbId === nykyinen && (r.type === 'series') === (laji === 'tv') && (tila === 'auto' || tila === 'kasin');
 	const poista = () => tee(() => del(`/api/livetv/recordings/${itemId}/tunnistus`));
 </script>
 
@@ -79,18 +81,18 @@
 		<p class="muted" data-tunnistus-tyhja>{t.tallenne.eiTuloksia}</p>
 	{:else}
 		<ul>
-			{#each tulokset as r (r.tmdbId)}
-				<li data-tunnistus-tulos={r.tmdbId}>
+			{#each tulokset as r (`${r.type}:${r.tmdbId}`)}
+				<li data-tunnistus-tulos={r.tmdbId} data-tunnistus-tyyppi={r.type}>
 					{#if r.poster}<img src={r.poster} alt="" loading="lazy" />{:else}<span class="tyhja" aria-hidden="true"><Icon name="play" /></span>{/if}
 					<div class="tiedot">
-						<p class="nimi"><strong>{r.title}</strong>{#if r.year}{' '}<span class="muted">· {r.year}</span>{/if}</p>
+						<p class="nimi"><strong>{r.title}</strong>{#if r.year}{' '}<span class="muted">· {r.year}</span>{/if}{' '}<span class="laji muted small">· {r.type === 'series' ? t.tallenne.sarja : t.tallenne.elokuva}</span></p>
 						{#if r.originalTitle}<p class="muted small">{r.originalTitle}</p>{/if}
 						{#if r.overview}<p class="kuvaus small">{r.overview}</p>{/if}
 					</div>
-					{#if r.tmdbId === nykyinen && (tila === 'auto' || tila === 'kasin')}
+					{#if nyt(r)}
 						<span class="nyt muted small">{t.tallenne.nykyinen}</span>
 					{:else}
-						<button class="btn" type="button" disabled={tallentaa} onclick={() => valitse(r.tmdbId)} data-tunnistus-valitse>{t.tallenne.valitse}</button>
+						<button class="btn" type="button" disabled={tallentaa} onclick={() => valitse(r)} data-tunnistus-valitse>{t.tallenne.valitse}</button>
 					{/if}
 				</li>
 			{/each}

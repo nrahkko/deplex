@@ -460,6 +460,11 @@ impl Seerr {
         self.get(&format!("/api/v1/movie/{tmdb}?language=fi")).await
     }
 
+    /// 1.12.0: sarjan täydet tiedot suomeksi (tallenteen tunnistus sarjaksi).
+    pub async fn tv_raw(&self, tmdb: u32) -> AppResult<Value> {
+        self.get(&format!("/api/v1/tv/{tmdb}?language=fi")).await
+    }
+
     /// 1.2: TMDb-kokoelma (nimi, kuvaus, kuvat). `Ok(None)` = kokoelmaa ei ole: Seerr vastaa 404 tai
     /// 500, kun TMDb ei tunne sitä (1.2.1: Seerr vastasi tuotannossa 500 TMDb:n 404:stä). Muu tila tai
     /// yhteysvirhe = `Err` (yritetään myöhemmin uudelleen).

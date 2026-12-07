@@ -125,6 +125,28 @@ points the core at it (`DEPLEX_LIVETV_OMAT_OPAS=http://deplex-epg:3000`).
 
 Administrators see the fetch status in **Administration → Content → Channel sources → Guides**.
 
+### Recording own channels (0.21.0)
+
+With the guide overlay, programmes on own and shared channels that have a guide can be recorded like antenna
+channels: open a programme in the guide and choose **Record**, or **Record series** to record every new episode of a
+programme on that channel (reruns are skipped when the guide describes the episode; up to ten upcoming recordings
+per series at a time). Rules are listed under **Live TV → Recordings → Series being recorded**; removing a rule
+cancels its upcoming recordings. Recordings appear under **Recordings** and can be identified as a film or a series.
+
+- **How it works:** the core adds a tuner *Own channels (recording)* to the media engine. Its channel list holds the
+  own and shared channels that have a guide (not private ones, not ones marked broken, and only from approved
+  servers), numbered from 10000; they do not show twice in the channel list or the guide. The engine never gets a
+  channel's own address: every stream goes through the core, with the same protection against home-network
+  addresses as when watching, and only the engine container may open it. The best quality up to 1080p is recorded.
+- **Who sees what:** recordings and timers of an own channel are visible to the adults of the owner's account; on a
+  shared channel to the adults of every account; never to kids' profiles.
+- `DEPLEX_LIVETV_OMAT_TALLENNUS` (overlay default `3`) is the number of recordings at the same time, `0` turns
+  recording off and removes the tuner. `DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT` (comma-separated host names) leaves
+  channels from those streaming servers out. Recording needs own channels (`DEPLEX_LIVETV_OMAT=1`); without them
+  it stays off.
+- A new channel or guide becomes recordable once the engine has read the list again (within about ten minutes).
+  Channels without a guide cannot be recorded: choose a guide for them first.
+
 ## Commercial breaks (`compose.adbreaks.yaml`)
 
 The optional `deplex-adbreaks` container finds commercial breaks in finished recordings with

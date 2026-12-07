@@ -711,7 +711,7 @@
 		<TrailerDialog bind:this={lisaDialog} trailer={lisaVideo} title={item.name} otsikko={lisaVideo.name} />
 	{/if}
 	{#if item.tallenne?.voiKorjata}
-		<TallenneTunnistus bind:this={tunnistusDialog} itemId={item.id} nykyinen={item.tallenne.tmdbId} tila={item.tallenne.tila} onvalmis={() => load(id)} />
+		<TallenneTunnistus bind:this={tunnistusDialog} itemId={item.id} nykyinen={item.tallenne.tmdbId} tila={item.tallenne.tila} laji={item.tallenne.laji} onvalmis={() => load(id)} />
 	{/if}
 	{#if item.tunnistus?.voiKorjata && (item.type === 'movie' || item.type === 'series')}
 		<TunnistusKorjaus bind:this={korjausDialog} itemId={item.id} laji={item.type} onkaynnissa={() => seuraaKorjausta(id)} />

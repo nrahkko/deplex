@@ -641,6 +641,7 @@ fn claims_for(v: &Viewer, item_id: &str, cast_id: Uuid, upstream: Option<String>
         u: upstream,
         c: Some(cast_id),
         y: false,
+        t: None,
     }
 }
 

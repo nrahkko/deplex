@@ -51,7 +51,7 @@ def media_info(key):
     return {"status": status or 1, "requests": reqs}
 
 
-TITLES = {"1001": ("Toivottu elokuva", "2023-05-01", "/abcDEF123.jpg"), "2002": ("Pohjoinen sarja", "2019-01-10", None),
+TITLES = {"7001": ("Kotikokki", "2010-01-01", "/kk1.jpg"), "613009": ("Top Gun: Maverick", "2023-01-01", None), "1001": ("Toivottu elokuva", "2023-05-01", "/abcDEF123.jpg"), "2002": ("Pohjoinen sarja", "2019-01-10", None),
           "1003": ("Jo pyydetty", "2024-02-02", None), "1004": ("Kirjastossa oleva", "2024-03-03", None)}
 
 
@@ -63,6 +63,11 @@ TALLENNEHAUT = {
         {"id": 613001, "mediaType": "movie", "title": "Top Gun: Maverick", "originalTitle": "Top Gun: Maverick",
          "releaseDate": "2022-05-24", "overview": "Maverick palaa.", "posterPath": "/tgm1.jpg"},
         {"id": 613009, "mediaType": "tv", "name": "Top Gun: Maverick", "firstAirDate": "2023-01-01"},
+    ],
+    # 1.12.0: sama nimi elokuvana ja sarjana (laji ratkaisee).
+    "kotikokki": [
+        {"id": 7002, "mediaType": "movie", "title": "Kotikokki", "originalTitle": "Kotikokki", "releaseDate": "2001-01-01"},
+        {"id": 7001, "mediaType": "tv", "name": "Kotikokki", "originalName": "Kotikokki", "firstAirDate": "2010-01-01", "posterPath": "/kk1.jpg"},
     ],
     "beck": [
         {"id": 613003, "mediaType": "movie", "title": "Beck 31 – Kartelli", "originalTitle": "Beck 31 - Steinar",

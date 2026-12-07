@@ -1,10 +1,24 @@
 # Optional overlay: programme guide for users' own channels (Live TV → My channels → Programme guide).
 # Use together with compose.yaml: docker compose -f compose.yaml -f compose.livetv.yaml up -d
 # Portainer: Stacks → Repository → "Additional paths" → deploy/compose.livetv.yaml. See docs/live-tv.md.
+#
+# 0.21.0: recording own channels. Programmes (and series) from own and shared channels that have a guide can be
+# recorded from the guide like antenna channels: the media engine's DVR records them through the core (it never gets
+# the channel's own address). DEPLEX_LIVETV_OMAT_TALLENNUS = recordings at the same time (0 = off, at most 8);
+# DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT = stream servers whose channels are not offered for recording
+# (comma-separated host names). Recordings appear under Live TV → Recordings, visible to the channel's viewers.
 services:
   deplex:
     environment:
       DEPLEX_LIVETV_OMAT_OPAS: http://deplex-epg:3000
+      # The same guide for the media engine (needed for recording).
+      DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN: /livetv-epg/guide.xml
+      DEPLEX_LIVETV_OMAT_TALLENNUS: ${DEPLEX_LIVETV_OMAT_TALLENNUS:-3}
+      DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT: ${DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT:-}
+
+  deplex-jellyfin:
+    volumes:
+      - deplex-livetv-epg:/livetv-epg:ro
 
   # Guide for own channels: the official iptv-org/epg grabber with a wrapper. The core writes
   # channels.xml into the shared deplex-livetv-epg volume; this container fetches guide.xml and serves it on :3000.
