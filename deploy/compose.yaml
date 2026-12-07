@@ -157,6 +157,10 @@ services:
       DEPLEX_ROMM_URL: ${DEPLEX_ROMM_URL:-}
       DEPLEX_ROMM_PUBLIC_URL: ${DEPLEX_ROMM_PUBLIC_URL:-}
       DEPLEX_ROMM_TOKEN: ${DEPLEX_ROMM_TOKEN:-}
+      # Photos from Immich (0.20.0). Only addresses: each account adds its own read-only Immich key in Settings.
+      # Can also be set in Administration → Status → Download and request services.
+      DEPLEX_IMMICH_URL: ${DEPLEX_IMMICH_URL:-}
+      DEPLEX_IMMICH_PUBLIC_URL: ${DEPLEX_IMMICH_PUBLIC_URL:-}
       # Timeline preview images (Jellyfin trickplay, generated nightly). "0" also turns them off in Jellyfin.
       DEPLEX_TRICKPLAY: ${DEPLEX_TRICKPLAY:-1}
       # Intro videos uploaded by the administrator (Settings → Intro).

@@ -365,6 +365,10 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Tilan alivalikko ja asetushaku (0.19.0)"
   uusi_kanta
   python3 tools/testi/tila_alivalikko_e2e.py "$KUVAT"
+  echo "== Yläpalkin ryhmät ja asetusten alivalikot (0.20.0)"
+  su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
+  TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
+  python3 tools/testi/valikko_e2e.py "$KUVAT"
   echo "== Asennusvelho selaimessa (Deplex 0.3)"
   (export TESTI_VAPAA=1; uusi_kanta)
   python3 tools/testi/velho_e2e.py "$KUVAT"

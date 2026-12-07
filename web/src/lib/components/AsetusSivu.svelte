@@ -148,28 +148,23 @@
 	type TilaKohta = (typeof TILA_KOHDAT)[number];
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
 	const JA_KOHDAT: TilaKohta[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
-	const kohta = $derived.by<TilaKohta | null>(() => {
-		if (osio !== 'tila') return null;
-		const k = page.url.searchParams.get('kohta') ?? '';
-		return (TILA_KOHDAT as readonly string[]).includes(k) ? (k as TilaKohta) : 'palvelin';
-	});
-	const kohtaUrl = (k: TilaKohta): string => `/yllapito?osio=tila&kohta=${k}`;
+	const kohtaUrl = (k: string, o: Osio = osio ?? 'tila'): string => `${osioUrl(o)}&kohta=${k}`;
 	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva), 0.19.0: myös Tilan osa. */
-	const VANHAT: Record<string, [Alue, Osio | null, TilaKohta?]> = {
+	const VANHAT: Record<string, [Alue, Osio | null, string?]> = {
 		yleiset: ['asetukset', null], omat: ['asetukset', null], soitin: ['asetukset', 'toisto'],
 		profiilit: ['asetukset', 'perhe'], suoratv: ['yllapito', 'sisalto'], liitannaiset: ['yllapito', 'tila', 'liitannaiset'],
 		jellyfin: ['yllapito', 'tila', 'jftehtavat'], palvelin: ['yllapito', 'tila', 'palvelin'], yllapito: ['yllapito', 'tehtavat']
 	};
 	/** Ankkurit (Matrix-ilmoitusten linkit, esim. #kanavalahteet) → osio. */
-	const ANKKURIT: Record<string, [Alue, Osio]> = {
-		kanavalahteet: ['yllapito', 'sisalto'], vikailmoitukset: ['yllapito', 'tehtavat'], toiveet: ['yllapito', 'tehtavat'],
-		televisiot: ['yllapito', 'laitteet'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila'], kirjastot: ['yllapito', 'kirjastot'], live: ['yllapito', 'live'],
-		laitteet: ['asetukset', 'perhe'], profiilit: ['asetukset', 'perhe'], kieli: ['asetukset', 'laite'], sovellus: ['asetukset', 'laite'],
-		avaimet: ['asetukset', 'turvallisuus']
+	const ANKKURIT: Record<string, [Alue, Osio, string?]> = {
+		kanavalahteet: ['yllapito', 'sisalto', 'kanavalahteet'], vikailmoitukset: ['yllapito', 'tehtavat', 'vikailmoitukset'], toiveet: ['yllapito', 'tehtavat', 'toiveet'],
+		televisiot: ['yllapito', 'laitteet', 'tv'], tilastot: ['yllapito', 'tilastot'], palvelin: ['yllapito', 'tila', 'palvelin'], kirjastot: ['yllapito', 'kirjastot'], live: ['yllapito', 'live'],
+		laitteet: ['asetukset', 'perhe', 'laitteet'], profiilit: ['asetukset', 'perhe', 'profiilit'], kieli: ['asetukset', 'laite', 'kieli'], sovellus: ['asetukset', 'laite', 'sovellukset'],
+		avaimet: ['asetukset', 'turvallisuus', 'avaimet']
 	};
 	const q = $derived(page.url.searchParams.get('osio') ?? '');
 
-	function kohde(): [Alue, Osio | null, TilaKohta?] | null {
+	function kohde(): [Alue, Osio | null, string?] | null {
 		const h = page.url.hash.slice(1);
 		if (q) {
 			if ((A_OSIOT as string[]).includes(q)) return alue === 'asetukset' ? null : ['asetukset', q as Osio];
@@ -204,6 +199,56 @@
 	const osioNimi = (o: Osio): string =>
 		(A_OSIOT as string[]).includes(o) ? t.asetukset.osiot[o as AOsio] : t.asetukset.yOsiot[o as YOsio];
 	const osioUrl = (o: Osio): string => `/${(A_OSIOT as string[]).includes(o) ? 'asetukset' : 'yllapito'}?osio=${o}`;
+
+	/** 0.20.0: osiot, joissa on useampi osa, saavat Tilan tapaan alivalikon (palaute 7.12.2026). Ensimmäinen on oletus. */
+	type Osa = { id: string; nimi: string };
+	const osa = (id: string, nimi?: string): Osa => ({ id, nimi: nimi ?? ts.osat[id as keyof typeof ts.osat] ?? id });
+	const OSAT = $derived.by<Partial<Record<Osio, Osa[]>>>(() => {
+		const sovelluksia = !!sovellus || (tietokone && !asennettu && me?.kind !== 'laite' && !!(kehote || safari || chromium)) || !!session.features.tvApp || !!session.features.mobileApp;
+		return {
+			laite: [osa('kieli'), osa('toisto'), ...(sovelluksia ? [osa('sovellukset')] : [])],
+			turvallisuus: [
+				osa('tili'),
+				...(profile?.hasPin && me?.kind !== 'laite' ? [osa('avaimet')] : []),
+				...(isOwner ? [osa('pin')] : [])
+			],
+			perhe: [
+				...(isOwner ? [osa('profiilit')] : []),
+				...(isOwner && session.photos ? [osa('kuvat')] : []),
+				...(manageDevices || paaYllapito ? [osa('laitteet')] : []),
+				...(yllapitoAuki ? [osa('kutsut')] : [])
+			],
+			tila: TILA_KOHDAT.map((k) => osa(k, ts.tilaKohdat[k])),
+			tehtavat: [
+				osa('vikailmoitukset'),
+				...(session.wishes ? [osa('toiveet')] : []),
+				...(session.songWishes ? [osa('kappaletoiveet')] : []),
+				...(session.radio ? [osa('radiolahteet')] : [])
+			],
+			sisalto: [osa('alkuteemat'), osa('kanavalahteet')],
+			laitteet: [osa('tv'), osa('mobiili')]
+		};
+	});
+	const osatNyt = $derived<Osa[]>(osio ? (OSAT[osio] ?? []) : []);
+	// Tila avautuu ensimmäiseen osaansa (sivu olisi muuten liian pitkä); muut osiot näyttävät ilman ?kohta=-arvoa
+	// kaikki osansa, ja alivalikon kohta rajaa näkymän yhteen osaan (vanhat linkit toimivat ennallaan).
+	const kohta = $derived.by<string | null>(() => {
+		if (!osio || osatNyt.length < 2) return null;
+		const k = page.url.searchParams.get('kohta') ?? '';
+		if (osatNyt.some((o) => o.id === k)) return k;
+		return osio === 'tila' ? osatNyt[0].id : null;
+	});
+	/** Näytetäänkö osa (osiot ilman alivalikkoa näyttävät kaiken). */
+	const nayta = (id: string): boolean => kohta === null || kohta === id;
+	const osaNimi = (o: Osio, k: string): string => OSAT[o]?.find((x) => x.id === k)?.nimi ?? ts.tilaKohdat[k] ?? k;
+	/** Aktiivisen osion pääkohdan painallus vetää alivalikon takaisin (ja avaa sen uudelleen). */
+	let alivalikkoAuki = $state(true);
+	function paakohta(e: MouseEvent, o: Osio): void {
+		if (o === osio && (OSAT[o]?.length ?? 0) > 1) {
+			e.preventDefault();
+			alivalikkoAuki = !alivalikkoAuki;
+		} else alivalikkoAuki = true;
+	}
 
 	$effect(() => {
 		// Ankkuri (esim. #kanavalahteet) vierittyy näkyviin, kun sen osio on piirretty.
@@ -283,7 +328,7 @@
 
 	// ------------------------------------------------------------ haku
 
-	type Osuma = { osio: Osio; nimi: string; sanat?: string; kohta?: TilaKohta };
+	type Osuma = { osio: Osio; nimi: string; sanat?: string; kohta?: string };
 	const HAKEMISTO = $derived<Osuma[]>([
 		{ osio: 'profiili', nimi: t.settings.theme, sanat: 'teema theme väri color tumma vaalea dark light' },
 		{ osio: 'profiili', nimi: t.settings.pictureThemes, sanat: 'maisema landscape' },
@@ -303,19 +348,19 @@
 		{ osio: 'yksityisyys', nimi: t.yksityisyys.keruuPois, sanat: 'yksityisyys privacy keruu tilastot statistics katseludata viewing data seuranta tracking' },
 		{ osio: 'yksityisyys', nimi: t.yksityisyys.poista, sanat: 'poista delete nollaa reset historia history katseluhistoria' },
 		{ osio: 'yksityisyys', nimi: t.suositukset.sinulle, sanat: 'suositukset recommendations arvio rating peukku thumb sinulle koska tykkäsit' },
-		{ osio: 'laite', nimi: t.kieli.label, sanat: 'kieli language språk sprache' },
-		{ osio: 'laite', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti' },
-		{ osio: 'laite', nimi: t.soitin.quality, sanat: 'laatu quality 4k 1080p 720p hdr kaista' },
-		{ osio: 'turvallisuus', nimi: t.avain.title, sanat: 'face id touch id sormenjälki fingerprint biometria passkey pääsyavain' },
-		{ osio: 'turvallisuus', nimi: t.settings.changePin, sanat: 'pin koodi code' },
-		{ osio: 'turvallisuus', nimi: t.nav.logout, sanat: 'kirjaudu ulos logout sign out tili account' },
-		{ osio: 'perhe', nimi: t.settings.profiles, sanat: 'profiili profile lapsi child ikäraja' },
-		{ osio: 'perhe', nimi: t.kuvat.asetukset.title, sanat: 'kuvat photos immich valokuvat albumi album avain key' },
-		{ osio: 'perhe', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
-		{ osio: 'perhe', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
+		{ osio: 'laite', kohta: 'kieli', nimi: t.kieli.label, sanat: 'kieli language språk sprache' },
+		{ osio: 'laite', kohta: 'sovellukset', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti' },
+		{ osio: 'laite', kohta: 'toisto', nimi: t.soitin.quality, sanat: 'laatu quality 4k 1080p 720p hdr kaista' },
+		{ osio: 'turvallisuus', kohta: 'avaimet', nimi: t.avain.title, sanat: 'face id touch id sormenjälki fingerprint biometria passkey pääsyavain' },
+		{ osio: 'turvallisuus', kohta: 'pin', nimi: t.settings.changePin, sanat: 'pin koodi code' },
+		{ osio: 'turvallisuus', kohta: 'tili', nimi: t.nav.logout, sanat: 'kirjaudu ulos logout sign out tili account' },
+		{ osio: 'perhe', kohta: 'profiilit', nimi: t.settings.profiles, sanat: 'profiili profile lapsi child ikäraja' },
+		{ osio: 'perhe', kohta: 'kuvat', nimi: t.kuvat.asetukset.title, sanat: 'kuvat photos immich valokuvat albumi album avain key' },
+		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
+		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
 		{ osio: 'tila', kohta: 'palvelin', nimi: t.settings.server, sanat: 'jellyfin mediamoottori engine palvelin server skannaa scan kirjasto library versio' },
 		{ osio: 'tila', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
-		{ osio: 'tila', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games api-avain api key avain lataus download toive request' },
+		{ osio: 'tila', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
 		{ osio: 'tila', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
 		{ osio: 'tila', kohta: 'suoratv', nimi: ts.adm.dvr, sanat: 'suora tv live tv kanava channel m3u xmltv opas guide viritin tuner hdhomerun tallennus recording dvr esimerkkikanava ebs' },
 		{ osio: 'tila', kohta: 'suoratv', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
@@ -326,16 +371,16 @@
 		{ osio: 'tila', kohta: 'jftehtavat', nimi: t.tehtavat.title, sanat: 'tehtävät tasks ajastettu scheduled jellyfin moottori engine skannaus kuvat images' },
 		{ osio: 'tila', kohta: 'paivitykset', nimi: ts.upd.title, sanat: 'päivitys päivitykset update updates versio version uusin newest github asennus install varmuuskopio backup' },
 		{ osio: 'kirjastot', nimi: t.asetukset.yOsiot.kirjastot, sanat: 'kirjasto library kansio folder levy disk elokuvat sarjat kotivideot jako share' },
-		{ osio: 'tehtavat', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish idea kehitysidea' },
-		{ osio: 'sisalto', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
-		{ osio: 'sisalto', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
-		{ osio: 'laitteet', nimi: t.asetukset.yKuvaus.laitteet, sanat: 'jakelu distribution päivitys update apk puhelin phone tv' },
+		{ osio: 'tehtavat', kohta: 'vikailmoitukset', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish idea kehitysidea' },
+		{ osio: 'sisalto', kohta: 'alkuteemat', nimi: t.alkuteemaAdmin.title, sanat: 'alkuteema intro tiedote notice' },
+		{ osio: 'sisalto', kohta: 'kanavalahteet', nimi: t.kanavalahteet.title, sanat: 'kanava channel lähde source jako share' },
+		{ osio: 'laitteet', kohta: 'tv', nimi: t.asetukset.yKuvaus.laitteet, sanat: 'jakelu distribution päivitys update apk puhelin phone tv' },
 		{ osio: 'tilastot', nimi: t.stats.title, sanat: 'tilastot statistics katselu views historia' },
 		{ osio: 'live', nimi: t.live.title, sanat: 'live nyt now toisto playback käyttäjät users online paikalla datavirta data kaista bandwidth' }
 	]);
 	let haku = $state('');
 	const normi = (s: string) => s.toLocaleLowerCase().normalize('NFKC');
-	const osumaUrl = (h: Osuma): string => (h.kohta ? kohtaUrl(h.kohta) : osioUrl(h.osio));
+	const osumaUrl = (h: Osuma): string => (h.kohta ? kohtaUrl(h.kohta, h.osio) : osioUrl(h.osio));
 	/** 0.19.0: hakutuloksesta avattu kohta korostetaan ja vieritetään näkyviin, kun sivu on latautunut. */
 	let korosta = $state<string | null>(null);
 	function avaaOsuma(h: Osuma): void {
@@ -668,7 +713,7 @@
 		{#each osumat as h (h.osio + (h.kohta ?? '') + h.nimi)}
 			<li>
 				<a href={osumaUrl(h)} onclick={() => avaaOsuma(h)} data-sveltekit-noscroll data-osuma-kohta={h.kohta}>
-					<Icon name={IKONIT[h.osio]} /><span><strong>{h.nimi}</strong><span class="arvo">{osioNimi(h.osio)}{#if h.kohta}{` › ${ts.tilaKohdat[h.kohta]}`}{/if}</span></span><Icon name="chevronRight" />
+					<Icon name={IKONIT[h.osio]} /><span><strong>{h.nimi}</strong><span class="arvo">{osioNimi(h.osio)}{#if h.kohta}{` › ${osaNimi(h.osio, h.kohta)}`}{/if}</span></span><Icon name="chevronRight" />
 				</a>
 			</li>
 		{:else}
@@ -691,17 +736,27 @@
 		{@render hakukentta()}
 		<nav>
 			{#each osiot as o (o)}
-				<a href={osioUrl(o)} aria-current={osio === o ? 'page' : undefined} data-osio={o} data-sveltekit-noscroll>
+				<a
+					href={osioUrl(o)}
+					aria-current={osio === o ? 'page' : undefined}
+					aria-expanded={(OSAT[o]?.length ?? 0) > 1 ? osio === o && alivalikkoAuki : undefined}
+					onclick={(e) => paakohta(e, o)}
+					data-osio={o}
+					data-sveltekit-noscroll
+				>
 					<Icon name={IKONIT[o]} />{osioNimi(o)}
 					{#if o === 'tehtavat' && odottavat && odottavat.ilmoitukset + odottavat.toiveet > 0}
 						<span class="merkki" data-odottaa>{odottavat.ilmoitukset + odottavat.toiveet}</span>
 					{/if}
 				</a>
-				{#if o === 'tila' && osio === 'tila'}
-					<!-- 0.19.0: Tilan osat alivalikkona sisennettyinä. -->
-					<div class="alivalikko" role="group" aria-label={ts.tilaKohdatOtsikko} data-tila-kohdat>
-						{#each TILA_KOHDAT as k (k)}
-							<a href={kohtaUrl(k)} aria-current={kohta === k ? 'page' : undefined} data-kohta={k} data-sveltekit-noscroll>{ts.tilaKohdat[k]}</a>
+				{#if o === osio && osatNyt.length > 1 && alivalikkoAuki}
+					<!-- 0.19.0: Tilan osat alivalikkona sisennettyinä; 0.20.0: kaikki osiot, joissa on useampi osa. -->
+					<div class="alivalikko" role="group" aria-label={o === 'tila' ? ts.tilaKohdatOtsikko : ts.osatOtsikko} data-tila-kohdat={o === 'tila' ? '' : undefined} data-osat={o}>
+						{#if o !== 'tila'}
+							<a href={osioUrl(o)} aria-current={kohta === null ? 'page' : undefined} data-kohta="" data-sveltekit-noscroll>{ts.osatKaikki}</a>
+						{/if}
+						{#each osatNyt as k (k.id)}
+							<a href={kohtaUrl(k.id, o)} aria-current={kohta === k.id ? 'page' : undefined} data-kohta={k.id} data-sveltekit-noscroll>{k.nimi}</a>
 						{/each}
 					</div>
 				{/if}
@@ -762,6 +817,18 @@
 					<p class="laajuus" data-laajuus>{t.asetukset.laajuus.talous}</p>
 				{/if}
 			</header>
+
+			{#if osatNyt.length > 1}
+				<!-- 0.19.0: puhelimessa sivupalkki ei näy: osat rivinä otsikon alla (0.20.0: kaikki osiot). -->
+				<nav class="kohdat-rivi" aria-label={osio === 'tila' ? ts.tilaKohdatOtsikko : ts.osatOtsikko} data-kohdat-rivi>
+					{#if osio !== 'tila'}
+						<a href={osioUrl(osio)} aria-current={kohta === null ? 'page' : undefined} data-sveltekit-noscroll>{ts.osatKaikki}</a>
+					{/if}
+					{#each osatNyt as k (k.id)}
+						<a href={kohtaUrl(k.id)} aria-current={kohta === k.id ? 'page' : undefined} data-sveltekit-noscroll>{k.nimi}</a>
+					{/each}
+				</nav>
+			{/if}
 
 			{#if osio === 'profiili' && profile}
 			<section aria-label={t.settings.profile} data-osa="ulkoasu">
@@ -896,12 +963,15 @@
 			{/if}
 
 			{#if osio === 'laite'}
+				{#if nayta('kieli')}
 				<section aria-labelledby="kieli">
 					<h2 id="kieli">{t.kieli.title}</h2>
 					<KieliValinta />
 					<p class="muted small">{t.kieli.hint}</p>
 				</section>
-				<SoitinAsetukset osa="laite" otsikko={false} onnotice={(text) => (notice = text)} />
+				{/if}
+				{#if nayta('toisto')}<SoitinAsetukset osa="laite" otsikko={false} onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('sovellukset')}
 				<!-- J6: palvelimen oma APK (ylläpitäjä on asettanut sen jakeluun) näkyy aina; ulkoinen linkki vain ilman sitä. -->
 				{#if sovellus}
 				<section aria-labelledby="sovellus" data-mobiilisovellus>
@@ -939,24 +1009,26 @@
 						</ul>
 					</section>
 				{/if}
+				{/if}
 			{/if}
 
 			{#if osio === 'turvallisuus'}
-				{#if isOwner && me?.kind !== 'laite'}
+				{#if nayta('tili') && isOwner && me?.kind !== 'laite'}
 					<!-- Deplex: oma tili (paikallinen: salasana ja TOTP; OIDC: ilmoitus). -->
 					<TiliAsetukset />
 				{/if}
-				{#if profile?.hasPin && me?.kind !== 'laite'}
+				{#if nayta('avaimet') && profile?.hasPin && me?.kind !== 'laite'}
 					<section aria-label={t.avain.title} id="avaimet">
 						<AvainAsetukset profileId={profile.id} onnotice={(text) => (notice = text)} />
 					</section>
 				{/if}
-				{#if isOwner}
+				{#if nayta('pin') && isOwner}
 					<section aria-label={t.settings.changePin}>
 						<h2>{t.picker.withPin}</h2>
 						<div class="row"><button class="btn" type="button" onclick={async () => (await verifyOwner()) && (ownerPin = true)} data-vaihda-pin>{t.settings.changePin}</button></div>
 					</section>
 				{/if}
+				{#if nayta('tili')}
 				<section aria-labelledby="tili">
 					<h2 id="tili">{t.settings.account}</h2>
 					{#if me}<p>{t.settings.signedInAs(me.account.name)}</p>{/if}
@@ -967,10 +1039,11 @@
 				<section class="vaara" aria-label={t.nav.logout}>
 					<div class="row"><button class="btn danger" type="button" onclick={logout} data-kirjaudu-ulos>{t.nav.logout}</button></div>
 				</section>
+				{/if}
 			{/if}
 
 			{#if osio === 'perhe'}
-				{#if isOwner}
+				{#if nayta('profiilit') && isOwner}
 				<section aria-labelledby="profiilit">
 					<h2 id="profiilit">{t.settings.profiles}</h2>
 					<ul class="profiles">
@@ -990,10 +1063,10 @@
 				</section>
 				{/if}
 				<!-- 1.10: Kuvat (Immich): oma avain ja muiden profiilien albumit. -->
-				{#if isOwner && session.photos}
+				{#if nayta('kuvat') && isOwner && session.photos}
 					<KuvatAsetukset {guarded} onnotice={(x) => (notice = x)} />
 				{/if}
-				{#if manageDevices}
+				{#if nayta('laitteet') && manageDevices}
 				<section aria-labelledby="laitteet">
 					<h2 id="laitteet">{t.devices.title}</h2>
 					<p class="muted">{t.devices.intro}</p>
@@ -1047,23 +1120,17 @@
 					{#if isOwner}<p class="muted small">{t.devices.kioskIntro}</p>{/if}
 				</section>
 				{/if}
-				{#if paaYllapito}
+				{#if nayta('laitteet') && paaYllapito}
 					<LiitetytLaitteet versio={laitteetVersio} onmuutos={loadDevices} />
 				{/if}
-				{#if yllapitoAuki}
+				{#if nayta('kutsut') && yllapitoAuki}
 					<!-- Deplex: kutsut paikallisille tileille ja tilien lista (ylläpitäjän pääprofiili). -->
 					<KutsutAdmin />
 				{/if}
 			{/if}
 
 			{#if osio === 'tila'}
-			<!-- 0.19.0: puhelimessa sivupalkki ei näy: osat rivinä otsikon alla. -->
-			<nav class="kohdat-rivi" aria-label={ts.tilaKohdatOtsikko}>
-				{#each TILA_KOHDAT as k (k)}
-					<a href={kohtaUrl(k)} aria-current={kohta === k ? 'page' : undefined} data-sveltekit-noscroll>{ts.tilaKohdat[k]}</a>
-				{/each}
-			</nav>
-			{#if kohta && JA_KOHDAT.includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
+			{#if kohta && (JA_KOHDAT as string[]).includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
 			{#if kohta === 'palvelin'}
 			<section aria-labelledby="palvelin">
 				<h2 id="palvelin">{t.settings.server}</h2>
@@ -1128,22 +1195,22 @@
 			{/if}
 
 			{#if osio === 'tehtavat'}
-				<BugReportsAdmin onnotice={(text) => (notice = text)} />
-				{#if session.wishes}
+				{#if nayta('vikailmoitukset')}<BugReportsAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('toiveet') && session.wishes}
 					<WishesAdmin onnotice={(text) => (notice = text)} />
 				{/if}
-				{#if session.songWishes}<SongWishesAdmin onnotice={(text) => (notice = text)} />{/if}
-				{#if session.radio}<RadioSourcesAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('kappaletoiveet') && session.songWishes}<SongWishesAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('radiolahteet') && session.radio}<RadioSourcesAdmin onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'sisalto'}
-				<AlkuteemaAdmin onnotice={(text) => (notice = text)} />
-				<KanavalahteetAdmin onnotice={(text) => (notice = text)} />
+				{#if nayta('alkuteemat')}<AlkuteemaAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('kanavalahteet')}<KanavalahteetAdmin onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'laitteet'}
-				<TvAdmin onnotice={(text) => (notice = text)} />
-				<TvAdmin laji="mobiili" onnotice={(text) => (notice = text)} />
+				{#if nayta('tv')}<TvAdmin onnotice={(text) => (notice = text)} />{/if}
+				{#if nayta('mobiili')}<TvAdmin laji="mobiili" onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'tilastot'}

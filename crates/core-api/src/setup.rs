@@ -231,9 +231,20 @@ struct Folder {
     subfolders: usize,
 }
 
-/// Piilotetaan piste- ja NAS-järjestelmäkansiot (`@eaDir`, `#recycle`, `lost+found`).
+/// Piilotetaan piste- ja NAS-järjestelmäkansiot (`@eaDir`, `#recycle`, `lost+found`) sekä 0.20.0:sta macOS:n
+/// sovelluspaketit (iMovie-kirjasto, Kuvat-kirjasto, Final Cut …): ne ovat sovellusten tietokantoja eivätkä
+/// kirjastokansioita (Macin testiasennus 7.12.2026: `~/Movies`-kansion paketit tulivat velhossa kirjastoiksi).
 pub fn visible_dir(name: &str) -> bool {
-    !(name.starts_with('.') || name.starts_with('@') || name.starts_with('#') || name == "lost+found" || name == "$RECYCLE.BIN")
+    !(name.starts_with('.') || name.starts_with('@') || name.starts_with('#') || name == "lost+found" || name == "$RECYCLE.BIN" || macos_paketti(name))
+}
+
+fn macos_paketti(name: &str) -> bool {
+    const PAATTEET: &[&str] = &[
+        ".imovielibrary", ".theater", ".photoslibrary", ".photolibrary", ".migratedphotolibrary", ".aplibrary", ".fcpbundle",
+        ".tvlibrary", ".musiclibrary", ".app", ".rcproject", ".dvdmedia",
+    ];
+    let n = name.to_lowercase();
+    PAATTEET.iter().any(|p| n.ends_with(p))
 }
 
 /// Kansion tyyppiehdotus velhoon. Ensin nimi (kotivideot ennen muita, koska omia videoita ei saa hakea
@@ -464,6 +475,15 @@ pub async fn finish(State(state): State<AppState>, headers: HeaderMap, auth: Res
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn macos_paketit_piiloon() {
+        assert!(!super::visible_dir("iMovie Library.imovielibrary"));
+        assert!(!super::visible_dir("iMovie Theater.theater"));
+        assert!(!super::visible_dir("Photos Library.photoslibrary"));
+        assert!(super::visible_dir("Elokuvat"));
+        assert!(super::visible_dir("Theater"));
+    }
+
     use super::*;
 
     fn d(n: &str) -> (String, bool) {

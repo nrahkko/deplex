@@ -37,7 +37,8 @@ def enter_pin(page, pin):
 
 
 def nav_nimet(page):
-    return [t.strip() for t in page.locator("header nav a").all_inner_texts()]
+    """Yläpalkista avautuvat kirjastot (0.20.0: ryhmien alla; yhden kirjaston ryhmä on suora linkki)."""
+    return [a.get_attribute("data-kirjasto") for a in page.locator("header nav a[data-kirjasto]").all()]
 
 
 def main():

@@ -3,6 +3,28 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.20.0",
+      "date": "2026-12-07",
+      "summary": {
+        "en": "Photos from Immich, a top bar with groups (Films, Videos, Series, Music, Photos) and lists under them, sub-menus in every settings section with several parts, and a new logo.",
+        "fi": "Kuvat Immichistä, yläpalkki ryhmittäin (Elokuvat, Videot, Sarjat, Musiikki, Kuvat) alavalikkoineen, alivalikot kaikkiin monen osan asetusosioihin ja uusi logo."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database gets two new tables for Photos (migration 0037: the accounts' encrypted Immich keys and the albums allowed per profile). The installer backs up the database before the update.",
+          "fi": "Tietokantaan tulee kaksi uutta taulua Kuville (migraatio 0037: tilien salatut Immich-avaimet ja profiileille sallitut albumit). Asennusohjelma varmuuskopioi tietokannan ennen päivitystä."
+        },
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "The top bar no longer lists every library by name: libraries are under Films, Videos, Series and Music. Settings sections with several parts open one part at a time.",
+          "fi": "Yläpalkki ei enää luettele jokaista kirjastoa nimeltä: kirjastot ovat Elokuvien, Videoiden, Sarjojen ja Musiikin alla. Monen osan asetusosiot avaavat yhden osan kerrallaan."
+        }
+      ]
+    },
+    {
       "version": "0.19.0",
       "date": "2026-12-07",
       "summary": {

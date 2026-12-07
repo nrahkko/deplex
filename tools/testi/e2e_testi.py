@@ -88,7 +88,7 @@ def main():
         albums_on_home = page.locator("section.row .album").count()
         check("kotinäkymän musiikkirivillä neliökannet", albums_on_home == 3, albums_on_home)
         nav = page.locator("header nav a").all_inner_texts()
-        check("valikossa kirjastot", nav[:4] == ["Koti", "Elokuvat", "Sarjat", "Musiikki"], nav)
+        check("valikossa ryhmät (0.20.0)", nav[:5] == ["Koti", "Elokuvat", "Sarjat", "Suora TV", "Musiikki"], nav)
         services = page.locator("section.services .label").all_inner_texts()
         check("pääprofiili näkee omat palvelut ja pelit, alhaalla oleva piilossa", services == ["Kuvat", "Pelit"], services)
         page.get_by_role("button", name="Palvelut").click()

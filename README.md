@@ -44,6 +44,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Your own set of services around the core.** Plugin cards with API keys for whatever you run next to it (Sonarr,
   Radarr, RomM, Immich, Nextcloud, …), games rows from RomM, a bridge that lets Sonarr and Radarr update the
   library the moment a download finishes, and missing episodes on series pages that viewers can request from Sonarr.
+- **Photos from Immich (optional).** Memories from this day, a timeline, albums and people in a Photos section and on
+  the home page. Each person adds their own read-only Immich key; other profiles see only the albums they are allowed
+  ([docs/configuration.md](docs/configuration.md#photos-immich)).
 - **Radiopaja (optional).** Three parts you choose separately: live internet radio with a guide, podcasts, and a
   song recorder for your own radio channels (off by default; check your local rules first) ([docs/radio.md](docs/radio.md)).
 - **Polish.** Home rows per profile, themes, timeline preview images, an intro before films, audio-language order,

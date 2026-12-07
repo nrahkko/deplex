@@ -241,6 +241,38 @@ The same settings as stack variables lock the card (the variables win):
 
 The RomM status (reachable, games read) is under **Administration → Status**.
 
+### Photos: Immich
+
+Deplex can show your [Immich](https://immich.app) photos and videos in a **Photos** section and as a row on the
+home page: *Memories from this day*, a timeline by month, albums and people, with a viewer and a slideshow. Deplex
+only reads: it never changes, uploads, shares or deletes anything in Immich, and the original files are not fetched
+(previews and videos are streamed through the core, so the browser never talks to Immich).
+
+In **Administration → Status → Download and request services → Immich** give:
+
+1. **Immich address** the core reaches, e.g. `http://immich-server:2283` in the same Docker network or
+   `http://192.168.1.10:2283`.
+2. **Address Immich opens from in the browser** (optional): used for *Open in Immich* and in the help for creating
+   a key. Defaults to the first address.
+
+There is no key in the administration, because photos are private to each person (an Immich administrator cannot
+see other users' photos either). Each account's main profile adds its **own Immich API key** under
+**Settings → Family → Photos**. Create it in Immich under your picture → *Account settings → API keys* with only
+`user.read`, `asset.read`, `asset.view`, `album.read`, `memory.read` and `person.read`; Deplex refuses a key with
+all permissions or any permission that can change, delete, download or share. The key is stored encrypted and is
+never shown again.
+
+The main profile sees its own timeline, memories, albums (also albums shared with it) and named people. Other
+profiles of the account see only the albums the main profile allows them (PIN). Locked, hidden and deleted photos
+never appear. The TV and phone apps do not show photos yet; the phone's browser does.
+
+The same addresses as stack variables lock the card:
+
+| Variable | |
+|---|---|
+| `DEPLEX_IMMICH_URL` *stack* | Address the core uses, e.g. `http://immich-server:2283`. Empty = set in the card (or off). |
+| `DEPLEX_IMMICH_PUBLIC_URL` *stack* | Address the browser opens Immich from. Defaults to `DEPLEX_IMMICH_URL`. |
+
 ## Integrations
 
 ### Requests and trailers: Jellyseerr / Overseerr

@@ -192,6 +192,7 @@
 				<PalveluYhteys ryhma="radarr" nimi="Radarr" tila={data.radarr} onsaved={load} />
 				<PalveluYhteys ryhma="seerr" nimi="Seerr" tila={data.seerr} onsaved={() => { load(); session.loadConfig(); }} />
 				<PalveluYhteys ryhma="romm" nimi="RomM" tila={data.romm} onsaved={() => { load(); session.loadConfig(); }} />
+				<PalveluYhteys ryhma="immich" nimi="Immich" tila={data.immich} onsaved={() => { load(); session.loadConfig(); session.refresh(); }} />
 			</div>
 		</article>
 		{/if}

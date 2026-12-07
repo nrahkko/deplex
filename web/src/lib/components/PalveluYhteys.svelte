@@ -1,12 +1,13 @@
 <script lang="ts">
 	// Deplex 0.3: Sonarr-, Radarr- tai Seerr-yhteys asennusvelhossa ja ylläpidossa (Asetukset → Liitännäiset).
+	// 0.20.0: myös Immich (Kuvat): vain osoitteet; avaimen liittää jokainen tilin pääprofiili itse.
 	// 0.3.1: myös RomM (pelirivit etusivulle); avaimen paikalla RomM:n API-tunnus vain lukuoikeuksin.
 	// Avain lähetetään vain tallennettaessa; tallennettua avainta ei koskaan palauteta (kenttä jää tyhjäksi).
 	import { untrack } from 'svelte';
 	import { api, ApiError } from '$lib/api';
 	import { ts } from '$lib/i18n/setup';
 
-	export type Ryhma = 'sonarr' | 'radarr' | 'seerr' | 'romm';
+	export type Ryhma = 'sonarr' | 'radarr' | 'seerr' | 'romm' | 'immich';
 	export type Tila = {
 		locked?: boolean;
 		active?: boolean;
@@ -97,11 +98,13 @@
 
 	const valittuAdmin = $derived(users.find((u) => u.id === wishUser)?.admin ?? false);
 	const romm = $derived(ryhma === 'romm');
+	const immich = $derived(ryhma === 'immich');
 	const paikka: Record<Ryhma, string> = {
 		seerr: 'http://jellyseerr:5055',
 		sonarr: 'http://sonarr:8989',
 		radarr: 'http://radarr:7878',
-		romm: 'http://romm:8080'
+		romm: 'http://romm:8080',
+		immich: 'http://immich-server:2283'
 	};
 </script>
 
@@ -113,13 +116,17 @@
 		<label class="f"><span>{ts.ob.svcUrl}</span>
 			<input class="big" type="url" required placeholder={paikka[ryhma]} bind:value={url} />
 		</label>
-		<p class="hint">{romm ? ts.ob.svcRommUrlHint : ts.ob.svcUrlHint(paikka[ryhma])}</p>
-		<label class="f"><span>{romm ? ts.ob.svcRommPublic : ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
+		<p class="hint">{romm ? ts.ob.svcRommUrlHint : immich ? ts.ob.svcImmichUrlHint : ts.ob.svcUrlHint(paikka[ryhma])}</p>
+		<label class="f"><span>{romm ? ts.ob.svcRommPublic : immich ? ts.ob.svcImmichPublic : ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
 		{#if romm}<p class="hint">{ts.ob.svcRommPublicHint}</p>{/if}
+		{#if immich}
+			<p class="hint" data-immich-ohje>{ts.ob.svcImmichHint}</p>
+		{:else}
 		<label class="f"><span>{romm ? ts.ob.svcRommKey : ts.ob.svcKey}</span>
 			<input class="big" type="password" autocomplete="off" required={!hasKey} bind:value={key} data-avain />
 		</label>
 		<p class="hint">{hasKey ? (romm ? ts.ob.svcRommKeySaved : ts.ob.svcKeySaved) : romm ? ts.ob.svcRommKeyHint : ts.ob.svcKeyHint}</p>
+		{/if}
 		{#if ryhma === 'seerr'}
 			{#if users.length}
 				<label class="f"><span>{ts.ob.svcWishUser}</span>

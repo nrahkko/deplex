@@ -142,7 +142,7 @@ def main():
         page.screenshot(path=os.path.join(OUT, "Y5-tilastot.png"))
         page.goto(BASE + "/asetukset#kanavalahteet")
         expect(page.locator("[data-kanavalahteet]")).to_be_visible(timeout=8000)
-        check("#kanavalahteet avaa Sisältö-osion", page.url.endswith("/yllapito?osio=sisalto#kanavalahteet"), page.url)
+        check("#kanavalahteet avaa Sisältö-osion", page.url.endswith("/yllapito?osio=sisalto&kohta=kanavalahteet#kanavalahteet"), page.url)  # 0.20.0: osa
         page.set_viewport_size({"width": 390, "height": 844})
         page.goto(BASE + "/asetukset?osio=palvelin")
         expect(page.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=8000)

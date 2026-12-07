@@ -17,6 +17,9 @@
 	import { tk } from '$lib/i18n/kirjastot';
 	import { ti } from '$lib/i18n/idea';
 	import { vaihdaYksityinen, yksityinen } from '$lib/yksityinen.svelte';
+	import { tv } from '$lib/i18n/valikko';
+	import type { Library } from '$lib/types';
+	import Logo from './Logo.svelte';
 
 	let menuOpen = $state(false);
 	// 0.9.0: yksityiset kirjastot (haetaan, kun valikko avataan).
@@ -66,11 +69,90 @@
 	const profile = $derived(session.me?.profile);
 	const path = $derived(page.url.pathname);
 
+	// 0.20.0 (palaute 7.12.2026): yläpalkissa vain ryhmät Koti · Elokuvat · Videot · Sarjat · (Suora TV) · Musiikki · Kuvat.
+	// Ryhmän kirjastot (levyt ja kansiot) avautuvat alavalikkoon hiirellä tai napautuksella. Yhden kohteen ryhmä on suora linkki.
+	type Linkki = { href: string; nimi: string; active: boolean; data?: string; kirjasto?: string };
+	type Ryhma = { id: string; nimi: string; linkit: Linkki[] };
+	const osioNyt = $derived(page.url.searchParams.get('osio') ?? '');
+	const kirjastoLinkki = (l: Library): Linkki => ({ href: `/kirjasto/${l.id}`, nimi: l.name, active: path === `/kirjasto/${l.id}`, kirjasto: l.name });
+	const ryhmat = $derived.by<Ryhma[]>(() => {
+		const libs = catalog.libraries.filter((l) => !l.radio);
+		const tyyppi = (ts: string[]) => libs.filter((l) => ts.includes(l.type)).map(kirjastoLinkki);
+		const muut = libs.filter((l) => !['movies', 'tvshows', 'music'].includes(l.type)).map(kirjastoLinkki);
+		const radio = catalog.libraries.find((l) => l.radio);
+		const musiikki = tyyppi(['music']);
+		if (radio && profile?.kind !== 'child' && !yksityinen.paalla) {
+			const rp = path === '/radiopaja';
+			if (session.songWishes || (!session.radioLive && !session.radioPodcasts))
+				musiikki.push({ href: '/radiopaja', nimi: radio.name, active: rp && (osioNyt === '' || osioNyt === 'kappaleet'), data: 'radiopaja' });
+			if (session.radioLive) musiikki.push({ href: '/radiopaja?osio=live', nimi: t.radiopaja.tabs.live, active: rp && (osioNyt === 'live' || (!session.songWishes && osioNyt === '')), data: 'live' });
+			if (session.radioPodcasts)
+				musiikki.push({ href: '/radiopaja?osio=podcastit', nimi: t.radiopaja.tabs.podcastit, active: rp && (osioNyt === 'podcastit' || (!session.songWishes && !session.radioLive && osioNyt === '')), data: 'podcastit' });
+		}
+		const kuvat: Linkki[] = session.me?.kuvat?.nakyy && !yksityinen.paalla ? [{ href: '/kuvat', nimi: tv.kuvat, active: path === '/kuvat' }] : [];
+		return [
+			{ id: 'elokuvat', nimi: tv.elokuvat, linkit: tyyppi(['movies']) },
+			{ id: 'videot', nimi: tv.videot, linkit: muut },
+			{ id: 'sarjat', nimi: tv.sarjat, linkit: tyyppi(['tvshows']) },
+			{ id: 'musiikki', nimi: tv.musiikki, linkit: musiikki },
+			{ id: 'kuvat', nimi: tv.kuvat, linkit: kuvat }
+		].filter((r) => r.linkit.length > 0);
+	});
+
+	let auki = $state<string | null>(null);
+	let paikka = $state({ left: 0, top: 0 });
+	let sulkuAjastin: ReturnType<typeof setTimeout> | undefined;
+	let navEl = $state<HTMLElement>();
+
+	function avaa(id: string, nappi: HTMLElement): void {
+		clearTimeout(sulkuAjastin);
+		const r = nappi.getBoundingClientRect();
+		paikka = { left: Math.max(8, Math.min(r.left - 12, window.innerWidth - 272)), top: r.bottom + 6 };
+		auki = id;
+	}
+	let hiiriAvasi = 0;
+	function vaihda(e: MouseEvent, id: string): void {
+		e.stopPropagation();
+		// Hiiri avasi juuri osoittimen tullessa: sama klikkaus ei saa sulkea sitä heti.
+		if (auki === id && performance.now() - hiiriAvasi < 700) return;
+		if (auki === id) auki = null;
+		else avaa(id, e.currentTarget as HTMLElement);
+	}
+	// Hiirellä alavalikko aukeaa osoittimen alle; kosketusnäytöllä vain napautuksesta (ei hover-tilaa).
+	function hiiriYlla(e: PointerEvent, id: string): void {
+		if (e.pointerType !== 'mouse') return;
+		if (auki !== id) hiiriAvasi = performance.now();
+		avaa(id, e.currentTarget as HTMLElement);
+	}
+	function hiiriPois(e: PointerEvent): void {
+		if (e.pointerType !== 'mouse') return;
+		clearTimeout(sulkuAjastin);
+		sulkuAjastin = setTimeout(() => (auki = null), 220);
+	}
+	function pysy(): void {
+		clearTimeout(sulkuAjastin);
+	}
+	function nappain(e: KeyboardEvent, id: string): void {
+		if (e.key === 'Escape') auki = null;
+		if ((e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') && auki !== id) {
+			e.preventDefault();
+			avaa(id, e.currentTarget as HTMLElement);
+			setTimeout(() => (document.querySelector('.alavalikko a') as HTMLElement | null)?.focus(), 0);
+		}
+	}
+	$effect(() => {
+		// Sivun vaihtuessa alavalikko sulkeutuu.
+		void page.url.href;
+		auki = null;
+	});
+
 	function onScroll() {
 		scrolled = window.scrollY > 24;
+		auki = null;
 	}
 
 	function onDocClick(e: MouseEvent) {
+		if (auki && !(e.target as HTMLElement).closest?.('.alavalikko, .ryhma')) auki = null;
 		if (menuOpen && menuEl && !menuEl.contains(e.target as Node)) menuOpen = false;
 		if (appsOpen && appsEl && !appsEl.contains(e.target as Node)) appsOpen = false;
 	}
@@ -116,28 +198,59 @@
 	}
 </script>
 
-<svelte:window onscroll={onScroll} onclick={onDocClick} />
+<svelte:window onscroll={onScroll} onclick={onDocClick} onresize={() => (auki = null)} onkeydown={(e) => e.key === 'Escape' && (auki = null)} />
 
 <header class:scrolled>
 	<a class="skip" href="#sisalto" data-nav="ohita">{t.nav.skip}</a>
-	<a class="mark title-font" href="/">{session.appName}</a>
-	<nav aria-label={t.nav.menu}>
-		<a href="/" class:active={path === '/'}>{t.nav.home}</a>
-		{#each catalog.libraries as lib (lib.id)}
-			{#if lib.radio}
-				<a href="/radiopaja" class:active={path === '/radiopaja'} data-nav-radiopaja>{lib.name}</a>
+	<a class="mark" href="/" aria-label={session.appName}><Logo nimi={session.appName} /></a>
+	<nav aria-label={t.nav.menu} bind:this={navEl}>
+		<a href="/" class:active={path === '/'} data-nav="koti">{t.nav.home}</a>
+		{#each ryhmat as r (r.id)}
+			{#if r.id === 'musiikki' && livetv.enabled && !yksityinen.paalla}
+				<a href="/tv" class:active={path === '/tv'} data-nav="tv">{t.livetv.nav}</a>
+			{/if}
+			{#if r.linkit.length === 1}
+				<a href={r.linkit[0].href} class:active={r.linkit[0].active} title={r.linkit[0].kirjasto && r.linkit[0].kirjasto !== r.nimi ? r.linkit[0].kirjasto : undefined} data-kirjasto={r.linkit[0].kirjasto} data-nav={r.id} data-nav-radiopaja={r.linkit[0].data === 'radiopaja' ? '' : undefined} data-nav-kuvat={r.id === 'kuvat' ? '' : undefined}>{r.nimi}</a>
 			{:else}
-				<a href={`/kirjasto/${lib.id}`} class:active={path === `/kirjasto/${lib.id}`}>{lib.name}</a>
+				<button
+					type="button"
+					class="ryhma"
+					class:active={r.linkit.some((l) => l.active)}
+					class:auki={auki === r.id}
+					aria-haspopup="true"
+					aria-expanded={auki === r.id}
+					aria-controls={`alavalikko-${r.id}`}
+					onclick={(e) => vaihda(e, r.id)}
+					onpointerenter={(e) => hiiriYlla(e, r.id)}
+					onpointerleave={hiiriPois}
+					onkeydown={(e) => nappain(e, r.id)}
+					data-nav={r.id}
+				>{r.nimi}<Icon name="chevronDown" size="0.85em" /></button>
 			{/if}
 		{/each}
-		{#if livetv.enabled && !yksityinen.paalla}
-			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>
-		{/if}
-		<!-- 1.10: Kuvat (Immich), kun tilillä on avain ja profiilille on kuvia. -->
-		{#if session.me?.kuvat?.nakyy}
-			<a href="/kuvat" class:active={path === '/kuvat'} data-nav-kuvat>{t.kuvat.nav}</a>
+		{#if !ryhmat.some((r) => r.id === 'musiikki') && livetv.enabled && !yksityinen.paalla}
+			<a href="/tv" class:active={path === '/tv'} data-nav="tv">{t.livetv.nav}</a>
 		{/if}
 	</nav>
+	{#each ryhmat as r (r.id)}
+		{#if auki === r.id && r.linkit.length > 1}
+			<!-- Alavalikko kiinteästi yläpalkin alle (yläpalkin vieritettävä rivi ei leikkaa sitä). -->
+			<div
+				class="alavalikko"
+				id={`alavalikko-${r.id}`}
+				role="group"
+				aria-label={r.nimi}
+				style={`left:${paikka.left}px;top:${paikka.top}px`}
+				onpointerenter={pysy}
+				onpointerleave={hiiriPois}
+				data-alavalikko={r.id}
+			>
+				{#each r.linkit as l (l.href)}
+					<a href={l.href} class:active={l.active} aria-current={l.active ? 'page' : undefined} onclick={() => (auki = null)} data-alalinkki={l.data} data-kirjasto={l.kirjasto}>{l.nimi}</a>
+				{/each}
+			</div>
+		{/if}
+	{/each}
 	<div class="tools">
 		{#if yksityinen.paalla}
 			<span class="yksityinen" data-yksityinen-tila><Icon name="lock" />{tk.banner}
@@ -283,11 +396,11 @@
 	}
 
 	.mark {
-		font-size: var(--fs-xl);
-		font-weight: 600;
-		letter-spacing: -0.015em;
+		display: inline-flex;
+		align-items: center;
 		flex: none;
-		border-radius: 4px;
+		border-radius: 6px;
+		color: var(--snow);
 	}
 
 	nav {
@@ -303,7 +416,8 @@
 		display: none;
 	}
 
-	nav a {
+	nav a,
+	nav .ryhma {
 		position: relative;
 		white-space: nowrap;
 		color: var(--frost);
@@ -312,12 +426,37 @@
 		border-radius: 4px;
 	}
 
+	nav .ryhma {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		border: 0;
+		background: none;
+		font: inherit;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+		user-select: none;
+	}
+
+	nav .ryhma :global(svg) {
+		opacity: 0.6;
+		transition: transform 0.2s var(--ease);
+	}
+
+	nav .ryhma.auki :global(svg) {
+		transform: rotate(180deg);
+	}
+
 	nav a:hover,
-	nav a.active {
+	nav a.active,
+	nav .ryhma:hover,
+	nav .ryhma.active,
+	nav .ryhma.auki {
 		color: var(--snow);
 	}
 
-	nav a.active::after {
+	nav a.active::after,
+	nav .ryhma.active::after {
 		content: '';
 		position: absolute;
 		left: 0;
@@ -326,6 +465,54 @@
 		height: 2px;
 		border-radius: 2px;
 		background: var(--sun);
+	}
+
+	.alavalikko {
+		position: fixed;
+		z-index: 30;
+		display: grid;
+		min-width: 13rem;
+		max-width: min(22rem, calc(100vw - 16px));
+		max-height: min(70vh, 32rem);
+		overflow-y: auto;
+		padding: 0.4rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: var(--night-2);
+		box-shadow: var(--shadow);
+		animation: alas 0.14s var(--ease);
+	}
+
+	.alavalikko a {
+		padding: 0.6rem 0.8rem;
+		border-radius: 6px;
+		color: var(--frost);
+		font-weight: 550;
+		overflow-wrap: anywhere;
+	}
+
+	.alavalikko a:hover,
+	.alavalikko a:focus-visible {
+		background: var(--night-3);
+		color: var(--snow);
+	}
+
+	.alavalikko a.active {
+		color: var(--snow);
+		box-shadow: inset 3px 0 0 var(--sun);
+	}
+
+	@keyframes alas {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.alavalikko {
+			animation: none;
+		}
 	}
 
 	.tools {
@@ -466,8 +653,8 @@
 		header {
 			gap: 0.9rem;
 		}
-		.mark {
-			font-size: var(--fs-l);
+		.mark :global(.sana) {
+			display: none;
 		}
 	}
 </style>

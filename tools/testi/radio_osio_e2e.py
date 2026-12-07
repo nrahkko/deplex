@@ -83,7 +83,9 @@ def main():
             "name": "Lapsi", "kind": "child", "maxRating": "7", "allowedLibraries": [libs["Musiikki"]], "avatarColor": "#4caf50"}).json()
 
         print("S1. Valikko ja Kappaleet")
-        nav = page.locator("header nav [data-nav-radiopaja]")
+        # 0.20.0: Radiopaja on Musiikki-ryhmän alavalikossa (musiikki, Radiopaja, live-radio, podcastit).
+        page.locator("header nav button[data-nav=musiikki]").click()
+        nav = page.locator("[data-alavalikko=musiikki] [data-alalinkki=radiopaja]")
         expect(nav).to_be_visible(timeout=10000)
         check("valikossa Radiopaja → /radiopaja", nav.get_attribute("href") == "/radiopaja", nav.get_attribute("href"))
         nav.click()
@@ -203,7 +205,7 @@ def main():
         page.goto(BASE + "/")
         expect(page.locator("section.hero, main")).to_be_visible(timeout=10000)
         page.wait_for_timeout(500)
-        check("lapsen valikossa ei Radiopajaa", page.locator("[data-nav-radiopaja]").count() == 0)
+        check("lapsen valikossa ei Radiopajaa", page.locator("[data-nav-radiopaja]").count() == 0 and page.locator("header nav button[data-nav=musiikki]").count() == 0)
         page.goto(BASE + "/radiopaja")
         expect(page.get_by_text("Radiopaja on käytössä aikuisten profiileissa.")).to_be_visible(timeout=10000)
         check("suora osoite: ilmoitus, ei osioita", page.locator("[data-radiopaja-tab]").count() == 0)

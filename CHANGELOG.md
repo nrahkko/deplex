@@ -5,6 +5,42 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-07
+
+### Added
+
+- **Photos from Immich.** A *Photos* section and a home row with *Memories from this day*, a timeline by month,
+  albums and named people, a viewer with arrows, swipe and a slideshow, and videos. The administrator gives only
+  Immich's address (*Administration → Status → Download and request services → Immich*, or `DEPLEX_IMMICH_URL`);
+  each account's main profile adds its own read-only Immich API key under *Settings → Family → Photos* and decides
+  which albums the account's other profiles see. Deplex refuses keys that could change, delete, download or share,
+  keeps the key encrypted, never sends it to the browser and never shows locked, hidden or deleted photos. The
+  browser never talks to Immich: the core streams previews and videos. TV and phone apps do not show photos yet.
+  From the family media platform this project is derived from (Media 1.10.0–1.10.2), with the address also settable
+  in the administration. See [docs/configuration.md](docs/configuration.md#photos-immich).
+- *Administration* overview has a *Settings* row, so a phone gets from the administration to the settings without the
+  profile menu.
+
+### Changed
+
+- **The top bar shows groups instead of every library:** Home · Films · Videos · Series · (Live TV) · Music · Photos.
+  A group with several libraries opens a list of them under it: with a mouse when the pointer is over it, on a touch
+  screen with a tap (a second tap closes it), and with the keyboard with arrow down. *Music* also lists Radiopaja,
+  Live radio and Podcasts when they are on. A group with one library is a plain link, and empty groups are hidden.
+  Home videos and libraries of other kinds are under *Videos*.
+- **Every settings and administration section with more than one part has a sub-menu**, like *Status* in 0.19.0:
+  *Device*, *Security* and *Family* in the settings, *Tasks*, *Content* and *Devices and apps* in the administration.
+  Each part opens on its own; on a phone the parts are a row of buttons. Pressing the open section again folds its
+  sub-menu away (and opens it again). Search results and old links (for example `#kanavalahteet` in notifications)
+  open the right part.
+- **A new logo**: a midnight sun over the horizon and its reflection, next to the name. Only the mark on a phone.
+
+### Fixed
+
+- The setup wizard and the library folder browser no longer offer macOS app packages (an iMovie library, an iMovie
+  theater, a Photos library, Final Cut bundles …) as library folders. They are app databases, and choosing them
+  filled the top bar with libraries such as *iMovie Library.imovielibrary*.
+
 ## [0.19.0] — 2026-12-07
 
 ### Changed
