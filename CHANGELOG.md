@@ -5,6 +5,33 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-07
+
+### Added
+
+- **Record programmes and series from own and shared channels.** With the guide overlay (`compose.livetv.yaml`),
+  programmes on users' own and shared channels that have a guide can be recorded from the guide like antenna
+  channels: **Record**, **Cancel recording**, and **Record series**, which records every new episode of a programme on
+  that channel (reruns are skipped when the guide describes the episode; up to ten upcoming recordings per rule).
+  Rules are listed under *Live TV → Recordings → Series being recorded*, and removing one cancels its upcoming
+  recordings. The core adds a tuner *Own channels (recording)* to the media engine; its list holds the own and
+  shared channels with a guide (not private or broken ones, only from approved servers), numbered from 10000 and
+  hidden from the channel list and guide. The engine never gets a channel's own address: every stream goes through
+  the core with the same home-network protection as when watching, and only the engine container may open it. The
+  best quality up to 1080p is recorded. Recordings and timers of an own channel are visible to the owner's account's
+  adults, on a shared channel to every account's adults, never to kids' profiles. `DEPLEX_LIVETV_OMAT_TALLENNUS`
+  (overlay default `3` recordings at a time, `0` = off) and `DEPLEX_LIVETV_OMAT_TALLENNUS_ESTETYT` (streaming servers
+  to leave out). See [docs/live-tv.md](docs/live-tv.md#recording-own-channels-0210). From the family media platform
+  this project is derived from (Media 1.11.0–1.12.0); in Deplex the recording tuner is also kept next to tuners set
+  in the administration, and the core's address comes from `DEPLEX_INTERNAL_URL`.
+- **Recordings can be identified as a series**: a series rule's recording or an episode is matched to a TMDb series,
+  and the correction search finds films and series ("Identify film or series").
+
+### Changed
+
+- `compose.livetv.yaml` also gives the guide of own channels to the media engine (read-only) and turns recording of
+  own channels on. Without own channels (`DEPLEX_LIVETV_OMAT=0`) recording stays off and the core starts as before.
+
 ## [0.20.1] — 2026-12-07
 
 ### Fixed

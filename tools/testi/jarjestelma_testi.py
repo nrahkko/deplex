@@ -187,6 +187,9 @@ def main():
     _, _, raw = request(JF, "GET", "/_test/state")
     hosts = [h["Url"] for h in json.loads(raw)["livetv"]["TunerHosts"]]
     check("viritin Jellyfinissä heti", tuner["url"] in hosts, hosts)
+    if os.environ.get("TESTI_TALLENNUS_VIRITIN"):
+        # Deplex 0.21.0: omien kanavien tallennusviritin pysyy ylläpidossa asetetun virittimen rinnalla.
+        check("tallennusviritin ylläpidon virittimen rinnalla", any(h.endswith("/sisainen/tallennus/kanavat.m3u") for h in hosts), hosts)
 
     print("A7b. Esimerkkikanava tavallisena rivinä (0.8.0)")
     esim_lista = "http://deplex:8080/api/livetv/esimerkki.m3u"

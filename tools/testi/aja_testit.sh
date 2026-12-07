@@ -147,6 +147,10 @@ python3 tools/testi/etusivu_testi.py
 echo "== Järjestelmäasetukset velhosta ja ylläpidosta (Deplex 0.3)"
 (export TESTI_VAPAA=1; uusi_kanta)
 python3 tools/testi/jarjestelma_testi.py
+echo "== Järjestelmäasetukset: tallennusviritin ylläpidon virittimien rinnalla (Deplex 0.21.0)"
+# Ympäristö myös testille: testi käynnistää ytimen välillä uudelleen.
+(export TESTI_VAPAA=1 DEPLEX_LIVETV_OMAT_OPAS_JELLYFIN=/livetv/epg/guide.xml DEPLEX_LIVETV_OMAT_TALLENNUS=2 DEPLEX_LIVETV_OMAT_TALLENNUS_OSOITE=http://127.0.0.1:8080 TESTI_TALLENNUS_VIRITIN=1
+ uusi_kanta; python3 tools/testi/jarjestelma_testi.py)
 
 echo "== Paikallisten tilien turvatarkistukset (Deplex J6)"
 (export TESTI_VAPAA=1; uusi_kanta)

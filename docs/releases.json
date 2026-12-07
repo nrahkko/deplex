@@ -3,6 +3,28 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.21.0",
+      "date": "2026-12-07",
+      "summary": {
+        "en": "Record programmes and whole series from own and shared channels that have a guide; recordings can be identified as series.",
+        "fi": "Ohjelmien ja kokonaisten sarjojen tallennus omilta ja jaetuilta kanavilta, joilla on ohjelmaopas; tallenteet voi tunnistaa myös sarjoiksi."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database gets tables for recording own channels and series rules (migrations 0038 and 0039). The installer backs up the database before the update.",
+          "fi": "Tietokantaan tulee taulut omien kanavien tallennukselle ja sarjasäännöille (migraatiot 0038 ja 0039). Asennusohjelma varmuuskopioi kannan ennen päivitystä."
+        },
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "With the guide overlay (compose.livetv.yaml) the media engine now reads the own channels' guide and gets a tuner \"Own channels (recording)\" with 3 recordings at a time. DEPLEX_LIVETV_OMAT_TALLENNUS=0 turns it off.",
+          "fi": "Opaslisätiedoston (compose.livetv.yaml) kanssa mediamoottori lukee nyt omien kanavien oppaan ja saa virittimen \"Omat kanavat (tallennus)\", 3 tallennusta kerrallaan. DEPLEX_LIVETV_OMAT_TALLENNUS=0 kytkee sen pois."
+        }
+      ]
+    },
+    {
       "version": "0.20.1",
       "date": "2026-12-07",
       "summary": {
