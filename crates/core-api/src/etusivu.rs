@@ -71,6 +71,9 @@ pub enum Rivi {
     /// beta.44: pelit RomM:stä (`latest` uusimmat, `favorites` suosikit). Kaikille profiileille samat (P-PELI1 A);
     /// lapsiprofiilin pelitila rajaa (P-PELI2). Ei televisiossa.
     Games { list: crate::pelit::Lista },
+    /// 1.10: kuvat Immichistä (pääprofiilille päivän muistot tai uusimmat, muille sallittujen albumien uusimmat;
+    /// ks. `kuvat::rivi`). Näkyy vain, kun tilillä on Immich-avain. Ei televisiossa.
+    Kuvat,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -135,7 +138,8 @@ pub fn tarkista(rivit: &[Rivi], profile: &Profile) -> Result<(), String> {
             | Rivi::Koska
             | Rivi::Random { .. }
             | Rivi::Unplayed { .. }
-            | Rivi::Games { .. } => {}
+            | Rivi::Games { .. }
+            | Rivi::Kuvat => {}
         }
     }
     // Samaa kiinteää riviä ei kahdesti (kirjasto- ja lajityyppirivit saavat toistua eri parametrein).
@@ -172,9 +176,14 @@ pub async fn lue(db: &PgPool, profile: Uuid) -> Option<Vec<Rivi>> {
 
 /// Oletusjärjestys = beta.42: Palvelut ennen rivejä; kirjastot Jellyfinin järjestyksessä.
 /// Oletusrivit. beta.44: pelirivit (uusimmat, suosikit) kirjastojen jälkeen, kun pelivirta on käytössä profiilille.
-pub fn oletus(kirjastot: &[Kirjasto], pelit: bool) -> Vec<Rivi> {
+/// 1.10: kuvarivi Seuraavaksi-rivin perään, kun Kuvat on profiilille käytössä.
+pub fn oletus(kirjastot: &[Kirjasto], pelit: bool, kuvat: bool) -> Vec<Rivi> {
     // 1.4: Sinulle Uutta sinulle -rivin perään, Koska tykkäsit … Oma listan perään (näkyvät vain, kun on suositeltavaa).
-    let mut v = vec![Rivi::Services, Rivi::Resume, Rivi::Nextup, Rivi::Uutuudet, Rivi::Sinulle, Rivi::Favorites, Rivi::Koska];
+    let mut v = vec![Rivi::Services, Rivi::Resume, Rivi::Nextup];
+    if kuvat {
+        v.push(Rivi::Kuvat);
+    }
+    v.extend([Rivi::Uutuudet, Rivi::Sinulle, Rivi::Favorites, Rivi::Koska]);
     v.extend(kirjastot.iter().map(|k| Rivi::Latest { library: k.id.clone() }));
     if pelit {
         v.push(Rivi::Games { list: crate::pelit::Lista::Latest });
@@ -183,9 +192,9 @@ pub fn oletus(kirjastot: &[Kirjasto], pelit: bool) -> Vec<Rivi> {
     v
 }
 
-fn vastaus(rivit: Option<&[Rivi]>, kirjastot: &[Kirjasto], profile: &Profile, pelit: bool) -> Value {
+fn vastaus(rivit: Option<&[Rivi]>, kirjastot: &[Kirjasto], profile: &Profile, pelit: bool, kuvat: bool) -> Value {
     let custom = rivit.is_some();
-    let rows = rivit.map(|r| r.to_vec()).unwrap_or_else(|| oletus(kirjastot, pelit));
+    let rows = rivit.map(|r| r.to_vec()).unwrap_or_else(|| oletus(kirjastot, pelit, kuvat));
     json!({
         "custom": custom,
         "rows": rows,
@@ -193,6 +202,7 @@ fn vastaus(rivit: Option<&[Rivi]>, kirjastot: &[Kirjasto], profile: &Profile, pe
             "libraries": kirjastot.iter().map(|k| json!({ "id": k.id, "name": k.name, "type": k.kind })).collect::<Vec<_>>(),
             "liveTv": profile.live_tv_allowed(),
             "games": pelit,
+            "photos": kuvat,
             "maxRows": MAX_RIVIT,
             "maxChannels": MAX_KANAVAT,
         }
@@ -215,9 +225,9 @@ pub async fn hae(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Val
     // 0.9.0: yksityisessä näkymässä vain yksityiset kirjastot oletusjärjestyksessä (ei palveluita eikä pelejä).
     if v.yksityinen {
         let libs = kirjastot(&state, &v).await;
-        let mut rivit = oletus(&libs, false);
+        let mut rivit = oletus(&libs, false, false);
         rivit.retain(|r| !matches!(r, Rivi::Services));
-        let mut out = vastaus(Some(&rivit), &libs, &v.profile, false);
+        let mut out = vastaus(Some(&rivit), &libs, &v.profile, false, false);
         out["custom"] = json!(false);
         out["options"]["liveTv"] = json!(false);
         return Ok(Json(out));
@@ -225,7 +235,8 @@ pub async fn hae(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Val
     let rivit = lue(&state.db, v.profile.id).await;
     let libs = kirjastot(&state, &v).await;
     let pelit = crate::pelit::kaytossa(&state, &v.auth, &v.profile).await;
-    Ok(Json(vastaus(rivit.as_deref(), &libs, &v.profile, pelit)))
+    let kuvat = crate::kuvat::kaytossa(&state, &v.auth, &v.profile).await;
+    Ok(Json(vastaus(rivit.as_deref(), &libs, &v.profile, pelit, kuvat)))
 }
 
 #[derive(Deserialize)]
@@ -252,6 +263,10 @@ pub async fn aseta(State(state): State<AppState>, v: Viewer, Json(b): Json<Muuto
     if !pelit && rivit.iter().any(|r| matches!(r, Rivi::Games { .. })) {
         return Err(AppError::BadRequest("pelirivit eivät ole käytössä tällä profiililla".into()));
     }
+    let kuvat = crate::kuvat::kaytossa(&state, &v.auth, p).await;
+    if !kuvat && rivit.contains(&Rivi::Kuvat) {
+        return Err(AppError::BadRequest("kuvat eivät ole käytössä tällä profiililla".into()));
+    }
     sqlx::query(
         "insert into profile_home (profile_id, rows) values ($1, $2)
          on conflict (profile_id) do update set rows = excluded.rows, updated_at = now()",
@@ -262,7 +277,7 @@ pub async fn aseta(State(state): State<AppState>, v: Viewer, Json(b): Json<Muuto
     .await?;
     tracing::info!(tapahtuma = "etusivu", profiili = %p.id, riveja = rivit.len(), "etusivun rivit tallennettu");
     let libs = kirjastot(&state, &v).await;
-    Ok(Json(vastaus(Some(&rivit), &libs, p, pelit)))
+    Ok(Json(vastaus(Some(&rivit), &libs, p, pelit, kuvat)))
 }
 
 /// `DELETE /api/me/etusivu`: takaisin oletukseen.
@@ -275,7 +290,34 @@ pub async fn palauta(State(state): State<AppState>, v: Viewer) -> AppResult<Json
     tracing::info!(tapahtuma = "etusivu", profiili = %p.id, "etusivun rivit palautettu oletukseen");
     let libs = kirjastot(&state, &v).await;
     let pelit = crate::pelit::kaytossa(&state, &v.auth, p).await;
-    Ok(Json(vastaus(None, &libs, p, pelit)))
+    let kuvat = crate::kuvat::kaytossa(&state, &v.auth, p).await;
+    Ok(Json(vastaus(None, &libs, p, pelit, kuvat)))
+}
+
+/// 1.10 (päätös 6.12.2026): kun Kuvat tulee profiilille käyttöön (avain liitetään tai albumit sallitaan), kuvarivi
+/// lisätään myös omaan etusivumääritykseen Seuraavaksi-rivin perään (tai alkuun). Oletusta käyttävä profiili saa
+/// rivin oletuksesta. Rivin saa pois *Muokkaa etusivua* -kohdasta; sitä ei lisätä uudelleen, ellei avainta tai
+/// albumeja liitetä uudelleen. Virhe ei kaada liitosta.
+pub async fn lisaa_kuvarivi(db: &PgPool, profile: Uuid) {
+    let Some(mut rivit) = lue(db, profile).await else { return };
+    if rivit.contains(&Rivi::Kuvat) || rivit.len() >= MAX_RIVIT {
+        return;
+    }
+    let kohta = rivit
+        .iter()
+        .position(|r| *r == Rivi::Nextup)
+        .or_else(|| rivit.iter().position(|r| *r == Rivi::Resume))
+        .map(|i| i + 1)
+        .unwrap_or(0);
+    rivit.insert(kohta, Rivi::Kuvat);
+    if let Err(e) = sqlx::query("update profile_home set rows = $2, updated_at = now() where profile_id = $1")
+        .bind(profile)
+        .bind(json!(rivit))
+        .execute(db)
+        .await
+    {
+        tracing::warn!(virhe = %e, "kuvarivin lisäys etusivulle");
+    }
 }
 
 #[cfg(test)]
@@ -344,7 +386,7 @@ mod tests {
             Kirjasto { id: "a".into(), name: "Elokuvat".into(), kind: "movies".into() },
             Kirjasto { id: "b".into(), name: "Sarjat".into(), kind: "tvshows".into() },
         ];
-        let o = oletus(&libs, false);
+        let o = oletus(&libs, false, false);
         assert_eq!(o[0], Rivi::Services);
         assert_eq!(o[1], Rivi::Resume);
         assert_eq!(o[2], Rivi::Nextup);
@@ -360,11 +402,16 @@ mod tests {
         assert_eq!(o[7], Rivi::Latest { library: "a".into() });
         assert_eq!(o.len(), 9);
         // beta.44: pelirivit kirjastojen jälkeen, kun pelivirta on käytössä.
-        let p = oletus(&libs, true);
+        let p = oletus(&libs, true, false);
         assert_eq!(&p[..9], &o[..]);
         assert_eq!(p[9], Rivi::Games { list: crate::pelit::Lista::Latest });
         assert_eq!(p[10], Rivi::Games { list: crate::pelit::Lista::Favorites });
         let j = serde_json::to_value(&p[9]).unwrap();
         assert_eq!(j, json!({"kind": "games", "list": "latest"}));
+        // 1.10: kuvarivi Seuraavaksi-rivin perään, kun Kuvat on käytössä; muuten järjestys ennallaan.
+        let k = oletus(&libs, false, true);
+        assert_eq!(k[3], Rivi::Kuvat);
+        assert_eq!(serde_json::to_value(&k[3]).unwrap(), json!({"kind": "kuvat"}));
+        assert_eq!(&k[4..], &o[3..]);
     }
 }

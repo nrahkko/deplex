@@ -3,7 +3,9 @@
 	import { t } from '$lib/i18n';
 	import { catalog } from '$lib/catalog.svelte';
 	import { session } from '$lib/session.svelte';
-	import type { GameItem, HomeResponse, HomeRow, Item } from '$lib/types';
+	import type { GameItem, HomeResponse, HomeRow, Item, Kuva, KuvaRiviKohde } from '$lib/types';
+	import KuvaKatselin from '$lib/components/KuvaKatselin.svelte';
+	import KuvaKortti from '$lib/components/KuvaKortti.svelte';
 	import AlbumCard from '$lib/components/AlbumCard.svelte';
 	import GameCard from '$lib/components/GameCard.svelte';
 	import EtusivuSuoraTv from '$lib/components/EtusivuSuoraTv.svelte';
@@ -20,6 +22,20 @@
 	let custom = $state(false);
 	let hidden = $state<NonNullable<HomeResponse['hidden']>>([]);
 	let status = $state<'loading' | 'ready' | 'error'>('loading');
+	// 1.10: kuvarivin katselin (rivin kuvat).
+	let kuvaAuki = $state<{ kuvat: Kuva[]; index: number } | null>(null);
+
+	function avaaKuva(row: HomeRow, i: number): void {
+		const kuvat: Kuva[] = (row.items as unknown as KuvaRiviKohde[]).map((k) => ({
+			id: k.id,
+			video: k.video,
+			pvm: k.date,
+			suhde: k.ratio,
+			kesto: null,
+			suosikki: false
+		}));
+		kuvaAuki = { kuvat, index: i };
+	}
 
 	const profileId = $derived(session.me?.profile?.id);
 	const engineReady = $derived(session.me?.engine.ready ?? false);
@@ -118,6 +134,13 @@
 					<GameCard {game} />
 				{/each}
 			</Row>
+		{:else if row.kind === 'kuvat'}
+			<!-- 1.10: kuvat Immichistä (pääprofiilille päivän muistot tai uusimmat, muille sallittujen albumien uusimmat). -->
+			<Row title={row.memories ? t.kuvat.rivi.muistot : t.kuvat.rivi.uusimmat} href="/kuvat">
+				{#each row.items as unknown as KuvaRiviKohde[] as kuva, i (kuva.id)}
+					<KuvaKortti {kuva} onopen={() => avaaKuva(row, i)} />
+				{/each}
+			</Row>
 		{:else if row.kind === 'latest' && row.libraryType === 'music'}
 			<Row title={rowTitle(row)} href={`/kirjasto/${row.libraryId}`}>
 				{#each row.items as item (item.id)}
@@ -167,6 +190,10 @@
 		<p class="muokkaa"><a class="btn quiet" href="/etusivu" data-muokkaa-etusivua>{t.asetukset.etusivuMuokkaa}</a></p>
 	{/if}
 	<div class="end"></div>
+{/if}
+
+{#if kuvaAuki}
+	<KuvaKatselin kuvat={kuvaAuki.kuvat} bind:index={kuvaAuki.index} onclose={() => (kuvaAuki = null)} />
 {/if}
 
 <style>

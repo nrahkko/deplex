@@ -324,6 +324,16 @@ pub struct CastDevice {
     pub access: CastAccess,
 }
 
+/// Kuvat (1.10, päätös 6.12.2026: B): Immichin kuvat. Avaimet ovat käyttäjäkohtaisia (kannassa salattuina);
+/// ytimelle annetaan vain osoitteet. Puuttuu = Kuvat-osio pois. Deplex 0.20: myös ylläpidosta (Tila → Palvelut).
+#[derive(Clone)]
+pub struct ImmichConfig {
+    /// Osoite, josta ydin tavoittaa Immichin, esim. `http://immich-server:2283` (yhteinen verkko).
+    pub url: Url,
+    /// Selaimen osoite (Avaa Immichissä, avaimen luontiohje), esim. `https://photos.example.org`.
+    pub julkinen: Url,
+}
+
 /// Radiopaja (1.8, päätös 5.12.2026: P-RADIO1–5 = B, B, B, A, A): kappaletoiveet radiosta talteen.
 /// Radiopaja on oma konttinsa omassa linkkiverkossaan; vain ydin puhuu sille.
 #[derive(Clone)]
@@ -498,6 +508,8 @@ pub struct Config {
     /// puuttuvat jaksot ja niiden haku. Silta lisää API-avaimen; ydin ei saa sitä. Puuttuu = ominaisuus pois.
     pub sonarr: Option<Url>,
     pub romm: Option<RommConfig>,
+    /// 1.10: Kuvat-osio Immichistä. `None` = pois.
+    pub immich: Option<ImmichConfig>,
     /// 1.8 (päätös 5.12.2026, P-RADIO1 = B): Radiopaja-moottori kappaletoiveille. `None` = pois.
     pub radio: Option<RadioConfig>,
     /// beta.46: mainoskatkojen kansio (`DEPLEX_MAINOKSET`, deplex-adbreaks-kontin `.edl`-tulokset, vain luku). Tyhjä = pois.
@@ -546,6 +558,7 @@ impl fmt::Debug for Config {
             .field("kioski_virittimet", &self.kioski_virittimet)
             .field("kioski_vieras_idle_min", &(self.kioski_vieras_idle.as_secs() / 60))
             .field("romm", &self.romm.as_ref().map(|r| r.url.to_string()))
+            .field("immich", &self.immich.as_ref().map(|r| r.url.to_string()))
             .field("radio", &self.radio.as_ref().map(|r| r.url.to_string()))
             .field("mainokset", &self.mainokset)
             .field("alkuteemat", &self.alkuteemat)
@@ -812,6 +825,32 @@ pub fn romm_config(url: &str, public: Option<&str>, token: String, dev_mode: boo
         bail!("RomM:n API-tunnus puuttuu");
     }
     Ok(RommConfig { url, public_url, token: token.trim().to_string() })
+}
+
+/// `DEPLEX_IMMICH_URL` puuttuu = Kuvat-osio pois (Deplex 0.20: voidaan asettaa myös ylläpidossa).
+/// `DEPLEX_IMMICH_PUBLIC_URL` oletuksena sama.
+fn parse_immich(_dev_mode: bool) -> Result<Option<ImmichConfig>> {
+    let Some(raw) = env("DEPLEX_IMMICH_URL") else {
+        return Ok(None);
+    };
+    immich_config(&raw, env("DEPLEX_IMMICH_PUBLIC_URL").as_deref()).map(Some)
+}
+
+/// Immichin osoitteet (ympäristöstä tai ylläpidosta). Selaimen osoite saa olla http (kotiverkon Immich):
+/// sitä käytetään vain *Avaa Immichissä* -linkkiin ja avaimen luontiohjeeseen.
+pub fn immich_config(url: &str, julkinen: Option<&str>) -> Result<ImmichConfig> {
+    let url = Url::parse(url.trim().trim_end_matches('/')).context("Immichin osoite")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        bail!("Immichin osoite: http(s)-osoite, esim. http://immich-server:2283");
+    }
+    let julkinen = match julkinen.map(str::trim).filter(|j| !j.is_empty()) {
+        Some(j) => Url::parse(j.trim_end_matches('/')).context("Immichin selainosoite")?,
+        None => url.clone(),
+    };
+    if !matches!(julkinen.scheme(), "http" | "https") || julkinen.host_str().is_none() {
+        bail!("Immichin selainosoite: http(s)-osoite");
+    }
+    Ok(ImmichConfig { url, julkinen })
 }
 
 /// `DEPLEX_RADIO_URL` puuttuu = kappaletoiveet pois. Jos osoite on annettu, avain on pakollinen.
@@ -1380,6 +1419,7 @@ impl Config {
             seerr: parse_seerr(dev_mode)?,
             sonarr: parse_sonarr()?,
             romm: parse_romm(dev_mode)?,
+            immich: parse_immich(dev_mode)?,
             radio: parse_radio(dev_mode)?,
             mainokset: Some(env_or("DEPLEX_MAINOKSET", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteemat: Some(env_or("DEPLEX_ALKUTEEMAT", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),

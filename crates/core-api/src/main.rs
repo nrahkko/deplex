@@ -27,6 +27,7 @@ mod kohtaukset;
 mod kokoelmat;
 mod kioski;
 mod kirjastot;
+mod kuvat;
 mod laite;
 mod local;
 mod live;
@@ -195,6 +196,8 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
         // Deplex 0.15: osiot erikseen valittavissa.
         "radioLive": state.radio.as_ref().is_some_and(|r| r.live),
         "radioPodcasts": state.radio.as_ref().is_some_and(|r| r.podcasts),
+        // 1.10: Kuvat-osio (Immich) käytössä; kuka sen näkee, kerrotaan /api/me:n kentässä `kuvat`.
+        "photos": state.immich.is_some(),
         "subtitleSearch": state.tekstitys.is_some(),
         // beta.26: selain kysyy julkisen osoitteensa täältä ennen televisiolistaa (cast mesh-laitteelta).
         "osoitepalvelu": state.osoite.url(),
@@ -325,6 +328,21 @@ fn router(state: AppState) -> Router {
         .route("/admin/radiotoiveet", get(radio::admin_list))
         .route("/admin/radiotoiveet/{id}/salli", post(radio::admin_allow))
         .route("/admin/radiotoiveet/{id}/hylkaa", post(radio::admin_decline))
+        // 1.10: Kuvat (Immich): tila ja avain, aikajana, muistot, albumit, henkilöt, kuvien ja videoiden välitys,
+        // muiden profiilien albumiluvat.
+        .route("/kuvat", get(kuvat::tila))
+        .route("/kuvat/avain", axum::routing::put(kuvat::aseta_avain).delete(kuvat::poista_avain))
+        .route("/kuvat/muistot", get(kuvat::muistot))
+        .route("/kuvat/aikajana", get(kuvat::aikajana))
+        .route("/kuvat/aikajana/kuukausi", get(kuvat::aikajana_kuukausi))
+        .route("/kuvat/albumit", get(kuvat::albumit))
+        .route("/kuvat/albumit/{id}", get(kuvat::albumi))
+        .route("/kuvat/henkilot", get(kuvat::henkilot))
+        .route("/kuvat/henkilot/{id}/kuva", get(kuvat::henkilon_kuva))
+        .route("/kuvat/kuva/{id}", get(kuvat::kuva))
+        .route("/kuvat/video/{id}", get(kuvat::video))
+        .route("/kuvat/profiilit", get(kuvat::profiilit))
+        .route("/kuvat/profiilit/{id}", axum::routing::put(kuvat::aseta_profiili))
         // 1.9: Radiopaja-osio (live-radio, podcastit, lisäyspyynnöt; vain aikuisille) ja ylläpidon hyväksynnät.
         .route("/radio/opas", get(radio_osio::opas))
         .route("/radio/kanavat", post(radio_osio::lisaa_kanava))
@@ -678,6 +696,7 @@ async fn run() -> anyhow::Result<()> {
         seerr: state::Live::new(cfg.seerr.as_ref().map(seerr::Seerr::new).transpose()?),
         romm: state::Live::new(cfg.romm.as_ref().map(pelit::Romm::new).transpose()?),
         sonarr: cfg.sonarr.as_ref().map(puuttuvat::Sonarr::new).transpose()?,
+        immich: state::Live::new(cfg.immich.as_ref().map(kuvat::Immich::new).transpose()?),
         radio: cfg.radio.as_ref().map(radio::Radio::new).transpose()?,
         matrix: cfg.matrix.as_ref().map(matrix::Matrix::new).transpose()?,
         tekstitys: state::Live::new(cfg.subtitles.as_ref().map(tekstitys::Tekstitys::new).transpose()?),
@@ -701,6 +720,15 @@ async fn run() -> anyhow::Result<()> {
     }
     tokio::spawn(cast::CastManager::run(state.clone()));
     tokio::spawn(etatoisto::run(state.clone()));
+    // 1.10: Kuvat — kerran käynnistyessä: tavoittaako ydin Immichin (lokiin; ei avainta, julkinen ping).
+    {
+        let s = state.clone();
+        tokio::spawn(async move {
+            if let Some(im) = s.immich.get() {
+                im.tarkista().await;
+            }
+        });
+    }
     tokio::spawn(tvpaivitys::run(state.clone()));
     tokio::spawn(osoite::run(state.clone()));
     tokio::spawn(versiot::run(state.clone()));

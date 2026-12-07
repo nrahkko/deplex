@@ -23,6 +23,8 @@ class Session {
 	missingEpisodes = $state(false);
 	/** beta.44: pelivirta (RomM) käytössä. */
 	games = $state(false);
+	/** 1.10: Kuvat (Immich) käytössä palvelimella (kuka näkee: `me.kuvat`). */
+	photos = $state(false);
 	/** beta.26: osoitepalvelu (cast Media-televisioon myös mesh päällä); null = ei käytössä. */
 	osoitepalvelu: string | null = null;
 	/** J3: kirjautumistavat ja asennuksen tila (/api/auth/methods). */
@@ -76,6 +78,7 @@ class Session {
 				this.missingEpisodes = c.missingEpisodes === true;
 				this.games = c.games === true;
 				if (c.features) this.features = { cast: c.features.cast !== false, download: c.features.download !== false, tvApp: c.features.tvApp ?? null, mobileApp: c.features.mobileApp ?? null };
+				this.photos = c.photos === true;
 				this.osoitepalvelu = typeof c.osoitepalvelu === 'string' ? c.osoitepalvelu : null;
 				document.title = c.appName;
 			}

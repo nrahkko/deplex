@@ -61,6 +61,8 @@ pub struct Inner {
     pub romm: Live<crate::pelit::Romm>,
     /// 1.6: Sonarr (sillan kautta): sarjan puuttuvat jaksot. `None` = ominaisuus pois.
     pub sonarr: Option<crate::puuttuvat::Sonarr>,
+    /// 1.10: Kuvat (Immich). `None` = osio pois. Deplex 0.20: ylläpidosta vaihdettavissa.
+    pub immich: Live<crate::kuvat::Immich>,
     /// 1.8: kappaletoiveet Radiopajaan. `None` = pois.
     pub radio: Option<crate::radio::Radio>,
     /// Matrix-ilmoitukset toiveista (beta.21). `None` = pois.

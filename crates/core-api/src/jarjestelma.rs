@@ -36,7 +36,7 @@ use crate::{
     state::AppState,
 };
 
-pub const RYHMAT: &[&str] = &["osoite", "seerr", "sonarr", "radarr", "romm", "opensubtitles", "oidc", "viritin", "kiihdytys", "ominaisuudet"];
+pub const RYHMAT: &[&str] = &["osoite", "seerr", "sonarr", "radarr", "romm", "immich", "opensubtitles", "oidc", "viritin", "kiihdytys", "ominaisuudet"];
 pub const TV_SOVELLUS_OLETUS: &str = "https://github.com/nrahkko/deplex/releases/latest";
 
 type Salaisuudet = BTreeMap<String, String>;
@@ -164,7 +164,7 @@ fn config_env_unset(name: &str) -> bool {
 /// Virhe yhdessä ryhmässä kirjataan eikä estä käynnistystä.
 pub async fn ota_kayttoon(state: &AppState) {
     rakenna_oidc(state).await;
-    for ryhma in ["seerr", "romm", "opensubtitles"] {
+    for ryhma in ["seerr", "romm", "immich", "opensubtitles"] {
         if lukittu(state, ryhma) {
             continue;
         }
@@ -185,6 +185,7 @@ pub fn lukittu(state: &AppState, ryhma: &str) -> bool {
         "seerr" => c.seerr.is_some(),
         "sonarr" | "radarr" => state.modules.env_has(ryhma),
         "romm" => c.romm.is_some(),
+        "immich" => c.immich.is_some(),
         "opensubtitles" => c.subtitles.is_some(),
         "oidc" => c.oidc.is_some(),
         "viritin" => !config_env_unset("DEPLEX_LIVETV_TUNERS"),
@@ -360,6 +361,10 @@ async fn kayttoon(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet
             let c = romm_from(state, arvo, sal)?;
             state.romm.set(Some(crate::pelit::Romm::new(&c).map_err(AppError::Internal)?));
         }
+        "immich" => {
+            let c = immich_from(arvo)?;
+            state.immich.set(Some(crate::kuvat::Immich::new(&c).map_err(AppError::Internal)?));
+        }
         "opensubtitles" => {
             let c = subtitles_from(state, arvo, sal)?;
             state.tekstitys.set(Some(crate::tekstitys::Tekstitys::new(&c).map_err(AppError::Internal)?));
@@ -407,6 +412,16 @@ fn romm_from(state: &AppState, arvo: &Value, sal: &Salaisuudet) -> AppResult<cra
     }
     let public = s(arvo, "publicUrl");
     crate::config::romm_config(&url, Some(&public), key, state.cfg.dev_mode).map_err(|e| AppError::BadRequest(format!("{e:#}")))
+}
+
+/// Deplex 0.20: Immichin osoitteet ylläpidosta. Avaimia ei ole: jokainen tilin pääprofiili liittää omansa.
+fn immich_from(arvo: &Value) -> AppResult<crate::config::ImmichConfig> {
+    let url = s(arvo, "url");
+    if url.is_empty() {
+        return Err(AppError::BadRequest("Immich: osoite".into()));
+    }
+    let public = s(arvo, "publicUrl");
+    crate::config::immich_config(&url, Some(&public)).map_err(|e| AppError::BadRequest(format!("{e:#}")))
 }
 
 fn subtitles_from(state: &AppState, arvo: &Value, sal: &Salaisuudet) -> AppResult<crate::config::SubtitlesConfig> {
@@ -471,6 +486,12 @@ async fn testaa(state: &AppState, ryhma: &str, arvo: &Value, sal: &Salaisuudet) 
                 Err(e) => Err(AppError::Upstream(e)),
             }
         }
+        "immich" => {
+            let c = immich_from(arvo)?;
+            let im = crate::kuvat::Immich::new(&c).map_err(AppError::Internal)?;
+            let versio = im.versio().await.map_err(AppError::Upstream)?;
+            Ok(json!({ "version": versio }))
+        }
         "opensubtitles" => {
             let c = subtitles_from(state, arvo, sal)?;
             crate::tekstitys::OpenSubtitles::new(&c).map_err(AppError::Internal)?.tarkista().await?;
@@ -534,6 +555,12 @@ async fn nakyma(state: &AppState, ryhma: &str) -> Value {
             "url": if lukko { c.romm.as_ref().map(|x| x.url.as_str().trim_end_matches('/').to_string()) } else { Some(s(&arvo, "url")).filter(|x| !x.is_empty()) },
             "publicUrl": if lukko { c.romm.as_ref().and_then(|x| x.public_url.as_ref()).map(|u| u.as_str().trim_end_matches('/').to_string()).unwrap_or_default() } else { s(&arvo, "publicUrl") },
             "hasKey": lukko || has("apiKey"),
+        }),
+        "immich" => json!({
+            "locked": lukko,
+            "active": state.immich.is_some(),
+            "url": if lukko { c.immich.as_ref().map(|x| x.url.as_str().trim_end_matches('/').to_string()) } else { Some(s(&arvo, "url")).filter(|x| !x.is_empty()) },
+            "publicUrl": if lukko { c.immich.as_ref().map(|x| x.julkinen.as_str().trim_end_matches('/').to_string()).unwrap_or_default() } else { s(&arvo, "publicUrl") },
         }),
         "opensubtitles" => json!({
             "locked": lukko,
@@ -681,7 +708,7 @@ fn tarkista_arvo(ryhma: &str, arvo: &Value, lt: &LiveTvConfig) -> AppResult<Valu
             }
             Ok(serde_json::to_value(o).unwrap_or_default())
         }
-        "seerr" | "sonarr" | "radarr" | "romm" | "opensubtitles" | "oidc" => {
+        "seerr" | "sonarr" | "radarr" | "romm" | "immich" | "opensubtitles" | "oidc" => {
             let mut v = arvo.as_object().cloned().unwrap_or_default();
             v.retain(|k, _| {
                 matches!(
@@ -772,6 +799,7 @@ pub async fn poista_kasittelija(State(state): State<AppState>, auth: Auth, Path(
         }
         "seerr" => state.seerr.set(None),
         "romm" => state.romm.set(None),
+        "immich" => state.immich.set(None),
         "opensubtitles" => state.tekstitys.set(None),
         "oidc" => state.oidc.set(None),
         "sonarr" | "radarr" => paivita_liitannaiset(&state).await,

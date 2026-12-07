@@ -72,6 +72,9 @@ else
   # 1.8: testi-Radiopaja (kappaletoiveet), portti 9970.
   nohup python3 tools/testi/mock_radiopaja.py > "$LOKI/radiopaja.log" 2>&1 &
   echo $! > "$LOKI/radiopaja.pid"
+  # 1.10: testi-Immich (Kuvat), portti 9980.
+  nohup python3 tools/testi/mock_immich.py > "$LOKI/immich.log" 2>&1 &
+  echo $! > "$LOKI/immich.pid"
 fi
 export DEPLEX_DEV=1 DEPLEX_LOG_FORMAT=text DEPLEX_LOG=${DEPLEX_LOG:-info,sqlx=warn}
 export DEPLEX_PUBLIC_URL=http://localhost:8080 DEPLEX_LISTEN=127.0.0.1:8080
@@ -109,6 +112,13 @@ if [ -n "${TESTI_RADIO:-}" ]; then
   export DEPLEX_RADIO_URL=${TESTI_RADIO_URL:-http://127.0.0.1:9970} DEPLEX_RADIO_KEY=testi-radio-avain-123456 DEPLEX_RADIO_SYNC_S=${DEPLEX_RADIO_SYNC_S:-2}
 else
   unset DEPLEX_RADIO_URL DEPLEX_RADIO_KEY DEPLEX_RADIO_SYNC_S
+fi
+# 1.10: Kuvat testi-Immichistä. Oletuksena pois (TESTI_IMMICH=1 = päällä), jotta muiden testien asetus- ja
+# me-vastaukset pysyvät ennallaan.
+if [ -n "${TESTI_IMMICH:-}" ]; then
+  export DEPLEX_IMMICH_URL=http://127.0.0.1:9980 DEPLEX_IMMICH_PUBLIC_URL=https://kuvat.example.test
+else
+  unset DEPLEX_IMMICH_URL DEPLEX_IMMICH_PUBLIC_URL
 fi
 export DEPLEX_HOME_NETWORKS="10.20.0.0/22,100.64.0.0/10,10.20.0.1/32"
 # beta.46: mainoskatkot (deplex-adbreaks-kontin .edl-tulokset); testit kirjoittavat tiedostot tähän kansioon.

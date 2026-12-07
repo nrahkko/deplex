@@ -413,3 +413,7 @@ if python3 -c "import playwright" 2>/dev/null; then
 else
   echo "Playwright puuttuu: selaintestit ohitettu."
 fi
+
+echo "== Kuvat (Immich, 1.10)"
+(export TESTI_IMMICH=1; uusi_kanta; python3 tools/testi/kuvat_testi.py)
+(export TESTI_IMMICH=1; uusi_kanta; python3 tools/testi/kuvat_e2e.py "$KUVAT")

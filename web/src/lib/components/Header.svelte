@@ -133,6 +133,10 @@
 		{#if livetv.enabled && !yksityinen.paalla}
 			<a href="/tv" class:active={path === '/tv'}>{t.livetv.nav}</a>
 		{/if}
+		<!-- 1.10: Kuvat (Immich), kun tilillä on avain ja profiilille on kuvia. -->
+		{#if session.me?.kuvat?.nakyy}
+			<a href="/kuvat" class:active={path === '/kuvat'} data-nav-kuvat>{t.kuvat.nav}</a>
+		{/if}
 	</nav>
 	<div class="tools">
 		{#if yksityinen.paalla}

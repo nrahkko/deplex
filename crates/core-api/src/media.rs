@@ -421,7 +421,8 @@ pub async fn home(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
     let maaritys = if v.yksityinen { None } else { crate::etusivu::lue(&state.db, v.profile.id).await };
     let custom = maaritys.is_some();
     let pelit_kaytossa = !v.yksityinen && crate::pelit::kaytossa(&state, &v.auth, &v.profile).await;
-    let mut rivit = maaritys.unwrap_or_else(|| crate::etusivu::oletus(&libs, pelit_kaytossa));
+    let kuvat_kaytossa = !v.yksityinen && crate::kuvat::kaytossa(&state, &v.auth, &v.profile).await;
+    let mut rivit = maaritys.unwrap_or_else(|| crate::etusivu::oletus(&libs, pelit_kaytossa, kuvat_kaytossa));
     if v.yksityinen {
         rivit.retain(|r| !matches!(r, Rivi::Services));
     }
@@ -529,6 +530,8 @@ pub async fn home(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
                 }
                 // beta.44: pelit RomM:stä. Televisiolle ei (pelit::rivi), ei myöskään, jos RomM ei vastaa 2,5 s:ssa.
                 Rivi::Games { list } => crate::pelit::rivi(state, &v.auth, &v.profile, *list).await,
+                // 1.10: kuvat Immichistä. Televisiolle ei; Immichin hitaus (yli 2,5 s) jättää rivin pois.
+                Rivi::Kuvat => crate::kuvat::rivi(state, &v.auth, &v.profile).await,
             }
         }
     });
