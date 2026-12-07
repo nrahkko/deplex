@@ -122,6 +122,8 @@ services:
       # Container name of a reverse proxy whose X-Real-Ip header is trusted (compose.traefik.yaml sets "traefik").
       # Empty = no proxy is trusted: the client address is the connection's own address.
       DEPLEX_PROXY_HOST: ${DEPLEX_PROXY_HOST:-}
+      # 0.21.2: the core accepts DEPLEX_PROXY_HOST=gateway only when the port listens on this computer alone.
+      DEPLEX_PUBLISHED_BIND: ${DEPLEX_BIND:-0.0.0.0}
       # Live TV (optional): tuners "Name|m3u|/livetv/file.m3u|streams;…", guide file or URL.
       DEPLEX_LIVETV_TUNERS: ${DEPLEX_LIVETV_TUNERS:-}
       DEPLEX_LIVETV_GUIDE: ${DEPLEX_LIVETV_GUIDE:-}

@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.21.2] — 2026-12-08
+
+### Security
+
+- **`DEPLEX_PROXY_HOST=gateway` only with a port on this computer.** If `DEPLEX_BIND` was changed by hand to the
+  network (`0.0.0.0`), devices on the home network could arrive from the same gateway address on some Docker setups
+  (Docker Desktop, OrbStack, Docker without iptables) and claim any address in `X-Real-Ip`. The core now ignores
+  `gateway`, and logs an error, unless the port listens on `127.0.0.1` or `::1` (`DEPLEX_PUBLISHED_BIND`, set by
+  `compose.yaml`). The installer already refused this combination.
+
 ## [0.21.1] — 2026-12-07
 
 ### Fixed

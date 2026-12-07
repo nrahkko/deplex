@@ -208,6 +208,25 @@ pub struct OmatTallennusConfig {
 /// Tallennettavien omien kanavien numerot Jellyfinissä alkavat tästä (piilotetaan kanavalistasta ja oppaasta).
 pub const TALLENNUS_NRO_ALKU: u32 = 10_000;
 /// Tallennusvirittimen kanavalistan polku ytimessä.
+/// 0.21.2: `gateway` kelpaa vain, kun julkaistu portti kuuntelee pelkkää konetta (`DEPLEX_BIND` 127.x tai ::1).
+/// Verkkoon julkaistussa portissa myös kotiverkon laitteet voivat tulla yhdyskäytävän osoitteesta (Docker
+/// Desktop, OrbStack, ilman iptablesia), ja ne voisivat silloin väittää olevansa kuka tahansa.
+fn proxy_host(host: Option<String>, bind: Option<String>) -> Option<String> {
+    let host = host.map(|h| h.trim().to_string()).filter(|h| !h.is_empty())?;
+    if host == crate::proxy::GATEWAY {
+        let bind = bind.map(|b| b.trim().trim_matches(|c| c == '[' || c == ']').to_string()).unwrap_or_default();
+        let paikallinen = bind.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+        if !paikallinen {
+            tracing::error!(
+                bind = %bind,
+                "DEPLEX_PROXY_HOST=gateway vaatii DEPLEX_BIND=127.0.0.1: välityspalvelimeen ei luoteta (aja asentaja valinnalla --proxy other)"
+            );
+            return None;
+        }
+    }
+    Some(host)
+}
+
 pub const TALLENNUS_M3U_POLKU: &str = "/sisainen/tallennus/kanavat.m3u";
 
 /// beta.35 (päätös 2.11.2026, A): kanavakohtainen opas iptv-org-hakijalla omassa kontissa.
@@ -1443,7 +1462,7 @@ impl Config {
             jellyfin_metadata_path: env("DEPLEX_JELLYFIN_METADATA_PATH"),
             modules,
             home_networks,
-            proxy_host: env("DEPLEX_PROXY_HOST").map(|h| h.trim().to_string()).filter(|h| !h.is_empty()),
+            proxy_host: proxy_host(env("DEPLEX_PROXY_HOST"), env("DEPLEX_PUBLISHED_BIND")),
             livetv: LiveTvConfig {
                 tuners: parse_tuners(&env_or("DEPLEX_LIVETV_TUNERS", ""))?,
                 guide_path: env("DEPLEX_LIVETV_GUIDE"),
@@ -1522,6 +1541,18 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gateway_vain_paikalliseen_porttiin() {
+        let g = || Some("gateway".to_string());
+        assert_eq!(proxy_host(g(), Some("127.0.0.1".into())).as_deref(), Some("gateway"));
+        assert_eq!(proxy_host(g(), Some("[::1]".into())).as_deref(), Some("gateway"));
+        assert_eq!(proxy_host(g(), Some("0.0.0.0".into())), None, "verkkoon julkaistu portti");
+        assert_eq!(proxy_host(g(), Some("192.168.1.10".into())), None);
+        assert_eq!(proxy_host(g(), None), None, "tuntematon portti: ei luoteta");
+        assert_eq!(proxy_host(Some("traefik".into()), Some("0.0.0.0".into())).as_deref(), Some("traefik"));
+        assert_eq!(proxy_host(Some(" ".into()), None), None);
+    }
+
 
     #[test]
     fn lan_url() {

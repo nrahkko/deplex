@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.21.2",
+      "date": "2026-12-08",
+      "summary": {
+        "en": "Security hardening for your own reverse proxy (DEPLEX_PROXY_HOST=gateway).",
+        "fi": "Tietoturvakovennus omaan välityspalvelimeen (DEPLEX_PROXY_HOST=gateway)."
+      },
+      "warnings": [
+        {
+          "kind": "action",
+          "level": "notice",
+          "en": "If you set DEPLEX_PROXY_HOST=gateway by hand, keep DEPLEX_BIND=127.0.0.1; otherwise the core no longer trusts the proxy (see the log).",
+          "fi": "Jos asetit DEPLEX_PROXY_HOST=gateway käsin, pidä DEPLEX_BIND=127.0.0.1; muuten ydin ei enää luota välityspalvelimeen (katso loki)."
+        }
+      ]
+    },
+    {
       "version": "0.21.1",
       "date": "2026-12-07",
       "summary": {
