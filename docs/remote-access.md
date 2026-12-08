@@ -210,6 +210,17 @@ Choice 3 (`--proxy other`) is for any other reverse proxy. The installer asks wh
 With your proxy on another computer, port 8080 is open on your home network: allow only the proxy's address to it
 in the computer's firewall. Either way, run the installer again with these options to change the setting later.
 
+**Already installed at level 1 or 2?** Run the installer again with the same folder and the new choices; the
+database, settings, accounts and media stay as they are (the installer also takes a database backup before it
+updates):
+
+```sh
+curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh -s -- --proxy other --domain media.home.example.org --home-network 192.168.1.0/24,100.64.0.0/10
+```
+
+Deplex then stops answering at `http://<this computer's address>:8080`. Set up your proxy first, then sign in again
+at the new https address in browsers, and give the TV and phone apps the new address.
+
 What Deplex needs from the proxy:
 
 1. **https** with a certificate browsers trust (Let's Encrypt, or a wildcard certificate you already have).

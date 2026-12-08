@@ -22,6 +22,7 @@
 #       mitään, sammunut kanta käynnistetään), asennustapa ja -kansio .enviin, puuttuva lisätiedosto palauttaa COMPOSE_FILEn
 #   T19 oma välityspalvelin (0.21.1): DEPLEX_PROXY_HOST (gateway tai osoite), kotiverkot verkkotunnustasolla,
 #       Caddy-esimerkki loppuohjeessa, ristiriitaiset valinnat hylätään, kotitasolle palatessa luotto pois
+#   T20 kotitasolta omaan välityspalvelimeen jälkikäteen (0.21.2)
 #   T18 putki (0.18.1): `curl … | sh` -päivitys menee loppuun, vaikka docker compose exec lukisi vakiosyötteen
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
@@ -387,6 +388,18 @@ export DEPLEX_EDGE_WAIT=0
 aja --version v9.0.0 --yes --media "$T/media" --proxy edge --domain media.example.org --email -
 tarkista "valmis reuna ei kirjoita omaa luotettua osoitetta" '[ "$(koodi)" = 0 ] && [ -z "$(env_arvo DEPLEX_PROXY_HOST)" ]'
 unset DEPLEX_EDGE_WAIT
+
+echo "T20. Kotitasolta omaan välityspalvelimeen jälkikäteen (0.21.2)"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media"
+PW1=$(env_arvo POSTGRES_PASSWORD)
+# Lähiverkko-osoite kirjoitetaan vain, kun koneen osoite löytyy (T14 ajetaan vain Linuxin sh:lla).
+tarkista "lähtötilanne: kotitaso, kuuntelee verkkoa" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = home ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
+aja --version v9.1.0 --yes --proxy other --domain deplex.koti.example --home-network 192.168.1.0/24,100.64.0.0/10
+tarkista "vaihto: verkkotunnus, vain 127.0.0.1, luotettu välityspalvelin" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_ACCESS)" = domain ] && [ "$(env_arvo DEPLEX_BIND)" = 127.0.0.1 ] && [ "$(env_arvo DEPLEX_PROXY)" = other ] && [ "$(env_arvo DEPLEX_PROXY_HOST)" = gateway ]'
+tarkista "vaihto: osoite ja kotiverkot" '[ "$(env_arvo DEPLEX_PUBLIC_URL)" = https://deplex.koti.example ] && [ "$(env_arvo DEPLEX_HOME_NETWORKS)" = 192.168.1.0/24,100.64.0.0/10 ] && [ -z "$(env_arvo DEPLEX_LAN_URL)" ]'
+tarkista "vaihto: tietokannan salasana ja mediakansio ennallaan" '[ "$(env_arvo POSTGRES_PASSWORD)" = "$PW1" ] && [ "$(env_arvo DEPLEX_MEDIA_PATH)" = "$T/media" ]'
+tarkista "vaihto: Caddy-esimerkki" 'grep -q "deplex.koti.example {" "$T/tuloste" && grep -q "reverse_proxy 127.0.0.1:$PORTTI" "$T/tuloste"'
 
 if [ "$KIELI" = sh ]; then
 echo "T18. Päivitys putken kautta (0.18.1)"
