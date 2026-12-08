@@ -211,8 +211,8 @@ With your proxy on another computer, port 8080 is open on your home network: all
 in the computer's firewall. Either way, run the installer again with these options to change the setting later.
 
 **Already installed at level 1 or 2?** Run the installer again with the same folder and the new choices; the
-database, settings, accounts and media stay as they are (the installer also takes a database backup before it
-updates):
+database, settings, accounts and media stay as they are (if the run also moves to a newer version, the installer
+takes a database backup first):
 
 ```sh
 curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh | sh -s -- --proxy other --domain media.home.example.org --home-network 192.168.1.0/24,100.64.0.0/10
