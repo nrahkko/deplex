@@ -16,6 +16,10 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   (Dolby Vision removed, no re-encoding, TrueHD converted to stereo AAC); Firefox outside macOS and phone browsers get
   an SDR conversion instead of washed-out colours. The TV and phone apps are unchanged.
 
+### Security
+
+- `serde` 1.0.229 was yanked upstream; updated to 1.0.230.
+
 ### Documentation
 
 - [install.md → 4K HDR and Dolby Vision in the browser](docs/install.md#4k-hdr-and-dolby-vision-in-the-browser):
