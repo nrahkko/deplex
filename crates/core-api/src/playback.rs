@@ -139,6 +139,38 @@ pub struct Caps {
     pub opus: bool,
     pub flac: bool,
     pub hls_native: bool,
+    /// 0.21.3: näyttääkö laite HDR10/HLG-kuvan oikein (selain päättelee, kuten jellyfin-web). `None` = laite ei
+    /// kerro (TV- ja puhelinsovellukset, vanha selainversio): Jellyfinille ei ilmoiteta kuvan dynamiikka-aluetta,
+    /// kuten ennen 0.21.3:a.
+    pub hdr: Option<bool>,
+    /// Dolby Vision -profiili 5 (pelkkä DV, ei HDR10-pohjaa) ja profiili 8 (HDR10/HLG/SDR-pohja).
+    pub dovi5: bool,
+    pub dovi8: bool,
+}
+
+/// 0.21.3 (palaute 9.12.2026: 61 Gt:n UHD-remux Dolby Vision profiili 7 FEL ei toistunut selaimessa): koodekin
+/// sallimat dynamiikka-alueet Jellyfinin `VideoRangeType`-ehtoon, sama logiikka kuin jellyfin-webissä. Kun ehto on
+/// mukana, Jellyfin poistaa profiilin 7 parannuskerroksen ja DV-metatiedon kopioidessaan kuvaa (HDR10 säilyy,
+/// kuvaa ei koodata uudelleen), ja muuntaa HDR:n SDR:ksi laitteelle, joka ei näytä HDR:ää. Ilman ehtoa Jellyfin
+/// oletti kaiken kelpaavan ja lähetti selaimelle DV-kerroksineen kuvan, jota selain ei osannut toistaa.
+pub fn range_types(c: &Caps, codec: &str) -> Option<String> {
+    let hdr = c.hdr?;
+    let mut t = vec!["SDR"];
+    if codec == "h264" {
+        return Some(t.join("|"));
+    }
+    if hdr {
+        t.extend(["HDR10", "HDR10Plus", "HLG"]);
+    }
+    if codec != "vp9" {
+        if c.dovi5 {
+            t.push("DOVI");
+        }
+        if c.dovi8 {
+            t.extend(["DOVIWithHDR10", "DOVIWithHLG", "DOVIWithSDR", "DOVIWithHDR10Plus"]);
+        }
+    }
+    Some(t.join("|"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -380,7 +412,7 @@ pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
         "MinSegments": 1, "BreakOnNonKeyFrames": true
     }));
     transcoding.push(json!({ "Container": "mp3", "Type": "Audio", "AudioCodec": "mp3", "Protocol": "http", "Context": "Streaming", "MaxAudioChannels": "2" }));
-    json!({
+    let mut p = json!({
         "Name": "Deplex selain",
         "MaxStreamingBitrate": max_bitrate,
         "MaxStaticBitrate": o.max_static_bitrate,
@@ -405,7 +437,25 @@ pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
             }
         ],
         "SubtitleProfiles": subtitle_profiles
-    })
+    });
+    // 0.21.3: dynamiikka-alue, kun laite kertoo HDR-kykynsä (selain). AV1 ja VP9 saavat oman profiilinsa vain tätä varten.
+    if c.hdr.is_some() {
+        let profiles = p["CodecProfiles"].as_array_mut().expect("CodecProfiles");
+        for prof in profiles.iter_mut() {
+            let codec = prof["Codec"].as_str().unwrap_or("").to_string();
+            if let (Some(conds), Some(r)) = (prof["Conditions"].as_array_mut(), range_types(c, &codec)) {
+                conds.push(json!({ "Condition": "EqualsAny", "Property": "VideoRangeType", "Value": r, "IsRequired": false }));
+            }
+        }
+        for codec in ["av1", "vp9"] {
+            if let Some(r) = range_types(c, codec) {
+                profiles.push(json!({ "Type": "Video", "Codec": codec, "Conditions": [
+                    { "Condition": "EqualsAny", "Property": "VideoRangeType", "Value": r, "IsRequired": false }
+                ] }));
+            }
+        }
+    }
+    p
 }
 
 /// beta.43.3: ääniraidan laji raidan otsikosta. Jellyfin ei välitä MKV:n `visual_impaired`/`commentary`-lippuja,
@@ -1054,6 +1104,40 @@ mod tests {
         assert_eq!(with_max_size("videos/x/master.m3u8?A=1", (1920, 1080)), "videos/x/master.m3u8?A=1&MaxWidth=1920&MaxHeight=1080");
         assert_eq!(with_max_size("videos/x/master.m3u8", (1280, 720)), "videos/x/master.m3u8?MaxWidth=1280&MaxHeight=720");
         assert_eq!(with_max_size("videos/x/master.m3u8?maxWidth=640", (1920, 1080)), "videos/x/master.m3u8?maxWidth=640");
+    }
+
+    #[test]
+    fn dynamiikka_alue_selaimelle() {
+        let rt = |p: &Value, codec: &str| -> Option<String> {
+            p["CodecProfiles"].as_array().unwrap().iter().find(|x| x["Codec"] == codec).and_then(|x| {
+                x["Conditions"].as_array().unwrap().iter().find(|c| c["Property"] == "VideoRangeType").map(|c| c["Value"].as_str().unwrap().to_string())
+            })
+        };
+        // Chrome työpöydällä: HDR10 kyllä, Dolby Vision ei -> profiili 7 (DOVIWithEL) ei kelpaa sellaisenaan,
+        // jolloin Jellyfin poistaa DV-kerroksen kopioidessaan kuvan.
+        let chrome = Caps { hevc: true, mkv: true, hdr: Some(true), ..Default::default() };
+        let p = device_profile(&chrome, 120_000_000);
+        let hevc = rt(&p, "hevc").unwrap();
+        assert_eq!(hevc, "SDR|HDR10|HDR10Plus|HLG");
+        assert!(!hevc.contains("DOVIWithEL"));
+        assert_eq!(rt(&p, "h264").unwrap(), "SDR");
+        assert_eq!(rt(&p, "av1").unwrap(), "SDR|HDR10|HDR10Plus|HLG");
+        // Firefox Windowsilla: ei HDR:ää -> vain SDR (Jellyfin muuntaa sävyt).
+        let ff = Caps { mkv: true, hdr: Some(false), ..Default::default() };
+        assert_eq!(rt(&device_profile(&ff, 1), "hevc").unwrap(), "SDR");
+        // Safari: DV profiilit 5 ja 8.
+        let safari = Caps { hevc: true, hdr: Some(true), dovi5: true, dovi8: true, ..Default::default() };
+        let s = rt(&device_profile(&safari, 1), "hevc").unwrap();
+        assert!(s.contains("|DOVI|") && s.contains("DOVIWithHDR10") && !s.contains("DOVIWithEL"));
+        assert_eq!(rt(&device_profile(&safari, 1), "vp9").unwrap(), "SDR|HDR10|HDR10Plus|HLG");
+        // Sovellus, joka ei kerro HDR-kykyä: ei ehtoa (ennallaan).
+        let tv = Caps { hevc: true, ..Default::default() };
+        let p = device_profile(&tv, 1);
+        assert!(rt(&p, "hevc").is_none() && rt(&p, "h264").is_none());
+        assert_eq!(p["CodecProfiles"].as_array().unwrap().len(), 2);
+        // Kyvyt tulevat selaimelta camelCase-nimillä.
+        let c: Caps = serde_json::from_str(r#"{"hevc":true,"hdr":true,"dovi8":true}"#).unwrap();
+        assert_eq!((c.hdr, c.dovi8, c.dovi5), (Some(true), true, false));
     }
 
     #[test]

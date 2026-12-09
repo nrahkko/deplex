@@ -149,7 +149,7 @@
 	// ------------------------------------------------------------------ käynnistys
 
 	function minimalCaps(c: Caps): Caps {
-		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative };
+		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false };
 	}
 
 	async function begin(itemId: string): Promise<void> {

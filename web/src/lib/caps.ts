@@ -10,6 +10,24 @@ export interface Caps {
 	opus: boolean;
 	flac: boolean;
 	hlsNative: boolean;
+	/** 0.21.3: näyttääkö selain HDR10/HLG-kuvan oikein (puuttuu = ei kerrota, kuten musiikissa). */
+	hdr?: boolean;
+	/** Dolby Vision -profiilit 5 ja 8 (vain Safari). */
+	dovi5?: boolean;
+	dovi8?: boolean;
+}
+
+/** 0.21.3: HDR-kyky samalla päättelyllä kuin jellyfin-web (selaimet eivät kerro sitä luotettavasti).
+ *  Työpöydän Chrome ja Edge 121+ muuntavat HDR:n itse SDR-näytölle; mobiili-Chrome ja Firefox (paitsi
+ *  macOS:llä) eivät, joten niille Jellyfin muuntaa sävyt palvelimella. */
+export function hdrKyky(ua: string, isSafari: boolean): boolean {
+	const mobile = /android|iphone|ipad|ipod|mobile/i.test(ua);
+	const edge = /edg\/(\d+)/i.exec(ua);
+	if (edge) return !mobile && Number(edge[1]) >= 121;
+	if (isSafari) return /macintosh|iphone|ipad|ipod/i.test(ua);
+	const ff = /firefox\/(\d+)/i.exec(ua);
+	if (ff) return /macintosh/i.test(ua) && Number(ff[1]) >= 100;
+	return /chrome|chromium/i.test(ua) && !mobile;
 }
 
 let cached: Caps | null = null;
@@ -39,7 +57,10 @@ export function detectCaps(): Caps {
 		eac3: can('audio/mp4; codecs="ec-3"'),
 		opus: can('audio/webm; codecs="opus"') || can('audio/mp4; codecs="opus"'),
 		flac: can('audio/flac') || can('audio/mp4; codecs="flac"'),
-		hlsNative: v.canPlayType('application/vnd.apple.mpegurl') !== ''
+		hlsNative: v.canPlayType('application/vnd.apple.mpegurl') !== '',
+		hdr: hdrKyky(ua, isSafari),
+		dovi5: isSafari && v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== '',
+		dovi8: isSafari && v.canPlayType('video/mp4; codecs="dvh1.08.06"') !== ''
 	};
 	return cached;
 }

@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.21.3",
+      "date": "2026-12-09",
+      "summary": {
+        "en": "4K Dolby Vision (profile 7) films play in the browser as HDR10 without re-encoding the picture.",
+        "fi": "4K Dolby Vision -elokuvat (profiili 7) toistuvat selaimessa HDR10:nä ilman kuvan uudelleenkoodausta."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.21.2",
       "date": "2026-12-08",
       "summary": {

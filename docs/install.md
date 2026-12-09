@@ -196,6 +196,19 @@ Jellyfin transcodes on the CPU by default. For a GPU, add one overlay:
 
 The overlay also tells Deplex which acceleration to configure in Jellyfin.
 
+### 4K HDR and Dolby Vision in the browser
+
+UHD remuxes (4K HEVC, 50–80 Mbit/s, TrueHD or DTS-HD audio, often Dolby Vision) play best when the picture is
+copied and only the audio is converted. Deplex tells Jellyfin what the browser can show, so:
+
+| Browser | What happens to a 4K HDR10 or Dolby Vision file |
+|---|---|
+| Chrome or Edge 121+ on a computer, Safari | The picture is copied as HDR10 (Dolby Vision layers are removed, profile 7 included); TrueHD/DTS becomes stereo AAC. Light on the server. Chrome needs HEVC support from the GPU (most GPUs since about 2016). |
+| Firefox (except on macOS), Chrome on a phone | The browser can't show HDR, so the picture is converted to SDR. 4K needs a GPU for this (see the table above); on the CPU it often stutters. |
+
+Away from home the default quality is 1080p at 8 Mbit/s, so the picture is always converted. Without a GPU, choose
+**720p** in the player, or watch at home.
+
 ## Other optional parts
 
 | Overlay | What it adds | Read |

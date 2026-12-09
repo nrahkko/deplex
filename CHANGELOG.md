@@ -5,6 +5,23 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.21.3] — 2026-12-09
+
+### Fixed
+
+- **4K Dolby Vision films (profile 7) did not play properly in the browser.** Deplex did not tell Jellyfin which
+  dynamic ranges (SDR, HDR10, HLG, Dolby Vision) the browser can show, so Jellyfin sent UHD Blu-ray remuxes to the
+  browser with their Dolby Vision enhancement layer, which browsers cannot play. The browser now reports this the
+  same way Jellyfin's own web app does: Chrome and Edge on a computer and Safari get the picture copied as HDR10
+  (Dolby Vision removed, no re-encoding, TrueHD converted to stereo AAC); Firefox outside macOS and phone browsers get
+  an SDR conversion instead of washed-out colours. The TV and phone apps are unchanged.
+
+### Documentation
+
+- [install.md → 4K HDR and Dolby Vision in the browser](docs/install.md#4k-hdr-and-dolby-vision-in-the-browser):
+  what happens to UHD remuxes in each browser, and why a GPU matters away from home.
+- [remote-access.md](docs/remote-access.md): moving an existing level 1 or 2 install to your own reverse proxy.
+
 ## [0.21.2] — 2026-12-08
 
 ### Security
