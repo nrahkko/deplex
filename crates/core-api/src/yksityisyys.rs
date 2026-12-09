@@ -293,6 +293,7 @@ async fn aseta_keruu(state: &AppState, p: &Profile, pois: bool) -> AppResult<()>
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PoistoBody {
     /// Myös omat arviot.
     #[serde(default)]
@@ -364,6 +365,7 @@ pub async fn hae(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Val
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct KeruuBody {
     keruu_pois: bool,
 }

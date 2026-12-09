@@ -255,6 +255,7 @@ pub async fn tila(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Va
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "YksityinenAvaus"))]
 pub struct Avaus {
     pin: String,
 }
@@ -281,6 +282,7 @@ pub async fn lukitse(State(state): State<AppState>, v: Viewer) -> AppResult<Stat
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "YksityinenPinPyynto"))]
 pub struct PinPyynto {
     pin: String,
     nykyinen: Option<String>,

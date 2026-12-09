@@ -528,6 +528,7 @@ pub async fn admin_tila(State(state): State<AppState>, AdminAuth(auth): AdminAut
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct OletusMuutos {
     aikuiset: String,
     lapset: String,
@@ -646,6 +647,7 @@ pub async fn admin_lisaa_video(
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct VideoMuutos {
     nimi: Option<String>,
     kohde: Option<String>,
@@ -703,14 +705,17 @@ pub async fn admin_poista_video(
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Kortti {
     otsikko: String,
     #[serde(default)]
     teksti: String,
     kohde: Option<String>,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     alkaa: Option<OffsetDateTime>,
     #[serde(default, with = "time::serde::rfc3339::option")]
+    #[cfg_attr(feature = "ts", ts(type = "string | null"))]
     paattyy: Option<OffsetDateTime>,
     kesto: Option<i32>,
     aktiivinen: Option<bool>,

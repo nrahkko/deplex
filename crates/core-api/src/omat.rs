@@ -834,6 +834,7 @@ pub(crate) async fn tarkista_pin(state: &AppState, v: &Viewer, koodi: &str) -> A
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "OmatPinPyynto"))]
 pub struct PinPyynto {
     pin: String,
     nykyinen: Option<String>,
@@ -877,6 +878,7 @@ pub(crate) async fn tallenna_pin(state: &AppState, v: &Viewer, uusi: &str, nykyi
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Nykyinen {
     nykyinen: Option<String>,
 }
@@ -903,6 +905,7 @@ pub async fn poista_pin(State(state): State<AppState>, v: Viewer, Json(b): Json<
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AvausPyynto {
     pin: String,
 }
@@ -931,6 +934,7 @@ pub async fn lukitse(State(state): State<AppState>, v: Viewer) -> AppResult<Stat
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Yksityisyys {
     yksityinen: bool,
 }
@@ -1345,6 +1349,7 @@ fn ryhmat(kanavat: &[Merkinta]) -> Vec<Value> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct UusiLahde {
     nimi: String,
     osoite: String,
@@ -1439,6 +1444,7 @@ pub async fn lahteen_kanavat(
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Valinnat {
     #[serde(default)]
     lisaa: Vec<usize>,
@@ -1742,6 +1748,7 @@ pub async fn admin_lista(State(state): State<AppState>, AdminAuth(auth): AdminAu
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "OmatPaatos"))]
 pub struct Paatos {
     syy: Option<String>,
 }

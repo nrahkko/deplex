@@ -872,6 +872,7 @@ pub async fn kanavan_opas(State(state): State<AppState>, v: Viewer, Path(id): Pa
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct OpasValinta {
     site: String,
     site_id: String,

@@ -36,6 +36,7 @@ pub const MAX_KANAVAT: usize = 12;
 /// Yksi etusivun rivi. `kind` on sama kuin `/api/home`-vastauksen `kind`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "EtusivuRivi"))]
 pub enum Rivi {
     Resume,
     Nextup,
@@ -78,6 +79,7 @@ pub enum Rivi {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub enum Tyyppi {
     Movie,
     Series,
@@ -240,6 +242,7 @@ pub async fn hae(State(state): State<AppState>, v: Viewer) -> AppResult<Json<Val
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "EtusivuMuutos"))]
 pub struct Muutos {
     rows: Vec<Rivi>,
 }

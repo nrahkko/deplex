@@ -183,6 +183,7 @@ pub async fn methods(State(state): State<AppState>) -> AppResult<Response> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LoginBody {
     /// Käyttäjätunnus tai sähköposti (`email` hyväksytään vanhana avaimena).
     #[serde(alias = "email")]
@@ -267,6 +268,7 @@ pub async fn login(State(state): State<AppState>, headers: HeaderMap, Json(b): J
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ReauthBody {
     password: String,
     code: Option<String>,
@@ -301,6 +303,7 @@ pub async fn reauth(State(state): State<AppState>, auth: Auth, headers: HeaderMa
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PasswordBody {
     current: String,
     new: String,
@@ -344,6 +347,7 @@ pub async fn totp_setup(State(state): State<AppState>, auth: Auth) -> AppResult<
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct CodeBody {
     code: String,
 }
@@ -361,6 +365,7 @@ pub async fn totp_confirm(State(state): State<AppState>, auth: Auth, Json(b): Js
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct DisableBody {
     password: String,
 }

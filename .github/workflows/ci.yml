@@ -41,6 +41,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Rust tests
         run: cargo test --locked -p core-api -p deplex-teksti
+      - name: TypeScript types match the core (web/src/lib/gen)
+        run: sh tools/kehitys/tyypit.sh --check
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -5,6 +5,12 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Development
+
+- **TypeScript types for request bodies are generated from the core** (ts-rs, `web/src/lib/gen/`, 78 types). CI
+  fails if they no longer match the Rust structs, so the web app and the core cannot drift apart unnoticed (as the
+  browser capabilities did in 0.21.3). See [development.md](docs/development.md#types-shared-with-the-web-app).
+
 ## [0.21.3] — 2026-12-09
 
 ### Fixed

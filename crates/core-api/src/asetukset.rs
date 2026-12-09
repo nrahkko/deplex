@@ -243,6 +243,7 @@ pub async fn hae(State(state): State<AppState>, auth: Auth, otsakkeet: axum::htt
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "AsetuksetMuutos"))]
 pub struct Muutos {
     audio_language: Option<String>,
     /// beta.43.4; puuttuva = ennallaan (vanhat asiakkaat).
@@ -504,6 +505,7 @@ pub async fn admin_jellyfin_avaimet(State(state): State<AppState>, AdminAuth(aut
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AvainPyynto {
     app: String,
 }

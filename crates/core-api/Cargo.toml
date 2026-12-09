@@ -53,5 +53,10 @@ tracing-appender = "0.2"
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# 0.21.4: selaimen TypeScript-tyypit pyyntörungoista (`cargo test --features ts`), ei mukana julkaisukäännöksessä.
+ts-rs = { version = "12", optional = true, features = ["serde-json-impl", "uuid-impl", "no-serde-warnings"] }
+
+[features]
+ts = ["dep:ts-rs"]
 
 [dev-dependencies]

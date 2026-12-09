@@ -334,6 +334,7 @@ pub async fn haku(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct KorjausReq {
     tunnisteet: Value,
     nimi: Option<String>,

@@ -565,6 +565,7 @@ pub async fn list(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Que
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct StatusUpdate {
     status: String,
     /// Puuttuu = muistiinpano ennallaan; tyhjä merkkijono = muistiinpano pois.

@@ -485,6 +485,7 @@ pub async fn admin_tila(State(state): State<AppState>, AdminAuth(auth): AdminAut
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct JulkaiseReq {
     version_code: i64,
 }
@@ -516,6 +517,7 @@ pub async fn admin_julkaise(
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PysaytaReq {
     pysaytetty: bool,
 }
@@ -539,6 +541,7 @@ pub async fn admin_pysayta(
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct TestilaiteReq {
     laite: Uuid,
     testi: bool,

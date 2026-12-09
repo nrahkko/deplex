@@ -1217,6 +1217,7 @@ async fn check_quota(state: &AppState, v: &Viewer, server: bool) -> AppResult<()
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LisaaBody {
     tarjoaja: String,
     tunniste: String,

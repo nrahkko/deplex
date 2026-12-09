@@ -911,6 +911,7 @@ async fn kysy_lupa(state: &AppState, v: &Viewer, tv_id: Uuid, title: &str, subti
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LupaBody {
     id: Uuid,
     vastaus: String,

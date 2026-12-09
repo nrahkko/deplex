@@ -47,6 +47,18 @@ On ARM hosts, build the images yourself and set `DEPLEX_IMAGE_BASE` and `DEPLEX_
 - After changing queries, refresh the offline cache against a database with all migrations applied:
   `DATABASE_URL=postgres://… cargo sqlx prepare` in `crates/core-api` (sqlx-cli 0.8), and commit `.sqlx/`.
 
+## Types shared with the web app
+
+Request bodies the core reads (`Json<T>`) carry
+`#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]`, and their TypeScript types are
+committed in `web/src/lib/gen/` (do not edit them by hand). The release build does not include ts-rs.
+
+- After changing such a struct: `sh tools/kehitys/tyypit.sh`, then commit `web/src/lib/gen/`.
+- CI runs `sh tools/kehitys/tyypit.sh --check` and fails when the committed types differ from the core, and
+  `npm run check` then shows every place in the web app that no longer matches.
+- New request body: add the same `cfg_attr` line. If its name is used in another module too, add
+  `rename = "ModuleName"` so the generated names stay unique.
+
 ## Running locally
 
 `tools/docs/demo_jellyfin.py` and `tools/docs/demo_core.sh` start the core with local accounts against a stand-in

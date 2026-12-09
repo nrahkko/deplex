@@ -356,6 +356,7 @@ pub async fn kansiot(State(state): State<AppState>, AdminAuth(_auth): AdminAuth,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct UusiKirjasto {
     name: String,
     #[serde(rename = "type")]
@@ -399,6 +400,7 @@ pub async fn luo(State(state): State<AppState>, AdminAuth(auth): AdminAuth, Json
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "KirjastotMuutos"))]
 pub struct Muutos {
     name: Option<String>,
     paths: Option<Vec<String>>,
@@ -524,6 +526,7 @@ pub async fn poista(State(state): State<AppState>, AdminAuth(auth): AdminAuth, P
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct NakyvyysMuutos {
     /// Kuuluuko kirjasto "Kaikki kirjastot" -valintaan.
     kaikille: Option<bool>,

@@ -44,6 +44,7 @@ async fn vapaa_numero(state: &AppState) -> AppResult<i32> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct JakoPyynto {
     pub jaa: bool,
 }
@@ -233,6 +234,7 @@ pub async fn admin_json(state: &AppState) -> Value {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "OmatJakoPaatos"))]
 pub struct Paatos {
     syy: Option<String>,
 }

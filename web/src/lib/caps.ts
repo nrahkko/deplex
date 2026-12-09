@@ -1,21 +1,8 @@
-/** Mitä tämä selain osaa toistaa. Ydin muodostaa tästä Jellyfinin laiteprofiilin. */
-export interface Caps {
-	hevc: boolean;
-	av1: boolean;
-	vp9: boolean;
-	mkv: boolean;
-	webm: boolean;
-	ac3: boolean;
-	eac3: boolean;
-	opus: boolean;
-	flac: boolean;
-	hlsNative: boolean;
-	/** 0.21.3: näyttääkö selain HDR10/HLG-kuvan oikein (puuttuu = ei kerrota, kuten musiikissa). */
-	hdr?: boolean;
-	/** Dolby Vision -profiilit 5 ja 8 (vain Safari). */
-	dovi5?: boolean;
-	dovi8?: boolean;
-}
+/** Mitä tämä selain osaa toistaa; ydin muodostaa tästä Jellyfinin laiteprofiilin. 0.21.4: tyyppi tuotetaan
+ *  ytimen `playback::Caps`-rakenteesta (`src/lib/gen`, ks. docs/development.md), joten selaimen ja ytimen kentät
+ *  eivät voi erkaantua huomaamatta. */
+import type { Caps } from './gen/Caps';
+export type { Caps };
 
 /** 0.21.3: HDR-kyky samalla päättelyllä kuin jellyfin-web (selaimet eivät kerro sitä luotettavasti).
  *  Työpöydän Chrome ja Edge 121+ muuntavat HDR:n itse SDR-näytölle; mobiili-Chrome ja Firefox (paitsi

@@ -239,6 +239,7 @@ pub async fn kuuntele(State(state): State<AppState>, v: Viewer, Path(id): Path<i
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SearchBody {
     term: String,
 }
@@ -278,6 +279,7 @@ pub async fn haku(State(state): State<AppState>, v: Viewer, Json(b): Json<Search
 // ------------------------------------------------------------------ lisäyspyynnöt
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AddBody {
     url: String,
     name: Option<String>,
@@ -492,6 +494,7 @@ pub async fn aani(State(state): State<AppState>, v: Viewer, Path(id): Path<i64>,
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct KohtaBody {
     position: f64,
     duration: Option<f64>,
@@ -628,6 +631,7 @@ pub async fn admin_approve(State(state): State<AppState>, AdminAuth(auth): Admin
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "RadioOsioDeclineBody"))]
 pub struct DeclineBody {
     reason: Option<String>,
 }

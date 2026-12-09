@@ -295,6 +295,7 @@ pub async fn lisays_alku(State(state): State<AppState>, auth: Auth, Path(profiil
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct LisaysBody {
     haaste: String,
     credential_id: String,
@@ -425,6 +426,7 @@ pub async fn profiilit_joilla_avain(state: &AppState, tili: Uuid) -> Vec<Uuid> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AvausAlku {
     profile_id: Uuid,
 }
@@ -462,6 +464,7 @@ pub async fn avaus_alku(State(state): State<AppState>, auth: Auth, Json(b): Json
 
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Vahvistus {
     haaste: String,
     credential_id: String,

@@ -8,6 +8,7 @@
 	import { api, ApiError, get, post, sized } from '$lib/api';
 	import { bugReport } from '$lib/bugreport.svelte';
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
+	import type { PlaybackStartBody } from '$lib/gen/PlaybackStartBody';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
 	import { dateLocale, t } from '$lib/i18n';
@@ -149,7 +150,7 @@
 	// ------------------------------------------------------------------ käynnistys
 
 	function minimalCaps(c: Caps): Caps {
-		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false };
+		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false, dovi5: false, dovi8: false };
 	}
 
 	async function begin(itemId: string): Promise<void> {
@@ -223,7 +224,7 @@
 	async function start(sel: Selection, at: number, gen = generation, fallback = false): Promise<void> {
 		if (!item) return;
 		const caps = fallback ? minimalCaps(detectCaps()) : toistoCaps();
-		const body: Record<string, unknown> = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
+		const body: PlaybackStartBody = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
 		if (quality) body.quality = quality;
 		if (sel.audioIndex != null) body.audioIndex = sel.audioIndex;
 		if (sel.subtitleIndex != null) body.subtitleIndex = sel.subtitleIndex;

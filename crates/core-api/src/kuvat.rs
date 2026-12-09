@@ -541,6 +541,7 @@ async fn tila_json(state: &AppState, auth: &Auth) -> Value {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AvainBody {
     avain: String,
 }
@@ -947,6 +948,7 @@ pub async fn profiilit(State(state): State<AppState>, auth: Auth) -> AppResult<J
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AlbumitBody {
     albumit: Vec<String>,
 }

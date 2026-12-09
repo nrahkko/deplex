@@ -549,6 +549,7 @@ pub async fn program(State(state): State<AppState>, v: Viewer, Path(id): Path<St
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct TimerBody {
     program_id: String,
     /// 1.11.0: oman kanavan ohjelman kanava (oman ohjelman tunniste ei yksin kerro kanavaa).
@@ -822,6 +823,7 @@ fn polku_tallennuskansiossa(polku: Option<&str>, kansio: Option<&str>) -> bool {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 #[derive(Default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PlayBody {
     caps: Caps,
     max_bitrate: Option<i64>,
@@ -1088,6 +1090,7 @@ async fn close_live_stream(state: &AppState, v: &Viewer, live_stream_id: &str) {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct StopBody {
     live_stream_id: Option<String>,
     play_session_id: Option<String>,

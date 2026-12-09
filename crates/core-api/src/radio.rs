@@ -233,6 +233,7 @@ pub fn clean_field(raw: &str, max: usize, name: &str) -> AppResult<String> {
 // ------------------------------------------------------------------ toivojan reitit
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "RadioWishBody"))]
 pub struct WishBody {
     artist: String,
     title: String,
@@ -473,6 +474,7 @@ pub async fn admin_allow(State(state): State<AppState>, AdminAuth(auth): AdminAu
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "RadioDeclineBody"))]
 pub struct DeclineBody {
     reason: Option<String>,
 }

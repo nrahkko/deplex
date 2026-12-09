@@ -636,6 +636,7 @@ pub async fn hae(State(state): State<AppState>, auth: Auth) -> AppResult<Json<Va
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "JarjestelmaTallennus"))]
 pub struct Tallennus {
     #[serde(default)]
     arvo: Value,

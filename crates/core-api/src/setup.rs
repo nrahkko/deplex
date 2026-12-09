@@ -168,6 +168,7 @@ pub async fn status(State(state): State<AppState>) -> AppResult<Response> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "SetupStartBody"))]
 pub struct StartBody {
     token: String,
 }
@@ -186,6 +187,7 @@ pub async fn start(State(state): State<AppState>, Json(b): Json<StartBody>) -> A
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AdminBody {
     name: String,
     username: String,

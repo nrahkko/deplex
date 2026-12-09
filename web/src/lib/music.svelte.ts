@@ -17,7 +17,7 @@ const VOLUME_KEY = 'media.musiikki.aani';
 const REPORT_EVERY_MS = 10_000;
 
 function minimalCaps(): Caps {
-	return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: false };
+	return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: false, dovi5: false, dovi8: false };
 }
 
 /** Hiljainen WAV blob-osoitteena: iOS sallii äänen vain, jos elementti käynnistyy käyttäjän painalluksesta. */

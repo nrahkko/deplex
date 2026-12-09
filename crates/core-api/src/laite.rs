@@ -234,6 +234,7 @@ async fn kioski_istunto(state: &AppState, headers: &HeaderMap) -> Option<Uuid> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct StartReq {
     name: Option<String>,
 }
@@ -287,6 +288,7 @@ pub async fn start(State(state): State<AppState>, headers: HeaderMap, Json(req):
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PollReq {
     poll: String,
 }
@@ -379,6 +381,7 @@ pub async fn lookup(State(state): State<AppState>, auth: Auth, headers: HeaderMa
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct DecideReq {
     code: String,
     approve: bool,

@@ -113,6 +113,7 @@ pub async fn list(State(state): State<AppState>, auth: Auth) -> AppResult<Json<V
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct SelectBody {
     profile_id: Uuid,
     pin: Option<String>,
@@ -200,6 +201,7 @@ pub async fn select(State(state): State<AppState>, auth: Auth, Json(body): Json<
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct VerifyBody {
     pin: Option<String>,
     /// beta.58: pääsyavain PIN-koodin sijaan.
@@ -237,6 +239,7 @@ pub async fn deselect(State(state): State<AppState>, auth: Auth) -> AppResult<Js
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PinBody {
     pin: Option<String>,
 }
@@ -307,6 +310,7 @@ pub async fn set_pin(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ProfileBody {
     name: String,
     kind: Option<String>,
@@ -484,6 +488,7 @@ pub async fn delete(State(state): State<AppState>, auth: Auth, Path(profile_id):
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct PrefsBody {
     theme: Option<String>,
     subtitle_size: Option<String>,

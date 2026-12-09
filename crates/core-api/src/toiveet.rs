@@ -124,6 +124,7 @@ pub async fn search(State(state): State<AppState>, v: Viewer, Query(SearchQuery 
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "ToiveetWishBody"))]
 pub struct WishBody {
     #[serde(rename = "type")]
     kind: String,
@@ -370,6 +371,7 @@ pub async fn notices(State(state): State<AppState>, v: Viewer) -> AppResult<Json
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AckBody {
     ids: Vec<Uuid>,
 }
@@ -462,6 +464,7 @@ pub async fn admin_approve(State(state): State<AppState>, AdminAuth(auth): Admin
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "ToiveetDeclineBody"))]
 pub struct DeclineBody {
     reason: Option<String>,
 }

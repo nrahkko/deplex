@@ -62,6 +62,7 @@ impl Ilme {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct IlmeBody {
     pub accent: Option<String>,
     pub base: Option<String>,

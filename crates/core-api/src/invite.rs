@@ -24,6 +24,7 @@ use crate::{
 const INVITE_DAYS: i64 = 7;
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct NewInvite {
     name: String,
     email: Option<String>,
@@ -101,6 +102,7 @@ pub async fn lookup(State(state): State<AppState>, Path(token): Path<String>) ->
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AcceptBody {
     username: String,
     email: Option<String>,

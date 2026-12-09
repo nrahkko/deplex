@@ -404,6 +404,7 @@ pub async fn haku(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct AsetaReq {
     tmdb_id: u32,
     /// 1.12.0: `series` (sarja) tai `movie` (oletus).

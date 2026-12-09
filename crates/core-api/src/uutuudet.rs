@@ -90,6 +90,7 @@ fn tarkistus() -> u64 {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub enum Jaksot {
     Seuratut,
     Kaikki,
@@ -116,6 +117,7 @@ impl Jaksot {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Asetukset {
     pub elokuvat: bool,
     pub sarjat: bool,

@@ -30,6 +30,7 @@ pub fn kelpaa(arvo: i16) -> bool {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ArvioBody {
     item_id: String,
     /// -1, 1 tai 2; `null` poistaa arvion.

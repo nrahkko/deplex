@@ -128,6 +128,7 @@ pub fn with_max_size(rest: &str, size: (u32, u32)) -> String {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct Caps {
     pub hevc: bool,
     pub av1: bool,
@@ -175,6 +176,7 @@ pub fn range_types(c: &Caps, codec: &str) -> Option<String> {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields, rename = "PlaybackStartBody"))]
 pub struct StartBody {
     #[serde(default)]
     caps: Caps,
@@ -857,6 +859,7 @@ pub async fn start(
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct ReportBody {
     event: String,
     item_id: String,

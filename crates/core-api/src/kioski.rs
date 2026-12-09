@@ -328,6 +328,7 @@ async fn kytke(state: &AppState, account: Uuid, id: Uuid, paalla: bool, tekija: 
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
 pub struct KytkeReq {
     paalla: bool,
 }
