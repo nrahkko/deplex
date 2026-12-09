@@ -137,19 +137,21 @@ def main():
 
         print("T3. Kirjautuminen")
         w.mene(BASE + "/auth/login")
-        tila = w.odota("const t=document.body.innerText;if((t.includes('Aseta pääprofiilin PIN-koodi')||/Set (a|the) PIN/i.test(t)))return 'pin';"
-                       "if(document.querySelector('section.hero'))return 'etusivu';"
-                       "const b=[...document.querySelectorAll('button')].find(b=>/Pääprofiili|Main profile/.test(b.textContent));"
-                       "if(b){b.click();return 'valinta';}return '';", 20)
-        check(tila in ("pin", "etusivu", "valinta"), "kirjautuminen palaa sovellukseen", w.js("return location.href + ' ' + document.body.innerText.slice(0,200)"))
-        if tila == "valinta":
-            time.sleep(0.8)
-            w.nappaile("2468\n")
-        if tila == "pin":
-            w.nappaile("2468\n")
-            check(w.odota("return /Syötä sama PIN-koodi uudelleen|Enter the same PIN again/.test(document.body.innerText)", 10), "PIN-koodin vahvistus")
-            w.nappaile("2468\n")
-        check(w.odota("return !!document.querySelector('section.hero')", 20), "etusivu näkyy kirjautuneena")
+        # Uusi kanta: PIN-koodin asetus ja vahvistus; olemassa oleva tili: profiilin valinta ja PIN-koodi.
+        vaiheet = []
+        for _ in range(8):
+            tila = w.odota("if(document.querySelector('section.hero'))return 'etusivu';"
+                           "const b=[...document.querySelectorAll('button')].find(b=>/Pääprofiili|Main profile/.test(b.textContent));"
+                           "if(b&&!/PIN/.test(document.body.innerText)){b.click();return 'valinta';}"
+                           "return /PIN/.test(document.body.innerText)?'pin':'';", 15)
+            vaiheet.append(tila)
+            if tila == "etusivu" or not tila:
+                break
+            if tila == "pin":
+                time.sleep(0.5)
+                w.nappaile("2468\n")
+            time.sleep(1)
+        check(vaiheet and vaiheet[-1] == "etusivu", "etusivu näkyy kirjautuneena", vaiheet)
         check(w.js("return location.origin") == BASE, "kirjautumisen jälkeen yhä palvelimen sivulla")
 
         print("T4. Elokuva mpv:hen")

@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-10
+
 ### Added
 
 - **Desktop app for Linux** (`desktop/`, Tauri 2): your server's own interface in a window, so everything in the

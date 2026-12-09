@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.22.0",
+      "date": "2026-12-10",
+      "summary": {
+        "en": "Desktop app for Linux: the full interface in a window, videos in mpv without conversion.",
+        "fi": "Linuxin työpöytäsovellus: koko käyttöliittymä ikkunassa, videot mpv:llä ilman muunnosta."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.21.3",
       "date": "2026-12-09",
       "summary": {
