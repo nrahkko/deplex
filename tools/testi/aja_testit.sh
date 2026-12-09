@@ -434,3 +434,13 @@ fi
 echo "== Kuvat (Immich, 1.10)"
 (export TESTI_IMMICH=1; uusi_kanta; python3 tools/testi/kuvat_testi.py)
 (export TESTI_IMMICH=1; uusi_kanta; python3 tools/testi/kuvat_e2e.py "$KUVAT")
+
+# 0.22.0: työpöytäsovellus (oikea WebKitGTK-ikkuna Xvfb:ssä, mpv-jäljitelmä). Vain jos työkalut ja sovellus löytyvät.
+if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && command -v tauri-driver >/dev/null \
+  && [ -x "${DESKTOP_BIN:-desktop/target/debug/deplex-desktop}" ]; then
+  echo "== Työpöytäsovellus (0.22.0)"
+  uusi_kanta
+  python3 tools/testi/tyopoyta_e2e.py
+else
+  echo "Työpöytäsovelluksen testi ohitettu (Xvfb, WebKitWebDriver, tauri-driver tai desktop/target/debug/deplex-desktop puuttuu)."
+fi

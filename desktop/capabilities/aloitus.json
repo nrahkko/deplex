@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "aloitus",
+  "description": "Paikallinen aloitussivu (palvelimen osoite). Palvelimen sivu saa omat lupansa ajon aikana (main.rs).",
+  "windows": ["main"],
+  "permissions": ["allow-palvelin-hae", "allow-palvelin-aseta"]
+}

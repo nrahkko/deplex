@@ -147,6 +147,9 @@ pub struct Caps {
     /// Dolby Vision -profiili 5 (pelkkä DV, ei HDR10-pohjaa) ja profiili 8 (HDR10/HLG/SDR-pohja).
     pub dovi5: bool,
     pub dovi8: bool,
+    /// 0.22.0: natiivisoitin (työpöytäsovelluksen mpv), joka toistaa minkä tahansa säiliön, koodekin ja tekstityksen
+    /// sellaisenaan. Kotona tiedosto toistetaan suoraan; laatu- ja kaistarajat pätevät yhä (kodin ulkopuolella muunnos).
+    pub natiivi: bool,
 }
 
 /// 0.21.3 (palaute 9.12.2026: 61 Gt:n UHD-remux Dolby Vision profiili 7 FEL ei toistunut selaimessa): koodekin
@@ -344,6 +347,9 @@ pub fn aani_tuettu(c: &Caps, streams: &[Value], index: i64) -> bool {
     let Some(codec) = s["Codec"].as_str().map(str::to_ascii_lowercase) else {
         return true;
     };
+    if c.natiivi {
+        return true;
+    }
     audio_codecs(c).contains(&codec.as_str()) || (c.webm && matches!(codec.as_str(), "vorbis" | "opus"))
 }
 
@@ -353,6 +359,9 @@ pub fn device_profile(c: &Caps, max_bitrate: i64) -> Value {
 }
 
 pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
+    if c.natiivi {
+        return natiivi_profiili(o);
+    }
     let max_bitrate = o.max_bitrate;
     let mut video = vec!["h264"];
     if c.hevc {
@@ -458,6 +467,32 @@ pub fn device_profile_with(c: &Caps, o: &ProfileOpts) -> Value {
         }
     }
     p
+}
+
+/// 0.22.0: natiivisoittimen (mpv) profiili: kaikki säiliöt, koodekit ja tekstitykset suoraan, ei dynamiikka-alueen
+/// rajausta (mpv sävyttää HDR:n ja Dolby Visionin itse). Muunnos (kodin ulkopuolella tai kaistaraja) on H.264/AAC
+/// HLS:nä kuten selaimella; tekstitykset kulkevat silloin erillisinä.
+fn natiivi_profiili(o: &ProfileOpts) -> Value {
+    let mut subs = Vec::new();
+    for f in ["ass", "ssa", "subrip", "srt", "vtt", "webvtt", "mov_text", "pgssub", "pgs", "dvdsub", "dvbsub", "vobsub", "sub", "smi", "ttml"] {
+        subs.push(json!({ "Format": f, "Method": "Embed" }));
+        subs.push(json!({ "Format": f, "Method": "External" }));
+    }
+    json!({
+        "Name": "Deplex natiivi",
+        "MaxStreamingBitrate": o.max_bitrate,
+        "MaxStaticBitrate": o.max_static_bitrate,
+        "MusicStreamingTranscodingBitrate": 384_000,
+        "DirectPlayProfiles": [ { "Type": "Video" }, { "Type": "Audio" } ],
+        "TranscodingProfiles": [
+            { "Container": "ts", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac", "Protocol": "hls",
+              "Context": "Streaming", "MaxAudioChannels": "6", "MinSegments": 1, "BreakOnNonKeyFrames": true },
+            { "Container": "mp3", "Type": "Audio", "AudioCodec": "mp3", "Protocol": "http", "Context": "Streaming", "MaxAudioChannels": "2" }
+        ],
+        "ContainerProfiles": [],
+        "CodecProfiles": [],
+        "SubtitleProfiles": subs
+    })
 }
 
 /// beta.43.3: ääniraidan laji raidan otsikosta. Jellyfin ei välitä MKV:n `visual_impaired`/`commentary`-lippuja,
@@ -759,7 +794,8 @@ pub async fn start(
     let soiva = if is_audio { None } else { b.audio_index.map(i64::from).or(pref_audio).or(file_default) };
     let aani_ok = soiva.is_none_or(|i| aani_tuettu(&b.caps, streams0, i));
     let suora_lupa = direct || first["MediaSources"][0]["SupportsDirectStream"] == true;
-    let info = if (wants_other_audio || wants_burn) && direct {
+    // 0.22.0: natiivisoitin (mpv) valitsee raidan itse suoraan toistetusta tiedostosta.
+    let info = if (wants_other_audio || wants_burn) && direct && !b.caps.natiivi {
         body["EnableDirectPlay"] = json!(false);
         if !aani_ok {
             body["EnableDirectStream"] = json!(false);
@@ -1107,6 +1143,21 @@ mod tests {
         assert_eq!(with_max_size("videos/x/master.m3u8?A=1", (1920, 1080)), "videos/x/master.m3u8?A=1&MaxWidth=1920&MaxHeight=1080");
         assert_eq!(with_max_size("videos/x/master.m3u8", (1280, 720)), "videos/x/master.m3u8?MaxWidth=1280&MaxHeight=720");
         assert_eq!(with_max_size("videos/x/master.m3u8?maxWidth=640", (1920, 1080)), "videos/x/master.m3u8?maxWidth=640");
+    }
+
+    #[test]
+    fn natiivisoitin_toistaa_kaiken() {
+        let c = Caps { natiivi: true, ..Default::default() };
+        let o = ProfileOpts { max_bitrate: 120_000_000, max_static_bitrate: 120_000_000, hevc_hls: true, fmp4: true };
+        let p = device_profile_with(&c, &o);
+        assert_eq!(p["DirectPlayProfiles"][0], json!({ "Type": "Video" }), "mikä tahansa säiliö ja koodekki");
+        assert!(p["CodecProfiles"].as_array().unwrap().is_empty(), "ei dynamiikka-alueen eikä profiilin rajaa");
+        assert!(p["SubtitleProfiles"].as_array().unwrap().iter().any(|s| s["Format"] == "pgssub" && s["Method"] == "Embed"));
+        let s = vec![json!({ "Index": 1, "Type": "Audio", "Codec": "truehd" })];
+        assert!(aani_tuettu(&c, &s, 1), "TrueHD suoraan");
+        assert!(!aani_tuettu(&Caps::default(), &s, 1));
+        let c: Caps = serde_json::from_str(r#"{"natiivi":true}"#).unwrap();
+        assert!(c.natiivi);
     }
 
     #[test]

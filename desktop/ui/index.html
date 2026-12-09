@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deplex</title>
+<link rel="stylesheet" href="aloitus.css">
+</head>
+<body>
+<main>
+  <h1>Deplex</h1>
+  <p id="johdanto"></p>
+  <form id="lomake">
+    <label for="osoite" id="osoite-nimi"></label>
+    <input id="osoite" type="url" required placeholder="https://media.example.org" autocomplete="url" spellcheck="false">
+    <p id="virhe" role="alert" hidden></p>
+    <button type="submit" id="jatka"></button>
+  </form>
+  <p class="vihje" id="vihje"></p>
+</main>
+<script src="aloitus.js"></script>
+</body>
+</html>

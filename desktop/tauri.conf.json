@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Deplex",
+  "mainBinaryName": "deplex-desktop",
+  "version": "0.21.3",
+  "identifier": "io.github.nrahkko.deplex.desktop",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:",
+      "dangerousDisableAssetCspModification": false
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage"],
+    "category": "Video",
+    "shortDescription": "Deplex media server app",
+    "longDescription": "Desktop app for a Deplex media server: the server's own interface in a window, videos played with mpv.",
+    "homepage": "https://github.com/nrahkko/deplex",
+    "license": "AGPL-3.0-only",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "linux": {
+      "deb": {
+        "depends": ["mpv"]
+      }
+    }
+  }
+}

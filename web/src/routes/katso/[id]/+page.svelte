@@ -9,6 +9,7 @@
 	import { bugReport } from '$lib/bugreport.svelte';
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import type { PlaybackStartBody } from '$lib/gen/PlaybackStartBody';
+	import { absoluuttinen, asetaSoitin, lopetaMpv, mpvKaytossa, mpvTila, toistaMpv } from '$lib/tyopoyta';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
 	import { dateLocale, t } from '$lib/i18n';
@@ -47,7 +48,12 @@
 
 	let item = $state<ItemDetail | null>(null);
 	let pb = $state<PlaybackStart | null>(null);
-	let phase = $state<'loading' | 'ready' | 'error'>('loading');
+	let phase = $state<'loading' | 'ready' | 'error' | 'mpv'>('loading');
+	// 0.22.0: työpöytäsovelluksen mpv-toisto (lib/tyopoyta.ts): kohta ja tauko luetaan mpv:ltä.
+	let mpvAjastin: ReturnType<typeof setInterval> | null = null;
+	let mpvAika = 0;
+	let mpvTauko = false;
+	let mpvRaportoitu = 0;
 	let failure = $state('');
 	let paused = $state(true);
 	let waiting = $state(true);
@@ -150,7 +156,7 @@
 	// ------------------------------------------------------------------ käynnistys
 
 	function minimalCaps(c: Caps): Caps {
-		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false, dovi5: false, dovi8: false };
+		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false, dovi5: false, dovi8: false, natiivi: false };
 	}
 
 	async function begin(itemId: string): Promise<void> {
@@ -223,7 +229,8 @@
 
 	async function start(sel: Selection, at: number, gen = generation, fallback = false): Promise<void> {
 		if (!item) return;
-		const caps = fallback ? minimalCaps(detectCaps()) : toistoCaps();
+		const natiivi = !fallback && mpvKaytossa();
+		const caps = fallback ? minimalCaps(detectCaps()) : natiivi ? { ...toistoCaps(), natiivi: true } : toistoCaps();
 		const body: PlaybackStartBody = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
 		if (quality) body.quality = quality;
 		if (sel.audioIndex != null) body.audioIndex = sel.audioIndex;
@@ -245,8 +252,75 @@
 		aaniTarkistettu = false;
 		aaniToistettu = 0;
 		aaniEdellinen = null;
+		if (natiivi) {
+			await kaynnistaMpv(r, at, gen);
+			return;
+		}
 		await attach(r, at, gen);
 		if (gen === generation) phase = 'ready';
+	}
+
+	/** 0.22.0: toisto mpv-ikkunassa. mpv lukee tiedoston itse; sivu raportoi kohdan ytimelle kuten tavallisesti. */
+	async function kaynnistaMpv(r: PlaybackStart, at: number, gen: number): Promise<void> {
+		const audio = r.audioTracks.findIndex((a) => a.index === (audioIndex ?? r.defaultAudioIndex));
+		const tekstitykset = r.subtitles.filter((s) => s.kind === 'text' && s.url).map((s) => absoluuttinen(s.assUrl ?? s.url!));
+		await toistaMpv({ url: absoluuttinen(r.url), otsikko: subtitleLine ? `${title} – ${subtitleLine}` : title, alku: at, aid: audio >= 0 ? audio + 1 : undefined, tekstitykset });
+		if (gen !== generation) return;
+		mpvAika = at;
+		mpvTauko = false;
+		mpvRaportoitu = Date.now();
+		phase = 'mpv';
+		waiting = false;
+		reportedStart = true;
+		report('start');
+		pysaytaMpvSeuranta();
+		mpvAjastin = setInterval(async () => {
+			const tila = await mpvTila();
+			if (gen !== generation || !tila) return;
+			if (tila.kaynnissa) {
+				mpvAika = tila.aika;
+				mpvTauko = tila.tauko;
+				time = tila.aika;
+				if (tila.kesto > 0) duration = tila.kesto;
+				if (Date.now() - mpvRaportoitu > 10_000) {
+					mpvRaportoitu = Date.now();
+					report('progress');
+				}
+				return;
+			}
+			pysaytaMpvSeuranta();
+			if (tila.aika > 0) mpvAika = tila.aika;
+			reportStop(!!tila.virhe && mpvAika < 1);
+			if (tila.virhe && mpvAika < 1) {
+				failure = t.player.mpvFailed;
+				phase = 'error';
+				return;
+			}
+			exit();
+		}, 2000);
+	}
+
+	function pysaytaMpvSeuranta(): void {
+		if (mpvAjastin) clearInterval(mpvAjastin);
+		mpvAjastin = null;
+	}
+
+	function toistaSelaimessa(): void {
+		asetaSoitin('selain');
+		pysaytaMpvSeuranta();
+		const at = mpvAika;
+		lopetaMpv();
+		reportStop();
+		const g = ++generation;
+		phase = 'loading';
+		start({ audioIndex, subtitleIndex: subIndex }, at, g).catch((e) => g === generation && fail(e));
+	}
+
+	function lopetaMpvToisto(): void {
+		pysaytaMpvSeuranta();
+		lopetaMpv();
+		reportStop();
+		exit();
 	}
 
 	async function attach(r: PlaybackStart, at: number, gen: number): Promise<void> {
@@ -314,6 +388,10 @@
 		ending = null;
 		reportStop();
 		destroyHls();
+		if (mpvAjastin) {
+			pysaytaMpvSeuranta();
+			lopetaMpv();
+		}
 		if (video) {
 			video.pause();
 			video.removeAttribute('src');
@@ -685,8 +763,8 @@
 				itemId: item.id,
 				mediaSourceId: pb.mediaSourceId,
 				playSessionId: pb.playSessionId,
-				positionTicks: Math.round((video?.currentTime ?? 0) * TICKS),
-				isPaused: video?.paused ?? true,
+				positionTicks: Math.round((phase === 'mpv' ? mpvAika : (video?.currentTime ?? 0)) * TICKS),
+				isPaused: phase === 'mpv' ? mpvTauko : (video?.paused ?? true),
 				audioIndex: audioIndex ?? undefined,
 				subtitleIndex: subIndex >= 0 ? subIndex : undefined,
 				playMethod: pb.playMethod,
@@ -1485,6 +1563,18 @@
 			<button type="button" class="ohita alku-ohita" bind:this={alkuOhita} data-alku-ohita onclick={seuraavaAlku}>
 				{t.alkuteema.skip}<Icon name="next" size="1.1em" />
 			</button>
+		</div>
+	{/if}
+
+	{#if phase === 'mpv'}
+		<div class="failure mpv" role="status" data-mpv>
+			<h1 class="title-font">{t.player.mpvPlaying}</h1>
+			<p>{title}{subtitleLine ? ` – ${subtitleLine}` : ''}</p>
+			<p class="muted">{t.player.mpvHint}</p>
+			<div class="row">
+				<button class="btn primary" type="button" onclick={lopetaMpvToisto} data-autofocus>{t.player.mpvStop}</button>
+				<button class="btn" type="button" onclick={toistaSelaimessa} data-mpv-selain>{t.player.mpvInBrowser}</button>
+			</div>
 		</div>
 	{/if}
 

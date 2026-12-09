@@ -1929,6 +1929,10 @@ class H(BaseHTTPRequestHandler):
                 else:
                     return self.send(200, {"MediaSources": [src], "PlaySessionId": ps, "ErrorCode": "NoCompatibleStream"})
                 return self.send(200, {"MediaSources": [src], "PlaySessionId": ps})
+            # 0.22.0: kuten Jellyfin, profiili ilman säiliötä (natiivisoitin) hyväksyy minkä tahansa säiliön.
+            kaikki_kay = (body or {}).get("EnableDirectPlay", True) and any(
+                dp.get("Type") == "Video" and not dp.get("Container") and not dp.get("VideoCodec")
+                for dp in prof.get("DirectPlayProfiles", []))
             direct_ok = (body or {}).get("EnableDirectPlay", True) and any(
                 item["Container"] in dp.get("Container", "").split(",") and dp.get("Type") == "Video"
                 and ("vp9" in (dp.get("VideoCodec") or "") or item["Container"] != "webm")
@@ -1957,7 +1961,10 @@ class H(BaseHTTPRequestHandler):
                     src["TranscodingSubProtocol"] = "hls"
                     src["TranscodingContainer"] = "mp4"
                 return self.send(200, {"MediaSources": [src], "PlaySessionId": ps})
-            if direct_ok and item.get("Media") == "webm":
+            if kaikki_kay:
+                src["SupportsDirectPlay"] = True
+                src["SupportsDirectStream"] = True
+            elif direct_ok and item.get("Media") == "webm":
                 src["SupportsDirectPlay"] = True
                 src["SupportsDirectStream"] = True
             elif item["Id"] in S["audio_only_items"]:

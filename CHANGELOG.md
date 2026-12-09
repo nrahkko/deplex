@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop app for Linux** (`desktop/`, Tauri 2): your server's own interface in a window, so everything in the
+  browser is there, and videos play in **mpv** directly from the file (4K HEVC, HDR10, Dolby Vision, TrueHD, DTS,
+  every subtitle format) with no conversion at home. The position is saved when mpv closes. `.deb` (installs mpv) and
+  AppImage in the release. **Settings → Media player → Video player** switches between mpv and the app window. See
+  [desktop-app.md](docs/desktop-app.md).
+- Core: a device profile for native players (`caps.natiivi`): any container, codec and subtitle format plays
+  directly; quality limits away from home still apply.
+
 ### Development
 
 - **TypeScript types for request bodies are generated from the core** (ts-rs, `web/src/lib/gen/`, 78 types). CI

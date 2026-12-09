@@ -2,6 +2,7 @@
 	import { ApiError, patch } from '$lib/api';
 	import { t } from '$lib/i18n';
 	import { getQuality, QUALITIES, setQuality, type Paikka, type Quality } from '$lib/quality';
+	import { asetaSoitin, mpvKaytossa, tyopoyta } from '$lib/tyopoyta';
 	import { session } from '$lib/session.svelte';
 	import { soitin, type PlayerPrefs, type PlayerPrefsInput } from '$lib/soitin.svelte';
 	import type { Me, SubtitleSize } from '$lib/types';
@@ -28,6 +29,9 @@
 	let busy = $state(false);
 	let error = $state('');
 	let laatu = $state<Record<Paikka, Quality>>({ koti: getQuality('koti'), ulkona: getQuality('ulkona') });
+	// 0.22.0: työpöytäsovelluksessa videon soitin (mpv tai tämä ikkuna), laitekohtainen kuten kuvanlaatu.
+	const tp = tyopoyta();
+	let mpvPaalla = $state(mpvKaytossa());
 
 	const prefs = $derived(soitin.prefs);
 	const size = $derived<SubtitleSize>(session.me?.profile?.subtitleSize ?? 'm');
@@ -256,6 +260,18 @@
 		</div>
 		<p class="muted small">{t.soitin.qualityHint}</p>
 	</fieldset>
+	{#if tp?.mpv}
+		<fieldset data-tyopoyta-soitin>
+			<legend>{t.soitin.desktopPlayer}</legend>
+			<div class="chips" role="radiogroup" aria-label={t.soitin.desktopPlayer}>
+				{#each [['mpv', t.soitin.desktopMpv], ['selain', t.soitin.desktopWindow]] as [arvo, nimi] (arvo)}
+					<button type="button" role="radio" class="chip" aria-checked={mpvPaalla === (arvo === 'mpv')} data-arvo={arvo}
+						onclick={() => { asetaSoitin(arvo as 'mpv' | 'selain'); mpvPaalla = arvo === 'mpv'; onnotice(t.soitin.saved); }}>{nimi}</button>
+				{/each}
+			</div>
+			<p class="muted small">{t.soitin.desktopHint}</p>
+		</fieldset>
+	{/if}
 	{/if}
 </section>
 

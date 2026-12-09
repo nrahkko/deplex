@@ -1,0 +1,7 @@
+# cargo audit -asetukset työpöytäsovellukselle (0.22.0, oma Cargo.lock).
+[advisories]
+ignore = [
+    # chrono: "unmaintained"-ilmoitus, ei haavoittuvuutta. Tulee Taurin kautta (tauri-utils → serde_with), ei
+    # sovelluksen omaa käyttöä. Poistetaan, kun Tauri luopuu siitä tai ilmoitukseen tulee haavoittuvuus.
+    "RUSTSEC-2026-0543",
+]

@@ -47,7 +47,8 @@ export function detectCaps(): Caps {
 		hlsNative: v.canPlayType('application/vnd.apple.mpegurl') !== '',
 		hdr: hdrKyky(ua, isSafari),
 		dovi5: isSafari && v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== '',
-		dovi8: isSafari && v.canPlayType('video/mp4; codecs="dvh1.08.06"') !== ''
+		dovi8: isSafari && v.canPlayType('video/mp4; codecs="dvh1.08.06"') !== '',
+		natiivi: false
 	};
 	return cached;
 }

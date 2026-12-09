@@ -10,4 +10,9 @@ hdr?: boolean,
 /**
  * Dolby Vision -profiili 5 (pelkkä DV, ei HDR10-pohjaa) ja profiili 8 (HDR10/HLG/SDR-pohja).
  */
-dovi5: boolean, dovi8: boolean, };
+dovi5: boolean, dovi8: boolean, 
+/**
+ * 0.22.0: natiivisoitin (työpöytäsovelluksen mpv), joka toistaa minkä tahansa säiliön, koodekin ja tekstityksen
+ * sellaisenaan. Kotona tiedosto toistetaan suoraan; laatu- ja kaistarajat pätevät yhä (kodin ulkopuolella muunnos).
+ */
+natiivi: boolean, };

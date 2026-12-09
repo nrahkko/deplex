@@ -76,6 +76,9 @@ jobs:
           tool: cargo-audit
       - name: cargo audit
         run: cargo audit --deny warnings
+      - name: cargo audit (desktop app, own Cargo.lock; exceptions in desktop/.cargo/audit.toml)
+        working-directory: desktop
+        run: cargo audit --deny warnings
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -178,6 +181,39 @@ jobs:
       - uses: actions/checkout@v4
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
+
+  desktop:
+    # 0.22.0: Linux desktop app (desktop/, Tauri 2 + mpv): unit tests, .deb and AppImage. Built on 22.04 so the
+    # AppImage runs on older distributions too (glibc). The end-to-end test (tools/testi/tyopoyta_e2e.py) needs the
+    # whole test environment and runs with the local suite.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev \
+            libssl-dev patchelf file >/dev/null
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Tests
+        working-directory: desktop
+        run: cargo test --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build .deb and AppImage
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles deb,appimage -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-desktop
+          path: |
+            desktop/target/release/bundle/deb/*.deb
+            desktop/target/release/bundle/appimage/*.AppImage
+          retention-days: 14
 
   # 0.4: monialustaimaget (linux/amd64 + linux/arm64). Kukin alusta käännetään omalla natiivikoneellaan
   # (ei QEMU-emulointia: Rust-käännös olisi sillä moninkertaisesti hitaampi) ja työnnetään pelkällä digestillä;
@@ -378,7 +414,7 @@ jobs:
     # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
     # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, mobile, images, installer, installer-e2e, edge-e2e]
+    needs: [test, audit, tv, mobile, desktop, images, installer, installer-e2e, edge-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -388,6 +424,10 @@ jobs:
         with:
           pattern: deplex-*-signed
           path: dl
+      - uses: actions/download-artifact@v4
+        with:
+          name: deplex-desktop
+          path: dl/desktop
       - name: Collect APKs and check the certificate
         run: |
           V="${GITHUB_REF_NAME#v}"
@@ -410,7 +450,10 @@ jobs:
             [ -f "out/compose.$n.yaml" ] || { echo "::error::overlay compose.$n.yaml (install.sh OVERLAYS) missing from the release"; exit 1; }
           done
           python3 -c "import json,sys; d=json.load(open('out/releases.json')); sys.exit(0 if d['releases'][0]['version']=='$V' else 'releases.json: newest entry is not $V')"
-          (cd out && sha256sum *.apk compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
+          # 0.22.0: Linux desktop app.
+          cp "$(find dl/desktop -name '*.deb' | head -1)" "out/deplex-desktop-$V-amd64.deb"
+          cp "$(find dl/desktop -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
+          (cd out && sha256sum *.apk *.deb *.AppImage compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2
