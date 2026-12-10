@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
@@ -176,7 +177,7 @@ private fun Erillinen(r: Ruutu) {
     val nav = LocalNav.current
     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         androidx.compose.material3.TextButton(onClick = { nav.takaisin() }, modifier = Modifier.padding(4.dp)) {
-            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, null)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
             Text(" " + Teksti.takaisin)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
