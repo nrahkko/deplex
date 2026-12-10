@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.23.0",
+      "date": "2026-12-11",
+      "summary": {
+        "en": "Phone and tablet app shows the full server interface with native playback; new Sailfish OS app.",
+        "fi": "Puhelin- ja tablettisovelluksessa koko palvelimen käyttöliittymä ja natiivi toisto; uusi Sailfish OS -sovellus."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.22.0",
       "date": "2026-12-10",
       "summary": {

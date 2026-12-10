@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-11
+
 ### Added
 
 - **Phone and tablet app shows the server's own interface (hybrid)**: everything the browser has (photos,
