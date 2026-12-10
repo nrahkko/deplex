@@ -4,10 +4,9 @@
 //    XMLHttpRequestiin että Image-elementtien kuviin. Muille palvelimille tunnistetta ei lähetetä.
 // Videot toistetaan allekirjoitetuilla osoitteilla, jotka eivät tarvitse tunnistetta.
 
-#ifdef DEPLEX_EI_SAILFISHAPP
 #include <QGuiApplication>
 #include <QQuickView>
-#else
+#ifndef DEPLEX_EI_SAILFISHAPP
 #include <sailfishapp.h>
 #endif
 
