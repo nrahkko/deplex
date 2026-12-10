@@ -29,6 +29,7 @@ mod kioski;
 mod kirjastot;
 mod kuvat;
 mod laite;
+mod verkkosiirto;
 mod local;
 mod live;
 mod livetv;
@@ -441,6 +442,8 @@ fn router(state: AppState) -> Router {
         .route("/laite/komennot", get(etatoisto::poll).delete(etatoisto::leave))
         // 1.3: puhelimen taustakysely (ei pidä istuntoa auki eikä näy Live-tilanteessa)
         .route("/laite/uutuudet", get(uutuudet::kysy))
+        // 0.23.0: puhelinsovelluksen WebView saa selainistunnon laitteen istunnosta (kertakoodi).
+        .route("/laite/verkkoistunto", post(verkkosiirto::luo))
         // beta.55: television vastaus lupakyselyyn.
         .route("/laite/lupa", post(etatoisto::lupa_vastaus))
         // beta.25: TV-sovelluksen automaattinen päivitys (V3).
@@ -477,6 +480,7 @@ fn router(state: AppState) -> Router {
         .route("/.well-known/assetlinks.json", get(assetlinks))
         .route("/readyz", get(readyz))
         .route("/auth/login", get(auth::login))
+        .route("/auth/laite-siirto", get(verkkosiirto::avaa))
         .route("/auth/callback", get(auth::callback))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/backchannel-logout", post(auth::backchannel_logout))

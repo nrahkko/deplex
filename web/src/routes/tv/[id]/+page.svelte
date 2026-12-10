@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { takaisin } from '$lib/nav';
+	import { androidille, palaaSivulta } from '$lib/android';
 	import { onMount, tick, untrack } from 'svelte';
 	import type HlsType from 'hls.js';
 	import { goto } from '$app/navigation';
@@ -213,6 +214,11 @@
 	// ------------------------------------------------------------------ toisto
 
 	async function begin(channelId: string, ilmanTekstitysta = false): Promise<void> {
+		// 0.23.0: puhelinsovelluksessa kanava avautuu sovelluksen omaan soittimeen.
+		if (androidille({ t: 'kanava', id: channelId, nimi: channel?.name ?? '' })) {
+			palaaSivulta('/tv');
+			return;
+		}
 		const gen = ++generation;
 		music.pause();
 		if (katko) lopetaKatko();

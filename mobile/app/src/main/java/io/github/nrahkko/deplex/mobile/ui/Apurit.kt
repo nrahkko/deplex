@@ -84,6 +84,8 @@ sealed interface Ruutu {
     /** alpha.6: musiikki. */
     data class Albumi(val id: String) : Ruutu
     data class Esittaja(val id: String) : Ruutu
+    /** 0.23.0: palvelimen käyttöliittymä (Android-hybridi); `polku` avataan sivulla. */
+    data class Verkko(val polku: String = "/") : Ruutu
 }
 
 /** Pino: ylin on näkyvä ruutu. Päävalikon kohteet korvaavat pinon, muut lisätään sen päälle. */

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { androidille } from '$lib/android';
 	import { page } from '$app/state';
 	import { del, post } from '$lib/api';
 	import { bugReport } from '$lib/bugreport.svelte';
@@ -159,6 +160,8 @@
 
 	async function switchProfile() {
 		menuOpen = false;
+		// 0.23.0: puhelinsovelluksessa profiili valitaan sovelluksessa (sama profiili soittimelle ja sivulle).
+		if (!yksityinen.paalla && androidille({ t: 'profiilit' })) return;
 		if (yksityinen.paalla) {
 			// Profiilin vaihto lukitsee yksityisen tilan; sovellus ladataan tavallisena.
 			await del('/api/session/profile').catch(() => {});
@@ -187,6 +190,7 @@
 
 	async function logout() {
 		menuOpen = false;
+		if (androidille({ t: 'ulos' })) return;
 		music.stop();
 		radiopaja.stop();
 		try {

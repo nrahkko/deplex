@@ -28,6 +28,7 @@
 	import RadioBar from '$lib/components/RadioBar.svelte';
 	import { radiopaja } from '$lib/radiopaja.svelte';
 	import ProfilePicker from '$lib/components/ProfilePicker.svelte';
+	import { android, androidille } from '$lib/android';
 	import SetPin from '$lib/components/SetPin.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -128,6 +129,18 @@
 		return () => clearInterval(timer);
 	});
 
+	// 0.23.0: puhelinsovelluksessa kirjautuminen ja profiilin valinta tehdään sovelluksessa (sama istunto soittimelle).
+	const sovelluksessa = android();
+	const sovellusOdottaa = $derived(
+		sovelluksessa && (session.status === 'anon' || (session.status !== 'loading' && session.status !== 'offline' && !!me && !profile && !pairing && !pinReset))
+	);
+	let sovellukselle = '';
+	$effect(() => {
+		const pyynto = !sovellusOdottaa ? '' : session.status === 'anon' || !me ? 'istunto' : 'profiilit';
+		if (pyynto && pyynto !== sovellukselle) androidille({ t: pyynto as 'istunto' | 'profiilit' });
+		sovellukselle = pyynto;
+	});
+
 	function pinDone() {
 		if (page.url.searchParams.has('pinreset')) goto('/', { replaceState: true });
 	}
@@ -139,6 +152,8 @@
 	<div class="splash" aria-busy="true" aria-label={t.app.loading}></div>
 {:else if session.status === 'offline'}
 	<main id="sisalto" tabindex="-1"><Login offline /></main>
+{:else if sovellusOdottaa}
+	<div class="splash" aria-busy="true" aria-label={t.app.loading} data-android-odottaa></div>
 {:else if session.status === 'anon' || !me}
 	<main id="sisalto" tabindex="-1"><Login /></main>
 {:else if pairing}

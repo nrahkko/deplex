@@ -1,3 +1,4 @@
+import { androidille } from './android';
 import { api, get, post, sized } from './api';
 import { detectCaps, type Caps } from './caps';
 import { TICKS } from './format';
@@ -98,6 +99,8 @@ class MusicPlayer {
 		if (!list.length) return;
 		const first = items[start];
 		const index = first ? Math.max(0, list.indexOf(first)) : 0;
+		// 0.23.0: puhelinsovelluksessa musiikki soi sovelluksen omalla soittimella (taustalla, lukitusnäytöllä).
+		if (androidille({ t: 'musiikki', kappaleet: list, alku: index })) return;
 		this.prime();
 		this.queue = list;
 		this.index = index;

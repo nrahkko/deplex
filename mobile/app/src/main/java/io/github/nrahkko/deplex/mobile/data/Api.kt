@@ -187,6 +187,9 @@ class Api(private val store: TokenStore) {
         return call("POST", "/api/session/profile", b)!!
     }
 
+    /** 0.23.0: kertakäyttöinen koodi, jolla WebView avaa selainistunnon tälle tilille ja profiilille. */
+    suspend fun verkkoistunto(): String = call("POST", "/api/laite/verkkoistunto", JSONObject())!!.getString("koodi")
+
     suspend fun leaveProfile() {
         runCatching { call("DELETE", "/api/session/profile") }
     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -108,7 +109,7 @@ fun MediaSovellus() {
         if (Istunto.profiili != null && !Istunto.offline) {
             kotlinx.coroutines.delay(400)
             Syvalinkki.kohde = null
-            nav.mene(if (laji == "albumi") Ruutu.Albumi(id) else Ruutu.Kohde(id))
+            nav.vain(Ruutu.Verkko(if (laji == "albumi") "/albumi/$id" else "/kohde/$id"))
         }
     }
     // alpha.5: päivitystarkistus avattaessa ja palattaessa (enintään 15 min välein).
@@ -148,9 +149,17 @@ fun MediaSovellus() {
                     Ruutu.Kaynnistys -> Kaynnistys()
                     Ruutu.Palvelin -> PalvelinRuutu()
                     Ruutu.Pariliitos -> PariliitosRuutu()
-                    Ruutu.Profiilit -> ProfiilitRuutu()
+                    Ruutu.Profiilit -> {
+                        // 0.23.0: uusi profiili → sivulle avataan uusi istunto samalla profiililla.
+                        LaunchedEffect(Unit) { Verkkonakyma.avattu = false }
+                        ProfiilitRuutu()
+                    }
                     is Ruutu.Toisto -> ToistoRuutu(r)
                     is Ruutu.Kanava -> KanavaRuutu(r)
+                    // 0.23.0 (Android-hybridi): verkossa selaus on palvelimen omaa käyttöliittymää; ilman verkkoa natiivit ladatut.
+                    is Ruutu.Verkko -> if (Istunto.offline) Kuori(Ruutu.Lataukset) else VerkkoRuutu(r.polku)
+                    Ruutu.Koti -> if (Istunto.offline) Kuori(r) else VerkkoRuutu()
+                    Ruutu.Lataukset, Ruutu.Asetukset -> if (Istunto.offline) Kuori(r) else Erillinen(r)
                     else -> Kuori(r)
                 }
                 if (io.github.nrahkko.deplex.mobile.data.Paivitys.kehotus && nav.nyt !is Ruutu.Toisto && nav.nyt !is Ruutu.Kanava) PaivitysKehotus()
@@ -160,6 +169,26 @@ fun MediaSovellus() {
 }
 
 private class Valikko(val ruutu: Ruutu, val nimi: String, val kuvake: ImageVector)
+
+/** 0.23.0: sovelluksen omat näkymät (ladatut, asetukset) sivun päällä: takaisin palaa sivulle. */
+@Composable
+private fun Erillinen(r: Ruutu) {
+    val nav = LocalNav.current
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        androidx.compose.material3.TextButton(onClick = { nav.takaisin() }, modifier = Modifier.padding(4.dp)) {
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, null)
+            Text(" " + Teksti.takaisin)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (r) {
+                Ruutu.Lataukset -> Lataukset()
+                Ruutu.Asetukset -> AsetuksetRuutu()
+                else -> Unit
+            }
+        }
+        MiniSoitin()
+    }
+}
 
 /** Päävalikko: alapalkki puhelimessa, sivupalkki tabletissa. */
 @Composable

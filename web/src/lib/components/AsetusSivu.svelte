@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { android as androidSovellus, androidille } from '$lib/android';
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { ApiError, del, get, patch, post, putBlob } from '$lib/api';
@@ -695,6 +696,8 @@
 	}
 
 	async function logout(): Promise<void> {
+		// 0.23.0: puhelinsovelluksessa uloskirjautuminen päättää myös laitteen istunnon (sovellus hoitaa).
+		if (androidille({ t: 'ulos' })) return;
 		try {
 			const r = await post<{ redirect: string }>('/auth/logout');
 			location.href = r.redirect || '/';
@@ -963,6 +966,17 @@
 			{/if}
 
 			{#if osio === 'laite'}
+				{#if androidSovellus()}
+				<!-- 0.23.0: puhelinsovelluksen omat asetukset (palvelin, lataukset, lukitus, päivitykset) ja ladatut. -->
+				<section aria-labelledby="puhelinsovellus" data-puhelinsovellus>
+					<h2 id="puhelinsovellus">{t.asetukset.puhelinsovellus}</h2>
+					<p class="muted">{t.asetukset.puhelinsovellusKuvaus}</p>
+					<div class="row">
+						<button class="btn" type="button" onclick={() => androidille({ t: 'asetukset' })} data-sovelluksen-asetukset>{t.asetukset.puhelinsovellusAsetukset}</button>
+						<button class="btn" type="button" onclick={() => androidille({ t: 'lataukset' })} data-sovelluksen-lataukset><Icon name="download" />{t.asetukset.puhelinsovellusLataukset}</button>
+					</div>
+				</section>
+				{/if}
 				{#if nayta('kieli')}
 				<section aria-labelledby="kieli">
 					<h2 id="kieli">{t.kieli.title}</h2>

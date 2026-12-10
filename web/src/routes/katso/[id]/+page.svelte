@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { takaisin } from '$lib/nav';
+	import { androidille, palaaSivulta } from '$lib/android';
 	import { KATKOKANAVA } from '$lib/katko';
 	import { onMount, tick, untrack } from 'svelte';
 	import type HlsType from 'hls.js';
@@ -207,6 +208,11 @@
 				.catch(() => {});
 			const progress = detail.userData?.progress ?? 0;
 			const at = !fromStart && isResumable(detail) && progress < 0.95 ? (detail.userData?.positionTicks ?? 0) / TICKS : 0;
+			// 0.23.0: puhelinsovelluksessa video avautuu sovelluksen omaan soittimeen.
+			if (androidille({ t: 'toista', id: detail.id, alku: at })) {
+				palaaSivulta(`/kohde/${detail.id}`);
+				return;
+			}
 			// beta.48 (P-TOISTO A): alkuteema vain alusta alkavalle elokuvalle tai jaksolle, ei jatkettaessa eikä
 			// itsestään alkaneen seuraavan jakson eteen. Ydin päättää muun (asetukset, katselukerta, kohderyhmä).
 			if (at === 0 && chain === 0 && (detail.type === 'movie' || detail.type === 'episode')) {

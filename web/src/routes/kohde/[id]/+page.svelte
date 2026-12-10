@@ -2,6 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { androidille } from '$lib/android';
 	import { ApiError, del, get, post, sized } from '$lib/api';
 	import { blurhashUrl } from '$lib/blurhash';
 	import { bytes, clock, episodeCode, language, runtime, ticksToSeconds } from '$lib/format';
@@ -129,8 +130,13 @@
 	let dlMsg = $state<{ ok: boolean; text: string } | null>(null);
 	async function download(itemId: string): Promise<void> {
 		if (dlBusy) return;
-		dlBusy = true;
 		dlMsg = null;
+		// 0.23.0: puhelinsovelluksessa lataus menee sovelluksen latauksiin (katselu ilman verkkoa).
+		if (androidille({ t: 'lataa', id: itemId })) {
+			dlMsg = { ok: true, text: t.item.downloadStarted };
+			return;
+		}
+		dlBusy = true;
 		try {
 			await lataaTiedostona(itemId);
 			dlMsg = { ok: true, text: t.item.downloadStarted };

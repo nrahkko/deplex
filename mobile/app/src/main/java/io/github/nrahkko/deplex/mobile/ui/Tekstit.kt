@@ -59,6 +59,7 @@ open class TekstitFi {
     // Yleiset
     open val ladataan = "Ladataan…"
     open val yritaUudelleen = "Yritä uudelleen"
+    open val verkkoEiAvautunut = "Palvelimen sivu ei avautunut. Tarkista yhteys ja yritä uudelleen."
     open val takaisin = "Takaisin"
     open val peruuta = "Peruuta"
     open val sulje = "Sulje"

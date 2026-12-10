@@ -3,6 +3,7 @@ package io.github.nrahkko.deplex.mobile.ui
 // alpha.3: käännökset (Claude 10.11.2026). Pohja ja avaimet: Tekstit.kt (TekstitFi). Pohjoissaame odottaa Ainon tarkistusta.
 
 object TekstitEn : TekstitFi() {
+    override val verkkoEiAvautunut = "The server page did not open. Check the connection and try again."
     // Deplex: palvelimen osoite (sama kuin TV-sovelluksessa).
     override val palvelinOtsikko = "Server address"
     override val palvelinOhje = "Enter the address of your Deplex server, for example media.example.org."
@@ -365,6 +366,7 @@ object TekstitEn : TekstitFi() {
 }
 
 object TekstitSv : TekstitFi() {
+    override val verkkoEiAvautunut = "Serverns sida öppnades inte. Kontrollera anslutningen och försök igen."
     // Deplex: palvelimen osoite (sama kuin TV-sovelluksessa).
     override val palvelinOtsikko = "Serveradress"
     override val palvelinOhje = "Skriv adressen till din Deplex-server, till exempel media.example.org."
@@ -727,6 +729,7 @@ object TekstitSv : TekstitFi() {
 }
 
 object TekstitNb : TekstitFi() {
+    override val verkkoEiAvautunut = "Serverens side åpnet seg ikke. Sjekk tilkoblingen og prøv igjen."
     // Deplex: palvelimen osoite (sama kuin TV-sovelluksessa).
     override val palvelinOtsikko = "Serveradresse"
     override val palvelinOhje = "Skriv inn adressen til Deplex-serveren din, for eksempel media.example.org."
@@ -1089,6 +1092,7 @@ object TekstitNb : TekstitFi() {
 }
 
 object TekstitDe : TekstitFi() {
+    override val verkkoEiAvautunut = "Die Serverseite wurde nicht geöffnet. Prüfe die Verbindung und versuche es erneut."
     // Deplex: palvelimen osoite (sama kuin TV-sovelluksessa).
     override val palvelinOtsikko = "Serveradresse"
     override val palvelinOhje = "Gib die Adresse deines Deplex-Servers ein, zum Beispiel media.example.org."
@@ -1451,6 +1455,7 @@ object TekstitDe : TekstitFi() {
 }
 
 object TekstitZh : TekstitFi() {
+    override val verkkoEiAvautunut = "服务器页面未能打开。请检查网络连接后重试。"
     // Deplex: palvelimen osoite (sama kuin TV-sovelluksessa).
     override val palvelinOtsikko = "服务器地址"
     override val palvelinOhje = "输入你的 Deplex 服务器地址，例如 media.example.org。"

@@ -44,7 +44,7 @@ android {
         applicationId = sovellusId
         minSdk = 26 // Android 8
         targetSdk = 35
-        versionCode = 13
+        versionCode = 14
         versionName = asetus("versionName", "0.1.0-alpha.8")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         resValue("string", "app_name", sovellusNimi)
@@ -100,6 +100,8 @@ dependencies {
     // alpha.6: musiikki taustalla (MediaSessionService, ilmoituspalkin ja lukitusnäytön ohjaimet).
     implementation("androidx.media3:media3-session:1.8.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // 0.23.0: WebView-silta vain palvelimen alkuperälle (addWebMessageListener).
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }
