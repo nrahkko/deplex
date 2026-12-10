@@ -5,6 +5,17 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **Phone and tablet app shows the server's own interface (hybrid)**: everything the browser has (photos,
+  Radiopaja, people, collections, settings, administration) is now in the app, in the layout for the screen size.
+  The video player, live TV, music in the background, downloads, profile choice and update notices stay native.
+  The app opens the page with a one-time code from its device session, so you sign in once; the page gets the same
+  account and profile. See [mobile-app.md](docs/mobile-app.md).
+- Core: `POST /api/laite/verkkoistunto` (device session → one-time code, 60 s) and `GET /auth/laite-siirto` (code in
+  the `X-Deplex-Siirto` header → browser session for the same account and profile, not fresh).
+- Web: `lib/android.ts`; inside the app, play, live TV, music, downloads, profile switch and sign-out go to the app.
+
 ## [0.22.0] — 2026-12-10
 
 ### Added

@@ -1,9 +1,25 @@
 # Phone and tablet app (Android)
 
-The Android app (`mobile/`, Android 8 and newer) is a native player for phones and tablets: home rows, libraries,
-search, live TV, music in the background, downloads for offline viewing, timeline previews, skipping of ads and
-intros, requests, and **To TV** (playback on a paired Deplex TV app with the phone's profile). Profiles, PIN codes,
-home rows and administration stay in the browser; the app opens them there.
+The Android app (`mobile/`, Android 8 and newer) shows your **server's own interface** (0.23.0, hybrid), so a phone
+or tablet has everything the browser has: home rows, libraries, search, people, collections, photos, Radiopaja,
+settings and administration, in the browser's layout for the screen size. What a phone does better natively stays in
+the app: the **video player** (direct play, picture in picture, timeline previews, skipping of ads and intros, **To
+TV**), **live TV**, **music in the background** and on the lock screen, **downloads** for offline viewing, the
+profile choice with PIN or fingerprint, and update notices.
+
+How it fits together:
+
+- The app pairs with the server as before. It then opens the interface with a one-time code from its own device
+  session (`POST /api/laite/verkkoistunto`, then `GET /auth/laite-siirto` with the code in a header), so you sign in
+  once. The page gets the same account and profile as the app.
+- The page asks the app for the native parts through `window.deplexAndroid`, which exists only on your server's
+  address. Play, live TV, music and **Download** open the app's own screens; **Switch profile** and **Sign out** go
+  through the app, so the page and the player always use the same profile.
+- **Settings → This device → Phone app** on the page opens the app's own settings (server address, downloads,
+  lock, updates) and **Downloads**.
+- Without a connection the app shows its downloads as before.
+- The page session is an ordinary browser session that is not "fresh": approving devices, PIN resets and
+  administration ask you to sign in again, as in a browser after a while.
 
 ## Installing
 
