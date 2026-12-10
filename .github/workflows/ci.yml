@@ -182,6 +182,32 @@ jobs:
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
 
+  sailfish:
+    # 0.23.0: native Sailfish OS app (sailfish/, Silica). Built with the Sailfish platform SDK image for SFOS 5.0, so the
+    # RPMs install on 5.0 and newer (5.1, 5.2). aarch64 for current phones, armv7hl for 32-bit images. The app's API
+    # layer and C++ part are also tested against the test core in the local suite (tools/testi/sailfish_api_testi.py).
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [aarch64, armv7hl]
+    env:
+      SFOS: 5.0.0.43
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build RPM
+        run: |
+          mkdir -p RPMS && chmod a+w RPMS
+          docker run --rm --privileged -v "$PWD/sailfish:/src:ro" -v "$PWD/RPMS:/out" \
+            "coderus/sailfishos-platform-sdk:$SFOS" bash -exc \
+            "cp -r /src \$HOME/build && cd \$HOME/build && mb2 -t SailfishOS-$SFOS-${{ matrix.arch }} build && cp RPMS/*.rpm /out/"
+          ls -l RPMS
+          ls RPMS/harbour-deplex-*.${{ matrix.arch }}.rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-sailfish-${{ matrix.arch }}
+          path: RPMS/harbour-deplex-*.${{ matrix.arch }}.rpm
+          retention-days: 14
+
   desktop:
     # 0.22.0: Linux desktop app (desktop/, Tauri 2 + mpv): unit tests, .deb and AppImage. Built on 22.04 so the
     # AppImage runs on older distributions too (glibc). The end-to-end test (tools/testi/tyopoyta_e2e.py) needs the
@@ -414,7 +440,7 @@ jobs:
     # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
     # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, mobile, desktop, images, installer, installer-e2e, edge-e2e]
+    needs: [test, audit, tv, mobile, desktop, sailfish, images, installer, installer-e2e, edge-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -428,6 +454,10 @@ jobs:
         with:
           name: deplex-desktop
           path: dl/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deplex-sailfish-*
+          path: dl/sailfish
       - name: Collect APKs and check the certificate
         run: |
           V="${GITHUB_REF_NAME#v}"
@@ -453,7 +483,11 @@ jobs:
           # 0.22.0: Linux desktop app.
           cp "$(find dl/desktop -name '*.deb' | head -1)" "out/deplex-desktop-$V-amd64.deb"
           cp "$(find dl/desktop -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
-          (cd out && sha256sum *.apk *.deb *.AppImage compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
+          # 0.23.0: Sailfish OS app.
+          for a in aarch64 armv7hl; do
+            cp "$(find dl/sailfish -name "harbour-deplex-*.$a.rpm" | grep -v debug | head -1)" "out/harbour-deplex-$V.$a.rpm"
+          done
+          (cd out && sha256sum *.apk *.deb *.AppImage *.rpm compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2

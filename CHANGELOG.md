@@ -15,6 +15,10 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 - Core: `POST /api/laite/verkkoistunto` (device session → one-time code, 60 s) and `GET /auth/laite-siirto` (code in
   the `X-Deplex-Siirto` header → browser session for the same account and profile, not fresh).
 - Web: `lib/android.ts`; inside the app, play, live TV, music, downloads, profile switch and sign-out go to the app.
+- **Sailfish OS app** (`sailfish/`, native Silica, Sailfish OS 5.0 and newer): home rows, libraries, search, movies
+  and series, video player with resume, subtitles and audio tracks, live TV, music in the background with cover
+  controls, profiles with PIN. RPMs for aarch64 and armv7hl in the release. See
+  [sailfish-app.md](docs/sailfish-app.md).
 
 ## [0.22.0] — 2026-12-10
 

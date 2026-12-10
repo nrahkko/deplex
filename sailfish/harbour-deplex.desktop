@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.1
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-deplex
+Exec=harbour-deplex
+Name=Deplex
+Comment=Deplex media server client
+Comment[fi]=Deplex-mediapalvelimen sovellus
+Comment[sv]=App för Deplex-medieservern
+
+[X-Sailjail]
+Permissions=Internet;Audio
+OrganizationName=io.github.nrahkko
+ApplicationName=harbour-deplex

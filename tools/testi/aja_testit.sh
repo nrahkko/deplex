@@ -442,6 +442,9 @@ python3 tools/testi/verkkosiirto_testi.py
 echo "== Android-silta (0.23.0)"
 uusi_kanta
 python3 tools/testi/android_e2e.py
+echo "== Sailfish-sovellus (0.23.0)"
+uusi_kanta
+python3 tools/testi/sailfish_api_testi.py
 
 # 0.22.0: työpöytäsovellus (oikea WebKitGTK-ikkuna Xvfb:ssä, mpv-jäljitelmä). Vain jos työkalut ja sovellus löytyvät.
 if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && command -v tauri-driver >/dev/null \
