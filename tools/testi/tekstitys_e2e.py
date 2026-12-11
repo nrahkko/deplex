@@ -100,7 +100,8 @@ def main():
         btn = page.locator("[data-testid=tekstitys-nappi]")
         expect(btn).to_be_visible(timeout=10000)
         check("painike 'Hae tekstitys'", btn.inner_text().strip() == "Hae tekstitys", btn.inner_text())
-        rows = page.locator("dl.tech div", has=page.locator("dt", has_text="Tekstitys")).locator(".track")
+        # 0.26.0: tekstitykset näkyvät Katso-napin vieressä olevassa valikossa (Oletus, Ei tekstitystä + raidat).
+        rows = page.locator('select[data-raitavalinta="teksti"] option:not([value=""]):not([value="-1"])')
         before = rows.count()
         shot(page, "beta39-kohdesivu")
         btn.click()
@@ -163,7 +164,7 @@ def main():
         page.keyboard.press("Escape")
         expect(dlg).to_be_hidden()
         expect(rows).to_have_count(before + 2, timeout=10000)
-        check("Tiedot-osion tekstitykset: kaksi uutta suomea", rows.count() == before + 2, (before, rows.count()))
+        check("tekstitysvalikossa kaksi uutta", rows.count() == before + 2, (before, rows.count()))
         shot(page, "beta39-paivittynyt")
 
         print("W5. Soitin")
