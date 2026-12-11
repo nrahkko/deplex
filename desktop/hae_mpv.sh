@@ -11,16 +11,25 @@ case "${1:-}" in
   macos-intel) F=mpv-v$V-macos-15-intel.zip;          S=2d2f34350ff844b6014c35f21ca142937275e19c0c673150a8564fcd2f3bfa14 ;;
   *) echo "käyttö: $0 windows|macos-arm|macos-intel" >&2; exit 2 ;;
 esac
+# zip-purku: unzip, tai Python (Windowsin CI-koneella unzipia ei aina ole).
+pura() {  # pura <zip> <kohde> [tiedostot...]
+  z=$1; k=$2; shift 2
+  if command -v unzip >/dev/null 2>&1; then unzip -q -o "$z" "$@" -d "$k"; return; fi
+  PY=$(command -v python3 || command -v python)
+  "$PY" -c 'import sys,zipfile
+z=zipfile.ZipFile(sys.argv[1]); n=sys.argv[3:] or z.namelist()
+[z.extract(x, sys.argv[2]) for x in n]' "$z" "$k" "$@"
+}
 T=$(mktemp -d)
 curl -fsSL --retry 3 -o "$T/$F" "https://github.com/mpv-player/mpv/releases/download/v$V/$F"
 echo "$S  $T/$F" | shasum -a 256 -c - 2>/dev/null || echo "$S  $T/$F" | sha256sum -c -
 case "$1" in
   windows)
     rm -rf mpv/windows && mkdir -p mpv/windows
-    unzip -q -o "$T/$F" mpv.exe LICENSE.GPL -d mpv/windows ;;
+    pura "$T/$F" mpv/windows mpv.exe LICENSE.GPL ;;
   macos-*)
     rm -rf mpv/macos && mkdir -p mpv/macos
-    unzip -q -o "$T/$F" -d "$T/x"
+    pura "$T/$F" "$T/x"
     tar xzf "$T/x/mpv.tar.gz" -C mpv/macos
     [ -x mpv/macos/mpv.app/Contents/MacOS/mpv ] ;;
 esac
