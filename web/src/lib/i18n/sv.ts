@@ -476,6 +476,12 @@ export const sv: Dict = {
 		audio: 'Ljud',
 		subtitles: 'Undertexter',
 		forcedTrack: 'tvingad',
+		trackDefault: 'Standard',
+		noSubtitles: 'Inga undertexter',
+		audioCount: (n: number) => `${n} ljudspår`,
+		subtitleCount: (n: number) => `${n} undertexter`,
+		chooseAudio: 'Välj ljudspår innan uppspelning',
+		chooseSubtitles: 'Välj undertexter innan uppspelning',
 		file: 'Fil',
 		similar: 'Liknande',
 		// 1.5: lisämateriaalit.

@@ -9,7 +9,7 @@ interface Silta {
 }
 
 export type AndroidViesti =
-	| { t: 'toista'; id: string; alku: number }
+	| { t: 'toista'; id: string; alku: number; aani?: number; teksti?: number }
 	| { t: 'kanava'; id: string; nimi: string }
 	| { t: 'musiikki'; kappaleet: unknown[]; alku: number }
 	| { t: 'lataa'; id: string }

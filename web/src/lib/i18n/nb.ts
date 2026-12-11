@@ -476,6 +476,12 @@ export const nb: Dict = {
 		audio: 'Lyd',
 		subtitles: 'Undertekster',
 		forcedTrack: 'tvunget',
+		trackDefault: 'Standard',
+		noSubtitles: 'Ingen undertekster',
+		audioCount: (n: number) => `${n} lydspor`,
+		subtitleCount: (n: number) => `${n} undertekster`,
+		chooseAudio: 'Velg lydspor før avspilling',
+		chooseSubtitles: 'Velg undertekster før avspilling',
 		file: 'Fil',
 		similar: 'Lignende',
 		// 1.5: lisämateriaalit.

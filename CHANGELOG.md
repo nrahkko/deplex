@@ -5,6 +5,15 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **Audio and subtitle choice before playing**: the item page of a movie, an episode or a series has two drop-down
+  menus next to *Watch*: *Audio* (when there are at least two tracks) and *Subtitles* (*Default*, *No subtitles* and
+  the tracks). On a series page they list the tracks of the episode that *Watch* plays. The choice goes to playback
+  (`/katso/<id>?aani=<track>&teksti=<track|-1>`), also in the phone app's player; *Default* lets the server choose by
+  the profile's languages as before. The details section shows the number of tracks instead of the full list.
+- Core: `media.audio[]` and `media.subtitles[]` carry the track index.
+
 ## [0.25.0] — 2026-12-11
 
 ### Added

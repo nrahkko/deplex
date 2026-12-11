@@ -165,7 +165,7 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
     val scope = rememberCoroutineScope()
     var pb by remember(r) { mutableStateOf<JSONObject?>(null) }
     var virhe by remember(r) { mutableStateOf<String?>(null) }
-    var aani by remember(r) { mutableStateOf<Int?>(null) }
+    var aani by remember(r) { mutableStateOf<Int?>(r.aani) }
     var alkuMs by remember(r) { mutableStateOf(r.alku / TICKS_PER_MS) }
     var yritys by remember(r) { mutableStateOf(0) }
     var seuraava by remember(r) { mutableStateOf<JSONObject?>(null) }
@@ -204,7 +204,7 @@ private fun VerkkoToisto(r: Ruutu.Toisto) {
         virhe = null
         pb = null
         pb = try {
-            api.startPlayback(r.id, alkuMs * TICKS_PER_MS, null, aani, paikallinen.toistoLaatu)
+            api.startPlayback(r.id, alkuMs * TICKS_PER_MS, r.teksti, aani, paikallinen.toistoLaatu)
         } catch (e: ApiException) {
             virhe = if (e.code == "engine_unavailable") Teksti.moottoriAlhaalla else Teksti.toistoEiKaynnistynyt(e.status)
             Diagnostiikka.kirjaa("soitin", "toiston aloitus epäonnistui: ${e.status} ${e.code}")

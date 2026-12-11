@@ -205,8 +205,9 @@ export interface MediaInfo {
 	size: number | null;
 	bitrate: number | null;
 	video: { codec: string; width: number; height: number; range: string | null; title: string | null } | null;
-	audio: { language: string | null; title: string | null; codec: string; channels: number | null; kind?: AudioKind }[];
-	subtitles: { language: string | null; title: string | null; forced: boolean | null }[];
+	/** 0.26.0: `index` = Jellyfinin raitaindeksi (kohdesivun valikot välittävät sen toistolle). */
+	audio: { index?: number | null; language: string | null; title: string | null; codec: string; channels: number | null; kind?: AudioKind }[];
+	subtitles: { index?: number | null; language: string | null; title: string | null; forced: boolean | null }[];
 }
 
 /** beta.15: saman elokuvan versio (sama TMDb-tunniste). Paras profiilille ensin. */

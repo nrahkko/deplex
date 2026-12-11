@@ -36,6 +36,15 @@
 	const fromStart = $derived(page.url.searchParams.get('alusta') === '1');
 	/** beta.17: montako jaksoa on peräkkäin alkanut itsestään (laskuri loppui ilman painallusta). */
 	const chain = $derived(Number.parseInt(page.url.searchParams.get('jatko') ?? '0', 10) || 0);
+	/** 0.26.0: kohdesivun ääni- ja tekstitysvalinta (?aani=<raita>&teksti=<raita|-1>); puuttuva = oletus. */
+	function alkuValinta(): Selection {
+		const sel: Selection = {};
+		const a = page.url.searchParams.get('aani');
+		const x = page.url.searchParams.get('teksti');
+		if (a !== null && /^\d{1,3}$/.test(a)) sel.audioIndex = Number(a);
+		if (x !== null && /^(-1|\d{1,3})$/.test(x)) sel.subtitleIndex = Number(x);
+		return sel;
+	}
 	/** Jakso loppui: laskuri seuraavaan jaksoon (päätös 29.10.2026, vikailmoitus 209e8bff). beta.33:
 	 *  pituus ja automaattisuus profiilin soitinasetuksista (oletus 15 s, päällä). */
 	/** Kolmen itsestään alkaneen jakson jälkeen kysytään "Katsotko vielä?" (päätös 31.10.2026). */
@@ -209,7 +218,8 @@
 			const progress = detail.userData?.progress ?? 0;
 			const at = !fromStart && isResumable(detail) && progress < 0.95 ? (detail.userData?.positionTicks ?? 0) / TICKS : 0;
 			// 0.23.0: puhelinsovelluksessa video avautuu sovelluksen omaan soittimeen.
-			if (androidille({ t: 'toista', id: detail.id, alku: at })) {
+			const valinta = alkuValinta();
+			if (androidille({ t: 'toista', id: detail.id, alku: at, aani: valinta.audioIndex ?? undefined, teksti: valinta.subtitleIndex ?? undefined })) {
 				palaaSivulta(`/kohde/${detail.id}`);
 				return;
 			}
@@ -220,7 +230,7 @@
 				if (gen !== generation) return;
 				if (a && (a.video || a.kortti)) aloitaAlku(a);
 			}
-			await start({}, at, gen);
+			await start(valinta, at, gen);
 			if (detail.type === 'episode') {
 				get<{ next: Item | null }>(`/api/items/${detail.id}/next`)
 					.then((r) => {

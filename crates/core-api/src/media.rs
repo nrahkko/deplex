@@ -262,12 +262,13 @@ fn media_summary(v: &Value) -> Value {
     let audio: Vec<Value> = streams
         .iter()
         .filter(|s| s["Type"] == "Audio")
-        .map(|s| json!({ "language": s.get("Language"), "title": s.get("DisplayTitle"), "codec": s.get("Codec"), "channels": s.get("Channels"), "kind": crate::playback::audio_kind(s) }))
+        // 0.26.0: indeksi kohdesivun ääni- ja tekstitysvalikoille (valinta välitetään toistolle).
+        .map(|s| json!({ "index": s.get("Index"), "language": s.get("Language"), "title": s.get("DisplayTitle"), "codec": s.get("Codec"), "channels": s.get("Channels"), "kind": crate::playback::audio_kind(s) }))
         .collect();
     let subtitles: Vec<Value> = streams
         .iter()
         .filter(|s| s["Type"] == "Subtitle")
-        .map(|s| json!({ "language": s.get("Language"), "title": s.get("DisplayTitle"), "forced": s.get("IsForced") }))
+        .map(|s| json!({ "index": s.get("Index"), "language": s.get("Language"), "title": s.get("DisplayTitle"), "forced": s.get("IsForced") }))
         .collect();
     json!({
         "container": src.get("Container"),

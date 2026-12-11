@@ -11,7 +11,7 @@
 	import { isResumable, pickEpisode } from '$lib/nextup';
 	import { session } from '$lib/session.svelte';
 	import { loadTekstitysTila, openTekstitys, type TekstitysTila } from '$lib/tekstitys.svelte';
-	import type { Item, ItemDetail, Lisamateriaalit, PuuttuvaJakso, PuuttuvatJaksot, Trailer, UserData, YoutubeLisa } from '$lib/types';
+	import type { Item, ItemDetail, Lisamateriaalit, MediaInfo, PuuttuvaJakso, PuuttuvatJaksot, Trailer, UserData, YoutubeLisa } from '$lib/types';
 	import { versionLabel } from '$lib/versions';
 	import Arviointi from '$lib/components/Arviointi.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
@@ -166,6 +166,47 @@
 	const puuttuviaYhteensa = $derived(puuttuvat?.puuttuvat.length ?? 0);
 	const target = $derived(isSeries ? pickEpisode(episodes) : (item ?? undefined));
 	const resume = $derived(isResumable(target));
+
+	// 0.26.0 (kuten Media 1.16.2): ääni- ja tekstitysvalikot Katso-napin vieressä. Valinta välittyy toistolle
+	// osoitteessa (?aani=<raita>&teksti=<raita|-1>); tyhjä = oletus, jolloin ydin valitsee profiilin kielen mukaan.
+	// Sarjan sivulla raidat ovat katsottavaksi valitun jakson raidat (haetaan erikseen).
+	let valintaAani = $state('');
+	let valintaTeksti = $state('');
+	let jaksonMedia = $state<{ id: string; media: MediaInfo | null } | null>(null);
+	const targetId = $derived(target?.id);
+	const valintaMedia = $derived(isSeries ? (jaksonMedia && jaksonMedia.id === target?.id ? jaksonMedia.media : null) : (item?.media ?? null));
+	const valintaAanet = $derived((valintaMedia?.audio ?? []).filter((a) => a.index != null));
+	const valintaTekstit = $derived((valintaMedia?.subtitles ?? []).filter((s) => s.index != null));
+	$effect(() => {
+		const k = targetId;
+		const sarja = isSeries;
+		valintaAani = '';
+		valintaTeksti = '';
+		if (!k || !sarja) return;
+		get<ItemDetail>(`/api/items/${k}`)
+			.then((d) => {
+				if (untrack(() => targetId) === k) jaksonMedia = { id: k, media: d.media };
+			})
+			.catch(() => {});
+	});
+	function toistoOsoite(alusta: boolean): string {
+		const q = new URLSearchParams();
+		if (alusta) q.set('alusta', '1');
+		if (valintaAani !== '') q.set('aani', valintaAani);
+		if (valintaTeksti !== '') q.set('teksti', valintaTeksti);
+		const s = q.toString();
+		return `/katso/${target!.id}${s ? `?${s}` : ''}`;
+	}
+	function aaniNimi(a: MediaInfo['audio'][number]): string {
+		const laji = a.kind === 'descriptive' ? ` – ${t.player.audioDescriptive}` : a.kind === 'commentary' ? ` – ${t.player.audioCommentary}` : '';
+		const tekn = [a.codec?.toUpperCase(), channels(a.channels)].filter(Boolean).join(' ');
+		return [(language(a.language) ?? a.title ?? '–') + laji, tekn].filter(Boolean).join(', ');
+	}
+	function tekstiNimi(x: MediaInfo['subtitles'][number]): string {
+		const kieli = language(x.language);
+		const otsikko = x.title && x.title !== kieli ? x.title : null;
+		return `${kieli ?? otsikko ?? '–'}${kieli && otsikko && !otsikko.toLowerCase().startsWith(kieli.toLowerCase()) ? ` (${otsikko})` : ''}${x.forced ? ` (${t.item.forcedTrack})` : ''}`;
+	}
 	const backdrop = $derived(item ? sized(item.images.backdrop, 1920) : undefined);
 	const placeholder = $derived(item ? blurhashUrl(item.images.backdropHash, 32, 18) : undefined);
 	const directors = $derived(item?.people?.filter((p) => p.type === 'Director') ?? []);
@@ -448,11 +489,34 @@
 
 			<div class="actions">
 				{#if target}
-					<a class="btn primary" href={`/katso/${target.id}`} data-autofocus>
+					<a class="btn primary" href={toistoOsoite(false)} data-autofocus>
 						<Icon name="play" />{watchLabel()}
 					</a>
 					{#if resume}
-						<a class="btn" href={`/katso/${target.id}?alusta=1`}>{t.item.fromStart}</a>
+						<a class="btn" href={toistoOsoite(true)}>{t.item.fromStart}</a>
+					{/if}
+					{#if valintaAanet.length >= 2}
+						<label class="raitavalinta">
+							<span>{t.item.audio}</span>
+							<select class="input" bind:value={valintaAani} title={t.item.chooseAudio} data-raitavalinta="aani">
+								<option value="">{t.item.trackDefault}</option>
+								{#each valintaAanet as a (a.index)}
+									<option value={String(a.index)}>{aaniNimi(a)}</option>
+								{/each}
+							</select>
+						</label>
+					{/if}
+					{#if valintaTekstit.length >= 1}
+						<label class="raitavalinta">
+							<span>{t.item.subtitles}</span>
+							<select class="input" bind:value={valintaTeksti} title={t.item.chooseSubtitles} data-raitavalinta="teksti">
+								<option value="">{t.item.trackDefault}</option>
+								<option value="-1">{t.item.noSubtitles}</option>
+								{#each valintaTekstit as x (x.index)}
+									<option value={String(x.index)}>{tekstiNimi(x)}</option>
+								{/each}
+							</select>
+						</label>
 					{/if}
 					<CastButton
 						variant="button"
@@ -648,10 +712,12 @@
 					{#if item.media.audio.length}
 						<div>
 							<dt>{t.item.audio}</dt>
-							<dd>
-								{#each item.media.audio as a, i (i)}
-									<span class="track" data-laji={a.kind ?? 'main'}>{[(language(a.language) ?? a.title ?? '–') + (a.kind === 'descriptive' ? ` – ${t.player.audioDescriptive}` : a.kind === 'commentary' ? ` – ${t.player.audioCommentary}` : ''), [a.codec?.toUpperCase(), channels(a.channels)].filter(Boolean).join(' ')].filter(Boolean).join(', ')}</span>
-								{/each}
+							<dd data-raitamaara="aani">
+								{#if item.media.audio.length === 1}
+									<span class="track" data-laji={item.media.audio[0].kind ?? 'main'}>{aaniNimi(item.media.audio[0])}</span>
+								{:else}
+									<span class="track">{t.item.audioCount(item.media.audio.length)}</span>
+								{/if}
 							</dd>
 						</div>
 					{/if}
@@ -659,9 +725,11 @@
 						<div>
 							<dt>{t.item.subtitles}</dt>
 							<dd>
-								{#each item.media.subtitles as s, i (i)}
-									<span class="track">{language(s.language) ?? s.title ?? '–'}{#if s.forced} ({t.item.forcedTrack}){/if}</span>
-								{/each}
+								{#if item.media.subtitles.length === 1}
+									<span class="track" data-raitamaara="teksti">{tekstiNimi(item.media.subtitles[0])}</span>
+								{:else if item.media.subtitles.length > 1}
+									<span class="track" data-raitamaara="teksti">{t.item.subtitleCount(item.media.subtitles.length)}</span>
+								{/if}
 								{#if subTila?.canAdd}
 									<button
 										type="button"
@@ -938,6 +1006,19 @@
 		flex-wrap: wrap;
 		gap: 0.7rem;
 		margin-top: 0.5rem;
+		align-items: center;
+	}
+
+	.raitavalinta {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.9rem;
+		color: var(--muted, inherit);
+	}
+
+	.raitavalinta select {
+		max-width: 16rem;
 	}
 
 	.horizon {

@@ -476,6 +476,12 @@ export const de: Dict = {
 		audio: 'Ton',
 		subtitles: 'Untertitel',
 		forcedTrack: 'erzwungen',
+		trackDefault: 'Standard',
+		noSubtitles: 'Keine Untertitel',
+		audioCount: (n: number) => `${n} Tonspuren`,
+		subtitleCount: (n: number) => `${n} Untertitel`,
+		chooseAudio: 'Tonspur vor der Wiedergabe wählen',
+		chooseSubtitles: 'Untertitel vor der Wiedergabe wählen',
 		file: 'Datei',
 		similar: 'Ähnliches',
 		// 1.5: lisämateriaalit.

@@ -77,7 +77,7 @@ sealed interface Ruutu {
     data object Lataukset : Ruutu
     data object Asetukset : Ruutu
     data class Kohde(val id: String) : Ruutu
-    data class Toisto(val id: String, val alku: Long, val offline: Boolean = false) : Ruutu
+    data class Toisto(val id: String, val alku: Long, val offline: Boolean = false, val aani: Int? = null, val teksti: Int? = null) : Ruutu
     data class Kanava(val id: String, val nimi: String) : Ruutu
     /** alpha.5: Kirjaudu televisioon (koodi kirjoitetaan tai tulee QR-linkistä). */
     data class TvKoodi(val koodi: String?) : Ruutu

@@ -475,6 +475,12 @@ export const zh: Dict = {
 		audio: '音频',
 		subtitles: '字幕',
 		forcedTrack: '强制',
+		trackDefault: '默认',
+		noSubtitles: '无字幕',
+		audioCount: (n: number) => `${n} 条音轨`,
+		subtitleCount: (n: number) => `${n} 条字幕`,
+		chooseAudio: '播放前选择音轨',
+		chooseSubtitles: '播放前选择字幕',
 		file: '文件',
 		similar: '相似内容',
 		// 1.5: lisämateriaalit.

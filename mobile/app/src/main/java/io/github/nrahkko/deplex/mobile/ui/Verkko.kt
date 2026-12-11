@@ -158,7 +158,10 @@ fun VerkkoRuutu(polku: String = "/") {
         when (m?.optString("t")) {
             "toista" -> m.str("id")?.let { id ->
                 Verkkonakyma.paivitaPalatessa = true
-                nav.mene(Ruutu.Toisto(id, (m.optDouble("alku", 0.0).coerceAtLeast(0.0) * 10_000_000).toLong()))
+                // 0.26.0: kohdesivun ääni- ja tekstitysvalinta (puuttuva = ytimen oletus).
+                val aani = m.optInt("aani", Int.MIN_VALUE).takeIf { m.has("aani") && it in 0..999 }
+                val teksti = m.optInt("teksti", Int.MIN_VALUE).takeIf { m.has("teksti") && it in -1..999 }
+                nav.mene(Ruutu.Toisto(id, (m.optDouble("alku", 0.0).coerceAtLeast(0.0) * 10_000_000).toLong(), aani = aani, teksti = teksti))
             }
             "kanava" -> m.str("id")?.let { id -> nav.mene(Ruutu.Kanava(id, m.optString("nimi"))) }
             "musiikki" -> {
