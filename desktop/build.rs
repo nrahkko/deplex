@@ -7,6 +7,9 @@ fn main() {
         "mpv_toista",
         "mpv_tila",
         "mpv_lopeta",
+        "tv_asenna",
+        "tv_tila",
+        "tv_versio",
     ])))
     .expect("tauri build");
 }

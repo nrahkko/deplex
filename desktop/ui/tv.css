@@ -1,0 +1,13 @@
+body { display: block; padding: 2rem 0; }
+main.tv { width: min(42rem, 92vw); margin: 0 auto; }
+h2 { font-size: 1.2rem; margin: 2rem 0 .6rem; color: #e8a33d; }
+ol { padding-left: 1.3rem; line-height: 1.5; }
+li { margin: .35rem 0; }
+code, .osoite { user-select: all; background: #161b22; border: 1px solid #30363d; border-radius: .3rem; padding: .05rem .35rem;
+  font-family: ui-monospace, monospace; font-size: .9em; word-break: break-all; }
+.rivi { display: flex; gap: .6rem; align-items: center; }
+.rivi input { flex: 1; }
+.rivi button { margin-top: 0; white-space: nowrap; }
+button:disabled { opacity: .6; cursor: default; }
+#tila { min-height: 1.4rem; color: #8b949e; }
+#tila.valmis { color: #7ee787; }

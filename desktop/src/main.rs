@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod mpv;
+mod tv;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -25,6 +26,7 @@ struct Asetukset {
 struct Sovellus {
     palvelin: Mutex<Option<Url>>,
     mpv: Mutex<mpv::Mpv>,
+    tv: tv::Tila,
 }
 
 fn asetustiedosto(app: &AppHandle) -> Option<PathBuf> {
@@ -105,6 +107,57 @@ async fn palvelin_aseta(app: AppHandle, osoite: String) -> Result<(), String> {
     app.restart();
 }
 
+/// 0.25.0: Deplexin TV-sovelluksen asennus Android TV:hen (vain sovelluksen oma tv-ikkuna saa kutsua).
+#[tauri::command]
+async fn tv_asenna(app: AppHandle, osoite: String) -> Result<(), String> {
+    let kohde = tv::osoite(&osoite)?;
+    let kansio = app.path().app_config_dir().map_err(|e| e.to_string())?.join("adb");
+    let valimuisti = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let pohja = std::env::var("DEPLEX_TESTI_JULKAISUT").ok().filter(|_| cfg!(debug_assertions));
+    let h = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let tila = &h.state::<Sovellus>().tv;
+        if let Ok(mut v) = tila.vaihe.lock() {
+            *v = "ladataan".into();
+        }
+        std::fs::create_dir_all(&valimuisti).map_err(|e| e.to_string())?;
+        let apk = valimuisti.join(format!("deplex-tv-{VERSIO}.apk"));
+        let pohja = pohja.unwrap_or_else(|| tv::JULKAISUT.to_string());
+        let tulos = tv::hae_apk(&pohja, VERSIO, &apk)
+            .and_then(|_| tv::adb_avain(&kansio))
+            .and_then(|avain| tv::asenna(tila, kohde, &avain, &apk));
+        let _ = std::fs::remove_file(&apk);
+        if let Ok(mut v) = tila.vaihe.lock() {
+            *v = if tulos.is_ok() { "valmis".into() } else { String::new() };
+        }
+        tulos
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn tv_tila(tila: State<'_, Sovellus>) -> String {
+    tila.tv.vaihe.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn tv_versio() -> &'static str {
+    VERSIO
+}
+
+fn avaa_tv_ikkuna(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("tv") {
+        let _ = w.set_focus();
+        return;
+    }
+    let _ = WebviewWindowBuilder::new(app, "tv", WebviewUrl::App("tv.html".into()))
+        .title("Deplex – TV")
+        .inner_size(760.0, 760.0)
+        .min_inner_size(560.0, 520.0)
+        .build();
+}
+
 #[tauri::command]
 fn mpv_toista(tila: State<'_, Sovellus>, toisto: mpv::Toisto) -> Result<(), String> {
     let palvelin = tila.palvelin.lock().map_err(|_| "lukko")?.clone().ok_or("palvelinta ei ole valittu")?;
@@ -135,10 +188,10 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Macin ja Windowsin ohjelmilla ei ole LANG-muuttujaa: kieli käyttöjärjestelmän asetuksista.
     let fi = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase().starts_with("fi");
     let koko_nappi = if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" };
-    let (vaihda, lataa, koko) = if fi {
-        ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö")
+    let (vaihda, lataa, koko, tv) = if fi {
+        ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö", "Asenna televisioon…")
     } else {
-        ("Change server", "Reload", "Full screen")
+        ("Change server", "Reload", "Full screen", "Install on a TV…")
     };
     let deplex = Submenu::with_items(
         app,
@@ -148,6 +201,8 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "vaihda", vaihda, true, None::<&str>)?,
             &MenuItem::with_id(app, "lataa", lataa, true, Some("CmdOrCtrl+R"))?,
             &MenuItem::with_id(app, "koko", koko, true, Some(koko_nappi))?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "tv", tv, true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::quit(app, None)?,
         ],
@@ -171,14 +226,14 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![palvelin_hae, palvelin_aseta, mpv_toista, mpv_tila, mpv_lopeta])
+        .invoke_handler(tauri::generate_handler![palvelin_hae, palvelin_aseta, mpv_toista, mpv_tila, mpv_lopeta, tv_asenna, tv_tila, tv_versio])
         .setup(|app| {
             let handle = app.handle().clone();
             let asetukset = lue_asetukset(&handle);
             let palvelin = asetukset.palvelin.as_deref().and_then(|s| normalisoi(s).ok());
             let mpv = mpv::Mpv::uusi(app.path().resource_dir().ok().as_deref());
             let mpv_on = mpv.saatavilla();
-            app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv) });
+            app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv), tv: tv::Tila::default() });
 
             let url = match &palvelin {
                 Some(p) => {
@@ -204,9 +259,17 @@ fn main() {
                 ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on));
             }
             ikkuna.build()?;
+            // Testi (vain debug-käännös): TV-asennusikkuna auki heti, jotta WebDriver pääsee siihen.
+            if cfg!(debug_assertions) && std::env::var_os("DEPLEX_TESTI_TV").is_some() {
+                avaa_tv_ikkuna(&handle);
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
+            if event.id().as_ref() == "tv" {
+                avaa_tv_ikkuna(app);
+                return;
+            }
             let Some(w) = app.get_webview_window("main") else { return };
             match event.id().as_ref() {
                 "vaihda" => {

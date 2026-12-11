@@ -591,6 +591,18 @@
           var loppu = function () { token = null; me = null; muisti('token', null); muisti('laite', null); aloita(); };
           if (id) kutsu('DELETE', '/api/laitteet/' + encodeURIComponent(id)).then(loppu, loppu); else loppu();
         }, 'Poista televisio Deplexistä'));
+      if (window.MEDIA_KYSY) {
+        // Yleinen paketti (0.25.0): palvelimen vaihto. Laite poistetaan nykyiseltä palvelimelta, sitten osoite kysytään uudelleen.
+        lisaa(napit, valittava(el('div', 'nappi', 'Vaihda palvelin'), function () {
+          var id = muisti('laite');
+          var loppu = function () {
+            muisti('token', null); muisti('laite', null);
+            try { window.localStorage.removeItem('media.kevyt.palvelin'); window.localStorage.removeItem('media.kevyt.js'); window.localStorage.removeItem('media.kevyt.css'); window.localStorage.removeItem('media.kevyt.tiiviste'); } catch (e) { /* ei muistia */ }
+            window.location.reload();
+          };
+          if (id) kutsu('DELETE', '/api/laitteet/' + encodeURIComponent(id)).then(loppu, loppu); else loppu();
+        }, 'Vaihda palvelin'));
+      }
       v.appendChild(napit);
       v.appendChild(el('div', 'himmea', 'Kokeilut: televisio toistaa äänen (AC-3) tai kuvan (HEVC) sellaisenaan ilman palvelimen muunnosta. Jos ääni tai kuva puuttuu, kytke kokeilu pois.'));
     }

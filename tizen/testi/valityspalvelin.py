@@ -5,6 +5,9 @@ import http.server, sys, os, re, urllib.request, urllib.error
 JUURI = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 YDIN = os.environ.get('YDIN', 'http://127.0.0.1:8080')
 KOE = b"window.MEDIA_BASE='';window.MEDIA_KOE='/_koe';"
+# 0.25.0: yleisen paketin jäljitelmä (osoite kysytään). POST /_koe/kysy?tila=pois|http|https
+KYSY = {'pois': KOE, 'http': b"window.MEDIA_KYSY=true;window.MEDIA_KOE_HTTP=true;", 'https': b"window.MEDIA_KYSY=true;"}
+TILA_KYSY = {'t': 'pois'}
 LOKI = []
 TILA = {'kevyt': 'ok'}
 class K(http.server.SimpleHTTPRequestHandler):
@@ -13,6 +16,8 @@ class K(http.server.SimpleHTTPRequestHandler):
     def valita(self):
         n = int(self.headers.get('Content-Length') or 0)
         runko = self.rfile.read(n) if n else None
+        if self.path.startswith('/_koe/kysy'):
+            TILA_KYSY['t'] = self.path.split('tila=')[1]; self.send_response(204); self.end_headers(); return
         if self.path.startswith('/_koe/kevyt'):
             TILA['kevyt'] = self.path.split('tila=')[1]; self.send_response(204); self.end_headers(); return
         if self.path == '/_koe':
@@ -48,7 +53,8 @@ class K(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith('/kevyt/'): return self.kevyt()
         if self.path == '/js/koe.js':
-            self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(KOE))); self.end_headers(); self.wfile.write(KOE); return
+            b = KYSY[TILA_KYSY['t']]
+            self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
         if self.path.startswith(('/api/', '/img/', '/stream/', '/_koe')): return self.valita()
         super().do_GET()
     do_POST = do_DELETE = do_PUT = valita  # PUT: 0.3.3 arviot (ydin 1.4)

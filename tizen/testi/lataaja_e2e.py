@@ -23,6 +23,10 @@ def tila(t):
     urllib.request.urlopen(urllib.request.Request(f"{OSOITE}/_koe/kevyt?tila={t}", data=b"", method="POST"), timeout=5)
 
 
+def kysy(t):
+    urllib.request.urlopen(urllib.request.Request(f"{OSOITE}/_koe/kysy?tila={t}", data=b"", method="POST"), timeout=5)
+
+
 def main():
     with sync_playwright() as p:
         selain = p.chromium.launch()
@@ -73,6 +77,38 @@ def main():
         tila("ok")
         l = kaynnista()
         check("korjattu versio otetaan käyttöön", l[0] == "palvelin" and l[1] == VERSIO, l)
+        print("P7. Yleinen paketti (0.25.0): palvelimen osoite kysytään")
+        kysy("https")
+        sivu.goto(OSOITE + "/index.html")
+        sivu.evaluate("localStorage.clear()")
+        sivu.goto(OSOITE + "/index.html")
+        sivu.wait_for_selector("#palvelin", timeout=10000)
+        check("tyhjä televisio kysyy osoitteen", sivu.evaluate("document.activeElement && document.activeElement.id") == "palvelin")
+        sivu.fill("#palvelin", OSOITE)
+        sivu.press("#palvelin", "Enter")
+        sivu.wait_for_timeout(500)
+        check("http-osoite hylätään tuotantopaketissa", "https" in sivu.inner_text("#palvelin-tila") and not sivu.evaluate("localStorage.getItem('media.kevyt.palvelin')"), sivu.inner_text("#palvelin-tila"))
+        sivu.fill("#palvelin", "javascript:alert(1)")
+        sivu.press("#palvelin", "Enter")
+        sivu.wait_for_timeout(300)
+        check("muu kuin osoite hylätään", not sivu.evaluate("localStorage.getItem('media.kevyt.palvelin')"))
+        kysy("http")
+        sivu.goto(OSOITE + "/index.html")
+        sivu.wait_for_selector("#palvelin", timeout=10000)
+        sivu.fill("#palvelin", OSOITE.replace("127.0.0.1", "127.0.0.1") + "/")
+        sivu.press("#palvelin", "Enter")
+        sivu.wait_for_function("window.MediaKevyt && document.querySelector('#juuri .keski, #juuri .sivu')", timeout=15000)
+        check("oikea osoite: sovellus käynnistyy palvelimelta", sivu.evaluate("window.MediaKevyt.lahde") == "palvelin", sivu.evaluate("window.MediaKevyt.lahde"))
+        check("osoite tallennettiin ilman loppukauttaviivaa", sivu.evaluate("localStorage.getItem('media.kevyt.palvelin')") == OSOITE)
+        sivu.goto(OSOITE + "/index.html")
+        sivu.wait_for_function("window.MediaKevyt && document.querySelector('#juuri .keski, #juuri .sivu')", timeout=15000)
+        check("seuraava käynnistys ei kysy osoitetta", not sivu.query_selector("#palvelin") and sivu.evaluate("window.MEDIA_BASE") == OSOITE)
+        sivu.evaluate("localStorage.setItem('media.kevyt.palvelin', 'http://127.0.0.1:1')")
+        kysy("https")
+        sivu.goto(OSOITE + "/index.html")
+        sivu.wait_for_selector("#palvelin", timeout=10000)
+        check("tallennettu http-osoite ei kelpaa tuotantopaketissa (kysytään uudelleen)", True)
+        kysy("pois")
         odottamattomat = [v for v in virheet if "eiOleOlemassa" not in v]
         check("ei odottamattomia JavaScript-virheitä", not odottamattomat, odottamattomat[:3])
         selain.close()

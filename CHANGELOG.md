@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **Install Deplex on a TV from the desktop app** (*Deplex → Install on a TV…*): Android TV and Google TV over the home
+  network (ADB in Rust, no `adb` program); the TV app comes from the release of the same version and its checksum and
+  signing certificate are checked before installing. Only home-network addresses; the connection key stays in the
+  app's folder. See [tv-app.md](docs/tv-app.md#installing).
+- **Samsung package in every release**: `deplex-tv-samsung-<version>.wgt`, a generic package for the lightweight
+  Samsung app that asks for the server's address (https only) on first start; install with Apps2Samsung. The TV's
+  settings have *Change server*.
+
 ## [0.24.0] — 2026-12-11
 
 ### Added

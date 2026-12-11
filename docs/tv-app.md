@@ -14,6 +14,12 @@ Android installs only signed apps, and updates only apps signed with the same ke
   release key; how to check a download: [mobile-app.md](mobile-app.md#installing)). On the TV, install the
   **Downloader** app from the Play Store, allow it to install unknown apps (Settings → Apps → Security &
   restrictions → Unknown sources), open the APK's address and install. Turn the permission off again afterwards.
+- **From the Deplex desktop app** (0.25.0, Linux, Mac and Windows): menu **Deplex → Install on a TV…**. Turn on
+  developer options and *USB debugging* (or *Network debugging*) on the TV, enter the TV's IP address and press
+  **Install**; accept the connection on the TV (*Always allow from this computer*). The app downloads the TV app from
+  the release of the same version, checks its checksum and signing certificate, installs and opens it. No `adb`
+  program is needed. TVs that only offer *Wireless debugging* with a pairing code are not supported yet; use
+  Downloader. Turn USB debugging off afterwards.
 - **With adb** from a computer on the same network: enable developer options on the TV (Settings → About → press
   *Build* seven times), turn on network debugging, then `adb connect <tv-ip>:5555` and `adb install deplex-tv.apk`.
 - **Your own build:** see [Building your own copy](#building-your-own-copy).
@@ -58,7 +64,21 @@ Devices**: it shows only live TV with one chosen profile's limits, without profi
 Samsung TVs from 2018 on (Tizen 4.0) cannot run the web UI. `tizen/` contains a small packaged app for them: pairing,
 profiles, home rows, libraries, search, recordings, playback with subtitle and audio track choice, and live TV. The
 packaged app fetches its newest version from the server (`/kevyt/`), so it updates without reinstalling. See
-[`tizen/LUEMINUT.md`](../tizen/LUEMINUT.md); packaging needs Tizen Studio and a Samsung certificate:
+[`tizen/LUEMINUT.md`](../tizen/LUEMINUT.md).
+
+**Installing from a release (0.25.0):** each release has `deplex-tv-samsung-<version>.wgt`, a generic package that asks
+for your server's address (https) on first start. Samsung TVs install only packages signed for that TV, so install it
+with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), a separate open-source tool that creates the
+Samsung certificate and signs the package for you:
+
+1. On the TV: **Apps** → type **12345** → **Developer mode** on → **Host PC IP** = your computer's address → restart
+   the TV.
+2. In Apps2Samsung: choose the TV, **Custom .wgt** → the downloaded Deplex package → install.
+3. Open Deplex on the TV and enter your server's address. *Settings → Change server* changes it later.
+
+Deplex does not maintain Apps2Samsung. The desktop app's **Install on a TV…** window shows the same steps.
+
+**Your own package** with the address built in needs Tizen Studio and a Samsung certificate:
 `PALVELIN=https://media.example.org sh tizen/pakkaa.sh`. The address must be `https://`: the app runs the code it
 fetches from the server, so a plain-HTTP address would let anyone on the network path run their own code on the TV.
 

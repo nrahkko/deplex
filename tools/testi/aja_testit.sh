@@ -452,6 +452,16 @@ if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && comman
   echo "== Työpöytäsovellus (0.22.0)"
   uusi_kanta
   python3 tools/testi/tyopoyta_e2e.py
+  echo "== TV-asennin (0.25.0)"
+  python3 tools/testi/tv_asennin_e2e.py
 else
   echo "Työpöytäsovelluksen testi ohitettu (Xvfb, WebKitWebDriver, tauri-driver tai desktop/target/debug/deplex-desktop puuttuu)."
 fi
+
+# 0.25.0: Samsungin kevyen sovelluksen lataaja (myös yleisen paketin palvelimen kysely).
+echo "== Kevyt TV-sovellus: lataaja (0.25.0)"
+python3 tizen/testi/valityspalvelin.py 8790 > /tmp/valityspalvelin.log 2>&1 &
+VP=$!
+sleep 1
+python3 tizen/testi/lataaja_e2e.py
+kill $VP 2>/dev/null || true

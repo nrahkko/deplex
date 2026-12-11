@@ -73,6 +73,18 @@ the mpv window* with **Stop playback** and **Play in this window**.
 - The start page (server address) is part of the app. The server's pages cannot read or change the address.
 - Single sign-on works: the provider's sign-in page opens in the app window and returns to Deplex.
 
+### Installing Deplex on a TV
+
+**Deplex → Install on a TV…** (0.25.0) opens a window with two parts:
+
+- **Android TV and Google TV:** the app installs the Deplex TV app itself over the home network (ADB, port 5555; no
+  `adb` program needed). It downloads `deplex-tv-<same version>.apk` from the project's release, checks it against
+  `SHA256SUMS` and checks that it is signed with the Deplex release certificate before installing. Only home-network
+  addresses are accepted. The connection key is created once and kept in the app's folder (`adb/adbkey`, readable
+  only by you); the TV asks once to allow it. Turn USB debugging off on the TV afterwards.
+- **Samsung:** the steps for installing the release's generic `.wgt` with Apps2Samsung (see
+  [tv-app.md](tv-app.md#lightweight-app-for-older-samsung-tvs)).
+
 ### HDR on macOS and Windows
 
 On a Mac with an HDR screen (for example a MacBook Pro with a Liquid Retina XDR display), mpv

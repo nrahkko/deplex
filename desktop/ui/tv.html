@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deplex TV</title>
+<link rel="stylesheet" href="aloitus.css">
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<main class="tv">
+  <h1 id="otsikko"></h1>
+  <section>
+    <h2>Android TV · Google TV</h2>
+    <ol id="android-vaiheet"></ol>
+    <form id="lomake">
+      <label for="osoite" id="osoite-nimi"></label>
+      <div class="rivi">
+        <input id="osoite" required placeholder="192.168.1.20" autocomplete="off" spellcheck="false">
+        <button type="submit" id="asenna"></button>
+      </div>
+      <p id="tila" role="status"></p>
+      <p id="virhe" role="alert" hidden></p>
+    </form>
+    <p class="vihje" id="android-vihje"></p>
+  </section>
+  <section>
+    <h2>Samsung (Tizen)</h2>
+    <ol id="samsung-vaiheet"></ol>
+    <p class="vihje" id="samsung-vihje"></p>
+  </section>
+</main>
+<script src="tv.js"></script>
+</body>
+</html>

@@ -19,6 +19,11 @@ serde_json = "1"
 url = "2"
 ureq = { version = "2", features = ["json"] }
 sys-locale = "0.3"
+adb_client = { version = "4.0.1", default-features = false }
+rsa = "0.10"
+rand = "0.10"
+pkcs8 = { version = "0.11.0", features = ["pem", "std"] }
+sha2 = "0.10"
 
 [profile.release]
 codegen-units = 1
