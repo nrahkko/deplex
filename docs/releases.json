@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.25.0",
+      "date": "2026-12-11",
+      "summary": {
+        "en": "Install Deplex on an Android TV from the desktop app; a ready Samsung package in every release.",
+        "fi": "Deplexin asennus Android TV:hen työpöytäsovelluksesta; valmis Samsung-paketti jokaisessa julkaisussa."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.24.0",
       "date": "2026-12-11",
       "summary": {

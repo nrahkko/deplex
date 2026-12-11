@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.25.0] — 2026-12-11
+
 ### Added
 
 - **Install Deplex on a TV from the desktop app** (*Deplex → Install on a TV…*): Android TV and Google TV over the home
