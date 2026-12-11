@@ -182,6 +182,85 @@ jobs:
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
 
+  desktop-windows:
+    # 0.24.0: Windows desktop app (same desktop/ code): unit tests, mpv IPC over a named pipe with the real mpv, and
+    # the NSIS installer with mpv inside (official mpv build, version and SHA-256 pinned in desktop/hae_mpv.sh).
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: mpv
+        run: sh desktop/hae_mpv.sh windows
+      - name: Tests
+        working-directory: desktop
+        run: |
+          cargo test --locked
+          DEPLEX_TESTI_MPV="$PWD/mpv/windows/mpv.exe" cargo test --locked -- --ignored
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build installer
+        working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.13.0 build --bundles nsis -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-desktop-windows
+          path: desktop/target/release/bundle/nsis/*.exe
+          retention-days: 14
+
+  desktop-mac:
+    # 0.24.0: macOS desktop app for Apple Silicon and Intel, each with the matching official mpv.app inside. Not
+    # notarised (decision P-DW1 = A): the first start needs Privacy & Security → Open Anyway (docs/desktop-app.md).
+    runs-on: macos-14
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            mpv: macos-arm
+            name: arm64
+          - target: x86_64-apple-darwin
+            mpv: macos-intel
+            name: x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          key: ${{ matrix.target }}
+      - name: mpv
+        run: sh desktop/hae_mpv.sh ${{ matrix.mpv }}
+      - name: Tests
+        if: matrix.name == 'arm64'
+        working-directory: desktop
+        run: |
+          cargo test --locked
+          DEPLEX_TESTI_MPV="$PWD/mpv/macos/mpv.app/Contents/MacOS/mpv" cargo test --locked -- --ignored
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build app and dmg
+        working-directory: desktop
+        run: |
+          npx --yes @tauri-apps/cli@2.13.0 build --target ${{ matrix.target }} --bundles app,dmg -- --locked
+          APP=target/${{ matrix.target }}/release/bundle/macos/Deplex.app
+          test -x "$APP/Contents/Resources/mpv/mpv.app/Contents/MacOS/mpv"
+          codesign --verify --deep --verbose=2 "$APP"
+          ls -l target/${{ matrix.target }}/release/bundle/dmg/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-desktop-mac-${{ matrix.name }}
+          path: desktop/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          retention-days: 14
+
   sailfish:
     # 0.23.0: native Sailfish OS app (sailfish/, Silica). Built with the Sailfish platform SDK image for SFOS 5.0, so the
     # RPMs install on 5.0 and newer (5.1, 5.2). aarch64 for current phones, armv7hl for 32-bit images. The app's API
@@ -440,7 +519,7 @@ jobs:
     # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
     # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, mobile, desktop, sailfish, images, installer, installer-e2e, edge-e2e]
+    needs: [test, audit, tv, mobile, desktop, desktop-windows, desktop-mac, sailfish, images, installer, installer-e2e, edge-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -454,6 +533,10 @@ jobs:
         with:
           name: deplex-desktop
           path: dl/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deplex-desktop-*
+          path: dl/desktop-muut
       - uses: actions/download-artifact@v4
         with:
           pattern: deplex-sailfish-*
@@ -483,11 +566,15 @@ jobs:
           # 0.22.0: Linux desktop app.
           cp "$(find dl/desktop -name '*.deb' | head -1)" "out/deplex-desktop-$V-amd64.deb"
           cp "$(find dl/desktop -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
+          # 0.24.0: Mac and Windows desktop apps.
+          cp "$(find dl/desktop-muut/deplex-desktop-windows -name '*.exe' | head -1)" "out/deplex-desktop-$V-windows-x64-setup.exe"
+          cp "$(find dl/desktop-muut/deplex-desktop-mac-arm64 -name '*.dmg' | head -1)" "out/deplex-desktop-$V-macos-arm64.dmg"
+          cp "$(find dl/desktop-muut/deplex-desktop-mac-x64 -name '*.dmg' | head -1)" "out/deplex-desktop-$V-macos-x64.dmg"
           # 0.23.0: Sailfish OS app.
           for a in aarch64 armv7hl; do
             cp "$(find dl/sailfish -name "harbour-deplex-*.$a.rpm" | grep -v debug | head -1)" "out/harbour-deplex-$V.$a.rpm"
           done
-          (cd out && sha256sum *.apk *.deb *.AppImage *.rpm compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
+          (cd out && sha256sum *.apk *.deb *.AppImage *.exe *.dmg *.rpm compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2

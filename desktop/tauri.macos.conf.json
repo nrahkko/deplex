@@ -1,0 +1,15 @@
+{
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-",
+      "files": {
+        "Resources/mpv/mpv.app": "mpv/macos/mpv.app"
+      }
+    }
+  }
+}

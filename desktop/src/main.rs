@@ -1,4 +1,4 @@
-// Deplex-työpöytäsovellus (0.22.0). Avaa Deplex-palvelimen oman käyttöliittymän ikkunaan ja toistaa videot
+// Deplex-työpöytäsovellus (0.22.0 Linux, 0.24.0 Mac ja Windows). Avaa Deplex-palvelimen oman käyttöliittymän ikkunaan ja toistaa videot
 // mpv:llä. Palvelimen sivu saa vain mpv-komennot (ajon aikana lisätty lupa, vain palvelimen osoitteelle), ja
 // komennot hyväksyvät vain saman palvelimen osoitteet. Salasanoja tai evästeitä sovellus ei käsittele: kirjautuminen
 // on palvelimen oma, ja istunto säilyy WebKitin omassa tallennuksessa.
@@ -132,7 +132,9 @@ fn tunnistekoodi(palvelin: &Url, mpv: bool) -> String {
 }
 
 fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let fi = std::env::var("LANG").unwrap_or_default().starts_with("fi");
+    // Macin ja Windowsin ohjelmilla ei ole LANG-muuttujaa: kieli käyttöjärjestelmän asetuksista.
+    let fi = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase().starts_with("fi");
+    let koko_nappi = if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" };
     let (vaihda, lataa, koko) = if fi {
         ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö")
     } else {
@@ -145,7 +147,7 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         &[
             &MenuItem::with_id(app, "vaihda", vaihda, true, None::<&str>)?,
             &MenuItem::with_id(app, "lataa", lataa, true, Some("CmdOrCtrl+R"))?,
-            &MenuItem::with_id(app, "koko", koko, true, Some("F11"))?,
+            &MenuItem::with_id(app, "koko", koko, true, Some(koko_nappi))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::quit(app, None)?,
         ],
@@ -174,7 +176,7 @@ fn main() {
             let handle = app.handle().clone();
             let asetukset = lue_asetukset(&handle);
             let palvelin = asetukset.palvelin.as_deref().and_then(|s| normalisoi(s).ok());
-            let mpv = mpv::Mpv::uusi();
+            let mpv = mpv::Mpv::uusi(app.path().resource_dir().ok().as_deref());
             let mpv_on = mpv.saatavilla();
             app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv) });
 
@@ -208,7 +210,9 @@ fn main() {
             let Some(w) = app.get_webview_window("main") else { return };
             match event.id().as_ref() {
                 "vaihda" => {
-                    if let Ok(u) = Url::parse("tauri://localhost/index.html") {
+                    // Sovelluksen omat sivut: WebView2 (Windows) käyttää http://tauri.localhost, muut tauri://localhost.
+                    let aloitus = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+                    if let Ok(u) = Url::parse(aloitus) {
                         let _ = w.navigate(u);
                     }
                 }
