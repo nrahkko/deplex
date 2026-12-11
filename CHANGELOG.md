@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.24.0] — 2026-12-11
+
 ### Added
 
 - **Desktop app for macOS and Windows**: the same app as on Linux (the server's interface in a window, videos in mpv
