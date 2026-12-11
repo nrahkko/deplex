@@ -397,6 +397,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Kohdesivun ääni- ja tekstitysvalikot (0.26.0)"
   uusi_kanta
   python3 tools/testi/kohdevalinta_e2e.py "$KUVAT"
+  echo "== Sovellusten lataus asetuksissa (0.27.0)"
+  uusi_kanta
+  python3 tools/testi/sovelluslataus_e2e.py
   echo "== Pelirivit selaimessa (beta.44)"
   uusi_kanta
   python3 tools/testi/pelit_e2e.py "$KUVAT"

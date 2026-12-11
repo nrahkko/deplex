@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.27.0",
+      "date": "2026-12-12",
+      "summary": {
+        "en": "Settings → This device → Apps suggests the right app for the device and links to all apps on GitHub.",
+        "fi": "Asetukset → Tämä laite → Sovellukset ehdottaa laitteelle sopivaa sovellusta ja linkittää kaikkiin sovelluksiin GitHubissa."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.26.0",
       "date": "2026-12-11",
       "summary": {

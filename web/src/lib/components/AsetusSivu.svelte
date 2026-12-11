@@ -24,6 +24,7 @@
 	import AvainAsetukset from '$lib/components/AvainAsetukset.svelte';
 	import KieliValinta from '$lib/components/KieliValinta.svelte';
 	import SoitinAsetukset from '$lib/components/SoitinAsetukset.svelte';
+	import SovellusLataus from '$lib/components/SovellusLataus.svelte';
 	import UutuusAsetukset from '$lib/components/UutuusAsetukset.svelte';
 	import YksityisyysAsetukset from '$lib/components/YksityisyysAsetukset.svelte';
 	import SuoraTvAdmin from '$lib/components/SuoraTvAdmin.svelte';
@@ -205,7 +206,8 @@
 	type Osa = { id: string; nimi: string };
 	const osa = (id: string, nimi?: string): Osa => ({ id, nimi: nimi ?? ts.osat[id as keyof typeof ts.osat] ?? id });
 	const OSAT = $derived.by<Partial<Record<Osio, Osa[]>>>(() => {
-		const sovelluksia = !!sovellus || (tietokone && !asennettu && me?.kind !== 'laite' && !!(kehote || safari || chromium)) || !!session.features.tvApp || !!session.features.mobileApp;
+		// 0.27.0: ladattavien sovellusten osa näkyy aina (laitteen tunnistus ja linkki kaikkiin sovelluksiin).
+		const sovelluksia = true;
 		return {
 			laite: [osa('kieli'), osa('toisto'), ...(sovelluksia ? [osa('sovellukset')] : [])],
 			turvallisuus: [
@@ -350,7 +352,7 @@
 		{ osio: 'yksityisyys', nimi: t.yksityisyys.poista, sanat: 'poista delete nollaa reset historia history katseluhistoria' },
 		{ osio: 'yksityisyys', nimi: t.suositukset.sinulle, sanat: 'suositukset recommendations arvio rating peukku thumb sinulle koska tykkäsit' },
 		{ osio: 'laite', kohta: 'kieli', nimi: t.kieli.label, sanat: 'kieli language språk sprache' },
-		{ osio: 'laite', kohta: 'sovellukset', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti' },
+		{ osio: 'laite', kohta: 'sovellukset', nimi: t.asetukset.sovellus, sanat: 'android sovellus app apk lataa download puhelin phone tabletti mac windows linux tietokone computer televisio tv samsung sailfish ladattava' },
 		{ osio: 'laite', kohta: 'toisto', nimi: t.soitin.quality, sanat: 'laatu quality 4k 1080p 720p hdr kaista' },
 		{ osio: 'turvallisuus', kohta: 'avaimet', nimi: t.avain.title, sanat: 'face id touch id sormenjälki fingerprint biometria passkey pääsyavain' },
 		{ osio: 'turvallisuus', kohta: 'pin', nimi: t.settings.changePin, sanat: 'pin koodi code' },
@@ -986,6 +988,7 @@
 				{/if}
 				{#if nayta('toisto')}<SoitinAsetukset osa="laite" otsikko={false} onnotice={(text) => (notice = text)} />{/if}
 				{#if nayta('sovellukset')}
+				<SovellusLataus />
 				<!-- J6: palvelimen oma APK (ylläpitäjä on asettanut sen jakeluun) näkyy aina; ulkoinen linkki vain ilman sitä. -->
 				{#if sovellus}
 				<section aria-labelledby="sovellus" data-mobiilisovellus>

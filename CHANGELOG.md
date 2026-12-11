@@ -5,6 +5,17 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.27.0] — 2026-12-12
+
+### Added
+
+- **Download the apps from Settings**: *Settings → This device → Apps* has a *Download a Deplex app* section. It
+  recognises the device (Mac with Apple silicon or Intel, Windows, Linux, Android phone, Android TV, Samsung TV,
+  Sailfish OS) and offers the matching file from the GitHub release of the server's version, with a short
+  installation hint. iPhone and iPad get the *Add to Home Screen* instructions. Inside the desktop or phone app the
+  section says so instead. A link to the release page with all apps is always there. Settings search finds the
+  section with words like *windows*, *mac*, *tv* or *sailfish*.
+
 ## [0.26.0] — 2026-12-11
 
 ### Added
