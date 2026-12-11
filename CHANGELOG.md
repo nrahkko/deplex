@@ -5,6 +5,14 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop app for macOS and Windows**: the same app as on Linux (the server's interface in a window, videos in mpv
+  without conversion), with mpv inside the app, so nothing else needs installing. `.dmg` for Apple silicon and Intel
+  Macs, an installer for Windows 10 and 11. Not signed: the first start needs one confirmation (see
+  [desktop-app.md](docs/desktop-app.md)).
+- Desktop app: the menu language follows the system language on every platform.
+
 ## [0.23.0] — 2026-12-11
 
 ### Added

@@ -1,13 +1,14 @@
-# Desktop app (Linux)
+# Desktop app (Linux, macOS, Windows)
 
-The desktop app (`desktop/`, 0.22.0) opens your Deplex server's own interface in a window, so it has the same
+The desktop app (`desktop/`; Linux since 0.22.0, macOS and Windows since 0.24.0) opens your Deplex server's own interface in a window, so it has the same
 features as the browser: home rows, libraries, search, people, photos, Radiopaja, live TV, settings and
 administration. The difference is playback: videos play in **mpv**, which plays files as they are (4K HEVC, HDR10,
 Dolby Vision, TrueHD, DTS, every subtitle format) without the server converting them. Your position is saved when
 you close mpv, as in the browser.
 
-The app is a small [Tauri](https://tauri.app) shell (Rust, the system's WebKitGTK). It is the same version as your
-server's interface, because the interface comes from the server.
+The app is a small [Tauri](https://tauri.app) shell (Rust and the system's web view: WebKitGTK on Linux, WKWebView on
+macOS, WebView2 on Windows). It is the same version as your server's interface, because the interface comes from the
+server.
 
 ## Installing
 
@@ -18,14 +19,39 @@ Download from the project's GitHub Releases:
 | `deplex-desktop-<version>-amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install ./deplex-desktop-<version>-amd64.deb` (installs mpv too) |
 | `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`). |
 
+| `deplex-desktop-<version>-macos-arm64.dmg` | Macs with Apple silicon (M1 and newer) | Open the .dmg and drag Deplex to Applications (see *First start on a Mac*). |
+| `deplex-desktop-<version>-macos-x64.dmg` | Intel Macs | As above. |
+| `deplex-desktop-<version>-windows-x64-setup.exe` | Windows 10 and 11 (64-bit) | Run it (see *First start on Windows*). Installs for your user only, no administrator rights. |
+
+On macOS and Windows, mpv comes inside the app (the official mpv build, version 0.42.0); you do not need to install
+anything. The mpv inside the Mac app needs **macOS 15 or newer**; on an older Mac, install mpv with Homebrew
+(`brew install mpv`) and the app uses that. The app looks for mpv inside itself first, then on `PATH`, Homebrew
+(`/opt/homebrew/bin`, `/usr/local/bin`), MacPorts and `/Applications/mpv.app`.
+
 Check a download against `SHA256SUMS` in the release: `sha256sum -c --ignore-missing SHA256SUMS`.
 
 At first start the app asks for your **server address**, the same one you open Deplex with in a browser
 (`https://media.example.org`). It checks that a Deplex server answers there. **Deplex → Change server** in the menu
 asks again.
 
-Sign in as in the browser. Passkeys do not work in the desktop app (WebKitGTK has no WebAuthn); use your password or
-your single sign-on.
+Sign in as in the browser. On Linux, passkeys do not work in the desktop app (WebKitGTK has no WebAuthn); use your
+password or your single sign-on. On macOS and Windows, passkeys depend on the system web view and may not work either;
+the password and single sign-on always do.
+
+### First start on a Mac
+
+The Mac app is not signed with an Apple developer certificate, so macOS stops the first start: *"Deplex" cannot be
+opened because Apple cannot check it*. Close the message, then open **System Settings → Privacy & Security**, scroll
+down and press **Open Anyway** next to Deplex, and confirm. This is needed once.
+
+If macOS says Deplex *is damaged*, the download is fine; this is how newer macOS versions treat unsigned apps. Remove
+the download mark once in Terminal: `xattr -dr com.apple.quarantine /Applications/Deplex.app`.
+
+### First start on Windows
+
+The installer is not signed, so Windows SmartScreen may warn: *Windows protected your PC*. Press **More info**, then
+**Run anyway**. The app needs WebView2, which Windows 10 and 11 normally have; if it is missing, the installer
+downloads it from Microsoft.
 
 ## Playing videos
 
@@ -47,7 +73,15 @@ the mpv window* with **Stop playback** and **Play in this window**.
 - The start page (server address) is part of the app. The server's pages cannot read or change the address.
 - Single sign-on works: the provider's sign-in page opens in the app window and returns to Deplex.
 
+### HDR on macOS and Windows
+
+On a Mac with an HDR screen (for example a MacBook Pro with a Liquid Retina XDR display), mpv
+shows HDR10 and Dolby Vision in HDR. On Windows, mpv passes HDR through when **Settings → Display → Use HDR** is on;
+otherwise it maps HDR to SDR.
+
 ## Building
+
+Linux:
 
 ```sh
 sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev patchelf file
@@ -56,6 +90,17 @@ cargo test
 npx @tauri-apps/cli@2 build --bundles deb,appimage
 ```
 
-The packages are in `desktop/target/release/bundle/`. The end-to-end test (`tools/testi/tyopoyta_e2e.py`) runs the
+macOS (Xcode command line tools, Rust, Node.js) and Windows (Visual Studio Build Tools, Rust, Node.js; in Git Bash):
+
+```sh
+cd desktop
+sh hae_mpv.sh macos-arm        # or macos-intel / windows: official mpv build, SHA-256 checked
+cargo test
+npx @tauri-apps/cli@2 build --bundles app,dmg   # Windows: --bundles nsis
+```
+
+The packages are in `desktop/target/release/bundle/`. mpv is GPL-licensed and comes unchanged from the mpv project's
+releases (source: <https://github.com/mpv-player/mpv/releases/tag/v0.42.0>); its licence is in the app
+(`mpv/LICENSE.GPL` on Windows, inside `mpv.app` on macOS). The end-to-end test (`tools/testi/tyopoyta_e2e.py`) runs the
 real app with WebKitWebDriver (`webkit2gtk-driver`) and `tauri-driver` against the test environment, with an mpv
 stand-in.

@@ -122,7 +122,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Radiopaja](docs/radio.md) | Live radio, podcasts, recording wished songs (and turning it off), your responsibility |
 | [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |
 | [Phone app](docs/mobile-app.md) | Installing, pairing, App Links, building your own signed copy |
-| [Desktop app (Linux)](docs/desktop-app.md) | Installing, playback with mpv, security, building |
+| [Desktop app (Linux, macOS, Windows)](docs/desktop-app.md) | Installing, playback with mpv, security, building |
 | [Sailfish OS app](docs/sailfish-app.md) | Installing, pairing, video formats, building |
 | [Development](docs/development.md) | Repository layout, building, tests |
 
