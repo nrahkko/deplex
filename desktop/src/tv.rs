@@ -299,4 +299,15 @@ mod tests {
         asenna(&tila, kohde, &avain, &apk).unwrap();
         let _ = std::fs::remove_dir_all(k);
     }
+
+    /// Oikea GitHub-julkaisu (DEPLEX_TESTI_VERSIO=<versio>): lataus, tiiviste ja varmenne.
+    #[test]
+    #[ignore]
+    fn oikea_julkaisu() {
+        let v = std::env::var("DEPLEX_TESTI_VERSIO").expect("DEPLEX_TESTI_VERSIO");
+        let kohde = std::env::temp_dir().join(format!("deplex-tv-oikea-{}.apk", std::process::id()));
+        hae_apk(JULKAISUT, &v, &kohde).unwrap();
+        assert!(std::fs::metadata(&kohde).unwrap().len() > 1_000_000);
+        let _ = std::fs::remove_file(kohde);
+    }
 }
