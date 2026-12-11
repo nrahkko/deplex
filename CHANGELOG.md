@@ -5,6 +5,8 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.26.0] — 2026-12-11
+
 ### Added
 
 - **Audio and subtitle choice before playing**: the item page of a movie, an episode or a series has two drop-down
