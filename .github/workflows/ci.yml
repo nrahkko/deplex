@@ -217,7 +217,7 @@ jobs:
   desktop-mac:
     # 0.24.0: macOS desktop app for Apple Silicon and Intel, each with the matching official mpv.app inside. Not
     # notarised (decision P-DW1 = A): the first start needs Privacy & Security → Open Anyway (docs/desktop-app.md).
-    runs-on: macos-14
+    runs-on: macos-latest
     strategy:
       matrix:
         include:
