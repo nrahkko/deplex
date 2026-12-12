@@ -27,8 +27,19 @@ Page {
             }
         }, function (tila) {
             // 401 hoidetaan Api.kunEiIstuntoa:ssa; muu virhe (ei yhteyttä) näytetään.
+            if (tila === 0 && ladattuja() > 0) {
+                // 0.30.0: ei yhteyttä, mutta ladattuja on: suoraan latauksiin (katselu toimii ilman verkkoa).
+                pageStack.replaceAbove(null, Qt.resolvedUrl("Lataukset.qml"), { eiVerkkoa: true })
+                return
+            }
             if (tila !== 401) viesti = tila === 0 ? ikkuna.t("eiYhteytta") : ikkuna.t("virhe")
         })
+    }
+
+    function ladattuja() {
+        var n = 0, l = lataaja.lista
+        for (var i = 0; i < l.length; i++) if (l[i].tila === "valmis") n++
+        return n
     }
 
     onStatusChanged: if (status === PageStatus.Active) jatka()

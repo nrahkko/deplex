@@ -20,6 +20,7 @@ Page {
             })
             sivu.viesti = sivu.rivit.length === 0 ? ikkuna.t("tyhja") : ""
             sivu.ladattu = true
+            ikkuna.yhteysKunnossa()
         }, function (tila) {
             if (tila !== 401 && tila !== 409) { sivu.viesti = ikkuna.t("virhe"); sivu.ladattu = true }
         })
@@ -52,6 +53,11 @@ Page {
             MenuItem { text: ikkuna.t("musiikki"); onClicked: pageStack.push(Qt.resolvedUrl("Musiikki.qml")) }
             MenuItem { visible: sivu.suora; text: ikkuna.t("suoraTv"); onClicked: pageStack.push(Qt.resolvedUrl("SuoraTv.qml")) }
             MenuItem { text: ikkuna.t("kirjastot"); onClicked: pageStack.push(Qt.resolvedUrl("Kirjastot.qml")) }
+            MenuItem {
+                visible: ikkuna.matkaKaytossa || lataaja.lista.length > 0
+                text: ikkuna.t("lataukset")
+                onClicked: pageStack.push(Qt.resolvedUrl("Lataukset.qml"))
+            }
             MenuItem { text: ikkuna.t("haku"); onClicked: pageStack.push(Qt.resolvedUrl("Haku.qml")) }
         }
 
@@ -60,6 +66,24 @@ Page {
             width: parent.width
 
             PageHeader { title: ikkuna.profiili ? ikkuna.profiili.name : ikkuna.t("koti"); description: "Deplex" }
+
+            // 0.30.0: päivitysilmoitus. Ei pakota: napautus avaa muutokset ja valinnan, Myöhemmin piilottaa tämän version.
+            BackgroundItem {
+                id: paivitysIlmoitus
+                objectName: "paivitysIlmoitus"
+                width: parent.width
+                height: Theme.itemSizeMedium
+                visible: ikkuna.uusiVersio !== "" && ikkuna.uusiVersio !== asetukset.ohitettuVersio
+                onClicked: pageStack.push(Qt.resolvedUrl("Paivitys.qml"))
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: ikkuna.t("paivitysSaatavilla") + " · " + ikkuna.uusiVersio
+                    color: Theme.highlightColor
+                    truncationMode: TruncationMode.Fade
+                }
+            }
 
             Label {
                 visible: sivu.viesti !== ""

@@ -14,6 +14,13 @@ Page {
     property bool suosikki: false
     readonly property bool toistettava: k !== null && (k.type === "movie" || k.type === "episode" || k.type === "video")
     readonly property bool sarja: k !== null && k.type === "series"
+    // 0.30.0: lataus matkalle (palvelin valmistelee, lataaja hakee puhelimeen).
+    property string matkaViesti: ""
+
+    function lataaMatkalle(kohde) {
+        matkaViesti = ""
+        ikkuna.lataaMatkalle(kohde, function (virhe) { sivu.matkaViesti = virhe || ikkuna.t("matkaValmistellaan") })
+    }
 
     ListModel { id: jaksoMalli }
 
@@ -66,6 +73,11 @@ Page {
             MenuItem {
                 text: (sivu.katsottu ? "✓ " : "") + ikkuna.t("katsottu")
                 onClicked: Api.merkitseKatsotuksi(sivu.kohdeId, !sivu.katsottu, function (v) { sivu.katsottu = v; sivu.lataa() })
+            }
+            MenuItem {
+                visible: ikkuna.matkaKaytossa && sivu.toistettava
+                text: ikkuna.t("lataaMatkalle")
+                onClicked: sivu.lataaMatkalle(sivu.k)
             }
         }
 
@@ -139,6 +151,16 @@ Page {
             }
 
             Label {
+                visible: sivu.matkaViesti !== ""
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: sivu.matkaViesti
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+                color: Theme.secondaryHighlightColor
+            }
+
+            Label {
                 visible: sivu.virhe !== ""
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
@@ -155,6 +177,7 @@ Page {
             onClicked: ikkuna.katso(e.id, Api.alkukohta(e))
             menu: ContextMenu {
                 MenuItem { text: ikkuna.t("alusta"); onClicked: ikkuna.katso(jakso.e.id, 0) }
+                MenuItem { visible: ikkuna.matkaKaytossa; text: ikkuna.t("lataaMatkalle"); onClicked: sivu.lataaMatkalle(jakso.e) }
                 MenuItem {
                     text: ikkuna.t("katsottu")
                     onClicked: Api.merkitseKatsotuksi(jakso.e.id, !(jakso.e.userData && jakso.e.userData.played), function () { sivu.valitseKausi(sivu.kausiId) })

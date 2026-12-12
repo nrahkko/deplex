@@ -22,6 +22,7 @@ QtObject {
     property int itemSizeSmall: 80
     property int itemSizeMedium: 100
     property int itemSizeLarge: 120
+    property int itemSizeExtraLarge: 150
     property int itemSizeHuge: 180
     property int iconSizeLarge: 96
     function rgba(c, a) { var v = Qt.darker(c, 1.0); return Qt.rgba(v.r, v.g, v.b, a) }

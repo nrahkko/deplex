@@ -17,6 +17,8 @@ class Asetukset : public QObject {
     Q_PROPERTY(bool hevc READ hevc WRITE asetaHevc NOTIFY muutMuuttui)
     Q_PROPERTY(QString laatu READ laatu WRITE asetaLaatu NOTIFY muutMuuttui)
     Q_PROPERTY(QString kieli READ kieli WRITE asetaKieli NOTIFY muutMuuttui)
+    // 0.30.0: päivitysilmoitus, jonka käyttäjä siirsi myöhemmäksi (versio). Uudempi versio ilmoitetaan taas.
+    Q_PROPERTY(QString ohitettuVersio READ ohitettuVersio WRITE asetaOhitettuVersio NOTIFY muutMuuttui)
 
 public:
     // Sailjail sallii kirjoittamisen vain sovelluksen omaan hakemistoon (~/.config/<organisaatio>/<sovellus>/).
@@ -33,6 +35,11 @@ public:
     bool hevc() const { return m_s.value("hevc", false).toBool(); }
     QString laatu() const { return m_s.value("laatu", "auto").toString(); }
     QString kieli() const { return m_s.value("kieli").toString(); }
+    QString ohitettuVersio() const { return m_s.value("ohitettuVersio").toString(); }
+    void asetaOhitettuVersio(const QString &v) {
+        m_s.setValue("ohitettuVersio", v.left(32));
+        emit muutMuuttui();
+    }
 
     // Pyyntö omalle palvelimelle: sama skeema, isäntä ja portti (ei merkkijonon alku).
     bool omaPalvelin(const QUrl &u) const {

@@ -3,7 +3,8 @@
 Films and episodes can be downloaded to a device and watched without a connection: on a flight, at a cabin, on a
 train. From 0.28.0 this works in the browser and in an app added to the iPhone or iPad Home Screen (or the Mac Dock), and
 from 0.29.0 in the desktop app (into the app's own folder, played with mpv; see
-[desktop-app.md](desktop-app.md#offline-downloads-0290)). The Android phone app has its own downloads
+[desktop-app.md](desktop-app.md#offline-downloads-0290)), and from 0.30.0 in the Sailfish OS app
+([sailfish-app.md](sailfish-app.md#downloads-0300)). The Android phone app has its own downloads
 ([mobile-app.md](mobile-app.md)).
 
 ## How it works

@@ -10,6 +10,6 @@ Comment[fi]=Deplex-mediapalvelimen sovellus
 Comment[sv]=App för Deplex-medieservern
 
 [X-Sailjail]
-Permissions=Internet;Audio
+Permissions=Internet;Audio;Downloads
 OrganizationName=io.github.nrahkko
 ApplicationName=harbour-deplex

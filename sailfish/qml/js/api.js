@@ -324,3 +324,38 @@ function kesto(sekunnit) {
     var pad = function (n) { return (n < 10 ? "0" : "") + n; };
     return (h > 0 ? h + ":" + pad(m) : m) + ":" + pad(r);
 }
+
+// 0.30.0: matkaversiot (offline-katselu). Ydin tekee kohteesta puhelimelle sopivan MP4:n; lataaja (C++) hakee sen.
+function matkaKaytossa(valmis) {
+    kutsu("GET", "/api/config", null, function (js) { valmis(!!js.matka); }, function () { valmis(false); });
+}
+function matkaTila(id, ok, virhe) { kutsu("GET", "/api/items/" + enc(id) + "/matka", null, ok, virhe); }
+function matkaPyyda(id, ok, virhe) { kutsu("POST", "/api/items/" + enc(id) + "/matka", {}, ok, virhe); }
+
+/** Katselukohta palvelimelle verkkoon palattua (sama kuin verkkosovelluksessa: pysäytys annetussa kohdassa). */
+function synkronoiKohta(l, ok, virhe) {
+    var kohta = l.katsottu && l.kesto ? l.kesto : (l.kohta || 0);
+    kutsu("POST", "/api/playback/report", {
+        event: "stop",
+        itemId: l.itemId,
+        mediaSourceId: l.lahdeId || null,
+        positionTicks: Math.max(0, Math.round(kohta * TICKS)),
+        isPaused: true,
+        playMethod: "DirectPlay"
+    }, ok, virhe);
+}
+
+/** 0.30.0: julkaisutiedot sovelluksen versiosta palvelimen versioon (päivitysilmoitus). */
+function julkaisutiedot(alkaen, ok, virhe) {
+    kutsu("GET", "/api/julkaisutiedot?alkaen=" + enc(alkaen), null, ok, virhe);
+}
+
+/** Versioiden vertailu (1.2.3 < 1.10.0); esiversion pääte jätetään huomiotta. */
+function vertaaVersioita(a, b) {
+    var x = String(a || "").split("-")[0].split("."), y = String(b || "").split("-")[0].split(".");
+    for (var i = 0; i < 3; i++) {
+        var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+        if (d !== 0) return d < 0 ? -1 : 1;
+    }
+    return 0;
+}

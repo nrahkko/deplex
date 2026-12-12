@@ -25,6 +25,8 @@ ApplicationWindow {
     allowedOrientations: defaultAllowedOrientations
 
     function t(avain) { return T.t(avain) }
+    /** Julkaisutietojen kieli: suomi tai englanti (ruotsi englanniksi, kuten muissakin sovelluksissa). */
+    function julkaisuKieli() { return T.kieli === "fi" ? "fi" : "en" }
 
     /** Palvelin, pariliitos tai profiili hukkui: takaisin oikeaan alkuun. */
     function alkuun() {
@@ -96,6 +98,106 @@ ApplicationWindow {
         repeat: true
         running: ikkuna.musiikkiSoi
         onTriggered: if (ikkuna.kappalePb) Api.raportoi("progress", ikkuna.kappalePb.itemId, ikkuna.kappalePb, musiikkiSoitin.position / 1000, false)
+    }
+
+    // ---------------------------------------------------------------- 0.30.0: lataukset (matkaversiot)
+
+    /** Onko matkaversiot käytössä palvelimella (/api/config → matka). */
+    property bool matkaKaytossa: false
+    /** Palvelimella valmisteltavat: itemId → { kohde, tila, edistys, virhe }. Valmiit siirtyvät lataajalle. */
+    property var valmisteltavat: ({})
+    readonly property int valmisteltaviaMaara: Object.keys(valmisteltavat).length
+
+    function julistePolku(k) {
+        var im = k && k.images
+        if (!im) return ""
+        var u = im.poster || im.primary || im.thumb || im.still || ""
+        return u && u.indexOf("://") < 0 ? u : ""
+    }
+
+    /** Pyytää matkaversion; `valmis(virhe)` kertoo, hyväksyikö palvelin pyynnön (tyhjä = ok). */
+    function lataaMatkalle(k, valmis) {
+        Api.matkaPyyda(k.id, function (v) {
+            kasitteleMatka(k, v)
+            if (valmis) valmis("")
+        }, function (tila) {
+            if (valmis) valmis(tila === 403 ? t("matkaEiSallittu") : t("virhe"))
+        })
+    }
+
+    function kasitteleMatka(k, v) {
+        var u = {}
+        for (var x in valmisteltavat) if (x !== k.id) u[x] = valmisteltavat[x]
+        if (v.tila === "valmis") {
+            var virhe = lataaja.lisaa({
+                avain: v.avain, itemId: k.id, lahdeId: v.lahdeId || "", nimi: Api.otsikko(k) || v.nimi || "",
+                tyyppi: k.type || "", sarja: k.seriesName || "", kesto: v.kesto || 0,
+                video: v.video, tekstit: v.tekstit || [], juliste: julistePolku(k)
+            })
+            if (virhe) u[k.id] = { kohde: k, tila: "virhe", edistys: 0, virhe: virhe }
+        } else if (v.tila === "virhe") {
+            u[k.id] = { kohde: k, tila: "virhe", edistys: 0, virhe: v.syy || "" }
+        } else {
+            u[k.id] = { kohde: k, tila: v.tila, edistys: v.edistys || 0, virhe: "" }
+        }
+        valmisteltavat = u
+    }
+
+    function unohdaValmisteltava(id) {
+        var u = {}
+        for (var x in valmisteltavat) if (x !== id) u[x] = valmisteltavat[x]
+        valmisteltavat = u
+    }
+
+    /** Katselukohdat palvelimelle, kun yhteys on. */
+    function synkronoiLataukset() {
+        var l = lataaja.lista
+        for (var i = 0; i < l.length; i++) {
+            if (!l[i].synkronoitava || l[i].palvelin !== asetukset.palvelin) continue
+            var avain = l[i].avain
+            Api.synkronoiKohta(l[i], (function (a) { return function () { lataaja.synkronoitu(a) } })(avain), null)
+        }
+    }
+
+    function katsoLadattu(avain) {
+        pysaytaMusiikki()
+        pageStack.push(Qt.resolvedUrl("pages/Soitin.qml"), { latausAvain: avain })
+    }
+
+    Timer {
+        interval: 4000
+        repeat: true
+        running: ikkuna.valmisteltaviaMaara > 0
+        onTriggered: {
+            for (var id in ikkuna.valmisteltavat) {
+                var m = ikkuna.valmisteltavat[id]
+                if (m.tila === "virhe") continue
+                Api.matkaTila(id, (function (k) { return function (v) { ikkuna.kasitteleMatka(k, v) } })(m.kohde), null)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 0.30.0: päivitysilmoitus
+
+    /** Palvelimen versio, kun se on uudempi kuin sovellus (tyhjä muuten). Ilmoitus ei pakota mitään. */
+    property string uusiVersio: ""
+    property var julkaisut: []
+
+    /** Kotisivu latautui (yhteys ja profiili kunnossa): latausasetus, katselukohdat ja päivitystarkistus. */
+    function yhteysKunnossa() {
+        Api.matkaKaytossa(function (k) { ikkuna.matkaKaytossa = k })
+        synkronoiLataukset()
+        tarkistaPaivitys()
+    }
+
+    function tarkistaPaivitys() {
+        Api.julkaisutiedot(sovellusVersio, function (js) {
+            var v = js.versio || ""
+            if (Api.vertaaVersioita(v, sovellusVersio) > 0) {
+                julkaisut = js.julkaisut || []
+                uusiVersio = v
+            } else uusiVersio = ""
+        }, null)
     }
 
     /** Kieli, palvelin ja käsittelijät. Kutsutaan myös aloitussivulta, koska Silica voi luoda sen ennen tätä. */

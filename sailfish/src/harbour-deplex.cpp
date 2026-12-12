@@ -1,7 +1,8 @@
 // Deplex Sailfish OS -sovellus (0.23.0, natiivi Silica). Käyttöliittymä on QML:ää (qml/), tämä tiedosto:
 //  - tallentaa palvelimen osoitteen ja laitetunnisteen (QSettings, vain käyttäjän luettavissa),
 //  - lisää laitetunnisteen (Authorization: Bearer) jokaiseen pyyntöön, joka menee omalle palvelimelle: sekä QML:n
-//    XMLHttpRequestiin että Image-elementtien kuviin. Muille palvelimille tunnistetta ei lähetetä.
+//    XMLHttpRequestiin että Image-elementtien kuviin (verkko.h). Muille palvelimille tunnistetta ei lähetetä.
+//  - 0.30.0: offline-lataukset (lataaja.h) ja päivitysilmoituksen paketin lataus (paivitys.h, ilman tunnistetta).
 // Videot toistetaan allekirjoitetuilla osoitteilla, jotka eivät tarvitse tunnistetta.
 
 #include <QGuiApplication>
@@ -19,36 +20,9 @@
 #include <QUrl>
 
 #include "asetukset.h"
-
-namespace {
-
-class TunnisteNam : public QNetworkAccessManager {
-public:
-    TunnisteNam(Asetukset *a, QObject *parent) : QNetworkAccessManager(parent), m_asetukset(a) {}
-
-protected:
-    QNetworkReply *createRequest(Operation op, const QNetworkRequest &req, QIODevice *data) override {
-        QNetworkRequest r(req);
-        r.setRawHeader("User-Agent", QByteArray("DeplexSailfish/") + DEPLEX_VERSIO);
-        if (m_asetukset->omaPalvelin(r.url()) && !m_asetukset->tunniste().isEmpty())
-            r.setRawHeader("Authorization", QByteArray("Bearer ") + m_asetukset->tunniste().toUtf8());
-        return QNetworkAccessManager::createRequest(op, r, data);
-    }
-
-private:
-    Asetukset *m_asetukset;
-};
-
-class TunnisteNamTehdas : public QQmlNetworkAccessManagerFactory {
-public:
-    explicit TunnisteNamTehdas(Asetukset *a) : m_asetukset(a) {}
-    QNetworkAccessManager *create(QObject *parent) override { return new TunnisteNam(m_asetukset, parent); }
-
-private:
-    Asetukset *m_asetukset;
-};
-
-} // namespace
+#include "lataaja.h"
+#include "paivitys.h"
+#include "verkko.h"
 
 int main(int argc, char *argv[]) {
 #ifdef DEPLEX_EI_SAILFISHAPP
@@ -67,6 +41,10 @@ int main(int argc, char *argv[]) {
     TunnisteNamTehdas tehdas(asetukset);
     view->engine()->setNetworkAccessManagerFactory(&tehdas);
     view->rootContext()->setContextProperty(QStringLiteral("asetukset"), asetukset);
+    // 0.30.0: offline-lataukset (matkaversiot sovelluksen omaan kansioon).
+    Lataaja *lataaja = new Lataaja(asetukset, new TunnisteNam(asetukset, app), app);
+    view->rootContext()->setContextProperty(QStringLiteral("lataaja"), lataaja);
+    view->rootContext()->setContextProperty(QStringLiteral("paivitys"), new Paivitys(app));
     view->rootContext()->setContextProperty(QStringLiteral("sovellusVersio"), QStringLiteral(DEPLEX_VERSIO));
 #ifdef DEPLEX_EI_SAILFISHAPP
     QObject::connect(view->engine(), &QQmlEngine::quit, app, &QGuiApplication::quit);

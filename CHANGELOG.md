@@ -5,6 +5,20 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-12-12
+
+### Added
+
+- **Offline downloads in the Sailfish OS app**: *Download for offline* in the pull-down menu of a film or episode
+  (and in an episode's long-press menu) has the server make the travel version and downloads it, with its subtitles
+  and poster, into the app's own folder. **Downloads** on the home page lists them with the space left; an
+  interrupted download continues. Without a connection the app opens straight to Downloads, and the position you
+  reached goes to the server when it is reachable again.
+- **Update notice in the Sailfish OS app**: when the server is newer, the home page offers the new version with
+  **What's new** (added, changed, fixed, removed, warnings). **Update app** downloads the RPM of the server's version
+  from the GitHub release, checks it against `SHA256SUMS` and opens it in the system installer; **Later** hides it
+  until the next version. Never to an older version, and the device key is not sent to GitHub.
+
 ## [0.29.0] — 2026-12-12
 
 ### Added

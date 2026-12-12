@@ -74,8 +74,12 @@ def cpp_testi(tunniste):
     liput = subprocess.run(["pkg-config", "--cflags", "--libs", "Qt5Quick", "Qt5Qml", "Qt5Network", "Qt5Gui", "Qt5Core"],
                            capture_output=True, text=True).stdout.split()
     subprocess.run([moc, os.path.join(src, "asetukset.h"), "-o", os.path.join(tyo, "moc.cpp")], check=True)
+    # 0.30.0: lataaja.h (offline-lataukset) ja paivitys.h (päivitysilmoitus) ovat myös QObjecteja.
+    subprocess.run([moc, os.path.join(src, "lataaja.h"), "-o", os.path.join(tyo, "moc_lataaja.cpp")], check=True)
+    subprocess.run([moc, os.path.join(src, "paivitys.h"), "-o", os.path.join(tyo, "moc_paivitys.cpp")], check=True)
     k = subprocess.run(["g++", "-std=c++14", "-fPIC", "-DDEPLEX_EI_SAILFISHAPP", '-DDEPLEX_VERSIO="0.0.0-testi"', "-I", src,
-                        os.path.join(src, "harbour-deplex.cpp"), os.path.join(tyo, "moc.cpp"), "-o", os.path.join(tyo, "deplex")] + liput,
+                        os.path.join(src, "harbour-deplex.cpp"), os.path.join(tyo, "moc.cpp"), os.path.join(tyo, "moc_lataaja.cpp"),
+                        os.path.join(tyo, "moc_paivitys.cpp"), "-o", os.path.join(tyo, "deplex")] + liput,
                        capture_output=True, text=True)
     check("C1 C++-osa kääntyy (Qt5)", k.returncode == 0, k.stderr[-1500:])
     if k.returncode != 0:
@@ -158,6 +162,9 @@ def kayttoliittyma_testi(tyo, tunniste, asetuskoti):
         {"sivu": sivut + "Albumi.qml", "ominaisuudet": {"albumiId": albumi["id"], "nimi": albumi["name"]}},
         {"sivu": sivut + "Asetukset.qml"},
         {"sivu": sivut + "Profiilit.qml"},
+        # 0.30.0: lataukset ja päivitysilmoitus (palvelin 0.x > sovellus 0.0.0-testi: julkaisutiedot näkyvät).
+        {"sivu": sivut + "Lataukset.qml"},
+        {"sivu": sivut + "Paivitys.qml"},
     ]
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", XDG_CONFIG_HOME=asetuskoti, QT_QUICK_BACKEND="software",
                QML2_IMPORT_PATH=os.path.join(JUURI, "tools", "testi", "sailfish_tynka"))
@@ -170,7 +177,7 @@ def kayttoliittyma_testi(tyo, tunniste, asetuskoti):
     rivit = loki.splitlines()
     avatut = [r.split("TYNKÄ sivu ", 1)[1] for r in rivit if "TYNKÄ sivu " in r]
     check("K1 käynnistys pariliitetyllä tunnisteella kotisivulle", any(a.endswith("Koti.qml") for a in avatut), avatut)
-    check("K2 kaikki sivut avautuivat", "TYNKÄ valmis" in loki and len([a for a in avatut if a.startswith(sivut)]) >= 11, rivit[-30:])
+    check("K2 kaikki sivut avautuivat", "TYNKÄ valmis" in loki and len([a for a in avatut if a.startswith(sivut)]) >= 13, rivit[-30:])
     virheet = [r for r in rivit if "TYNKÄ-VIRHE" in r or (("/qml/" in r or "qml:" in r) and any(
         x in r for x in ("Error", "error", "Cannot", "Unable", "non-existent", "is not", "undefined", "null", "Invalid")))]
     check("K3 ei QML-virheitä", not virheet, virheet[:25])

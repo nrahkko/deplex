@@ -707,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "deplex-desktop"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "adb_client",
  "pkcs8",

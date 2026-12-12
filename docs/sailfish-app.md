@@ -51,6 +51,34 @@ Sailfish phones play H.264 with AAC through the hardware decoder, and the server
 also decodes **HEVC** (most phones from 2019 on), turn on **Settings → Play HEVC videos directly**: HEVC files then
 play without conversion. HDR is converted to SDR by the server. With playback problems, turn HEVC off again.
 
+## Downloads (0.30.0)
+
+Films and episodes can be downloaded to the phone and watched without a connection (see [offline.md](offline.md)).
+
+- On a film or episode page pull down: **Download for offline**. In a series, the episode's long-press menu has the
+  same item. The server first makes the travel version (MP4 with AAC stereo and WebVTT subtitles); the app follows
+  it and downloads when it is ready.
+- **Downloads** (pull-down menu on the home page) lists what is ready, downloading, paused or waiting on the server,
+  with the space left. Tap to play; long-press to pause, resume or delete. An interrupted download continues
+  where it stopped.
+- Without a connection the app opens straight to Downloads. The position you reached is saved on the phone and sent
+  to the server when it is reachable again.
+- Files are kept in the app's own folder (`~/.local/share/io.github.nrahkko/harbour-deplex/lataukset/`) and are
+  removed with the app. Adult profiles only (the server decides).
+
+## Updates (0.30.0)
+
+When the server is newer than the app, the home page shows **New version available**. Tapping it shows your version,
+the new version and **What's new**: what was added, changed, fixed and removed in between, with the release warnings.
+Nothing happens until you choose:
+
+- **Update app** downloads `harbour-deplex-<version>.<arch>.rpm` of the server's version from the GitHub release,
+  checks it against the release's `SHA256SUMS`, saves it to **Downloads** and opens it in the system installer
+  (*Allow untrusted software* must be on, as for the first install). The device key is not sent to GitHub.
+- **Later** hides the notice until the next version.
+
+The app is never offered an older version. If the app is newer than the server, update the server.
+
 ## Building
 
 CI builds both RPMs with the Sailfish platform SDK image (`coderus/sailfishos-platform-sdk`, target 5.0.0.43). With

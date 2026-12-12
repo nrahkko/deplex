@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.30.0",
+      "date": "2026-12-12",
+      "summary": {
+        "en": "Sailfish OS app: offline downloads and an update notice that shows what changed before you update.",
+        "fi": "Sailfish OS -sovellus: offline-lataukset ja päivitysilmoitus, joka näyttää muutokset ennen päivitystä."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.29.0",
       "date": "2026-12-12",
       "summary": {

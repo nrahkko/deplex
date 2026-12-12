@@ -12,6 +12,9 @@ Page {
     property string kanavaId: ""
     property string kanavaNimi: ""
     readonly property bool suora: kanavaId !== ""
+    // 0.30.0: ladattu matkaversio (lataaja.h) puhelimen omasta kansiosta, toimii ilman verkkoa.
+    property string latausAvain: ""
+    readonly property bool paikallinen: latausAvain !== ""
 
     property var pb: null
     property string virhe: ""
@@ -31,11 +34,36 @@ Page {
     property real alkuSek: 0
     property bool poltettu: false      // valittu tekstitys on poltettu kuvaan (uusi toisto tarvittiin)
 
+    /** Ladattu tiedosto: tekstitykset ovat puhelimessa (WebVTT), katselukohta tallennetaan lataajalle. */
+    function aloitaPaikallinen(alku) {
+        var l = null
+        var lista = lataaja.lista
+        for (var i = 0; i < lista.length; i++) if (lista[i].avain === latausAvain) l = lista[i]
+        var osoite = lataaja.video(latausAvain)
+        if (!l || !osoite) { virhe = ikkuna.t("matkaPuuttuu"); return }
+        var tekstit = []
+        var pakotettu = -1
+        for (var j = 0; j < (l.tekstit || []).length; j++) {
+            var x = l.tekstit[j]
+            tekstit.push({ index: x.n, title: x.nimi || "", language: x.kieli || "", format: "vtt", isForced: !!x.pakotettu, kind: "external" })
+            if (x.pakotettu && pakotettu < 0) pakotettu = x.n
+        }
+        kohdeId = l.itemId || ""
+        alkuSek = alku / 10000000
+        siirtyma = alku / 10000
+        pb = { subtitles: tekstit, audioTracks: [], paikallinen: true }
+        tekstitysIndeksi = -1
+        if (pakotettu >= 0) lataaTeksti(tekstit.filter(function (t) { return t.index === pakotettu })[0])
+        video.source = osoite
+        video.play()
+    }
+
     function aloita(alku, aani, tekstitys) {
         lopeta()
         virhe = ""
         lopussa = false
         vihjeet = []
+        if (paikallinen) { aloitaPaikallinen(alku); return }
         alkuSek = suora ? 0 : Api.sekunneiksiTikeista(alku)
         var valmis = function (js) {
             pb = js
@@ -65,7 +93,11 @@ Page {
     /** Raportoi loppu ja vapauta suora lähetys. Kutsutaan ennen uutta toistoa ja sivulta poistuttaessa. */
     function lopeta() {
         if (!pb) return
-        if (suora) Api.lopetaKanava(pb)
+        if (paikallinen) {
+            if (raportoitu) lataaja.kohta(latausAvain, video.position / 1000, false)
+            ikkuna.synkronoiLataukset()
+        }
+        else if (suora) Api.lopetaKanava(pb)
         else if (raportoitu) Api.raportoi("stopped", kohdeId, pb, video.position / 1000, false)
         raportoitu = false
         pb = null
@@ -77,6 +109,7 @@ Page {
         tekstitysIndeksi = s.index
         vihjeet = []
         var valittu = s.index
+        if (paikallinen) { vihjeet = Api.jasennaTekstitys(lataaja.teksti(latausAvain, s.index)); return }
         Api.haeTeksti(s.url, function (teksti) { if (tekstitysIndeksi === valittu) vihjeet = Api.jasennaTekstitys(teksti) })
     }
 
@@ -92,6 +125,13 @@ Page {
     function aika(ms) { return Api.kesto(ms / 1000) }
 
     Component.onCompleted: {
+        if (paikallinen) {
+            var lista = lataaja.lista
+            for (var i = 0; i < lista.length; i++)
+                if (lista[i].avain === latausAvain && !lista[i].katsottu) alkuTicks = Math.round((lista[i].kohta || 0) * 10000000)
+            aloita(alkuTicks, null, null)
+            return
+        }
         aloita(alkuTicks, null, null)
         if (!suora) Api.seuraava(kohdeId, function (s) { sivu.seuraava = s })
     }
@@ -109,8 +149,13 @@ Page {
                 if (sivu.siirtyma > 0) seek(sivu.siirtyma)
                 sivu.siirtyma = 0
                 sivu.raportoitu = true
-                if (!sivu.suora) Api.raportoi("start", sivu.kohdeId, sivu.pb, sivu.alkuSek, false)
+                if (!sivu.suora && !sivu.paikallinen) Api.raportoi("start", sivu.kohdeId, sivu.pb, sivu.alkuSek, false)
                 piilotus.restart()
+            } else if (status === MediaPlayer.EndOfMedia && sivu.paikallinen) {
+                lataaja.kohta(sivu.latausAvain, duration / 1000, true)
+                sivu.raportoitu = false
+                ikkuna.synkronoiLataukset()
+                pageStack.pop()
             } else if (status === MediaPlayer.EndOfMedia && !sivu.suora) {
                 Api.raportoi("stopped", sivu.kohdeId, sivu.pb, duration / 1000, false)
                 sivu.raportoitu = false
@@ -128,7 +173,8 @@ Page {
         interval: 10000
         repeat: true
         running: sivu.raportoitu && !sivu.suora
-        onTriggered: Api.raportoi("progress", sivu.kohdeId, sivu.pb, video.position / 1000, video.playbackState !== MediaPlayer.PlayingState)
+        onTriggered: if (sivu.paikallinen) lataaja.kohta(sivu.latausAvain, video.position / 1000, false)
+                     else Api.raportoi("progress", sivu.kohdeId, sivu.pb, video.position / 1000, video.playbackState !== MediaPlayer.PlayingState)
     }
 
     Timer { id: piilotus; interval: 4000; onTriggered: if (video.playbackState === MediaPlayer.PlayingState) sivu.ohjaimet = false }
