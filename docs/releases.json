@@ -11,6 +11,12 @@
       },
       "warnings": [
         {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database gets a table for travel versions (migration 0041). The installer backs up the database before the update.",
+          "fi": "Tietokantaan tulee taulu matkaversioille (migraatio 0041). Asennusohjelma varmuuskopioi tietokannan ennen päivitystä."
+        },
+        {
           "kind": "changed",
           "level": "notice",
           "en": "A new container, deplex-matka, starts with this update (it shares the Jellyfin image's layers and is idle until someone downloads). Travel versions use up to 200 GB by default: set DEPLEX_MATKA_LIMIT_GB, DEPLEX_MATKA_PATH or DEPLEX_MATKA=off.",
