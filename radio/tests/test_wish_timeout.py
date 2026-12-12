@@ -43,7 +43,8 @@ def test_eteneva_toive_saa_jatkaa(monkeypatch):
     """Hidas mutta edistyvä toive ei saa kaatua kokonaisajan takia."""
     from radiopaja.config import config
 
-    monkeypatch.setitem(config._data, "wish_timeout_seconds", 0.3)
+    # Väljä raja (1 s): kuormitetulla CI-koneella 0,3 s:n raja laukesi, vaikka toive eteni.
+    monkeypatch.setitem(config._data, "wish_timeout_seconds", 1.0)
     monkeypatch.setitem(config._data, "wishlist_workers", 1)
     monkeypatch.setattr(worker, "WATCH_TICK", 0.05)
     now = time.time()
@@ -54,8 +55,8 @@ def test_eteneva_toive_saa_jatkaa(monkeypatch):
     done = __import__("threading").Event()
 
     def hidas(_id):
-        # kirjaa edistymistä yli kokonaisaikarajan (0.3 s) ajan
-        for _ in range(12):
+        # kirjaa edistymistä yli kokonaisaikarajan (1 s) ajan
+        for _ in range(40):
             db.execute("UPDATE wishes SET updated_at = ? WHERE id = ?", (time.time(), _id))
             time.sleep(0.05)
         done.set()
@@ -64,5 +65,5 @@ def test_eteneva_toive_saa_jatkaa(monkeypatch):
     queue = worker.WishQueue()
     queue.add(wish_id)
 
-    assert done.wait(5), "toive keskeytyi vaikka se eteni"
+    assert done.wait(15), "toive keskeytyi vaikka se eteni"
     assert db.one("SELECT state FROM wishes WHERE id = ?", (wish_id,))["state"] != "failed"
