@@ -1117,7 +1117,7 @@ object TekstitZh : TekstitFi() {
     )
 }
 
-/** Pohjoissaame: tarkistettu (2.11.2026, beta.32). Puuttuvat tekstit suomeksi, kunnes niiden käännös on tarkistettu. */
+/** Pohjoissaame: alkuosa tarkistettu (2.11.2026, beta.32), loppuosa luonnoskäännöksiä (12.12.2026). */
 object TekstitSe : TekstitFi() {
     override val locale: Locale = Locale.forLanguageTag("se-NO")
     override val paivaKloKuvio = "EEE d.M. 'dii.' HH.mm"
@@ -1127,7 +1127,7 @@ object TekstitSe : TekstitFi() {
     override val televisio = "TV"
     override fun televisioMalli(malli: String) = "TV ($malli)"
     override fun etatoisto(kuka: String, mita: String) = if (mita.isBlank()) "$kuka čájeha" else "$kuka čájeha: $mita"
-    // TV beta.46: lupakyselyn tekstit suomeksi, kunnes Aino tarkistaa käännöksen (projektin muistiinpano).
+    // TV beta.46: lupakyselyn tekstit ovat luonnoksina tämän olion loppuosassa.
     override val pariTitle = "Lahte TV"
     override val pariOdottaa = "Vuordimin dohkkeheami telefovnnas…"
     override val pariVirhe = "Ii oaččo oktavuođa bálvái."
@@ -1198,4 +1198,135 @@ object TekstitSe : TekstitFi() {
     override val takaisin = "Ruovttoluotta"
     override val sulje = "Gidde"
     override val vikaKiitos = "Giitu! Dieđáhus lea vuostáiváldon."
+
+    // Luonnoskäännökset 12.12.2026: sanasto tarkistettu, rivit eivät vielä.
+    override val kloKuvio = "HH.mm"
+    override val qrKoodi = "QR-koda"
+    override val sovellus = BuildConfig.APP_NAME
+    override fun lupaOtsikko(kuka: String) = "$kuka háliida geahččat TV:s"
+    override fun lupaAikaa(s: Int) = "Vástit $s sekundda siste. Ruovttoluotta hilgu."
+    override val salliKerran = "Divtte oktii"
+    override val salliAina = "Divtte álo"
+    override val hyvaksy = "Dohkket"
+    override val hylkaa = "Hilggo"
+    override fun pariOhje(osoite: String) = "Raba telefovnnain $osoite dahje loga QR-koda ja čále koda:"
+    override val pariHylatty = "Lahttin hilgojuvvui."
+    override val pariVanhentui = "Koda boarásmuvai."
+    override val pariUusi = "Ođđa koda"
+    override val laitteenNimi = "TV namma"
+    override val pinSelaimessa = "Váldoprofiilii ferte vuos bidjat PIN-koda neahttaloganas."
+    override val ok = "OK"
+    override val osioProfiili = "Profiila ja hápmi"
+    override val osioLaite = "Dát ovttadat"
+    override val osioTurvallisuus = "Sisačáliheapmi ja sihkkarvuohta"
+    override val osioTuki = "Doarjja"
+    override val muutAsetukset = "Čuojahan-, teaksta- ja eará ásahusat: raba Deplexa neahttaloganas → Ásahusat."
+    override val kirjauduUlosOhje = "TV ferte lahttit ođđasit. Ovttadaga sáhttá sihkkut maiddái neahttaloganas: Ásahusat → Bearaš."
+    override val paivitysOtsikko = "Deplex TV ođasmahttin"
+    override fun paivitysValmis(v: String) = "Ođđa veršuvdna $v lea vižžon."
+    override val paivitysOhje = "Deplex giddana ođasmahttima áigái. Raba dan dan maŋŋil ođđasit."
+    override val paivitysLupaKysytaan = "TV jearrá lobi sajáiduhttit Deplexa ođasmahttimiid. Divtte dan, de dás duohko ođasmahttimat sajáiduvvet ieža."
+    override val tarkistaPaivitykset = "Dárkkis ođasmahttimiid"
+    override val paivitysTuntematon = "Ođasmahttimat eai leat vel dárkkistuvvon."
+    override val paivitysAjanTasalla = "Áppa lea ođđaseamos veršuvnnas."
+    override fun paivitysLadataan(v: String) = "Viežžamin veršuvnna $v…"
+    override fun paivitysAsennetaan(v: String) = "Sajáiduhttimin veršuvnna $v…"
+    override val mitaUutta = "Mii lea ođđa"
+    override fun nykyinenVersio(v: String) = "Dálá veršuvdna: $v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Lasihuvvon"; "changed" -> "Rievdaduvvon"; "fixed" -> "Divvojuvvon"; "removed" -> "Sihkkojuvvon"
+        "security" -> "Diehtosihkkarvuohta"; else -> "Fuomáš"
+    }
+    override val paivitysVirhe = "Ođasmahttin ii lihkostuvvan. Geahččaluvvo maŋŋil ođđasit."
+    override val paivitysHiljaa = "Ođasmahttimat sajáiduvvet ieža, go Deplex ii leat rabas."
+    override val paivitysKuitataan = "Ođasmahttimat vižžojuvvojit ieža; sajáiduhttin dohkkehuvvo ruovttučájeheamis."
+    override val paivitysLupa = "Divtte Deplexa sajáiduhttit ođasmahttimiid: Ásahusat → Áppat → Amas gáldut → Deplex."
+    override val avaaAsetukset = "Raba ásahusaid"
+    override fun laite(n: String) = "Dát TV: $n"
+    override val aaniraita = "Jietnaluodda"
+    override val kuvailutulkkaus = "oaidnindulkon"
+    override val kommenttiraita = "kommentárluodda"
+    override val vainKuvailu = "Dušše oaidnindulkojuvvon jietna"
+    override val aaniTuntematon = "amas giella"
+    override val aaniVihjeTekstitys = "Teavsttaid sáhttá válljet stivrenlinnjás."
+    override fun aaniIlmoitus(kieli: String, toivotut: List<String>) = "Jietna: ${kieli.lowercase(locale)}. Jietna sávvon gielaiguin (${toivotut.joinToString(", ") { it.lowercase(locale) }}) ii gávdno."
+    override val moottoriAlhaalla = "Mediamohtor ii vástit. Geahččal veaháš maŋŋil."
+    override val arvioAlas = "Ii munnje"
+    override val arvioYlos = "Liikojin"
+    override val arvioRakastin = "Ráhkistin"
+    override val arvioVirhe = "Árvvoštallama ii sáhttán vurket."
+    override val kanavaVaihto = "▲▼ kanála · ◀ oahpis · logut · OK stivrenboalut"
+    override val antennista = "Antennas: neahttasátta ii vástidan"
+    override fun seuraavaksiKlo(klo: String, nimi: String) = "$klo  $nimi"
+    override val opasKuvaus = "Buot kanálaid prográmmat"
+    override val opasVihje = "▲▼ kanála · ◀▶ prográmma · OK geahča · Ruovttoluotta"
+    override val opasVihjePeitto = "▲▼ kanála · ◀▶ prográmma · OK molsso kanála · Ruovttoluotta gidde"
+    override val kirjaudu = "Čálit sisa"
+    override val kioskiVihje = "▲ Čálit sisa ja giella"
+    override val kirjauduTitle = "Čálit sisa dán TV:i"
+    override fun kirjauduOhje(osoite: String) = "Raba telefovnnain $osoite dahje loga QR-koda. Sáhtát maiddái čállit koda Deplexa ásahusain sadjái Lahte TV kodain:"
+    override val kirjauduTakaisin = "Ruovttoluotta máhccá njuolggo-TV:i."
+    override val kioskiVirittimet = "Antennakanálat leat dál eará geahččiid anus. Geahččal veaháš maŋŋil dahje vállje Yle kanála."
+    override val palaaKioskiin = "Máhca njuolggo-TV:i"
+    override fun palaaKioskiinOhje(min: Int) = "Čáliha du olggos dán TV:s. Sisačáliheapmi nohká maiddái ieš, go TV ii leat geavahuvvon ${min / 60} diibmui."
+    override val ohitaMainos = "Njuike reklámma badjel"
+    override val ohitaAlkutunnus = "Njuike álgomusihka badjel"
+    override val ohitaLopputekstit = "Njuike loahppateavsttaid badjel"
+    override val ohitaKertaus = "Njuike čoahkkáigeasu badjel"
+    override val ohitettuMainos = "Reklámma badjel njuikejuvvon"
+    override val ohitettuAlkutunnus = "Álgomusihka badjel njuikejuvvon"
+    override val ohita = "Njuike badjel"
+    override val tiedote = "Almmuhus"
+    override val yksityisetKanavat = "Priváhta kanálat"
+    override val yksityisetAvaa = "Raba PIN-kodain"
+    override fun yksityisetAuki(klo: String) = "Rabas dii. $klo rádjai · OK lohkke"
+    override val yksityisetLukittu = "Menddo ollu boasttu geahččaleamit. Priváhta PIN lea lohkkašuvvon veaháš áigái."
+    override val eiToistu = "Ii čuoja"
+    override val paattynyt = "Prográmma lea juo nohkan"
+    override val eiYoutubea = "Ovdačájáhusa ii sáhte rahpat: TV:s váilu YouTube-áppa."
+    override val lisamateriaalit = "Lassemateriála"
+    override val youtube = "YouTube"
+    override fun kausi(n: Int) = if (n == 0) "Earenoamáš oasit" else "Áigodat $n"
+    override val eiYoutubeaVideo = "Video ii sáhte rahpat: TV:s váilu YouTube-áppa."
+    override val kohtaukset = "Scenat"
+    override fun kohtaus(n: Int) = "Scena $n"
+    override val kohtauksetAuto = "Juohke viđát minuhta"
+    override val ajoitus = "Teavsttaid áigi"
+    override val ajoitusAiemmin = "Árat"
+    override val ajoitusMyohemmin = "Maŋŋil"
+    override val ajoitusNollaa = "Nulle"
+    override val ajoitusHuom = "Guoská dušše dán ovttadahkii ja dán prográmmii."
+    override fun puuttuu(n: Int) = if (n == 1) "1 oassi váilu" else "$n oasi váilot"
+    override val pyydaPuuttuvat = "Bivdde váilevaš osiid"
+    override val puuttuvatPyydetty = "Bivdojuvvon. Oasit vižžojuvvojit, ja dat ihtet deike go leat vižžon."
+    override val puuttuvatVirhe = "Bivdda ii lihkostuvvan. Geahččal veaháš maŋŋil ođđasit."
+    override val laatuTuntematon = "kvalitehta ii dovdojuvvo"
+    override val nayte = "ovdamearka"
+    override val vikaOtsikko = "Dieđit meattáhusa dahje váttisvuođa"
+    override val vikaOhje = "Vállje lagamus molssaeavttu. Dušše válljen lea doarvái."
+    override val vikaLisaa = "Muital eanet (friddja)"
+    override val vikaLisaaVihje = "Deaddil OK čállit dahje hupmat várás"
+    override val vikaTekniset = "✓ Lasit teknihkalaš dieđuid"
+    override val vikaEiTeknisia = "Ii teknihkalaš dieđuid"
+    override val vikaTeknisetOhje = "Ovttadat, šearbma, jietna, fierpmádat, čuojaheami dilli ja maŋimus meattáhusat. Ii beassansániid iige geahččanhistorjjá."
+    override val vikaKiitosOhje = "Hálddašeaddji oaidná dan ja divvu meattáhusa vejolašvuođaid mielde."
+    override val vikaLiikaa = "Don leat sádden máŋga dieđáhusa diimmu siste. Geahččal maŋŋil."
+    override val vikaEpaonnistui = "Sáddem ii lihkostuvvan. Geahččal ođđasit."
+    override val valinnat: Map<String, Pair<String, String>> = mapOf(
+        "ei_ala" to ("Čuojaheapmi ii álgge" to "Čáhppes šearbma, láddenriekkis dahje meattáhusdieđáhus"),
+        "patkii" to ("Bisánaddá dahje báhcá láddet" to "Čuojaheapmi bisána ja ládde ođđasit"),
+        "nykii" to ("Govva boatkanaddá dahje njuiku" to "Čuojaheapmi joatká, muhto lihkadeapmi ii leat njuovžil"),
+        "epatarkka" to ("Govva eahpečielggas dahje pixel blocks" to "Eahpečielga govva dahje pixel blocks"),
+        "varit" to ("Ivnnit boastut dahje govva menddo seavdnjat" to "Loikkas, sevdnjes, ruoná dahje fiolehtta govva"),
+        "aani" to ("Jietna váilu, lea boastu dahje ruohčá" to "Ii jietna, boastu giella dahje ruohčan"),
+        "tahdistus" to ("Jietna ja govva eai leat seamma áiggis" to "Hupman ii heive njálmmi lihkademiide"),
+        "tekstitys" to ("Teavsttat váilot dahje leat boastut" to "Váilot, boastu giella dahje boastu áigái"),
+        "kelaus" to ("Spolen dahje geahččansajádat" to "Spolen darvána dahje sajádat ii bisu"),
+        "kaatuu" to ("Áppa gahččá dahje darvána" to "Giddana, jiekŋu dahje čájeha meattáhusa"),
+        "hidas" to ("Njoahci dahje ii reagere" to "Čájeheamit rahpasit njozet dahje deaddileapmi ii daga maidege"),
+        "puuttuu" to ("Juoga váilu" to "Filbma, oassi dahje olggošgovva váilu"),
+        "kirjautuminen" to ("Sisačáliheapmi, profiila dahje PIN" to "Lahttin, profiilla válljen dahje PIN-koda"),
+        "muu" to ("Juoga eará" to "Muital eanet boahtte lávkkis"),
+        "kanava" to ("Kanála dahje prográmmaoahpis" to "Kanála ii rahpas dahje prográmmadieđut leat boastut"),
+    )
 }

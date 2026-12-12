@@ -5,6 +5,7 @@ import type { LisaLaji } from './types';
 import { de } from './i18n/de';
 import { nb } from './i18n/nb';
 import { se as seOsittain } from './i18n/se';
+import { seLuonnos } from './i18n/se-luonnos';
 import { sv } from './i18n/sv';
 import { zh } from './i18n/zh';
 
@@ -3482,8 +3483,8 @@ export const KIELET: KieliTieto[] = [
 	{ koodi: 'zh', nimi: '中文（普通话）', bcp47: 'zh-CN' }
 ];
 
-// Pohjoissaame: luonnos, puuttuvat (ylläpito)tekstit suomeksi.
-const se: Dict = yhdista(fi, seOsittain);
+// Pohjoissaame: tarkistetut tekstit (se.ts) luonnosten (se-luonnos.ts) päällä; loput suomesta.
+const se: Dict = yhdista(yhdista(fi, seLuonnos), seOsittain);
 const SANAKIRJAT: Record<Kieli, Dict> = { fi, en, se, sv, nb, de, zh };
 const AVAIN = 'media-kieli';
 

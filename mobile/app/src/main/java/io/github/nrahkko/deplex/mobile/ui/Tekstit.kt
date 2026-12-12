@@ -8,8 +8,8 @@ import java.util.Locale
 
 /**
  * alpha.3 (kuten TV beta.29): käyttöliittymän tekstit valitulla kielellä. Valinta tallentuu tähän laitteeseen.
- * Lukeminen Composessa tilaa kieltä, joten vaihto päivittää näkymät heti. Pohjoissaame lisätään, kun Aino on
- * tarkistanut käännöksen (verkossa ja TV:ssä vain tarkistetut tekstit).
+ * Lukeminen Composessa tilaa kieltä, joten vaihto päivittää näkymät heti. Pohjoissaame on mukana
+ * luonnoskäännöksinä (12.12.2026); sanasto on tarkistettu.
  */
 val Teksti: TekstitFi get() = Kielet.nykyinen
 
@@ -20,6 +20,7 @@ object Kielet {
         listOf(
             KieliTieto("fi", "Suomi", TekstitFi()),
             KieliTieto("en", "English", TekstitEn),
+            KieliTieto("se", "Davvisámegiella", TekstitSe),
             KieliTieto("sv", "Svenska", TekstitSv),
             KieliTieto("nb", "Norsk", TekstitNb),
             KieliTieto("de", "Deutsch", TekstitDe),

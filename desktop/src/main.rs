@@ -337,9 +337,14 @@ fn tunnistekoodi(palvelin: &Url, mpv: bool) -> String {
 
 fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Macin ja Windowsin ohjelmilla ei ole LANG-muuttujaa: kieli käyttöjärjestelmän asetuksista.
-    let fi = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase().starts_with("fi");
+    let kieli = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase();
+    let fi = kieli.starts_with("fi");
+    // Pohjoissaame: luonnoskäännökset 12.12.2026 (sanasto tarkistettu).
+    let se = kieli.starts_with("se");
     let koko_nappi = if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" };
-    let (vaihda, lataa, koko, tv, lataukset) = if fi {
+    let (vaihda, lataa, koko, tv, lataukset) = if se {
+        ("Molsso bálvá", "Ládde ođđasit", "Ollesšearbma", "Sajáiduhte TV:i…", "Viežžamat")
+    } else if fi {
         ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö", "Asenna televisioon…", "Lataukset")
     } else {
         ("Change server", "Reload", "Full screen", "Install on a TV…", "Downloads")
@@ -361,7 +366,7 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     )?;
     let muokkaa = Submenu::with_items(
         app,
-        if fi { "Muokkaa" } else { "Edit" },
+        if se { "Rievdat" } else if fi { "Muokkaa" } else { "Edit" },
         true,
         &[
             &PredefinedMenuItem::undo(app, None)?,

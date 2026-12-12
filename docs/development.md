@@ -79,9 +79,13 @@ top of `demo_core.sh`) and the built core and web UI. The setup token is printed
 ## Translations
 
 The web UI has seven languages; Finnish (`fi`) is the base dictionary, the others are complete dictionaries of the
-same shape, except North Sámi (`se`), which falls back to Finnish for strings that are not translated yet.
-`tools/kaannos/vertaa.ts` prints a review table for North Sámi. The TV app's texts are in
-`tv/app/src/main/java/io/github/nrahkko/deplex/tv/ui/Teksti.kt` and `TekstitKielet.kt`.
+same shape. North Sámi (`se`) is kept in two files: `i18n/se.ts` holds the strings a native speaker has reviewed and
+`i18n/se-luonnos.ts` holds draft translations (reviewed glossary, unreviewed sentences). Reviewed strings win, drafts
+fill the rest, and a string in neither file falls back to Finnish. Move a string to `se.ts` when it has been reviewed.
+Where North Sámi has no established word, the drafts use the English term. `tools/kaannos/vertaa.ts` prints a review
+table of the reviewed strings. The TV and phone apps' texts are in `ui/Teksti.kt` / `ui/Tekstit.kt` and
+`ui/TekstitKielet.kt` under `tv/` and `mobile/`, the desktop app's own pages in `desktop/ui/*.js`, and the Sailfish
+app's in `sailfish/qml/js/tekstit.js`; all of them include North Sámi.
 
 ## Releases
 

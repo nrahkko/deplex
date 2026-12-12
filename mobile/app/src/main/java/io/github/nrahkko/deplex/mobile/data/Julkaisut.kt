@@ -36,7 +36,7 @@ object Julkaisut {
         val lista = js.optJSONArray("julkaisut") ?: return emptyList()
         fun kaannos(x: Any?): String = when (x) {
             is String -> x
-            is JSONObject -> x.optString(if (kieli == "fi") "fi" else "en").ifEmpty { x.optString("en") }
+            is JSONObject -> x.optString(if (kieli == "fi" || kieli == "se") "fi" else "en").ifEmpty { x.optString("en") }
             else -> ""
         }
         return (0 until lista.length()).mapNotNull { i ->

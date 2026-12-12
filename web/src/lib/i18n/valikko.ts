@@ -37,5 +37,16 @@ const nb: ValikkoDict = { ...en, elokuvat: 'Filmer', videot: 'Videoer', sarjat: 
 const de: ValikkoDict = { ...en, elokuvat: 'Filme', videot: 'Videos', sarjat: 'Serien', musiikki: 'Musik', musiikkiKirjasto: 'Musikbibliothek', kuvat: 'Fotos', avaa: (n) => `${n}: Liste öffnen` };
 const zh: ValikkoDict = { ...en, elokuvat: '电影', videot: '视频', sarjat: '剧集', musiikki: '音乐', musiikkiKirjasto: '音乐库', kuvat: '照片', avaa: (n) => `${n}：打开列表` };
 
-const dicts: Partial<Record<string, ValikkoDict>> = { en, fi, sv, nb, de, zh, se: fi };
+// Davvisámegiella: luonnoskäännökset (12.12.2026), sanasto tarkistettu.
+const se: ValikkoDict = {
+	elokuvat: "Filmmat",
+	videot: "Videot",
+	sarjat: "Ráiddut",
+	musiikki: "Musihkka",
+	musiikkiKirjasto: "Musihkkarájus",
+	kuvat: "Govat",
+	avaa: (nimi) => `${nimi}: raba listtu`
+};
+
+const dicts: Partial<Record<string, ValikkoDict>> = { en, fi, sv, nb, de, zh, se };
 export const tv: ValikkoDict = dicts[locale] ?? en;

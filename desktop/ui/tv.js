@@ -2,8 +2,39 @@
 // Apps2Samsungiin ja Deplexin julkaisun yleinen .wgt-paketti. Sivu on sovelluksen oma (tv-ikkuna), ei palvelimen.
 (function () {
   const fi = (navigator.language || '').toLowerCase().startsWith('fi');
+  // Pohjoissaame: luonnoskäännökset 12.12.2026 (sanasto tarkistettu).
+  const se = (navigator.language || '').toLowerCase().startsWith('se');
   const invoke = window.__TAURI_INTERNALS__.invoke;
-  const T = fi ? {
+  const T = se ? {
+      otsikko: 'Sajáiduhte Deplexa TV:i',
+      android: [
+        'TV ásahusain: <b>Device Preferences → About</b>, deaddil <b>Build</b> 7 geardde (Developer options ihtet oidnosii).',
+        '<b>Device Preferences → Developer options</b>: bija <b>USB debugging</b> ala. Muhtun TV:in dat lea <b>Network debugging</b> dahje <b>ADB over network</b>.',
+        'TV IP-čujuhus: <b>Settings → Network & Internet</b> → du fierpmádat. Dihtor ja TV galget leat seamma ruovttufierpmádagas.',
+        'Čále čujuhusa vuolábeallai ja deaddil <b>Sajáiduhte</b>. Go TV jearrá <i>Allow USB debugging?</i>, vállje <b>Always allow from this computer</b> ja <b>OK</b>.',
+        'Loahpas jaddat USB debugging. Deplex ođasmuvvá dás duohko ieš, jus du bálvá juohká ođasmahttimiid.'
+      ],
+      osoite: 'TV IP-čujuhus',
+      asenna: 'Sajáiduhte',
+      androidVihje: 'Áppa vižžojuvvo Deplexa almmuhusas (veršuvdna {v}), ja dan dárkkistansubmi ja vuolláičála dárkkistuvvojit ovdal sajáiduhttima. Jus TV:s lea dušše <b>Wireless debugging</b> párrakodain, dát vuohki ii doaimma: sajáiduhte Downloader-áppain (rávvagat Deplexa TV-áppa rávvagiin).',
+      samsung: [
+        'Viečča almmuhusas <span class="osoite">{wgt}</span>',
+        'Viečča ja sajáiduhte dihtorii <b>Apps2Samsung</b>: <span class="osoite">https://github.com/Apps2Samsung/Apps2Samsung</span>',
+        'TV:s: <b>Apps</b> → deaddil <b>12345</b> → bija <b>Developer mode</b> ala → <b>Host PC IP</b> = dán dihtora čujuhus → álggat TV ođđasit.',
+        'Apps2Samsungas vállje TV ja <b>Custom .wgt</b> → vižžon Deplex-páhkka → sajáiduhte. Apps2Samsung vuolláičállá páhka du TV:i.',
+        'Raba Deplexa TV:s ja čále iežat bálvá čujuhusa (https).'
+      ],
+      samsungVihje: 'Apps2Samsung lea sierra rabas gáldokoda prográmma, man Deplex ii bajásdoala. Páhkka doaibmá Samsung-TV:in jagi 2018 (Tizen 4) rájes.',
+      vaiheet: {
+        ladataan: 'Viežžamin TV-áppa ja dárkkisteamen dan…',
+        yhdistetaan: 'Laktása TV:i…',
+        hyvaksy: 'Dohkket oktavuođa TV šearpmas (Always allow from this computer).',
+        asennetaan: 'Sajáiduhttimin…',
+        avataan: 'Rahpamin Deplexa TV:s…',
+        valmis: 'Gárvvis. Deplex lea sajáiduhttojuvvon ja rahppojuvvon TV:s. Jaddat USB debugging dál.'
+      },
+      virhe: 'Sajáiduhttin ii lihkostuvvan: '
+    } : fi ? {
     otsikko: 'Asenna Deplex televisioon',
     android: [
       'Television asetuksissa: <b>Laitteen asetukset → Tietoja</b>, paina <b>Koontiversio</b> 7 kertaa (kehittäjäasetukset tulevat näkyviin).',
@@ -49,7 +80,7 @@
     virhe: 'Installation failed: '
   };
   const $ = (id) => document.getElementById(id);
-  document.documentElement.lang = fi ? 'fi' : 'en';
+  document.documentElement.lang = se ? 'se' : fi ? 'fi' : 'en';
   document.title = T.otsikko;
   $('otsikko').textContent = T.otsikko;
   $('osoite-nimi').textContent = T.osoite;

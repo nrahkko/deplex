@@ -25,8 +25,8 @@ ApplicationWindow {
     allowedOrientations: defaultAllowedOrientations
 
     function t(avain) { return T.t(avain) }
-    /** Julkaisutietojen kieli: suomi tai englanti (ruotsi englanniksi, kuten muissakin sovelluksissa). */
-    function julkaisuKieli() { return T.kieli === "fi" ? "fi" : "en" }
+    /** Julkaisutietojen kieli: suomi tai englanti (ruotsi englanniksi, pohjoissaame suomeksi, kuten muissakin sovelluksissa). */
+    function julkaisuKieli() { return T.kieli === "fi" || T.kieli === "se" ? "fi" : "en" }
 
     /** Palvelin, pariliitos tai profiili hukkui: takaisin oikeaan alkuun. */
     function alkuun() {
