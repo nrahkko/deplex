@@ -1,6 +1,6 @@
 # Deplex Sailfish OS -sovellus. Rakennetaan Sailfish SDK:lla tai CI:ssä (coderus/github-sfos-build).
 TARGET = harbour-deplex
-VERSION = 0.28.0
+VERSION = 0.29.0
 
 CONFIG += sailfishapp c++14
 QT += network qml quick
