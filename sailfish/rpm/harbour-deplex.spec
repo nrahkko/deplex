@@ -1,13 +1,16 @@
 Name:       harbour-deplex
 Summary:    Deplex media server client
-Version:    0.32.0
+Version:    0.32.1
 Release:    1
 License:    AGPLv3
 URL:        https://github.com/nrahkko/deplex
 Source0:    %{name}-%{version}.tar.bz2
 Requires:   sailfishsilica-qt5 >= 0.10.9
-Requires:   nemo-qml-plugin-keepalive
+# Nemo.KeepAlive is in libkeepalive and the QtMultimedia import in qt5-qtdeclarative-import-multimedia. Only names from
+# Harbour's allowed dependencies; tools/testi/sailfish_spec_testi.py and the CI install check keep it that way.
+Requires:   libkeepalive
 Requires:   qt5-qtmultimedia
+Requires:   qt5-qtdeclarative-import-multimedia
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.2
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)

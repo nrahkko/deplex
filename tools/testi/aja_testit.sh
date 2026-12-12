@@ -458,6 +458,8 @@ python3 tools/testi/android_e2e.py
 echo "== Sailfish-sovellus (0.23.0)"
 uusi_kanta
 python3 tools/testi/sailfish_api_testi.py
+echo "== Sailfish-paketin riippuvuudet (0.32.1)"
+python3 tools/testi/sailfish_spec_testi.py
 echo "== Sailfish-sovelluksen lataukset ja päivitys (0.30.0)"
 uusi_kanta
 python3 tools/testi/sailfish_lataus_testi.py

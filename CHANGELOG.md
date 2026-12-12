@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.32.1] — 2026-12-13
+
+### Fixed
+
+- **Sailfish OS app: the RPM installs again.** The package required `nemo-qml-plugin-keepalive`, which does not exist
+  on Sailfish OS, so `pkcon install-local` stopped with *nothing provides 'nemo-qml-plugin-keepalive'* (all versions
+  since 0.23.0; installing with `rpm -i --nodeps` worked). The package now requires `libkeepalive`, which holds
+  `Nemo.KeepAlive`, and `qt5-qtdeclarative-import-multimedia` for the player. CI now checks that the built RPM's
+  dependencies resolve on the Sailfish target, and a test keeps the list to Harbour's allowed dependencies.
+
 ## [0.32.0] — 2026-12-12
 
 ### Added

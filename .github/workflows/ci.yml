@@ -294,6 +294,12 @@ jobs:
             "cp -r /src \$HOME/build && cd \$HOME/build && mb2 -t SailfishOS-$SFOS-${{ matrix.arch }} build && cp RPMS/*.rpm /out/"
           ls -l RPMS
           ls RPMS/harbour-deplex-*.${{ matrix.arch }}.rpm
+      - name: Check that the RPM installs (dependencies resolve on the target)
+        # 0.32.1: the RPM required a package that does not exist on Sailfish OS, so it built but did not install.
+        run: |
+          docker run --rm --privileged -v "$PWD/RPMS:/out:ro" \
+            "coderus/sailfishos-platform-sdk:$SFOS" bash -exc \
+            "cp /out/harbour-deplex-*.${{ matrix.arch }}.rpm /tmp/ && sb2 -t SailfishOS-$SFOS-${{ matrix.arch }} -m sdk-install -R zypper --non-interactive --no-gpg-checks install --dry-run /tmp/harbour-deplex-*.${{ matrix.arch }}.rpm"
       - uses: actions/upload-artifact@v4
         with:
           name: deplex-sailfish-${{ matrix.arch }}
