@@ -323,7 +323,7 @@
 						<a role="menuitem" href="/asetukset" onclick={() => (menuOpen = false)}><Icon name="settings" />{t.nav.settings}</a>
 						<!-- beta.59: ylläpito omana näkymänään (ylläpitäjän pääprofiili). -->
 						{#if session.me?.account.isAdmin && session.me.kind !== 'laite' && session.me.profile?.kind === 'owner'}
-							<a role="menuitem" href="/yllapito" onclick={() => (menuOpen = false)} data-valikko-yllapito><Icon name="grid" />{t.asetukset.yllapito}</a>
+							<a role="menuitem" href="/yllapito" onclick={() => (menuOpen = false)} data-valikko-yllapito><Icon name="palvelin" />{t.asetukset.yllapito}</a>
 						{/if}
 						{#if yksityinen.paalla}
 							<button role="menuitem" type="button" onclick={() => vaihdaYksityinen(false)} data-valikko-yksityinen-pois><Icon name="lock" />{tk.menuLeave}</button>

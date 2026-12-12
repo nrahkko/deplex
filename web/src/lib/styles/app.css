@@ -453,6 +453,10 @@ select {
 	font-size: var(--fs-s);
 }
 
+/* 0.32.2: tekstikenttä .field-otsakkeen sisällä näyttää samalta kuin .input ilman omaa luokkaa. Kutsulomake, palvelujen
+   osoitteet ja televisiokoodin kenttä jäivät selaimen oletusharmaiksi. :where pitää säännön heikompana kuin
+   komponenttien omat tyylit. */
+:where(.field) > :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select),
 .input,
 select.input {
 	min-height: 2.9rem;
@@ -463,6 +467,7 @@ select.input {
 	color: var(--snow);
 }
 
+:where(.field) > :where(input, textarea, select):focus-visible,
 .input:focus-visible {
 	outline: var(--focus);
 	outline-offset: 1px;

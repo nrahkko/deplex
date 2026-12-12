@@ -214,7 +214,7 @@
 		<form class="avain" onsubmit={(e) => { e.preventDefault(); luoAvain(); }}>
 			<label>
 				<span class="small">{t.liitannaiset.jfKeyApp}</span>
-				<input bind:value={uusiApp} maxlength="40" pattern="[A-Za-z0-9 \-]+" required />
+				<input class="input" bind:value={uusiApp} maxlength="40" pattern="[A-Za-z0-9 \-]+" required />
 			</label>
 			<button class="btn" type="submit" disabled={avainKesken} data-luo-avain>{t.liitannaiset.jfKeyCreate}</button>
 		</form>

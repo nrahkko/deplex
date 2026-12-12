@@ -105,7 +105,7 @@
 </script>
 
 <section aria-labelledby="perhe">
-	<h2 id="perhe">{ts.family.title}</h2>
+	<h2 id="perhe">{ts.osat.kutsut}</h2>
 	<p class="muted">{ts.family.intro}</p>
 	{#if oidc}<p class="muted">{ts.family.oidcNote}</p>{/if}
 	{#if error}<p class="notice error" role="alert">{error}</p>{/if}

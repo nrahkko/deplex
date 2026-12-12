@@ -19,7 +19,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		valmisMatkalle: (n, koko) => n === 1 ? `Gárvvis mátkái: 1 viežžan (${koko})` : `Gárvvis mátkái: ${n} viežžama (${koko})`,
 		puuttuu: (n) => n === 1 ? "1 viežžan lea jávkan telefovnna muittus. Viečča dan ođđasit ovdal vuolgima." : `${n} viežžama leat jávkan telefovnna muittus. Viečča daid ođđasit ovdal vuolgima.`,
 		kesken: (n) => n === 1 ? "1 viežžan lea gaskan." : `${n} viežžama leat gaskan.`,
-		tila: (kaytetty, vapaa) => `Telefovnnas anus ${kaytetty}, sadji vel ${vapaa}.`,
+		tila: (kaytetty, vapaa) => `Dán ovttadagas anus ${kaytetty}, sadji vel ${vapaa}.`,
 		eiPysyva: "iPhone sáhttá sihkkut viežžamiid, jus dan muitu nohká. Dárkkis dán siiddu ovdal vuolgima.",
 		kotivalikko: "Lasit Deplexa ruovttušerbmii (Share → Add to Home Screen) ja viečča doppe: dalle viežžamat rahpasit fierpmádaga haga ja bissot.",
 		kotivalikkoMac: "Lasit Deplexa Dockii (Safari: File → Add to Dock, Chrome: čujuhuslinnjá Install) ja viečča doppe: dalle viežžamat rahpasit fierpmádaga haga ja bissot.",
@@ -526,6 +526,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		slide: (i, n) => `${i}/${n}`
 	},
 	item: {
+		seasonCount: (n) => (n === 1 ? '1 áigodat' : `${n} áigodaga`),
 		readMore: "Loga eanet",
 		readLess: "Čájet unnit",
 		download: "Viečča fiilan",
@@ -1087,7 +1088,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		},
 		devices: {
 			selain: "Neahttalogan",
-			tv: "TV-áppa",
+			tv: "Áppa",
 			cast: "TV:i"
 		},
 		home: "Ruovttus",
@@ -1511,6 +1512,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		}
 	},
 	settings: {
+		aboutTitle: 'Dieđut',
 		themes: {
 			oma: "Iežas",
 			pitkayo: "Guhkes idja",

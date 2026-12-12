@@ -125,16 +125,16 @@
 		<p class="hint">{ts.ob.svcLocked}</p>
 	{:else}
 		<label class="f"><span>{ts.ob.svcUrl}</span>
-			<input class="big" type="url" required placeholder={paikka[ryhma]} bind:value={url} />
+			<input class="input big" type="url" required placeholder={paikka[ryhma]} bind:value={url} />
 		</label>
 		<p class="hint">{romm ? ts.ob.svcRommUrlHint : immich ? ts.ob.svcImmichUrlHint : ts.ob.svcUrlHint(paikka[ryhma])}</p>
-		<label class="f"><span>{romm ? ts.ob.svcRommPublic : immich ? ts.ob.svcImmichPublic : ts.ob.svcPublic}</span><input class="big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
+		<label class="f"><span>{romm ? ts.ob.svcRommPublic : immich ? ts.ob.svcImmichPublic : ts.ob.svcPublic}</span><input class="input big" type="url" placeholder="https://…" bind:value={publicUrl} data-julkinen /></label>
 		{#if romm}<p class="hint">{ts.ob.svcRommPublicHint}</p>{/if}
 		{#if immich}
 			<p class="hint" data-immich-ohje>{ts.ob.svcImmichHint}</p>
 		{:else}
 		<label class="f"><span>{romm ? ts.ob.svcRommKey : ts.ob.svcKey}</span>
-			<input class="big" type="password" autocomplete="off" required={!hasKey} bind:value={key} data-avain />
+			<input class="input big" type="password" autocomplete="off" required={!hasKey} bind:value={key} data-avain />
 		</label>
 		<p class="hint">{hasKey ? (romm ? ts.ob.svcRommKeySaved : ts.ob.svcKeySaved) : romm ? ts.ob.svcRommKeyHint : ts.ob.svcKeyHint}</p>
 		{/if}

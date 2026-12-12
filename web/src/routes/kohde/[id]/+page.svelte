@@ -424,7 +424,7 @@
 				{#if item.year}<span>{item.year}{#if isSeries && item.endDate && new Date(item.endDate).getFullYear() !== item.year}–{new Date(item.endDate).getFullYear()}{/if}</span>{/if}
 				<RatingBadge rating={item.officialRating} />
 				{#if !isSeries && runtime(item.runtimeTicks)}<span>{runtime(item.runtimeTicks)}</span>{/if}
-				{#if isSeries && seasons.length}<span>{seasons.filter((s) => s.indexNumber !== 0).length} {seasons.length === 1 ? 'kausi' : 'kautta'}</span>{/if}
+				{#if isSeries && seasons.length}<span>{t.item.seasonCount(seasons.filter((s) => s.indexNumber !== 0).length)}</span>{/if}
 				{#if item.genres?.length}<span>{item.genres.slice(0, 3).join(', ')}</span>{/if}
 			</p>
 			{#if item.tallenne}

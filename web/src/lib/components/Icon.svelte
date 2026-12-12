@@ -41,6 +41,8 @@
 		logout: 'M14 5H5v14h9M10 12h10M17 9l3 3-3 3',
 		user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4.5 20a7.5 7.5 0 0 1 15 0',
 		grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+		// 0.32.2: ylläpidolle oma kuvake (palvelinkaappi); ruudukko on Palvelut-valikon.
+		palvelin: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h5M11 16h5',
 		// beta.59: asetusten osiot (perhe, tilastot).
 		users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
 		chart: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',

@@ -144,7 +144,7 @@
 	const Y_OSIOT: YOsio[] = ['live', 'tila', 'kirjastot', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
 	const IKONIT: Record<Osio, string> = {
 		profiili: 'user', toisto: 'play', ilmoitukset: 'bell', yksityisyys: 'kilpi', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
-		live: 'live', tila: 'grid', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
+		live: 'live', tila: 'palvelin', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
 	const TILA_KOHDAT = ['palvelin', 'osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet', 'liitannaiset', 'jftehtavat', 'paivitykset'] as const;
@@ -264,7 +264,7 @@
 	// ------------------------------------------------------------ yleiskuva: nykyiset arvot
 
 	let avainMaara = $state<number | null>(null);
-	let odottavat = $state<{ ilmoitukset: number; toiveet: number } | null>(null);
+	let odottavat = $state<{ ilmoitukset: number; toiveet: number; radio: number; kanavat: number } | null>(null);
 
 	$effect(() => {
 		if (alue !== 'asetukset' || osio || !profile?.hasPin || me?.kind === 'laite') return;
@@ -278,8 +278,13 @@
 		if (alue !== 'yllapito' || !yllapitoAuki) return;
 		Promise.all([
 			get<BugReportList>('/api/admin/ilmoitukset?tila=avoimet').then((r) => (r.new ? r.new.vika + r.new.idea : (r.counts?.uusi ?? 0))).catch(() => 0),
-			get<AdminWishList>('/api/admin/toiveet?tila=odottaa').then((r) => r.counts?.odottaa ?? 0).catch(() => 0)
-		]).then(([ilmoitukset, toiveet]) => (odottavat = { ilmoitukset, toiveet }));
+			get<AdminWishList>('/api/admin/toiveet?tila=odottaa').then((r) => r.counts?.odottaa ?? 0).catch(() => 0),
+			// 0.32.2: myös hyväksyntää odottavat radiolähteet (Tehtävät) sekä kanavalähteet ja kanavien jakopyynnöt (Sisältö).
+			session.radio
+				? get<{ counts?: Record<string, number> }>('/api/admin/radiolahteet?tila=odottaa').then((r) => r.counts?.odottaa ?? 0).catch(() => 0)
+				: Promise.resolve(0),
+			get<{ odottaa?: number; jaot?: { odottaa?: number } }>('/api/admin/kanavalahteet').then((r) => (r.odottaa ?? 0) + (r.jaot?.odottaa ?? 0)).catch(() => 0)
+		]).then(([ilmoitukset, toiveet, radio, kanavat]) => (odottavat = { ilmoitukset, toiveet, radio, kanavat }));
 	});
 
 	// beta.69: Live-osion arvo yleiskuvaan (toistoja nyt, käyttäjiä paikalla); yksi haku yleiskuvaa avattaessa.
@@ -752,8 +757,11 @@
 					data-sveltekit-noscroll
 				>
 					<Icon name={IKONIT[o]} />{osioNimi(o)}
-					{#if o === 'tehtavat' && odottavat && odottavat.ilmoitukset + odottavat.toiveet > 0}
-						<span class="merkki" data-odottaa>{odottavat.ilmoitukset + odottavat.toiveet}</span>
+					{#if o === 'tehtavat' && odottavat && odottavat.ilmoitukset + odottavat.toiveet + odottavat.radio > 0}
+						<span class="merkki" data-odottaa>{odottavat.ilmoitukset + odottavat.toiveet + odottavat.radio}</span>
+					{/if}
+					{#if o === 'sisalto' && odottavat && odottavat.kanavat > 0}
+						<span class="merkki" data-odottaa-sisalto>{odottavat.kanavat}</span>
 					{/if}
 				</a>
 				{#if o === osio && osatNyt.length > 1 && alivalikkoAuki}
@@ -770,7 +778,7 @@
 			{/each}
 		</nav>
 		{#if alue === 'asetukset' && yllapitoAuki}
-			<a class="toinen" href="/yllapito" data-avaa-yllapito><Icon name="grid" />{t.asetukset.yllapito}</a>
+			<a class="toinen" href="/yllapito" data-avaa-yllapito><Icon name="palvelin" />{t.asetukset.yllapito}</a>
 		{:else if alue === 'yllapito'}
 			<a class="toinen" href="/asetukset"><Icon name="settings" />{t.settings.title}</a>
 		{/if}
@@ -802,7 +810,7 @@
 					{/each}
 				</ul>
 				{#if alue === 'asetukset' && yllapitoAuki}
-					<ul class="lista"><li><a href="/yllapito" data-avaa-yllapito><Icon name="grid" /><span><strong>{t.asetukset.yllapito}</strong><span class="arvo">{t.asetukset.yKuvaus.tila}</span></span><Icon name="chevronRight" /></a></li></ul>
+					<ul class="lista"><li><a href="/yllapito" data-avaa-yllapito><Icon name="palvelin" /><span><strong>{t.asetukset.yllapito}</strong><span class="arvo">{t.asetukset.yKuvaus.tila}</span></span><Icon name="chevronRight" /></a></li></ul>
 				{/if}
 				<!-- 1.10.2 (päätös 7.12.2026): ylläpidosta suoraan asetuksiin myös puhelimella (sivupalkki ei näy kapealla). -->
 				{#if alue === 'yllapito'}
@@ -1049,7 +1057,7 @@
 				{/if}
 				{#if nayta('tili')}
 				<section aria-labelledby="tili">
-					<h2 id="tili">{t.settings.account}</h2>
+					<h2 id="tili">{t.settings.aboutTitle}</h2>
 					{#if me}<p>{t.settings.signedInAs(me.account.name)}</p>{/if}
 					<!-- beta.22 (päätös: rivi Asetuksiin): kaikki näkevät, mitä ylläpitäjä näkee katselusta. -->
 					<p class="muted small" data-privacy>{t.settings.privacy}</p>
@@ -1131,7 +1139,7 @@
 					<form class="liita" onsubmit={liitaKoodilla} data-liita-koodilla>
 						<label for="liita-koodi">{t.devices.pairWithCode}</label>
 						<span class="row">
-							<input id="liita-koodi" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-EFGH" bind:value={liitaKoodi} />
+							<input id="liita-koodi" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-EFGH" bind:value={liitaKoodi} />
 							<button class="btn" type="submit" disabled={!liitaKoodi.trim()}>{t.devices.find}</button>
 						</span>
 						<span class="muted small">{t.devices.pairWithCodeIntro}</span>

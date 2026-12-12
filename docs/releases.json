@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.32.2",
+      "date": "2026-12-13",
+      "summary": {
+        "en": "Fixes from an interface review: unstyled text fields in settings, untranslated season count, labels, duplicate headings and missing approval badges.",
+        "fi": "Käyttöliittymän tarkastuksen korjauksia: asetusten harmaat tekstikentät, kääntämätön kausimäärä, nimiä, päällekkäisiä otsikoita ja puuttuvia hyväksyntänumeroita."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.32.1",
       "date": "2026-12-13",
       "summary": {

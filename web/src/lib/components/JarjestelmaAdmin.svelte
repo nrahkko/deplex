@@ -400,6 +400,21 @@
 		gap: 0.6rem;
 		align-items: center;
 	}
+	/* 0.32.2: tämän sivun tekstikentät ja valinnat näyttävät samalta kuin muualla (.input); ne olivat selaimen oletusharmaita. */
+	input:not([type='checkbox']),
+	select {
+		min-height: 2.6rem;
+		padding: 0.45rem 0.75rem;
+		border-radius: 8px;
+		border: 1px solid var(--line);
+		background: var(--night-1);
+		color: var(--snow);
+	}
+	input:not([type='checkbox']):focus-visible,
+	select:focus-visible {
+		outline: var(--focus);
+		outline-offset: 1px;
+	}
 	.row input {
 		flex: 1;
 		min-width: 14rem;

@@ -5,6 +5,24 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.32.2] — 2026-12-13
+
+### Fixed
+
+- **Text fields that looked like the browser's default grey boxes** now match the rest of the interface: service
+  addresses and API keys, sign-in (OIDC) settings and app links in *Administration → Status*, the invite form and the
+  TV pairing code in *Settings → Family*, and the Jellyfin key form.
+- Series page: the season count was in Finnish in every language and used the plural for a series with one season and
+  specials. It is now translated (`1 season` / `3 seasons`).
+- *Downloads* said "in use on the phone" on computers too; it now says "on this device".
+- Statistics: plays from the phone app and the Samsung app were labelled "TV app"; the label is now "App" (the device
+  name tells which app it was).
+- *Settings → Sign-in and security* had two cards titled "Account"; the second is now "About". In *Settings → Family*
+  the invites card is titled "Invites and accounts" instead of repeating "Family".
+- Administration has its own icon; it used the same grid icon as the Services menu.
+- Administration: the Tasks badge also counts radio sources waiting for approval, and Content shows a badge for
+  channel sources and channel sharing requests waiting for approval.
+
 ## [0.32.1] — 2026-12-13
 
 ### Fixed
