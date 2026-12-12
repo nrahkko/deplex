@@ -299,7 +299,7 @@ jobs:
         run: |
           docker run --rm --privileged -v "$PWD/RPMS:/out:ro" \
             "coderus/sailfishos-platform-sdk:$SFOS" bash -exc \
-            "cp /out/harbour-deplex-*.${{ matrix.arch }}.rpm /tmp/ && sb2 -t SailfishOS-$SFOS-${{ matrix.arch }} -m sdk-install -R zypper --non-interactive --no-gpg-checks install --dry-run /tmp/harbour-deplex-*.${{ matrix.arch }}.rpm"
+            "mkdir -p \$HOME/asennus && cp /out/harbour-deplex-*.${{ matrix.arch }}.rpm \$HOME/asennus/ && sb2 -t SailfishOS-$SFOS-${{ matrix.arch }} -m sdk-install -R zypper --non-interactive --no-gpg-checks install --dry-run \$HOME/asennus/harbour-deplex-*.${{ matrix.arch }}.rpm"
       - uses: actions/upload-artifact@v4
         with:
           name: deplex-sailfish-${{ matrix.arch }}
