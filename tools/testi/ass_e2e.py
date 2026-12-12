@@ -133,7 +133,11 @@ def main():
         check("ei konsolivirheitä", not vakavat, vakavat[:3])
 
         print("S4. Varapiirto WebVTT:nä")
-        b = ctx.new_page()
+        # 0.28.0: service worker (matkalataukset) palvelisi käännetyt tiedostot välimuistista ohi page.routen, joten
+        # varapiirron koe ajetaan omassa kontekstissa ilman service workeria (sama istunto).
+        ctx_b = browser.new_context(storage_state=ctx.storage_state(), service_workers="block", locale="fi-FI",
+                                    viewport={"width": 1440, "height": 900}, extra_http_headers={"X-Real-Ip": "10.20.1.12"})
+        b = ctx_b.new_page()
         b.route("**/*.wasm", lambda r: r.abort())
         avaa(b, m1)
         valitse(b, "Signs")
@@ -144,6 +148,7 @@ def main():
         showing = b.evaluate("() => Array.from(document.querySelector('video').textTracks).filter(t => t.mode === 'showing').length")
         check("aikarajan jälkeen: ei piirtoalustaa, WebVTT näkyy yhä", b.locator("canvas.JASSUB").count() == 0 and showing == 1, showing)
         b.close()
+        ctx_b.close()
 
         print("S5. CSP")
         with urllib.request.urlopen(BASE + "/") as r:
