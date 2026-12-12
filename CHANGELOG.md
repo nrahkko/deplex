@@ -5,6 +5,22 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.31.0] — 2026-12-12
+
+### Added
+
+- **Update notice in the Android phone and TV apps**: when the server is newer than the app and the server's own
+  distribution offers nothing, the app downloads the server's version from the GitHub release, checks it against
+  `SHA256SUMS` and asks **Update now** or **Later**, with **What's new** (added, changed, fixed, removed, warnings).
+  Nothing is installed without your choice (on TVs too: a release version is never installed silently); **Later**
+  hides the question until the next version. The device key is not sent to GitHub. The notice from the server's
+  own distribution shows the same list of changes.
+
+### Changed
+
+- Android apps: `versionCode` is derived from the version number (`major × 1 000 000 + minor × 1 000 + patch`), so
+  every release can update the previous one.
+
 ## [0.30.0] — 2026-12-12
 
 ### Added

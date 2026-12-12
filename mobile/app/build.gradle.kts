@@ -36,6 +36,12 @@ val signing: Properties = lueProps(asetukset.getProperty("signing")?.trim()?.let
 require(palvelin.isEmpty() || palvelin.startsWith("https://")) { "url: vain https-osoite" }
 require(linkkiNimi.matches(Regex("[A-Za-z0-9.-]*"))) { "linkHost: palvelimen nimi ilman skeemaa ja porttia" }
 
+// 0.31.0: versionCode julkaisun versiosta (major * 1 000 000 + minor * 1 000 + patch). Päivitys GitHubista
+// tarkistaa, että ladattu paketti on juuri palvelimen versio, ja Android estää vanhemman asennuksen päälle.
+val versioNimi = asetus("versionName", "0.1.0-alpha.8")
+val versioKoodi: Int = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(versioNimi)?.destructured
+    ?.let { (a, b, c) -> a.toInt() * 1_000_000 + b.toInt() * 1_000 + c.toInt() } ?: 14
+
 android {
     namespace = "io.github.nrahkko.deplex.mobile"
     compileSdk = 35
@@ -44,8 +50,8 @@ android {
         applicationId = sovellusId
         minSdk = 26 // Android 8
         targetSdk = 35
-        versionCode = 14
-        versionName = asetus("versionName", "0.1.0-alpha.8")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
+        versionCode = versioKoodi
+        versionName = versioNimi  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         resValue("string", "app_name", sovellusNimi)
         // Ilman nimeä App Links -suodatin osoittaa varattuun nimeen, jota Android ei koskaan vahvista.

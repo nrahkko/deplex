@@ -37,6 +37,10 @@ import java.security.MessageDigest
  *    "Päivitä nyt / Myöhemmin"; järjestelmä pyytää vielä vahvistuksen.
  *
  * Android ei salli paluuta vanhempaan versioon, joten virheellinen versio korjataan uudemmalla.
+ *
+ * 0.31.0: jos palvelimen oma jakelu ei tarjoa pakettia, palvelimen versio haetaan GitHub-julkaisusta
+ * ([Julkaisut]). Sitä ei asenneta hiljaa: kotinäkymä kysyy aina ja näyttää muutokset (lisätty, muutettu,
+ * korjattu, poistettu, varoitukset). "Myöhemmin" piilottaa kysymyksen tältä versiolta.
  */
 object Paivitys {
     sealed interface Tila {
@@ -52,6 +56,9 @@ object Paivitys {
     var tila by mutableStateOf<Tila>(Tila.Tuntematon)
         private set
     var kehotus by mutableStateOf(false)
+    /** 0.31.0: `/api/julkaisutiedot`-vastaus kysymyksen muutoslistaan (null = ei saatavilla). */
+    var muutokset by mutableStateOf<org.json.JSONObject?>(null)
+        private set
 
     /** MainActivity: onko Media näkyvissä (vahvistusikkunan saa avata vain silloin). */
     @Volatile
@@ -69,7 +76,8 @@ object Paivitys {
     @Volatile private var vali = 6L * 3600 * 1000
     @Volatile private var valmis: Valmis? = null
 
-    private data class Valmis(val tiedosto: File, val koodi: Long, val nimi: String)
+    /** `kysy`: GitHubista haettu paketti asennetaan vain käyttäjän luvalla (ei hiljaa). */
+    private data class Valmis(val tiedosto: File, val koodi: Long, val nimi: String, val kysy: Boolean = false)
 
     private fun kansio(c: Context) = File(c.filesDir, "paivitys").apply { mkdirs() }
     private fun prefs(c: Context) = c.getSharedPreferences("paivitys", Context.MODE_PRIVATE)
@@ -114,15 +122,11 @@ object Paivitys {
         tyo = scope.launch {
             try {
                 val js = api.paivitys(nykyinen)
-                if (js == null) {
-                    // Vanha ydin (ei jakelua) tai jakelu pois: ei päivityksiä, ei virhettä.
-                    if (tila is Tila.Tuntematon) tila = Tila.AjanTasalla
-                    return@launch
-                }
-                vali = (js.optLong("tarkistaUudelleen", 21_600L) * 1000).coerceIn(15 * 60_000L, 24 * 3_600_000L)
-                val p = js.optJSONObject("paivitys")
+                if (js != null) vali = (js.optLong("tarkistaUudelleen", 21_600L) * 1000).coerceIn(15 * 60_000L, 24 * 3_600_000L)
+                val p = js?.optJSONObject("paivitys")
                 if (p == null) {
-                    if (valmis == null) tila = Tila.AjanTasalla
+                    // Palvelimen jakelu ei tarjoa (tai jakelua ei ole): palvelimen versio GitHubista (0.31.0).
+                    if (valmis == null) githubista(api, c)
                     return@launch
                 }
                 val koodi = p.optLong("versionCode")
@@ -153,7 +157,8 @@ object Paivitys {
                     Diagnostiikka.kirjaa("päivitys", "ladattu $nimi ($koodi)")
                 }
                 tila = Tila.Valmis(nimi)
-                if (!voiHiljaa(c)) kehotus = true
+                muutokset = runCatching { api.julkaisutiedot(BuildConfig.VERSION_NAME) }.getOrNull()
+                if (!voiHiljaa(c) && prefs(c).getString("ohitettu", null) != nimi) kehotus = true
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -162,6 +167,47 @@ object Paivitys {
                 if (valmis == null) tila = Tila.Virhe(e.message.orEmpty())
             }
         }
+    }
+
+    /** 0.31.0: palvelimen versio GitHub-julkaisusta, kun se on uudempi kuin tämä sovellus. */
+    private suspend fun githubista(api: Api, c: Context) {
+        val oma = BuildConfig.VERSION_NAME
+        if (Julkaisut.koodi(oma) == null) {
+            if (tila is Tila.Tuntematon) tila = Tila.AjanTasalla // kehitysrakennus
+            return
+        }
+        val js = api.julkaisutiedot(oma)
+        val versio = js?.optString("versio").orEmpty()
+        val koodi = Julkaisut.koodi(versio)
+        if (js == null || koodi == null || koodi <= nykyinen || js.optBoolean("sovellusUudempi")) {
+            tila = Tila.AjanTasalla
+            return
+        }
+        if (System.currentTimeMillis() - prefs(c).getLong("virhe_$koodi", 0L) < VIRHEEN_JALKEEN_MS) return
+        muutokset = js
+        val kohde = File(kansio(c), "media-tv-$koodi.apk")
+        if (!kohde.exists()) {
+            tila = Tila.Ladataan(versio)
+            val nimi = "deplex-tv-$versio.apk"
+            val sha = Julkaisut.tiiviste(versio, nimi)
+            val osittain = File(kansio(c), "media-tv-$koodi.osittain")
+            Julkaisut.lataa(versio, nimi, osittain, sha, APK_MAX)
+            if (!osittain.renameTo(kohde)) throw IllegalStateException("tiedostoa ei voi nimetä")
+        }
+        if (!tarkistaPaketti(c, kohde, koodi)) {
+            kohde.delete()
+            throw IllegalStateException("paketti ei ole Deplex TV $versio")
+        }
+        valmis = Valmis(kohde, koodi, versio, kysy = true)
+        Diagnostiikka.kirjaa("päivitys", "ladattu GitHubista $versio ($koodi)")
+        tila = Tila.Valmis(versio)
+        if (prefs(c).getString("ohitettu", null) != versio) kehotus = true
+    }
+
+    /** "Myöhemmin": kysymys piiloon tältä versiolta (Asetuksissa päivitys on yhä tarjolla). */
+    fun myohemmin(context: Context) {
+        kehotus = false
+        (tila as? Tila.Valmis)?.let { prefs(context.applicationContext).edit().putString("ohitettu", it.versio).apply() }
     }
 
     /** Voiko asentaa ilman käyttäjää (Android 12+ ja lupa asentaa sovelluksia). */
@@ -177,7 +223,7 @@ object Paivitys {
     fun taustalle(context: Context) {
         val v = valmis ?: return
         val c = context.applicationContext
-        if (!voiHiljaa(c)) return
+        if (v.kysy || !voiHiljaa(c)) return  // GitHubista haettu: vain käyttäjän luvalla
         Thread {
             Thread.sleep(3_000)
             if (etualalla) return@Thread

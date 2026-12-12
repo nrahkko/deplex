@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.31.0",
+      "date": "2026-12-12",
+      "summary": {
+        "en": "Android phone and TV apps: update notice with what changed; you decide when to update.",
+        "fi": "Android-puhelimen ja -television sovellukset: päivitysilmoitus muutoksineen; päivität, kun itse haluat."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.30.0",
       "date": "2026-12-12",
       "summary": {

@@ -572,6 +572,13 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
      * Onko tälle televisiolle uudempaa versiota (ydin beta.25). `null`: vanha ydin tai jakelu ei
      * käytössä (404) – ei virhe.
      */
+    /** 0.31.0: palvelimen versio ja muutokset sovelluksen version jälkeen (päivitysilmoitus). Ei vaadi istuntoa. */
+    suspend fun julkaisutiedot(alkaen: String): JSONObject? = try {
+        call("GET", "/api/julkaisutiedot?alkaen=" + java.net.URLEncoder.encode(alkaen, "UTF-8"))
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
     suspend fun paivitys(versio: Long): JSONObject? = try {
         call("GET", "/api/laite/paivitys?versio=$versio")
     } catch (e: ApiException) {

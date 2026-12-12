@@ -321,6 +321,13 @@ open class TekstitFi {
     open fun paivitysValmis(versio: String) = "Uusi versio $versio on ladattu."
     open fun paivitysLadataan(versio: String) = "Ladataan versiota $versio…"
     open fun paivitysAsennetaan(versio: String) = "Asennetaan versiota $versio…"
+    // 0.31.0: päivityskysymyksen muutoslista
+    open val mitaUutta = "Mitä uutta"
+    open fun nykyinenVersio(versio: String) = "Nykyinen versio: $versio"
+    open fun osio(nimi: String) = when (nimi) {
+        "added" -> "Lisätty"; "changed" -> "Muutettu"; "fixed" -> "Korjattu"; "removed" -> "Poistettu"
+        "security" -> "Tietoturva"; else -> "Huomioitavaa"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     open val palvelut = "Palvelut"

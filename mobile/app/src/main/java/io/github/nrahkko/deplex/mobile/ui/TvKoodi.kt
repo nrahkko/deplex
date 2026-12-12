@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +38,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import io.github.nrahkko.deplex.mobile.data.Api
 import io.github.nrahkko.deplex.mobile.data.ApiException
+import io.github.nrahkko.deplex.mobile.BuildConfig
+import io.github.nrahkko.deplex.mobile.data.Julkaisut
 import io.github.nrahkko.deplex.mobile.data.Paivitys
 import kotlinx.coroutines.launch
 
@@ -146,12 +151,41 @@ fun PaivitysKehotus() {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(Teksti.paivitysValmis(versio))
+                Text(Teksti.nykyinenVersio(BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall, color = Vari.kuura)
                 if (!Paivitys.lupa(context)) Text(Teksti.paivitysLupa, style = MaterialTheme.typography.bodySmall, color = Vari.kuura)
+                Muutokset()
             }
         },
         confirmButton = { TextButton(onClick = { Paivitys.asennaNyt(context) }) { Text(Teksti.paivitaNyt) } },
-        dismissButton = { TextButton(onClick = { Paivitys.kehotus = false }) { Text(Teksti.myohemmin) } },
+        dismissButton = { TextButton(onClick = { Paivitys.myohemmin(context) }) { Text(Teksti.myohemmin) } },
     )
+}
+
+/** 0.31.0: mitä on lisätty, muutettu, korjattu ja poistettu tämän version ja uuden välillä (palvelimen tiedoista). */
+@Composable
+fun Muutokset() {
+    val js = Paivitys.muutokset ?: return
+    val julkaisut = remember(js, Kielet.koodi) { Julkaisut.jasenna(js, Kielet.koodi) }
+    if (julkaisut.isEmpty()) return
+    Text(Teksti.mitaUutta, style = MaterialTheme.typography.titleSmall)
+    Column(
+        Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (j in julkaisut) {
+            Text(j.versio + if (j.paiva.isNotEmpty()) " · ${j.paiva}" else "", style = MaterialTheme.typography.labelLarge)
+            if (j.yhteenveto.isNotEmpty()) Text(j.yhteenveto, style = MaterialTheme.typography.bodySmall)
+            for (v in j.varoitukset) Text("⚠ $v", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            for ((osio, kohdat) in j.osiot) {
+                Text(
+                    Teksti.osio(osio),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (osio == "removed") MaterialTheme.colorScheme.error else Vari.kuura,
+                )
+                for (k in kohdat) Text("• $k", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }
 
 /** Androidin "Asenna tuntemattomia sovelluksia" -asetus tälle sovellukselle. */

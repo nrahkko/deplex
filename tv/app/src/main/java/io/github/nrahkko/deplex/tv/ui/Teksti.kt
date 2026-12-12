@@ -137,6 +137,13 @@ open class TekstitFi {
     open val paivitysAjanTasalla = "Sovellus on ajan tasalla."
     open fun paivitysLadataan(v: String) = "Ladataan versiota $v…"
     open fun paivitysAsennetaan(v: String) = "Asennetaan versiota $v…"
+    // 0.31.0: päivityskysymyksen muutoslista
+    open val mitaUutta = "Mitä uutta"
+    open fun nykyinenVersio(v: String) = "Nykyinen versio: $v"
+    open fun osio(nimi: String) = when (nimi) {
+        "added" -> "Lisätty"; "changed" -> "Muutettu"; "fixed" -> "Korjattu"; "removed" -> "Poistettu"
+        "security" -> "Tietoturva"; else -> "Huomioitavaa"
+    }
     open val paivitysVirhe = "Päivitys ei onnistunut. Yritetään myöhemmin uudelleen."
     open val paivitysHiljaa = "Päivitykset asentuvat itsestään, kun Deplex ei ole auki."
     open val paivitysKuitataan = "Päivitykset ladataan itsestään; asennus kuitataan kotinäkymässä."

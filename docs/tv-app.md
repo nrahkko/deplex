@@ -82,6 +82,15 @@ Deplex does not maintain Apps2Samsung. The desktop app's **Install on a TV…** 
 `PALVELIN=https://media.example.org sh tizen/pakkaa.sh`. The address must be `https://`: the app runs the code it
 fetches from the server, so a plain-HTTP address would let anyone on the network path run their own code on the TV.
 
+## Update notice (0.31.0)
+
+When the server is newer than the app and the server's own distribution (below) offers nothing, the TV downloads the
+server's version (`deplex-tv-<version>.apk`) from the GitHub release, checks it against the release's `SHA256SUMS`
+and asks on the home screen: **Update now** or **Later**, with a short list of what was added, changed, fixed and
+removed, and the release warnings. A version from the release is never installed silently; **Later** hides the
+question until the next version. The device key is not sent to GitHub, and Android installs it only with the same
+signing key. Since 0.31.0 the `versionCode` comes from the version number (`major × 1 000 000 + minor × 1 000 + patch`).
+
 ## Automatic updates (optional)
 
 The server can hand out new versions of the app. A TV checks at start, when Deplex returns to the screen and every

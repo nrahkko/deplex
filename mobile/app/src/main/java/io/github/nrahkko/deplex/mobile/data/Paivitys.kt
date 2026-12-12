@@ -29,6 +29,10 @@ import java.security.MessageDigest
  * kansioon → SHA-256, koko, paketin nimi ja versio tarkistetaan → kysymys "Päivitä nyt / Myöhemmin".
  * Puhelimessa asennus käynnistyy aina käyttäjän painalluksesta (ei hiljaista asennusta kesken käytön);
  * Android pyytää vielä vahvistuksen ja ensimmäisellä kerralla luvan asentaa sovelluksia Mediasta.
+ *
+ * 0.31.0: jos palvelimen oma jakelu ei tarjoa pakettia, palvelimen versio haetaan GitHub-julkaisusta
+ * ([Julkaisut]). Kysymyksessä näkyvät muutokset (lisätty, muutettu, korjattu, poistettu, varoitukset), ja
+ * "Myöhemmin" piilottaa kysymyksen tältä versiolta. Päivitys alkaa aina käyttäjän painalluksesta.
  */
 object Paivitys {
     sealed interface Tila {
@@ -43,6 +47,9 @@ object Paivitys {
     var tila by mutableStateOf<Tila>(Tila.Tuntematon)
         private set
     var kehotus by mutableStateOf(false)
+    /** 0.31.0: `/api/julkaisutiedot`-vastaus kysymyksen muutoslistaan (null = ei saatavilla). */
+    var muutokset by mutableStateOf<org.json.JSONObject?>(null)
+        private set
 
     @Volatile
     var etualalla = false
@@ -94,14 +101,10 @@ object Paivitys {
         tyo = scope.launch {
             try {
                 val js = api.paivitys(nykyinen)
-                if (js == null) {
-                    // Vanha ydin tai jakelu pois: ei päivityksiä, ei virhettä.
-                    if (valmis == null) tila = Tila.AjanTasalla
-                    return@launch
-                }
-                val p = js.optJSONObject("paivitys")
+                val p = js?.optJSONObject("paivitys")
                 if (p == null) {
-                    if (valmis == null) tila = Tila.AjanTasalla
+                    // Palvelimen jakelu ei tarjoa: palvelimen versio GitHub-julkaisusta (0.31.0).
+                    if (valmis == null) githubista(api, c)
                     return@launch
                 }
                 val koodi = p.optLong("versionCode")
@@ -131,7 +134,8 @@ object Paivitys {
                     Diagnostiikka.kirjaa("päivitys", "ladattu $nimi ($koodi)")
                 }
                 tila = Tila.Valmis(nimi)
-                kehotus = true
+                muutokset = runCatching { api.julkaisutiedot(BuildConfig.VERSION_NAME) }.getOrNull()
+                kehotus = prefs(c).getString("ohitettu", null) != nimi
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -140,6 +144,47 @@ object Paivitys {
                 if (valmis == null) tila = Tila.Virhe(e.message.orEmpty())
             }
         }
+    }
+
+    /** 0.31.0: palvelimen versio GitHub-julkaisusta, kun se on uudempi kuin tämä sovellus. */
+    private suspend fun githubista(api: Api, c: Context) {
+        val oma = BuildConfig.VERSION_NAME
+        if (Julkaisut.koodi(oma) == null) {
+            tila = Tila.AjanTasalla // kehitysrakennus: ei julkaisuversiota
+            return
+        }
+        val js = api.julkaisutiedot(oma)
+        val versio = js?.optString("versio").orEmpty()
+        val koodi = Julkaisut.koodi(versio)
+        if (js == null || koodi == null || koodi <= nykyinen || js.optBoolean("sovellusUudempi")) {
+            tila = Tila.AjanTasalla
+            return
+        }
+        if (System.currentTimeMillis() - prefs(c).getLong("virhe_$koodi", 0L) < VIRHEEN_JALKEEN_MS) return
+        muutokset = js
+        val kohde = File(kansio(c), "media-mobiili-$koodi.apk")
+        if (!kohde.exists()) {
+            tila = Tila.Ladataan(versio)
+            val nimi = "deplex-mobile-$versio.apk"
+            val sha = Julkaisut.tiiviste(versio, nimi)
+            val osittain = File(kansio(c), "media-mobiili-$koodi.osittain")
+            Julkaisut.lataa(versio, nimi, osittain, sha, APK_MAX)
+            if (!osittain.renameTo(kohde)) throw IllegalStateException("tiedostoa ei voi nimetä")
+        }
+        if (!tarkistaPaketti(c, kohde, koodi)) {
+            kohde.delete()
+            throw IllegalStateException("paketti ei ole Deplex $versio")
+        }
+        valmis = Valmis(kohde, koodi, versio)
+        Diagnostiikka.kirjaa("päivitys", "ladattu GitHubista $versio ($koodi)")
+        tila = Tila.Valmis(versio)
+        kehotus = prefs(c).getString("ohitettu", null) != versio
+    }
+
+    /** "Myöhemmin": kysymys piiloon tältä versiolta (Asetuksissa päivitys on yhä tarjolla). */
+    fun myohemmin(context: Context) {
+        kehotus = false
+        (tila as? Tila.Valmis)?.let { prefs(context.applicationContext).edit().putString("ohitettu", it.versio).apply() }
     }
 
     fun lupa(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()

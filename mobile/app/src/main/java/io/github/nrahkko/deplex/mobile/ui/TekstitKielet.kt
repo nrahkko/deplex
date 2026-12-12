@@ -236,6 +236,12 @@ object TekstitEn : TekstitFi() {
     override fun paivitysValmis(versio: String) = "New version $versio has been downloaded."
     override fun paivitysLadataan(versio: String) = "Downloading version $versio…"
     override fun paivitysAsennetaan(versio: String) = "Installing version $versio…"
+    override val mitaUutta = "What's new"
+    override fun nykyinenVersio(versio: String) = "Current version: $versio"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Added"; "changed" -> "Changed"; "fixed" -> "Fixed"; "removed" -> "Removed"
+        "security" -> "Security"; else -> "Notes"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     override val palvelut = "Services"
@@ -599,6 +605,12 @@ object TekstitSv : TekstitFi() {
     override fun paivitysValmis(versio: String) = "Ny version $versio har laddats ner."
     override fun paivitysLadataan(versio: String) = "Laddar ner version $versio…"
     override fun paivitysAsennetaan(versio: String) = "Installerar version $versio…"
+    override val mitaUutta = "Nyheter"
+    override fun nykyinenVersio(versio: String) = "Nuvarande version: $versio"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Tillagt"; "changed" -> "Ändrat"; "fixed" -> "Åtgärdat"; "removed" -> "Borttaget"
+        "security" -> "Säkerhet"; else -> "Att notera"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     override val palvelut = "Tjänster"
@@ -962,6 +974,12 @@ object TekstitNb : TekstitFi() {
     override fun paivitysValmis(versio: String) = "Ny versjon $versio er lastet ned."
     override fun paivitysLadataan(versio: String) = "Laster ned versjon $versio…"
     override fun paivitysAsennetaan(versio: String) = "Installerer versjon $versio…"
+    override val mitaUutta = "Hva er nytt"
+    override fun nykyinenVersio(versio: String) = "Nåværende versjon: $versio"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Lagt til"; "changed" -> "Endret"; "fixed" -> "Rettet"; "removed" -> "Fjernet"
+        "security" -> "Sikkerhet"; else -> "Merknader"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     override val palvelut = "Tjenester"
@@ -1325,6 +1343,12 @@ object TekstitDe : TekstitFi() {
     override fun paivitysValmis(versio: String) = "Neue Version $versio wurde heruntergeladen."
     override fun paivitysLadataan(versio: String) = "Version $versio wird heruntergeladen…"
     override fun paivitysAsennetaan(versio: String) = "Version $versio wird installiert…"
+    override val mitaUutta = "Was ist neu"
+    override fun nykyinenVersio(versio: String) = "Aktuelle Version: $versio"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Hinzugefügt"; "changed" -> "Geändert"; "fixed" -> "Behoben"; "removed" -> "Entfernt"
+        "security" -> "Sicherheit"; else -> "Hinweise"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     override val palvelut = "Dienste"
@@ -1688,6 +1712,12 @@ object TekstitZh : TekstitFi() {
     override fun paivitysValmis(versio: String) = "新版本 $versio 已下载。"
     override fun paivitysLadataan(versio: String) = "正在下载版本 $versio…"
     override fun paivitysAsennetaan(versio: String) = "正在安装版本 $versio…"
+    override val mitaUutta = "新功能"
+    override fun nykyinenVersio(versio: String) = "当前版本：$versio"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "新增"; "changed" -> "变更"; "fixed" -> "修复"; "removed" -> "移除"
+        "security" -> "安全"; else -> "注意事项"
+    }
 
     // Palvelut, toiveet, traileri ja kaikki asetukset (alpha.6)
     override val palvelut = "服务"

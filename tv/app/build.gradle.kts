@@ -35,6 +35,12 @@ val signing: Properties = lueProps(asetukset.getProperty("signing")?.trim()?.let
 require(palvelin.isEmpty() || palvelin.startsWith("https://")) { "url: vain https-osoite (televisio ei salli salaamatonta liikennettä)" }
 require(oletuskieli in setOf("fi", "en", "se", "sv", "nb", "de", "zh")) { "lang: tuntematon kieli $oletuskieli" }
 
+// 0.31.0: versionCode julkaisun versiosta (major * 1 000 000 + minor * 1 000 + patch). Päivitys GitHubista
+// tarkistaa, että ladattu paketti on juuri palvelimen versio, ja Android estää vanhemman asennuksen päälle.
+val versioNimi = asetus("versionName", "0.1.0-beta.48")
+val versioKoodi: Int = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""").matchEntire(versioNimi)?.destructured
+    ?.let { (a, b, c) -> a.toInt() * 1_000_000 + b.toInt() * 1_000 + c.toInt() } ?: 30
+
 android {
     namespace = "io.github.nrahkko.deplex.tv"
     compileSdk = 35
@@ -43,8 +49,8 @@ android {
         applicationId = sovellusId
         minSdk = 28 // Android 9
         targetSdk = 35
-        versionCode = 30
-        versionName = asetus("versionName", "0.1.0-beta.48")  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
+        versionCode = versioKoodi
+        versionName = versioNimi  // julkaisussa CI antaa Deplexin version (-PdeplexVersionName)
         buildConfigField("String", "BASE_URL", "\"$palvelin\"")
         buildConfigField("String", "APP_NAME", "\"$sovellusNimi\"")
         buildConfigField("String", "DEFAULT_LANG", "\"$oletuskieli\"")

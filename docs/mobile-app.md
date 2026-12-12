@@ -50,7 +50,15 @@ in the browser), so set the final address before creating them.
 
 ## Updates
 
-The same distribution as for the TV app ([tv-app.md](tv-app.md#automatic-updates-optional)): put `media-mobiili.apk`
+**From the release (0.31.0):** when the server is newer than the app, the app downloads the server's version
+(`deplex-mobile-<version>.apk`) from the GitHub release, checks it against the release's `SHA256SUMS` and asks:
+**Update now** or **Later**, with **What's new** — what was added, changed, fixed and removed in between, and the
+release warnings. Nothing is installed until you tap **Update now**, and Android asks once more. **Later** hides the
+question until the next version (**Settings → Updates** still offers it). The device key is not sent to GitHub, the
+app is never offered an older version, and Android installs it only with the same signing key. Since 0.31.0 the
+`versionCode` comes from the version number (`major × 1 000 000 + minor × 1 000 + patch`).
+
+**From your own server (optional):** the same distribution as for the TV app ([tv-app.md](tv-app.md#automatic-updates-optional)): put `media-mobiili.apk`
 and `media-mobiili.json` in the `DEPLEX_TV_JAKELU` folder. Phones are listed and published separately under
 **Administration → Devices**.
 

@@ -75,6 +75,12 @@ object TekstitEn : TekstitFi() {
     override val paivitysAjanTasalla = "The app is up to date."
     override fun paivitysLadataan(v: String) = "Downloading version $v…"
     override fun paivitysAsennetaan(v: String) = "Installing version $v…"
+    override val mitaUutta = "What's new"
+    override fun nykyinenVersio(v: String) = "Current version: $v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Added"; "changed" -> "Changed"; "fixed" -> "Fixed"; "removed" -> "Removed"
+        "security" -> "Security"; else -> "Notes"
+    }
     override val paivitysVirhe = "The update failed. It will be retried later."
     override val paivitysHiljaa = "Updates install on their own while Deplex is closed."
     override val paivitysKuitataan = "Updates download on their own; the installation is confirmed on the home screen."
@@ -291,6 +297,12 @@ object TekstitSv : TekstitFi() {
     override val paivitysAjanTasalla = "Appen är uppdaterad."
     override fun paivitysLadataan(v: String) = "Laddar ner version $v…"
     override fun paivitysAsennetaan(v: String) = "Installerar version $v…"
+    override val mitaUutta = "Nyheter"
+    override fun nykyinenVersio(v: String) = "Nuvarande version: $v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Tillagt"; "changed" -> "Ändrat"; "fixed" -> "Åtgärdat"; "removed" -> "Borttaget"
+        "security" -> "Säkerhet"; else -> "Att notera"
+    }
     override val paivitysVirhe = "Uppdateringen misslyckades. Ett nytt försök görs senare."
     override val paivitysHiljaa = "Uppdateringar installeras av sig själva när Deplex inte är öppen."
     override val paivitysKuitataan = "Uppdateringar laddas ner av sig själva; installationen bekräftas på startsidan."
@@ -507,6 +519,12 @@ object TekstitNb : TekstitFi() {
     override val paivitysAjanTasalla = "Appen er oppdatert."
     override fun paivitysLadataan(v: String) = "Laster ned versjon $v…"
     override fun paivitysAsennetaan(v: String) = "Installerer versjon $v…"
+    override val mitaUutta = "Hva er nytt"
+    override fun nykyinenVersio(v: String) = "Nåværende versjon: $v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Lagt til"; "changed" -> "Endret"; "fixed" -> "Rettet"; "removed" -> "Fjernet"
+        "security" -> "Sikkerhet"; else -> "Merknader"
+    }
     override val paivitysVirhe = "Oppdateringen mislyktes. Det prøves igjen senere."
     override val paivitysHiljaa = "Oppdateringer installeres av seg selv når Deplex ikke er åpen."
     override val paivitysKuitataan = "Oppdateringer lastes ned av seg selv; installasjonen bekreftes på startsiden."
@@ -723,6 +741,12 @@ object TekstitDe : TekstitFi() {
     override val paivitysAjanTasalla = "Die App ist auf dem neuesten Stand."
     override fun paivitysLadataan(v: String) = "Version $v wird heruntergeladen…"
     override fun paivitysAsennetaan(v: String) = "Version $v wird installiert…"
+    override val mitaUutta = "Was ist neu"
+    override fun nykyinenVersio(v: String) = "Aktuelle Version: $v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "Hinzugefügt"; "changed" -> "Geändert"; "fixed" -> "Behoben"; "removed" -> "Entfernt"
+        "security" -> "Sicherheit"; else -> "Hinweise"
+    }
     override val paivitysVirhe = "Das Update ist fehlgeschlagen. Es wird später erneut versucht."
     override val paivitysHiljaa = "Updates installieren sich von selbst, wenn Deplex nicht geöffnet ist."
     override val paivitysKuitataan = "Updates werden von selbst heruntergeladen; die Installation wird auf dem Startbildschirm bestätigt."
@@ -940,6 +964,12 @@ object TekstitZh : TekstitFi() {
     override val paivitysAjanTasalla = "应用已是最新版本。"
     override fun paivitysLadataan(v: String) = "正在下载版本 $v…"
     override fun paivitysAsennetaan(v: String) = "正在安装版本 $v…"
+    override val mitaUutta = "新功能"
+    override fun nykyinenVersio(v: String) = "当前版本：$v"
+    override fun osio(nimi: String) = when (nimi) {
+        "added" -> "新增"; "changed" -> "变更"; "fixed" -> "修复"; "removed" -> "移除"
+        "security" -> "安全"; else -> "注意事项"
+    }
     override val paivitysVirhe = "更新失败，稍后将重试。"
     override val paivitysHiljaa = "Deplex 未打开时会自动安装更新。"
     override val paivitysKuitataan = "更新会自动下载；安装需在首页确认。"
