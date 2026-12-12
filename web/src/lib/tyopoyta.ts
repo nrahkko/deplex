@@ -6,6 +6,10 @@
 export interface Tyopoyta {
 	versio: string;
 	mpv: boolean;
+	/** 0.29.0: sovellus tekee offline-lataukset omaan kansioonsa (vanhemmissa sovelluksissa puuttuu). */
+	lataukset?: boolean;
+	/** 0.31.0: sovellus osaa päivittää itsensä käyttäjän pyynnöstä. */
+	paivitys?: boolean;
 }
 
 export interface MpvTila {
@@ -86,4 +90,16 @@ export async function mpvTila(): Promise<MpvTila | null> {
 export async function lopetaMpv(): Promise<void> {
 	const i = invoke();
 	if (i) await i<void>('mpv_lopeta').catch(() => {});
+}
+
+/** 0.29.0: tekeekö työpöytäsovellus offline-lataukset itse (sovellus 0.29.0 tai uudempi). */
+export function sovelluksenLataukset(): boolean {
+	return tyopoyta()?.lataukset === true && !!invoke();
+}
+
+/** 0.29.0: sovelluksen komento (lataukset). Heittää, jos sovellusta ei ole. */
+export async function komento<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+	const i = invoke();
+	if (!i) throw new Error('työpöytäsovellus puuttuu');
+	return i<T>(cmd, args);
 }

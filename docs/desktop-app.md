@@ -65,11 +65,43 @@ the mpv window* with **Stop playback** and **Play in this window**.
 - **Settings → Media player → Video player** switches between mpv and *This window* (playback inside the app, like a
   browser). Without mpv installed, the app plays in its window.
 
+## Offline downloads (0.29.0)
+
+**Download for travel** on a film or episode page works in the app too. The server makes the travel version
+([offline.md](offline.md)); the app then downloads the video, its subtitles and the poster into its own folder
+(Linux `~/.local/share/io.github.nrahkko.deplex.desktop/lataukset`, Mac `~/Library/Application Support/…`,
+Windows `%APPDATA%\…`) with signed links valid for 24 hours, so an interrupted download continues where it stopped.
+**Downloads** in the profile menu (or **Deplex → Downloads**) lists them; mpv plays them from the folder.
+
+Without a connection the app opens its own Downloads page when the server does not answer at start. Play continues
+from the position you reached, and the position goes to the server when the app reaches it again (**Connect to the
+server** on the page).
+
+## Updates (0.29.0)
+
+When the server is newer than the app, the app shows **A new version of the Deplex app is available** with your
+version and **What's new?**: everything added, changed, fixed and removed between the two versions, and the
+release notes' warnings. Nothing happens until you press **Update the app**; **Later** hides the notice until the next
+version. The app offers the server's version, so the app and the server stay in step.
+
+Update downloads the same version's installer from the project's GitHub release and checks it against the release's
+`SHA256SUMS` before installing:
+
+- **Windows:** the installer runs with a progress bar and starts Deplex again (settings and downloads are kept).
+- **Mac:** the new `Deplex.app` replaces the old one and opens. If the app sits in a folder you cannot write to, copy
+  it from the downloaded `.dmg` yourself.
+- **Linux AppImage:** the file is replaced and started again.
+- **Linux .deb:** the package opens in your system's installer, which asks for the administrator password.
+
+The app never moves to an older version.
+
 ## Security
 
-- The server's pages can use only three app commands: start mpv, read its position, stop it. They accept only
+- The server's pages can use only the app's playback, download and update commands. Playback accepts only
   addresses of the same server (http or https), so a page cannot make mpv open other sites or local files, and mpv
-  gets no options from the page.
+  gets no options from the page. Downloads accept only the same server's addresses and write only into the app's
+  download folder; updates only download the server's version from the project's GitHub releases, checked against
+  `SHA256SUMS`.
 - The start page (server address) is part of the app. The server's pages cannot read or change the address.
 - Single sign-on works: the provider's sign-in page opens in the app window and returns to Deplex.
 

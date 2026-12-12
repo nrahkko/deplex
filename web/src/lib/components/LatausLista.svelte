@@ -3,6 +3,7 @@
 	import { clock } from '$lib/format';
 	import { t } from '$lib/i18n';
 	import { matka, paikallinen, taustaKatkaisee, type Lataus } from '$lib/matka.svelte';
+	import { sized } from '$lib/api';
 	import Icon from '$lib/components/Icon.svelte';
 	import MatkaSoitin from '$lib/components/MatkaSoitin.svelte';
 
@@ -75,6 +76,9 @@
 					<div class="kuva">
 						{#if l.juliste && l.tila === 'valmis'}
 							<img src={paikallinen(l.juliste)} alt="" loading="lazy" />
+						{:else if matka.natiivi && l.julisteUrl && matka.verkossa}
+							<!-- 0.29.0: työpöytäsovellus: juliste palvelimelta (sovelluksen kansiota sivu ei lue). -->
+							<img src={sized(l.julisteUrl, 80)} alt="" loading="lazy" />
 						{:else}
 							<Icon name={l.tyyppi === 'episode' ? 'series' : 'film'} size="1.6em" />
 						{/if}

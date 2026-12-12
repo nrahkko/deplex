@@ -11,6 +11,8 @@
 //! - Siivous: yli `DEPLEX_MATKA_PAIVAT` (60) päivää käyttämättömät pois, ja koko pidetään alle
 //!   `DEPLEX_MATKA_RAJA_GT` (200 Gt) poistamalla pisimpään käyttämättömät.
 //! - Tekstitysten järjestys (enintään 8): profiilin tekstityskieli, ääniraidan kielet, englanti, muut.
+//! - 0.29.0: `GET /api/matka/{avain}/linkit` antaa allekirjoitetut osoitteet (`?lupa=`, 24 h), joilla
+//!   työpöytäsovellus lataa tiedostot omaan kansioonsa ilman selaimen evästettä (kuten mpv:n toisto-osoitteet).
 
 use std::{
     collections::HashMap,
@@ -44,6 +46,8 @@ use crate::{
 
 const TEKSTIT_MAX: usize = 8;
 const SIIVOUS: Duration = Duration::from_secs(600);
+/// Allekirjoitetun latauslinkin voimassaolo (työpöytäsovellus; keskeytynyt lataus jatkuu samalla linkillä).
+const LUPA_S: i64 = 24 * 3600;
 
 pub fn kaytossa(state: &AppState) -> bool {
     state.cfg.matka.is_some()
@@ -398,18 +402,91 @@ async fn tarjoa(polku: PathBuf, tyyppi: &'static str, req: Request) -> AppResult
     Ok(res)
 }
 
-/// `GET /api/matka/{avain}/video`: valmis MP4, Range-tuki (jatkettava lataus).
-pub async fn video(State(state): State<AppState>, v: Viewer, Path(a): Path<String>, req: Request) -> AppResult<Response> {
-    let k = tiedoston_oikeus(&state, &v, req.headers(), &a).await?;
+/// Allekirjoitettu latauslupa: `matka1.<avain>.<vanhenee>.<profiili>.<mac>`.
+fn lupa(state: &AppState, avain: &str, profiili: uuid::Uuid, vanhenee: i64) -> String {
+    use base64::Engine;
+    let sisalto = format!("matka1.{avain}.{vanhenee}.{profiili}");
+    let mac = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(state.keys.sign_stream(sisalto.as_bytes()));
+    format!("{sisalto}.{mac}")
+}
+
+/// Tarkistaa luvan: oikea avain, voimassa ja aito. Palauttaa profiilin.
+fn tarkista_lupa(state: &AppState, avain: &str, lupa: &str) -> Option<uuid::Uuid> {
+    use base64::Engine;
+    let (sisalto, mac) = lupa.rsplit_once('.')?;
+    let mac = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(mac).ok()?;
+    if !state.keys.verify_stream(sisalto.as_bytes(), &mac) {
+        return None;
+    }
+    let mut osat = sisalto.split('.');
+    if osat.next()? != "matka1" || osat.next()? != avain {
+        return None;
+    }
+    let vanhenee: i64 = osat.next()?.parse().ok()?;
+    let profiili: uuid::Uuid = osat.next()?.parse().ok()?;
+    if osat.next().is_some() || vanhenee < OffsetDateTime::now_utc().unix_timestamp() {
+        return None;
+    }
+    Some(profiili)
+}
+
+#[derive(Deserialize, Default)]
+pub struct Lupa {
+    lupa: Option<String>,
+}
+
+/// Tiedoston oikeus luvalla tai istunnolla. Luvalla kohteen näkyvyys tarkistettiin linkkejä annettaessa.
+async fn tiedosto_luvalla(state: &AppState, v: Result<Viewer, AppError>, q: &Lupa, headers: &HeaderMap, a: &str) -> AppResult<PathBuf> {
+    match q.lupa.as_deref() {
+        Some(l) => {
+            let k = kansio(state)?;
+            if !kelvollinen_avain(a) || tarkista_lupa(state, a, l).is_none() {
+                return Err(AppError::NotFound);
+            }
+            let r = rivi(state, a).await?.ok_or(AppError::NotFound)?;
+            if r.get::<String, _>("tila") != "valmis" {
+                return Err(AppError::NotFound);
+            }
+            let _ = sqlx::query("update matka set kaytetty_at = now() where avain = $1").bind(a).execute(&state.db).await;
+            Ok(k.join("valmis"))
+        }
+        None => tiedoston_oikeus(state, &v?, headers, a).await,
+    }
+}
+
+/// `GET /api/matka/{avain}/linkit`: allekirjoitetut latausosoitteet (24 h) videolle ja tekstityksille.
+pub async fn linkit(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Path(a): Path<String>) -> AppResult<Json<Value>> {
+    tiedoston_oikeus(&state, &v, &headers, &a).await?;
+    let r = rivi(&state, &a).await?.ok_or(AppError::NotFound)?;
+    let vanhenee = OffsetDateTime::now_utc().unix_timestamp() + LUPA_S;
+    let l = lupa(&state, &a, v.profile.id, vanhenee);
+    let tekstit: Value = r.try_get("tekstit").unwrap_or(json!([]));
+    let tekstit: Vec<Value> = tekstit
+        .as_array()
+        .map(|t| {
+            t.iter()
+                .map(|t| {
+                    let n = t["n"].as_u64().unwrap_or(0);
+                    json!({ "n": n, "kieli": t["kieli"], "nimi": t["nimi"], "osoite": format!("/api/matka/{a}/teksti/{n}?lupa={l}") })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Json(json!({ "video": format!("/api/matka/{a}/video?lupa={l}"), "tekstit": tekstit, "koko": r.get::<Option<i64>, _>("koko"), "vanhenee": vanhenee })))
+}
+
+/// `GET /api/matka/{avain}/video`: valmis MP4, Range-tuki (jatkettava lataus). Istunnolla tai luvalla (`?lupa=`).
+pub async fn video(State(state): State<AppState>, v: Result<Viewer, AppError>, Query(q): Query<Lupa>, Path(a): Path<String>, req: Request) -> AppResult<Response> {
+    let k = tiedosto_luvalla(&state, v, &q, req.headers(), &a).await?;
     tarjoa(k.join(format!("{a}.mp4")), "video/mp4", req).await
 }
 
 /// `GET /api/matka/{avain}/teksti/{n}`: tekstitys WebVTT:nä.
-pub async fn teksti(State(state): State<AppState>, v: Viewer, Path((a, n)): Path<(String, u32)>, req: Request) -> AppResult<Response> {
+pub async fn teksti(State(state): State<AppState>, v: Result<Viewer, AppError>, Query(q): Query<Lupa>, Path((a, n)): Path<(String, u32)>, req: Request) -> AppResult<Response> {
     if n as usize >= TEKSTIT_MAX {
         return Err(AppError::NotFound);
     }
-    let k = tiedoston_oikeus(&state, &v, req.headers(), &a).await?;
+    let k = tiedosto_luvalla(&state, v, &q, req.headers(), &a).await?;
     tarjoa(k.join(format!("{a}.{n}.vtt")), "text/vtt; charset=utf-8", req).await
 }
 

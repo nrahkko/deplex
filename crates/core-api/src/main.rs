@@ -40,6 +40,7 @@ mod omat_sarjat;
 mod omat_tallennus;
 mod matrix;
 mod lataus;
+mod julkaisutiedot;
 mod matkaversio;
 mod lisamateriaalit;
 mod media;
@@ -215,6 +216,8 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
 fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/config", get(config_public))
+        // 0.29.0: julkaisutiedot sovellusten päivitysilmoitukseen (ei istuntoa: samat tiedot kuin julkisilla sivuilla).
+        .route("/julkaisutiedot", get(julkaisutiedot::hae))
         // Paikalliset tilit ja asennusvelho (J3)
         .route("/auth/methods", get(local::methods))
         .route("/auth/local/login", post(local::login))
@@ -271,6 +274,7 @@ fn router(state: AppState) -> Router {
         .route("/items/{id}/matka", get(matkaversio::tila).post(matkaversio::pyyda))
         .route("/matka/{avain}/video", get(matkaversio::video).head(matkaversio::video))
         .route("/matka/{avain}/teksti/{n}", get(matkaversio::teksti))
+        .route("/matka/{avain}/linkit", get(matkaversio::linkit))
         .route("/admin/matka", get(matkaversio::admin))
         .route("/admin/matka/{avain}", axum::routing::delete(matkaversio::admin_poista))
         .route("/items/{id}/played", post(media::mark_played).delete(media::mark_unplayed))

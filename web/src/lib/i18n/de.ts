@@ -38,6 +38,7 @@ export const de: Dict = {
 		pysayta: 'Pausieren',
 		poista: 'Entfernen',
 		sulje: 'Schließen',
+		mpvSoi: 'Wird in mpv abgespielt. Schließen, um zu beenden.',
 		palvelimella: (p: number) => `Server bereitet vor ${p} %`,
 		latausTila: (ladattu: string, koko: string, nopeus: string) => `${ladattu} / ${koko}${nopeus ? ` · ${nopeus}` : ''}`,
 		odottaaVerkkoa: 'Wartet auf Verbindung',
@@ -61,6 +62,25 @@ export const de: Dict = {
 		poistettu: 'Reisekopie entfernt.',
 		tapa: { kopio: 'Kopie', muunnos: 'Konvertierung' },
 		tila: { jonossa: 'in Warteschlange', tekeilla: 'in Arbeit', valmis: 'fertig', virhe: 'Fehler', ei: '–' }
+	},
+	paivitys: {
+		otsikkoSovellus: (v: string) => `Eine neue Version der Deplex-App, ${v}, ist verfügbar`,
+		nykyinen: (v: string) => `Du hast Version ${v}. Ob du aktualisierst, entscheidest du.`,
+		otsikkoSivu: (v: string) => `Deplex wurde auf ${v} aktualisiert`,
+		sivuOhje: 'Lade die Seite neu, um die neuen Funktionen und Korrekturen zu nutzen.',
+		mitaUutta: 'Was ist neu?',
+		paivita: 'App aktualisieren',
+		lataaUudelleen: 'Neu laden',
+		myohemmin: 'Später',
+		ladataan: 'Aktualisierung wird geladen…',
+		asennetaan: 'Wird installiert… Deplex startet neu.',
+		jarjestelma: 'Die Aktualisierung wurde im Installationsprogramm des Systems geöffnet. Installiere sie dort und starte Deplex neu.',
+		virhe: (e: string) => `Die Aktualisierung ist fehlgeschlagen: ${e}`,
+		osiot: { added: 'Neu', changed: 'Geändert', fixed: 'Behoben', removed: 'Entfernt', security: 'Sicherheit', deprecated: 'Fällt weg' },
+		varoitukset: 'Vor dem Aktualisieren beachten',
+		englanniksi: 'Die Änderungen sind auf Englisch beschrieben.',
+		eiTietoja: 'Die Änderungen konnten nicht vom Server geladen werden.',
+		sulje: 'Schließen'
 	},
 	nav: {
 		home: 'Start',

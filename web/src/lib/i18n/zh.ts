@@ -38,6 +38,7 @@ export const zh: Dict = {
 		pysayta: '暂停',
 		poista: '删除',
 		sulje: '关闭',
+		mpvSoi: '正在 mpv 中播放。关闭此处即可停止。',
 		palvelimella: (p: number) => `服务器准备中 ${p}%`,
 		latausTila: (ladattu: string, koko: string, nopeus: string) => `${ladattu} / ${koko}${nopeus ? ` · ${nopeus}` : ''}`,
 		odottaaVerkkoa: '等待网络',
@@ -61,6 +62,25 @@ export const zh: Dict = {
 		poistettu: '旅行副本已删除。',
 		tapa: { kopio: '复制', muunnos: '转换' },
 		tila: { jonossa: '排队中', tekeilla: '进行中', valmis: '就绪', virhe: '错误', ei: '–' }
+	},
+	paivitys: {
+		otsikkoSovellus: (v: string) => `Deplex 应用有新版本 ${v}`,
+		nykyinen: (v: string) => `你当前的版本是 ${v}。是否更新由你决定。`,
+		otsikkoSivu: (v: string) => `Deplex 已更新到 ${v}`,
+		sivuOhje: '重新加载页面即可使用新功能和修复。',
+		mitaUutta: '有哪些新内容？',
+		paivita: '更新应用',
+		lataaUudelleen: '重新加载',
+		myohemmin: '稍后',
+		ladataan: '正在下载更新…',
+		asennetaan: '正在安装… Deplex 将重新启动。',
+		jarjestelma: '更新已在系统安装程序中打开。请在那里安装，然后重新启动 Deplex。',
+		virhe: (e: string) => `更新失败：${e}`,
+		osiot: { added: '新增', changed: '更改', fixed: '修复', removed: '移除', security: '安全', deprecated: '即将移除' },
+		varoitukset: '更新前请注意',
+		englanniksi: '更改说明为英文。',
+		eiTietoja: '无法从服务器获取更改内容。',
+		sulje: '关闭'
 	},
 	nav: {
 		home: '首页',

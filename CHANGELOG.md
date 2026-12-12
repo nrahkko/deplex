@@ -5,6 +5,30 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-12-12
+
+### Added
+
+- **Offline downloads in the desktop app**: *Download for travel* saves the travel version, its subtitles and poster
+  into the app's own folder (an interrupted download continues), and mpv plays them from there. Without a
+  connection the app opens its own Downloads page (also **Deplex → Downloads**); the position you reached goes to
+  the server when it is reachable again. The server gives the app signed download links for 24 hours
+  (`GET /api/matka/{key}/linkit`), so no browser cookie leaves the page.
+- **Update notice in the desktop app**: when the server is newer, the app shows the new version, your version and
+  **What's new?** — what was added, changed, fixed and removed in between, with the release warnings. **Update the
+  app** downloads the server's version from the GitHub release, checks it against `SHA256SUMS` and installs it
+  (Windows installer, Mac app bundle, AppImage; a `.deb` opens in the system installer). **Later** hides it until the
+  next version. Never to an older version.
+- **Reload notice in the browser**: a page older than the server (a tab left open, an app opened from the Home Screen)
+  offers **Reload**, with the same list of changes.
+- `GET /api/julkaisutiedot?alkaen=<version>`: the releases after a version (sections and warnings from the changelog
+  and release notes, compiled into the core), for the apps' update notices. No session needed.
+
+### Fixed
+
+- Desktop app: the server page's permissions applied to the app's own pages too (Tauri's default). They apply only to
+  the server's address now.
+
 ## [0.28.0] — 2026-12-12
 
 ### Added

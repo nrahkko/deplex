@@ -38,6 +38,7 @@ export const nb: Dict = {
 		pysayta: 'Pause',
 		poista: 'Fjern',
 		sulje: 'Lukk',
+		mpvSoi: 'Spilles av i mpv. Lukk dette for å stoppe.',
 		palvelimella: (p: number) => `Serveren klargjør ${p} %`,
 		latausTila: (ladattu: string, koko: string, nopeus: string) => `${ladattu} / ${koko}${nopeus ? ` · ${nopeus}` : ''}`,
 		odottaaVerkkoa: 'Venter på tilkobling',
@@ -61,6 +62,25 @@ export const nb: Dict = {
 		poistettu: 'Reisekopien er fjernet.',
 		tapa: { kopio: 'kopi', muunnos: 'konvertering' },
 		tila: { jonossa: 'i kø', tekeilla: 'pågår', valmis: 'klar', virhe: 'feil', ei: '–' }
+	},
+	paivitys: {
+		otsikkoSovellus: (v: string) => `En ny versjon av Deplex-appen, ${v}, er tilgjengelig`,
+		nykyinen: (v: string) => `Du har versjon ${v}. Du velger selv om du oppdaterer.`,
+		otsikkoSivu: (v: string) => `Deplex er oppdatert til ${v}`,
+		sivuOhje: 'Last inn siden på nytt for å bruke de nye funksjonene og rettelsene.',
+		mitaUutta: 'Hva er nytt?',
+		paivita: 'Oppdater appen',
+		lataaUudelleen: 'Last inn på nytt',
+		myohemmin: 'Senere',
+		ladataan: 'Laster ned oppdateringen…',
+		asennetaan: 'Installerer… Deplex starter på nytt.',
+		jarjestelma: 'Oppdateringen ble åpnet i systemets installasjonsprogram. Installer den der og start Deplex på nytt.',
+		virhe: (e: string) => `Oppdateringen mislyktes: ${e}`,
+		osiot: { added: 'Nytt', changed: 'Endret', fixed: 'Rettet', removed: 'Fjernet', security: 'Sikkerhet', deprecated: 'Forsvinner' },
+		varoitukset: 'Merk før oppdateringen',
+		englanniksi: 'Endringene er beskrevet på engelsk.',
+		eiTietoja: 'Endringene kunne ikke hentes fra serveren.',
+		sulje: 'Lukk'
 	},
 	nav: {
 		home: 'Hjem',

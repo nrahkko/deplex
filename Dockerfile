@@ -23,6 +23,9 @@ RUN npm run build && test -f build/index.html
 FROM ${RUST_IMAGE} AS core
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
+# 0.29.0: the changelog and release notes are compiled into the core (update notices in the apps).
+COPY CHANGELOG.md ./
+COPY docs/releases.json ./docs/
 COPY crates ./crates
 # Queries are checked at compile time against the cached schema in crates/core-api/.sqlx (no database needed).
 ENV SQLX_OFFLINE=true

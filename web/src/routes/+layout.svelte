@@ -17,6 +17,7 @@
 	import { session } from '$lib/session.svelte';
 	import { matka } from '$lib/matka.svelte';
 	import LatausLista from '$lib/components/LatausLista.svelte';
+	import PaivitysIlmoitus from '$lib/components/PaivitysIlmoitus.svelte';
 	import { soitin } from '$lib/soitin.svelte';
 	import { installSpatialNav } from '$lib/spatial';
 	import { merkitseSisainen, takaisin } from '$lib/nav';
@@ -187,6 +188,7 @@
 		</main>
 		{#if !immersive}<MiniPlayer /><RadioBar /><CastBar />{/if}
 		{#if bugReport.isOpen}<BugReport />{/if}
+		<PaivitysIlmoitus />
 		{#if tekstitys.isOpen}<TekstitysIkkuna />{/if}
 	</div>
 {/if}

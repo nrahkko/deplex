@@ -38,6 +38,7 @@ export const sv: Dict = {
 		pysayta: 'Pausa',
 		poista: 'Ta bort',
 		sulje: 'Stäng',
+		mpvSoi: 'Spelas upp i mpv. Stäng detta för att sluta.',
 		palvelimella: (p: number) => `Servern förbereder ${p} %`,
 		latausTila: (ladattu: string, koko: string, nopeus: string) => `${ladattu} / ${koko}${nopeus ? ` · ${nopeus}` : ''}`,
 		odottaaVerkkoa: 'Väntar på uppkoppling',
@@ -61,6 +62,25 @@ export const sv: Dict = {
 		poistettu: 'Resekopian har tagits bort.',
 		tapa: { kopio: 'kopia', muunnos: 'konvertering' },
 		tila: { jonossa: 'i kö', tekeilla: 'pågår', valmis: 'klar', virhe: 'fel', ei: '–' }
+	},
+	paivitys: {
+		otsikkoSovellus: (v: string) => `En ny version av Deplex-appen, ${v}, finns`,
+		nykyinen: (v: string) => `Du har version ${v}. Du väljer själv om du uppdaterar.`,
+		otsikkoSivu: (v: string) => `Deplex har uppdaterats till ${v}`,
+		sivuOhje: 'Ladda om sidan för att använda de nya funktionerna och rättelserna.',
+		mitaUutta: 'Vad är nytt?',
+		paivita: 'Uppdatera appen',
+		lataaUudelleen: 'Ladda om',
+		myohemmin: 'Senare',
+		ladataan: 'Hämtar uppdateringen…',
+		asennetaan: 'Installerar… Deplex startar om.',
+		jarjestelma: 'Uppdateringen öppnades i systemets installationsprogram. Installera den där och starta Deplex igen.',
+		virhe: (e: string) => `Uppdateringen misslyckades: ${e}`,
+		osiot: { added: 'Nytt', changed: 'Ändrat', fixed: 'Rättat', removed: 'Borttaget', security: 'Säkerhet', deprecated: 'Försvinner' },
+		varoitukset: 'Observera före uppdateringen',
+		englanniksi: 'Ändringarna beskrivs på engelska.',
+		eiTietoja: 'Ändringarna kunde inte hämtas från servern.',
+		sulje: 'Stäng'
 	},
 	nav: {
 		home: 'Hem',

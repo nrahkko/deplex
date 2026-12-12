@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { matka, paikallinen, videoTiedosto, type Lataus } from '$lib/matka.svelte';
+	import { matka, paikallinen, toistaSovelluksessa, videoTiedosto, type Lataus } from '$lib/matka.svelte';
+	import { lopetaMpv } from '$lib/tyopoyta';
 	import Icon from '$lib/components/Icon.svelte';
 
 	// 1.15.0: ladatun elokuvan tai jakson toisto puhelimen muistista (ilman verkkoa). iPhonen oma soitin (koko ruutu,
@@ -12,12 +13,29 @@
 	let viimeksi = 0;
 	let virhe = $state(false);
 
+	/** 0.29.0: työpöytäsovelluksessa mpv toistaa tiedoston sovelluksen kansiosta; tämä näkymä vain odottaa. */
+	let lopetus: (() => void) | null = null;
+
+	/** Tekstitys näkyviin, kun sen kieli on käyttöliittymän kieli (lista on profiilin kielijärjestyksessä). */
+	function kielena(k: string | null | undefined): boolean {
+		const ui = (document.documentElement.lang || 'en').slice(0, 2);
+		const koodit: Record<string, string[]> = { fi: ['fin', 'fi'], sv: ['swe', 'sv'], en: ['eng', 'en'], de: ['deu', 'ger', 'de'], nb: ['nor', 'nob', 'nb', 'no'], zh: ['zho', 'chi', 'zh'], se: ['sme', 'se'] };
+		return !!k && (koodit[ui] ?? [ui]).includes(k.toLowerCase());
+	}
+
 	function talleta(loppu = false): void {
 		if (!video) return;
 		matka.kohta(lataus.avain, video.currentTime, loppu);
 	}
 
 	function sulje(): void {
+		if (matka.natiivi) {
+			lopetus?.();
+			void lopetaMpv();
+			void matka.synkronoi();
+			onclose();
+			return;
+		}
 		if (video && !video.ended) talleta();
 		video?.pause();
 		void matka.synkronoi();
@@ -25,14 +43,20 @@
 	}
 
 	onMount(() => {
+		if (matka.natiivi) {
+			toistaSovelluksessa(lataus.avain, onclose)
+				.then((f) => (lopetus = f))
+				.catch(() => (virhe = true));
+			return () => lopetus?.();
+		}
 		const v = video;
 		if (!v) return;
 		const metatiedot = () => {
 			const k = lataus.kohta;
 			if (k > 30 && (!v.duration || k < v.duration - 60)) v.currentTime = k;
-			// Tekstitykset: ensimmäinen suomenkielinen näkyviin (lista on kielijärjestyksessä).
+			// Tekstitykset: ensimmäinen näkyviin, jos se on käyttöliittymän kielellä (lista on profiilin kielijärjestyksessä).
 			const raidat = Array.from(v.textTracks);
-			raidat.forEach((r, i) => (r.mode = i === 0 && lataus.tekstit[0]?.kieli === 'fin' ? 'showing' : 'disabled'));
+			raidat.forEach((r, i) => (r.mode = i === 0 && kielena(lataus.tekstit[0]?.kieli) ? 'showing' : 'disabled'));
 			v.play().catch(() => {});
 		};
 		const aika = () => {
@@ -69,12 +93,16 @@
 		<button class="sulje" type="button" onclick={sulje} aria-label={t.matka.sulje} data-matka-sulje><Icon name="close" size="1.4em" /></button>
 		<span class="nimi">{lataus.nimi}</span>
 	</div>
+	{#if matka.natiivi}
+		<p class="mpv" data-matka-mpv>{t.matka.mpvSoi}</p>
+	{:else}
 	<!-- svelte-ignore a11y_media_has_caption -->
 	<video bind:this={video} src={paikallinen(videoTiedosto(lataus))} controls playsinline preload="metadata" data-matka-video>
 		{#each lataus.tekstit as tx (tx.tiedosto)}
 			<track kind="subtitles" src={paikallinen(tx.tiedosto)} srclang={(tx.kieli ?? 'und').slice(0, 3)} label={tx.nimi} />
 		{/each}
 	</video>
+	{/if}
 	{#if virhe}
 		<p class="virhe" role="alert">{t.matka.kadonnut}</p>
 	{/if}
@@ -116,6 +144,12 @@
 		height: 100%;
 		min-height: 0;
 		background: #000;
+	}
+	.mpv {
+		color: #fff;
+		display: grid;
+		place-items: center;
+		margin: 0;
 	}
 	.virhe {
 		position: absolute;

@@ -467,6 +467,12 @@ if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && comman
   python3 tools/testi/tyopoyta_e2e.py
   echo "== TV-asennin (0.25.0)"
   python3 tools/testi/tv_asennin_e2e.py
+  echo "== Työpöytäsovelluksen lataukset (0.29.0)"
+  uusi_kanta
+  python3 tools/testi/tyopoyta_lataus_e2e.py
+  echo "== Päivitysilmoitus ja työpöydän päivitys (0.29.0)"
+  uusi_kanta
+  python3 tools/testi/tyopoyta_paivitys_e2e.py
 else
   echo "Työpöytäsovelluksen testi ohitettu (Xvfb, WebKitWebDriver, tauri-driver tai desktop/target/debug/deplex-desktop puuttuu)."
 fi

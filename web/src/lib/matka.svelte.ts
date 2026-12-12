@@ -1,6 +1,7 @@
 // Deplex 0.28.0 (Median 1.15.0:sta): matkalataukset offline-katseluun selaimessa ja Koti-valikon sovelluksessa
-// (iPhone, iPad, tietokoneen selain: lento, mökki). Puhelinsovelluksilla (Android, Sailfish) ja työpöytäsovelluksella
-// on omat, laitteen omaan muistiin tehtävät lataukset, joten tämä on niissä pois päältä.
+// (iPhone, iPad, tietokoneen selain: lento, mökki). Puhelinsovelluksilla (Android, Sailfish) on omat lataukset.
+// 0.29.0: työpöytäsovelluksessa ("natiivi") palvelin valmistelee version kuten selaimessa, mutta tiedostot lataa
+// sovellus omaan kansioonsa allekirjoitetuilla osoitteilla (/api/matka/{avain}/linkit), ja mpv toistaa ne.
 //
 // Kulku: "Lataa matkalle" → palvelin tekee matkaversion (1.14, /api/items/{id}/matka) → video, tekstitykset ja juliste
 // ladataan puhelimen muistiin (OPFS, /lataaja.js) → katselu ilman verkkoa (/paikallinen/…, service worker).
@@ -10,7 +11,7 @@
 import { ApiError, api, get, post } from './api';
 import { session } from './session.svelte';
 import { android as androidSovellus } from './android';
-import { tyopoyta } from './tyopoyta';
+import { komento, mpvTila, sovelluksenLataukset, tyopoyta } from './tyopoyta';
 
 export type LatausTila = 'palvelin' | 'jonossa' | 'ladataan' | 'pysaytetty' | 'valmis' | 'virhe' | 'puuttuu';
 
@@ -85,6 +86,56 @@ export function taustaKatkaisee(): boolean {
 	const ua = navigator.userAgent;
 	return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
+/** Työpöytäsovelluksen lataus (desktop/src/lataukset.rs). */
+interface SovelluksenLataus {
+	avain: string;
+	itemId: string;
+	lahdeId: string;
+	nimi: string;
+	tyyppi: string;
+	sarja: string | null;
+	kesto: number | null;
+	koko: number;
+	ladattu: number;
+	tila: string;
+	virhe: string | null;
+	tekstit: MatkaTeksti[];
+	juliste: string | null;
+	lisatty: number;
+	kohta: number;
+	katsottu: boolean;
+	synkronoitava: boolean;
+	palvelin: string;
+	tauko: boolean;
+}
+
+const SOVELLUKSEN_TILAT: LatausTila[] = ['jonossa', 'ladataan', 'pysaytetty', 'valmis', 'virhe', 'puuttuu'];
+
+function sovelluksesta(x: SovelluksenLataus): Lataus {
+	return {
+		avain: x.avain,
+		itemId: x.itemId,
+		lahdeId: x.lahdeId,
+		nimi: x.nimi,
+		tyyppi: x.tyyppi,
+		sarja: x.sarja,
+		kesto: x.kesto,
+		juliste: null,
+		julisteUrl: null,
+		koko: x.koko,
+		ladattu: x.ladattu,
+		tila: SOVELLUKSEN_TILAT.includes(x.tila as LatausTila) ? (x.tila as LatausTila) : 'virhe',
+		edistys: 0,
+		virhe: x.virhe,
+		tekstit: x.tekstit,
+		lisatty: x.lisatty,
+		kohta: x.kohta,
+		katsottu: x.katsottu,
+		synkronoitava: x.synkronoitava,
+		tauko: x.tauko
+	};
+}
+
 const naky = () => !taustaKatkaisee() || document.visibilityState === 'visible';
 export const videoTiedosto = (l: Lataus) => `dl-${l.avain}.mp4`;
 export const paikallinen = (tiedosto: string) => `/paikallinen/${tiedosto}`;
@@ -113,12 +164,23 @@ class Matka {
 	private saie: Worker | null = null;
 	private odottaja: ((m: { tyyppi: string; viesti?: string; pos?: number }) => void) | null = null;
 	private tallennusAjastin: ReturnType<typeof setTimeout> | null = null;
+	/** 0.29.0: työpöytäsovellus tekee lataukset itse. */
+	natiivi = false;
+	/** Sovelluksen lataukset (viimeisin luku) ja palvelimella valmisteltavat (vain tällä sivulla). */
+	private sovelluksen: SovelluksenLataus[] = [];
+	private valmisteltavat = new Set<string>();
 
 	/** Sovelluksen käynnistyksessä: tiedot muistista, eheys, keskeneräiset jatkuvat ja katselukohdat palvelimelle. */
 	init(): void {
 		if (this.kaynnistetty || typeof window === 'undefined') return;
 		this.kaynnistetty = true;
-		this.lataukset = lue();
+		this.natiivi = sovelluksenLataukset();
+		// Työpöydällä sovellus pitää kirjaa latauksista; sivulle jäävät vain palvelimella valmisteltavat.
+		this.lataukset = this.natiivi ? lue().filter((l) => l.tila === 'palvelin') : lue();
+		if (this.natiivi) {
+			for (const l of this.lataukset) this.valmisteltavat.add(l.avain);
+			setInterval(() => void this.paivitaSovelluksesta(), 1500);
+		}
 		try {
 			this.kaytossa = localStorage.getItem(KAYTOSSA) === '1';
 		} catch {
@@ -146,6 +208,7 @@ class Matka {
 			/* ei muistia */
 		}
 		if (kaytossa && session.me?.kind === 'selain' && !tyopoyta() && !androidSovellus() && 'serviceWorker' in navigator) {
+			// Työpöytäsovellus ja puhelinsovellus eivät tarvitse service workeria (omat lataukset, oma offline-sivu).
 			navigator.serviceWorker.register('/service-worker.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
 		}
 		void this.synkronoi();
@@ -156,7 +219,7 @@ class Matka {
 	 *  Puhelin- ja työpöytäsovelluksessa lataukset tehdään sovelluksen omilla keinoilla. */
 	get sallittu(): boolean {
 		const me = session.me;
-		return this.kaytossa && !!me?.profile && me.profile.kind !== 'child' && me.kind === 'selain' && !tyopoyta() && !androidSovellus();
+		return this.kaytossa && !!me?.profile && me.profile.kind !== 'child' && me.kind === 'selain' && (!tyopoyta() || this.natiivi) && !androidSovellus();
 	}
 
 	get valmiit(): Lataus[] {
@@ -190,7 +253,31 @@ class Matka {
 		this.tallenna(heti);
 	}
 
+	/** 0.29.0: sovelluksen lataukset ja palvelimella valmisteltavat samaan listaan. */
+	async paivitaSovelluksesta(): Promise<void> {
+		if (!this.natiivi) return;
+		let lista: { lataukset: SovelluksenLataus[]; nopeus: number; kaytetty: number };
+		try {
+			lista = await komento('lataukset_lista');
+		} catch {
+			return;
+		}
+		this.sovelluksen = lista.lataukset;
+		this.nopeus = lista.nopeus;
+		const valmisteilla = this.lataukset.filter((l) => this.valmisteltavat.has(l.avain));
+		const omat = lista.lataukset.filter((x) => !this.valmisteltavat.has(x.avain)).map(sovelluksesta);
+		// Juliste: sovelluksen kansiota sivu ei lue, joten palvelimen kuva, kun verkko on.
+		for (const l of omat) l.julisteUrl = this.julisteet.get(l.itemId) ?? `/img/${l.itemId}/poster`;
+		this.lataukset = [...omat, ...valmisteilla];
+	}
+
+	private julisteet = new Map<string, string>();
+
 	async paivitaTila(): Promise<void> {
+		if (this.natiivi) {
+			this.tila = null;
+			return;
+		}
 		try {
 			const a = await navigator.storage.estimate();
 			this.tila = { kaytetty: a.usage ?? 0, kiintio: a.quota ?? 0 };
@@ -208,6 +295,13 @@ class Matka {
 			/* ei tukea */
 		}
 		const v = await post<PalvelimenTila>(`/api/items/${k.id}/matka`, {});
+		if (this.natiivi) {
+			const juliste = k.images?.poster ?? k.images?.still;
+			if (juliste) this.julisteet.set(k.id.replace(/-/g, '').toLowerCase(), juliste);
+			const s = this.sovelluksen.find((x) => x.avain === v.avain);
+			if (s && (s.tila === 'valmis' || s.tila === 'ladataan' || s.tila === 'jonossa')) return;
+			this.valmisteltavat.add(v.avain);
+		}
 		const vanha = this.lataukset.find((l) => l.avain === v.avain);
 		if (vanha && vanha.tila !== 'virhe' && vanha.tila !== 'puuttuu') return;
 		const uusi: Lataus = {
@@ -240,6 +334,14 @@ class Matka {
 	jatka(avain: string): void {
 		const l = this.lataukset.find((x) => x.avain === avain);
 		if (!l) return;
+		if (this.natiivi) {
+			// Uudet osoitteet palvelimelta; sovellus jatkaa keskeneräistä tiedostoa siitä mihin jäi.
+			this.valmisteltavat.add(avain);
+			this.lataukset = this.lataukset.map((x) => (x.avain === avain ? { ...x, tila: 'palvelin', virhe: null, tauko: false } : x));
+			this.tallenna(true);
+			void this.aja();
+			return;
+		}
 		this.muuta(avain, { tila: l.koko && l.ladattu < l.koko ? 'pysaytetty' : 'palvelin', virhe: null, tauko: false });
 		void this.aja();
 	}
@@ -247,11 +349,23 @@ class Matka {
 	pysayta(avain: string): void {
 		const l = this.lataukset.find((x) => x.avain === avain);
 		if (!l) return;
+		if (this.natiivi && !this.valmisteltavat.has(avain)) {
+			void komento('lataus_pysayta', { avain }).then(() => this.paivitaSovelluksesta());
+			return;
+		}
 		this.muuta(avain, { tauko: true, tila: l.tila === 'palvelin' || l.tila === 'jonossa' ? 'pysaytetty' : l.tila });
 		if (l.tila === 'ladataan') this.saie?.postMessage({ tyyppi: 'pysayta' });
 	}
 
 	async poista(avain: string): Promise<void> {
+		if (this.natiivi) {
+			this.valmisteltavat.delete(avain);
+			this.lataukset = this.lataukset.filter((x) => x.avain !== avain);
+			this.tallenna(true);
+			await komento('lataus_poista', { avain }).catch(() => {});
+			await this.paivitaSovelluksesta();
+			return;
+		}
 		const l = this.lataukset.find((x) => x.avain === avain);
 		if (l?.tila === 'ladataan') {
 			this.saie?.postMessage({ tyyppi: 'pysayta' });
@@ -265,6 +379,7 @@ class Matka {
 
 	/** Muistin tiedostot, joita ei ole listalla (esim. keskeytynyt poisto), pois. Vain dl-alkuiset. */
 	async siivoa(): Promise<void> {
+		if (this.natiivi) return;
 		try {
 			const juuri = await navigator.storage.getDirectory();
 			const tunnetut = new Set(this.lataukset.map((l) => l.avain));
@@ -280,6 +395,11 @@ class Matka {
 
 	/** Eheys: valmiin videon koko ja tekstitykset muistissa. Puuttuva merkitään ("lataa uudelleen"). */
 	async tarkista(): Promise<void> {
+		if (this.natiivi) {
+			await this.paivitaSovelluksesta();
+			this.tarkistettu = true;
+			return;
+		}
 		try {
 			const juuri = await navigator.storage.getDirectory();
 			const koko = async (nimi: string) => {
@@ -312,7 +432,7 @@ class Matka {
 		try {
 			for (;;) {
 				if (!navigator.onLine || !naky()) break;
-				const l = this.lataukset.find((x) => KESKEN.includes(x.tila) && !x.tauko);
+				const l = this.lataukset.find((x) => (this.natiivi ? this.valmisteltavat.has(x.avain) && x.tila === 'palvelin' : KESKEN.includes(x.tila)) && !x.tauko);
 				if (!l) break;
 				await this.kasittele(l.avain);
 			}
@@ -349,6 +469,10 @@ class Matka {
 			this.muuta(avain, { tila: 'virhe', virhe: v.syy ?? v.tila });
 			return;
 		}
+		if (this.natiivi) {
+			await this.sovellukselle(avain, v);
+			return;
+		}
 		let koko = 0;
 		try {
 			const h = await fetch(v.video, { method: 'HEAD', credentials: 'same-origin' });
@@ -371,6 +495,38 @@ class Matka {
 			this.muuta(avain, { tila: 'pysaytetty' });
 		} else {
 			this.muuta(avain, { tila: 'virhe', virhe: tulos.viesti ?? null });
+		}
+	}
+
+	/** 0.29.0: valmis versio sovellukselle ladattavaksi (allekirjoitetut osoitteet, 24 h). */
+	private async sovellukselle(avain: string, v: PalvelimenTila): Promise<void> {
+		const l = this.lataukset.find((x) => x.avain === avain);
+		if (!l) return;
+		try {
+			const linkit = await get<{ video: string; tekstit: { n: number; kieli: string | null; nimi: string; osoite: string }[] }>(`/api/matka/${avain}/linkit`);
+			const juliste = l.julisteUrl ? l.julisteUrl + (l.julisteUrl.includes('?') ? '&' : '?') + 'w=400' : null;
+			await komento('lataus_lisaa', {
+				lataus: {
+					avain,
+					itemId: l.itemId,
+					lahdeId: l.lahdeId,
+					nimi: v.nimi ?? l.nimi,
+					tyyppi: l.tyyppi,
+					sarja: l.sarja,
+					kesto: v.kesto ?? l.kesto,
+					video: linkit.video,
+					tekstit: linkit.tekstit,
+					juliste
+				}
+			});
+			if (l.julisteUrl) this.julisteet.set(l.itemId, l.julisteUrl);
+			this.valmisteltavat.delete(avain);
+			this.lataukset = this.lataukset.filter((x) => x.avain !== avain);
+			this.tallenna(true);
+			await this.paivitaSovelluksesta();
+		} catch (e) {
+			const viesti = e instanceof ApiError ? `${e.status} ${e.code}` : String(e);
+			this.muuta(avain, { tila: 'virhe', virhe: viesti });
 		}
 	}
 
@@ -397,12 +553,36 @@ class Matka {
 
 	/** Katselukohta talteen (soitin kutsuu muutaman sekunnin välein ja pysäytettäessä). */
 	kohta(avain: string, sekunnit: number, loppu: boolean): void {
+		if (this.natiivi) {
+			void komento('lataus_kohta', { avain, sekunnit, loppu });
+			return;
+		}
 		this.muuta(avain, { kohta: loppu ? 0 : Math.floor(sekunnit), katsottu: loppu, synkronoitava: true }, true);
 	}
 
 	/** Katselukohdat palvelimelle (Jellyfin: pysäytys annetussa kohdassa). Kun verkko ja istunto ovat kunnossa. */
 	async synkronoi(): Promise<void> {
 		if (!navigator.onLine || !session.me?.profile) return;
+		if (this.natiivi) {
+			await this.paivitaSovelluksesta();
+			for (const x of this.sovelluksen.filter((s) => s.synkronoitava && s.palvelin === location.origin)) {
+				const kohta = x.katsottu && x.kesto ? x.kesto : x.kohta;
+				try {
+					await api('POST', '/api/playback/report', {
+						event: 'stop',
+						itemId: x.itemId,
+						mediaSourceId: x.lahdeId,
+						positionTicks: Math.round(kohta * TICKS),
+						isPaused: true,
+						playMethod: 'DirectPlay'
+					});
+					await komento('lataus_synkronoitu', { avain: x.avain });
+				} catch {
+					return;
+				}
+			}
+			return;
+		}
 		for (const l of this.lataukset.filter((x) => x.synkronoitava)) {
 			const kesto = l.kesto ?? 0;
 			const kohta = l.katsottu && kesto ? kesto : l.kohta;
@@ -424,3 +604,22 @@ class Matka {
 }
 
 export const matka = new Matka();
+
+/** 0.29.0: työpöytäsovelluksen toisto: mpv toistaa tiedoston sovelluksen kansiosta. Kohta talteen 3 s välein. */
+export async function toistaSovelluksessa(avain: string, valmis: () => void): Promise<() => void> {
+	await komento('lataus_toista', { avain });
+	const ajastin = setInterval(async () => {
+		const tila = await mpvTila();
+		if (!tila) return;
+		if (tila.aika > 0) {
+			const loppu = !tila.kaynnissa && tila.kesto > 0 && tila.aika >= tila.kesto - 30;
+			matka.kohta(avain, tila.aika, loppu);
+		}
+		if (!tila.kaynnissa) {
+			clearInterval(ajastin);
+			void matka.synkronoi();
+			valmis();
+		}
+	}, 3000);
+	return () => clearInterval(ajastin);
+}

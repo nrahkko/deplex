@@ -1,7 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "aloitus",
-  "description": "Paikallinen aloitussivu (palvelimen osoite). Palvelimen sivu saa omat lupansa ajon aikana (main.rs).",
+  "description": "Paikalliset sivut: aloitus (palvelimen osoite) ja 0.29.0 Lataukset (myös ilman verkkoa). Palvelimen sivu saa omat lupansa ajon aikana (main.rs).",
   "windows": ["main"],
-  "permissions": ["allow-palvelin-hae", "allow-palvelin-aseta"]
+  "permissions": [
+    "allow-palvelin-hae",
+    "allow-palvelin-aseta",
+    "allow-palvelin-avaa",
+    "allow-lataukset-lista",
+    "allow-lataus-pysayta",
+    "allow-lataus-poista",
+    "allow-lataus-kohta",
+    "allow-lataus-toista",
+    "allow-mpv-tila",
+    "allow-mpv-lopeta"
+  ]
 }

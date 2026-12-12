@@ -143,6 +143,39 @@ impl Mpv {
         Ok(c)
     }
 
+    /// 0.29.0: ladattu tiedosto sovelluksen latauskansiosta (polut muodostaa lataukset.rs avaimesta).
+    pub fn toista_tiedosto(&mut self, video: &Path, otsikko: &str, alku: f64, tekstit: &[PathBuf]) -> Result<(), String> {
+        let ohjelma = self.ohjelma.clone().ok_or("mpv puuttuu")?;
+        self.lopeta();
+        siivoa(&self.pistoke);
+        let mut c = Command::new(&ohjelma);
+        c.arg("--no-terminal")
+            .arg("--force-window=immediate")
+            .arg("--keep-open=no")
+            .arg("--idle=no")
+            .arg("--ytdl=no")
+            .arg(format!("--input-ipc-server={}", self.pistoke.display()))
+            .arg(format!("--force-media-title={}", siisti_otsikko(otsikko)));
+        if alku.is_finite() && alku > 0.0 {
+            c.arg(format!("--start={alku:.3}"));
+        }
+        for s in tekstit.iter().take(8) {
+            c.arg(format!("--sub-file={}", s.display()));
+        }
+        c.arg("--").arg(video);
+        c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            c.creation_flags(CREATE_NO_WINDOW);
+        }
+        let lapsi = c.spawn().map_err(|e| format!("mpv ei käynnistynyt: {e}"))?;
+        self.lapsi = Some(lapsi);
+        self.viimeisin = Tila { kaynnissa: true, aika: alku.max(0.0), ..Default::default() };
+        Ok(())
+    }
+
     pub fn toista(&mut self, palvelin: &Url, t: Toisto) -> Result<(), String> {
         let ohjelma = self.ohjelma.clone().ok_or("mpv puuttuu")?;
         self.lopeta();

@@ -4,11 +4,13 @@
 // on palvelimen oma, ja istunto säilyy WebKitin omassa tallennuksessa.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod lataukset;
 mod mpv;
+mod paivitys;
 mod tv;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use tauri::ipc::CapabilityBuilder;
@@ -17,6 +19,12 @@ use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
 const VERSIO: &str = env!("CARGO_PKG_VERSION");
+
+/// Sovelluksen versio. Testi (vain debug-käännös) voi esittää vanhempaa versiota (`DEPLEX_TESTI_VERSIO`), jotta
+/// päivitysilmoitus ja päivitys voidaan kokeilla saman version palvelinta vasten.
+fn oma_versio() -> String {
+    std::env::var("DEPLEX_TESTI_VERSIO").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| VERSIO.to_string())
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct Asetukset {
@@ -27,6 +35,16 @@ struct Sovellus {
     palvelin: Mutex<Option<Url>>,
     mpv: Mutex<mpv::Mpv>,
     tv: tv::Tila,
+    /// 0.29.0: offline-lataukset (sovelluksen omassa kansiossa).
+    lataukset: Arc<lataukset::Lataukset>,
+    /// 0.31.0: päivityksen vaihe ("", "ladataan", "asennetaan", "jarjestelma", "virhe: …").
+    paivitys: Mutex<String>,
+}
+
+/// Sovelluksen oma sivu: WebView2 (Windows) käyttää http://tauri.localhost, muut tauri://localhost.
+fn oma_sivu(nimi: &str) -> Option<Url> {
+    let pohja = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" };
+    Url::parse(pohja).ok()?.join(nimi).ok()
 }
 
 fn asetustiedosto(app: &AppHandle) -> Option<PathBuf> {
@@ -175,12 +193,145 @@ fn mpv_lopeta(tila: State<'_, Sovellus>) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn lataus_lisaa(tila: State<'_, Sovellus>, lataus: lataukset::Pyynto) -> Result<(), String> {
+    let palvelin = tila.palvelin.lock().map_err(|_| "lukko")?.clone().ok_or("palvelinta ei ole valittu")?;
+    tila.lataukset.lisaa(&palvelin, lataus)
+}
+
+#[tauri::command]
+fn lataukset_lista(tila: State<'_, Sovellus>) -> lataukset::Lista {
+    tila.lataukset.lista()
+}
+
+#[tauri::command]
+fn lataus_pysayta(tila: State<'_, Sovellus>, avain: String) {
+    tila.lataukset.pysayta(&avain);
+}
+
+#[tauri::command]
+fn lataus_poista(tila: State<'_, Sovellus>, avain: String) -> Result<(), String> {
+    tila.lataukset.poista(&avain)
+}
+
+#[tauri::command]
+fn lataus_kohta(tila: State<'_, Sovellus>, avain: String, sekunnit: f64, loppu: bool) {
+    tila.lataukset.kohta(&avain, sekunnit, loppu);
+}
+
+#[tauri::command]
+fn lataus_synkronoitu(tila: State<'_, Sovellus>, avain: String) {
+    tila.lataukset.synkronoitu(&avain);
+}
+
+/// Toistaa valmiin latauksen mpv:llä kansiosta, tallennetusta kohdasta.
+#[tauri::command]
+fn lataus_toista(tila: State<'_, Sovellus>, avain: String) -> Result<(), String> {
+    let l = tila.lataukset.hae(&avain).filter(|l| l.tila == "valmis").ok_or("lataus ei ole valmis")?;
+    let video = tila.lataukset.video(&l.avain);
+    if !video.is_file() {
+        return Err("tiedosto puuttuu".into());
+    }
+    let tekstit: Vec<PathBuf> = l.tekstit.iter().map(|t| tila.lataukset.kansio().join(&t.tiedosto)).filter(|p| p.is_file()).collect();
+    let alku = if l.katsottu { 0.0 } else { l.kohta };
+    tila.mpv.lock().map_err(|_| "lukko")?.toista_tiedosto(&video, &l.nimi, alku, &tekstit)
+}
+
+/// Sovelluksen oma Lataukset-sivu (myös ilman verkkoa).
+#[tauri::command]
+fn lataukset_avaa(app: AppHandle) {
+    avaa_lataukset(&app, false);
+}
+
+/// Palvelimen sivu uudelleen (Lataukset-sivun "Yhdistä uudelleen").
+#[tauri::command]
+fn palvelin_avaa(app: AppHandle, tila: State<'_, Sovellus>) -> Result<(), String> {
+    let palvelin = tila.palvelin.lock().map_err(|_| "lukko")?.clone().ok_or("palvelinta ei ole valittu")?;
+    let w = app.get_webview_window("main").ok_or("ikkuna puuttuu")?;
+    w.navigate(palvelin).map_err(|e| e.to_string())
+}
+
+fn avaa_lataukset(app: &AppHandle, offline: bool) {
+    if let (Some(w), Some(u)) = (app.get_webview_window("main"), oma_sivu(if offline { "lataukset.html?offline=1" } else { "lataukset.html" })) {
+        let _ = w.navigate(u);
+    }
+}
+
+/// Käynnistyksessä: jos palvelin ei vastaa ja valmiita latauksia on, avataan Lataukset-sivu (matkalla).
+fn tarkista_yhteys(app: AppHandle, palvelin: Url) {
+    std::thread::spawn(move || {
+        let agentti = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(6)).build();
+        let ok = palvelin.join("api/config").ok().is_some_and(|u| agentti.request_url("GET", &u).call().is_ok());
+        if ok {
+            return;
+        }
+        let valmiita = app.try_state::<Sovellus>().map(|t| t.lataukset.lista().lataukset.iter().any(|l| l.tila == "valmis")).unwrap_or(false);
+        if valmiita {
+            avaa_lataukset(&app, true);
+        }
+    });
+}
+
+/// 0.31.0: päivitys palvelimen versioon käyttäjän painalluksesta (palvelimen sivu kysyy ensin, näyttää muutokset).
+#[tauri::command]
+async fn paivitys_asenna(app: AppHandle, versio: String) -> Result<(), String> {
+    paivitys::sallittu(&versio, &oma_versio())?;
+    let pohja = std::env::var("DEPLEX_TESTI_JULKAISUT").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| tv::JULKAISUT.to_string());
+    let kansio = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("paivitys");
+    let h = app.clone();
+    let aseta = move |h: &AppHandle, v: String| {
+        if let Some(t) = h.try_state::<Sovellus>() {
+            if let Ok(mut x) = t.paivitys.lock() {
+                *x = v;
+            }
+        }
+    };
+    aseta(&app, "ladataan".into());
+    let tulos = tauri::async_runtime::spawn_blocking(move || {
+        let tapa = paivitys::tapa();
+        let nimi = paivitys::tiedostonimi(&tapa, &versio);
+        let tiedosto = paivitys::hae(&pohja, &versio, &nimi, &kansio)?;
+        aseta(&h, "asennetaan".into());
+        // Testi (vain debug-käännös): asennusta ei ajeta, tiedosto jää tarkistettavaksi.
+        if cfg!(debug_assertions) && std::env::var_os("DEPLEX_TESTI_PAIVITYS_EI_ASENNETA").is_some() {
+            return Ok(paivitys::Jatko::Jarjestelma);
+        }
+        if let Some(t) = h.try_state::<Sovellus>() {
+            if let Ok(mut m) = t.mpv.lock() {
+                m.lopeta();
+            }
+        }
+        paivitys::asenna(&tapa, &tiedosto)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    match tulos {
+        Ok(paivitys::Jatko::Sulje) => {
+            app.exit(0);
+            Ok(())
+        }
+        Ok(paivitys::Jatko::Jarjestelma) => {
+            aseta(&app, "jarjestelma".into());
+            Ok(())
+        }
+        Err(e) => {
+            aseta(&app, format!("virhe: {e}"));
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
+fn paivitys_tila(tila: State<'_, Sovellus>) -> String {
+    tila.paivitys.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
 /// Palvelimen sivulle lisättävä tunniste (`window.deplexTyopoyta`), vain palvelimen omalla osoitteella.
 fn tunnistekoodi(palvelin: &Url, mpv: bool) -> String {
     let alkupera = serde_json::to_string(&alkuperä(palvelin)).unwrap_or_else(|_| "\"\"".into());
     format!(
-        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv}}}),writable:false,configurable:false}});}})();",
-        versio = serde_json::to_string(VERSIO).unwrap_or_default(),
+        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},lataukset:true,paivitys:true}}),writable:false,configurable:false}});}})();",
+        versio = serde_json::to_string(&oma_versio()).unwrap_or_default(),
     )
 }
 
@@ -188,10 +339,10 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Macin ja Windowsin ohjelmilla ei ole LANG-muuttujaa: kieli käyttöjärjestelmän asetuksista.
     let fi = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase().starts_with("fi");
     let koko_nappi = if cfg!(target_os = "macos") { "Ctrl+Cmd+F" } else { "F11" };
-    let (vaihda, lataa, koko, tv) = if fi {
-        ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö", "Asenna televisioon…")
+    let (vaihda, lataa, koko, tv, lataukset) = if fi {
+        ("Vaihda palvelin", "Lataa uudelleen", "Koko näyttö", "Asenna televisioon…", "Lataukset")
     } else {
-        ("Change server", "Reload", "Full screen", "Install on a TV…")
+        ("Change server", "Reload", "Full screen", "Install on a TV…", "Downloads")
     };
     let deplex = Submenu::with_items(
         app,
@@ -202,6 +353,7 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "lataa", lataa, true, Some("CmdOrCtrl+R"))?,
             &MenuItem::with_id(app, "koko", koko, true, Some(koko_nappi))?,
             &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "lataukset", lataukset, true, None::<&str>)?,
             &MenuItem::with_id(app, "tv", tv, true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::quit(app, None)?,
@@ -226,14 +378,36 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![palvelin_hae, palvelin_aseta, mpv_toista, mpv_tila, mpv_lopeta, tv_asenna, tv_tila, tv_versio])
+        .invoke_handler(tauri::generate_handler![
+            palvelin_hae,
+            palvelin_aseta,
+            mpv_toista,
+            mpv_tila,
+            mpv_lopeta,
+            tv_asenna,
+            tv_tila,
+            tv_versio,
+            lataus_lisaa,
+            lataukset_lista,
+            lataus_pysayta,
+            lataus_poista,
+            lataus_kohta,
+            lataus_synkronoitu,
+            lataus_toista,
+            lataukset_avaa,
+            palvelin_avaa,
+            paivitys_asenna,
+            paivitys_tila
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             let asetukset = lue_asetukset(&handle);
             let palvelin = asetukset.palvelin.as_deref().and_then(|s| normalisoi(s).ok());
             let mpv = mpv::Mpv::uusi(app.path().resource_dir().ok().as_deref());
             let mpv_on = mpv.saatavilla();
-            app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv), tv: tv::Tila::default() });
+            let kansio = app.path().app_data_dir().map(|d| d.join("lataukset")).unwrap_or_else(|_| std::env::temp_dir().join("deplex-lataukset"));
+            let lataukset = lataukset::Lataukset::uusi(kansio);
+            app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv), tv: tv::Tila::default(), lataukset, paivitys: Mutex::new(String::new()) });
 
             let url = match &palvelin {
                 Some(p) => {
@@ -241,10 +415,22 @@ fn main() {
                     app.add_capability(
                         CapabilityBuilder::new("palvelin")
                             .remote(format!("{}/*", alkuperä(p)))
+                            // 0.29.0: vain palvelimen sivulle; Taurin oletus koskisi myös sovelluksen omia sivuja.
+                            .local(false)
                             .window("main")
                             .permission("allow-mpv-toista")
                             .permission("allow-mpv-tila")
-                            .permission("allow-mpv-lopeta"),
+                            .permission("allow-mpv-lopeta")
+                            .permission("allow-lataus-lisaa")
+                            .permission("allow-lataukset-lista")
+                            .permission("allow-lataus-pysayta")
+                            .permission("allow-lataus-poista")
+                            .permission("allow-lataus-kohta")
+                            .permission("allow-lataus-synkronoitu")
+                            .permission("allow-lataus-toista")
+                            .permission("allow-lataukset-avaa")
+                            .permission("allow-paivitys-asenna")
+                            .permission("allow-paivitys-tila"),
                     )?;
                     WebviewUrl::External(p.clone())
                 }
@@ -259,6 +445,9 @@ fn main() {
                 ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on));
             }
             ikkuna.build()?;
+            if let Some(p) = &palvelin {
+                tarkista_yhteys(handle.clone(), p.clone());
+            }
             // Testi (vain debug-käännös): TV-asennusikkuna auki heti, jotta WebDriver pääsee siihen.
             if cfg!(debug_assertions) && std::env::var_os("DEPLEX_TESTI_TV").is_some() {
                 avaa_tv_ikkuna(&handle);
@@ -270,12 +459,14 @@ fn main() {
                 avaa_tv_ikkuna(app);
                 return;
             }
+            if event.id().as_ref() == "lataukset" {
+                avaa_lataukset(app, false);
+                return;
+            }
             let Some(w) = app.get_webview_window("main") else { return };
             match event.id().as_ref() {
                 "vaihda" => {
-                    // Sovelluksen omat sivut: WebView2 (Windows) käyttää http://tauri.localhost, muut tauri://localhost.
-                    let aloitus = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
-                    if let Ok(u) = Url::parse(aloitus) {
+                    if let Some(u) = oma_sivu("index.html") {
                         let _ = w.navigate(u);
                     }
                 }
