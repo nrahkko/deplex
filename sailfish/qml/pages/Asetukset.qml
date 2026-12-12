@@ -6,7 +6,7 @@ import "../js/api.js" as Api
 Page {
     id: sivu
     readonly property var laadut: ["auto", "original", "1080p", "720p"]
-    readonly property var kielet: ["", "fi", "en", "sv"]
+    readonly property var kielet: ["", "fi", "en", "se", "sv"]
 
     RemorsePopup { id: poisto }
 
@@ -45,6 +45,7 @@ Page {
                     MenuItem { text: ikkuna.t("kieliAuto"); onClicked: asetukset.kieli = "" }
                     MenuItem { text: "Suomi"; onClicked: asetukset.kieli = "fi" }
                     MenuItem { text: "English"; onClicked: asetukset.kieli = "en" }
+                    MenuItem { text: "Davvisámegiella"; onClicked: asetukset.kieli = "se" }
                     MenuItem { text: "Svenska"; onClicked: asetukset.kieli = "sv" }
                 }
             }

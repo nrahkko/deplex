@@ -137,5 +137,79 @@ const fi: KirjastotDict = {
 	}
 };
 
-const dicts: Partial<Record<string, KirjastotDict>> = { en, fi };
+// Davvisámegiella: luonnoskäännökset (12.12.2026), sanasto tarkistettu.
+const se: KirjastotDict = {
+	title: "Rájusat",
+	intro: "Rájus čohkke ovtta dahje máŋga mediamáhpa. Rievdadusat eai goassege guoskka fiillaide: media lea laktojuvvon dušše lohkan -dilis.",
+	engineWait: "Mediamohtor álgá. Rájusiid sáhttá rievdadit, go dat lea gárvvis.",
+	add: "Lasit rájusa",
+	edit: "Rievdat",
+	remove: "Sihko",
+	save: "Bádde",
+	create: "Ráhkat rájusa",
+	cancel: "Gaskkalduhte",
+	name: "Namma",
+	type: "Tiipa",
+	types: {
+		movies: "Filmmat",
+		tvshows: "Ráiddut",
+		music: "Musihkka",
+		homevideos: "Ruovttuvideot",
+		mixed: "Seagáš",
+		other: "Eará"
+	},
+	typeFixed: "Tiippa ii sáhte molsut rájusa ráhkadeami maŋŋil.",
+	homevideosHint: "Dego filmmat, muhto mihkkege ii vižžojuvvo internehtas: namat bohtet fiilanamain ja govat videoin. Heive iežas videoide. Ruovttuvideoin ii leat ahkerádji, nu ahte mánáprofiillat eai oainne daid.",
+	folders: "Máhpat",
+	noFolders: "Vállje unnimusat ovtta máhpa.",
+	addFolder: "Lasit máhpa",
+	removeFolder: "Sihko máhpa",
+	browseTitle: "Vállje máhpa",
+	chooseThis: "Vállje dán máhpa",
+	up: "Bajás",
+	noSubfolders: "Eai vuollemáhpat.",
+	filesHere: (n) => n === 1 ? "1 fiila dán máhpas" : `${n} fiilla dán máhpas`,
+	inUse: (name) => `Juo rájusis ${name}`,
+	root: (path) => path === "/media" ? "Mediamáhppa" : `Lasseskearru ${path.replace("/media", "")}`,
+	extraHint: "Lasit skearruid dahje máhpaid: bija stacka variábeliidda DEPLEX_MEDIA_PATH_2 … _4 (sajáiduhtti: --media-extra). Dat oidnojit dás lasseskearrun.",
+	pathCount: (n) => n === 1 ? "1 máhppa" : `${n} máhpa`,
+	locked: "Meroštallojuvvon variábeliin DEPLEX_LIBRARIES: rievdat stacka variábeliin.",
+	external: "Dahkkojuvvon Jellyfinis",
+	recordings: "Njuolggo-TV báddemat. Deplex dikšu dán máhpa.",
+	sharedAll: "Juhkkojuvvon buohkaide",
+	sharedSome: "Dušše válljejuvvon profiillaide",
+	scanning: "Ohcamin…",
+	whoSees: "Gii oaidná rájusa",
+	whoSeesHint: "Ođđa rájus oidno dušše hálddašeddjiide, dassážii go juogát dan.",
+	allRow: "Profiillat, main lea ”Buot juhkkojuvvon rájusat” (maiddái ođđasat)",
+	adminOwner: "hálddašeaddji, oaidná álo",
+	owner: "váldoprofiila",
+	child: "mánná",
+	capped: "Čihkosis dán kontu váldoprofiillas",
+	deleteConfirm: (name) => `Sihkkojuvvogo rájus ${name}? Fiillat báhcet skerrui nu mo leat. Jus lasihat máhpaid maŋŋil ođđasit, dat ohccojuvvojit álggu rájes.`,
+	created: "Rájus ráhkaduvvon. Ohcan lea jođus.",
+	saved: "Vurkejuvvon.",
+	removed: "Rájus sihkkojuvvon. Fiillaide ii guoskkahuvvon.",
+	private: "Priváhta rájus",
+	privateHint: "Čihkosis buot profiillain, maiddái dus, dassážii go kontu priváhta PIN čállojuvvo. Ohcan, Joatkke geahččama ja ávžžuhusat eai goassege čájet dan, iige dat oidno TV:in iige statistihkain. Vállje vuolábealde, gii oažžu rahpat dan; mánáprofiillat eai sáhte.",
+	privateBadge: "Priváhta",
+	privateWho: "Gii oažžu rahpat dan priváhta PIN-kodain",
+	privatePinMissing: "Kontus ii leat vel priváhta PIN-koda, nu ahte rájusa ii sáhte rahpat.",
+	setPrivatePin: "Bija priváhta PIN",
+	privatePinOk: "Priváhta PIN lea biddjojuvvon (seamma PIN rahpá priváhta kanálaid).",
+	menuPrivate: "Priváhta rájusat",
+	menuLeave: "Guođe priváhta čájeheami",
+	banner: "Priváhta čájeheapmi",
+	lock: "Lohkke",
+	noPin: "Bivdde kontu váldoprofiilla bidjat priváhta PIN.",
+	errors: {
+		kirjasto_olemassa: "Seammanamat rájus lea juo.",
+		kirjasto_lukittu: "Rájus lea meroštallojuvvon stacka variábeliin, iige dan sáhte rievdadit dáppe.",
+		liikaa_kirjastoja: "Eanemusat 30 rájusa.",
+		generic: "Juoga manai boastut.",
+		network: "Ii oktavuohta bálvái."
+	}
+};
+
+const dicts: Partial<Record<string, KirjastotDict>> = { en, fi, se };
 export const tk: KirjastotDict = dicts[locale] ?? en;

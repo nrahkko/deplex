@@ -1,7 +1,17 @@
 // Aloitussivu: kysyy Deplex-palvelimen osoitteen. Sovellus tarkistaa osoitteen ja avaa palvelimen käyttöliittymän.
 (function () {
   const fi = (navigator.language || '').toLowerCase().startsWith('fi');
-  const t = fi
+  // Pohjoissaame: luonnoskäännökset 12.12.2026 (sanasto tarkistettu).
+  const se = (navigator.language || '').toLowerCase().startsWith('se');
+  const t = se
+    ? {
+      johdanto: 'Čále iežat Deplex-bálvá čujuhusa. Seamma čujuhus, mainna rabat Deplexa neahttaloganas.',
+      osoite: 'Bálvá čujuhus',
+      jatka: 'Laktás',
+      vihje: 'Čujuhusa sáhttá molsut maŋŋil fálus Deplex → Molsso bálvá. Videot čuojahuvvojit mpv:in, jus dat lea sajáiduhttojuvvon.',
+      virhe: 'Čujuhussii ii ožžon oktavuođa, dahje dat ii leat Deplex-bálvá: '
+    }
+    : fi
     ? {
         johdanto: 'Anna Deplex-palvelimesi osoite. Sama osoite, jolla avaat Deplexin selaimessa.',
         osoite: 'Palvelimen osoite',
@@ -16,7 +26,7 @@
         vihje: 'You can change the address later from Deplex → Change server. Videos play with mpv if it is installed.',
         virhe: 'Could not reach the address, or it is not a Deplex server: '
       };
-  document.documentElement.lang = fi ? 'fi' : 'en';
+  document.documentElement.lang = se ? 'se' : fi ? 'fi' : 'en';
   document.getElementById('johdanto').textContent = t.johdanto;
   document.getElementById('osoite-nimi').textContent = t.osoite;
   document.getElementById('jatka').textContent = t.jatka;

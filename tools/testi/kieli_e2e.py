@@ -7,8 +7,8 @@
   K3. profiilivalinta ja PIN-koodin asetus ruotsiksi, kielivalikko profiilivalinnassa
   K4. Asetukset → Språk: jokainen kieli vuorollaan; otsikot oikein, ei "undefined"- tai
       "[object"-tekstejä etusivulla, asetuksissa eikä suorassa TV:ssä
-  K5. pohjoissaame valikosta: tarkistetut tekstit saameksi (Ásahusat, Ruoktu, Čále PIN-koda), tarkistamattomat
-      ja ylläpito suomeksi; paluu suomeen → saame pysyy valikossa
+  K5. pohjoissaame valikosta: tarkistetut tekstit (Ásahusat, Ruoktu) ja 0.32.0:n luonnokset (osio Bearaš, ylläpidon
+      Meattáhusdieđáhusat) saameksi; paluu suomeen → saame pysyy valikossa
   K6. ei JavaScript-virheitä
 """
 import os
@@ -140,10 +140,10 @@ def main():
         check("<html lang=se>", page.evaluate("document.documentElement.lang") == "se")
         check("valinta tallessa", page.evaluate("localStorage.getItem('media-kieli')") == "se")
         osa = page.locator(".sivupalkki a[data-osio=perhe]").inner_text().strip()
-        check("tarkistamaton teksti suomeksi (osio Perhe)", osa == "Perhe", osa)
+        check("luonnosteksti saameksi (osio Perhe = Bearaš)", osa == "Bearaš", osa)
         page.goto(BASE + "/yllapito?osio=tehtavat")  # beta.59: ylläpito omalla sivullaan
-        expect(page.get_by_role("heading", name="Vikailmoitukset")).to_be_visible(timeout=8000)
-        check("ylläpito suomeksi (Vikailmoitukset)", True)
+        expect(page.get_by_role("heading", name="Meattáhusdieđáhusat")).to_be_visible(timeout=8000)
+        check("ylläpito saameksi (Meattáhusdieđáhusat)", True)
         no_raw(page, "asetukset se")
         page.screenshot(path=os.path.join(OUT, "K5-asetukset-se.png"), full_page=True)
         page.goto(BASE + "/")

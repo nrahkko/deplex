@@ -2,7 +2,28 @@
 // sovelluksen kansiosta. Katselukohta tallentuu laitteeseen; palvelimen sivu lähettää sen palvelimelle, kun verkko palaa.
 (function () {
   const fi = (navigator.language || '').toLowerCase().startsWith('fi');
-  const t = fi
+  // Pohjoissaame: luonnoskäännökset 12.12.2026 (sanasto tarkistettu).
+  const se = (navigator.language || '').toLowerCase().startsWith('se');
+  const t = se
+    ? {
+      otsikko: 'Viežžamat',
+      offline: 'Ii oaččo oktavuođa bálvái. Vižžon filmmat ja oasit doibmet fierpmádaga haga.',
+      valmis: (n) => (n === 1 ? 'Gárvvis mátkái: 1 viežžan' : `Gárvvis mátkái: ${n} viežžama`),
+      tyhja: 'Eai leat viežžamat. Filmma dahje oasi siiddus lea Viečča mátkái -boallu.',
+      toista: 'Čuojat',
+      poista: 'Sihko',
+      yhdista: 'Laktás bálvái',
+      soi: 'Čuojaha mpv:in…',
+      jatkuu: (a) => `Joatká sajis ${a}`,
+      katsottu: 'Geahččon',
+      kesken: (p) => `Viežžamin ${p} %`,
+      pysaytetty: 'Gaskan: joatkke viežžama bálvá siiddus',
+      puuttuu: 'Jávkan: viečča ođđasit bálvá siiddus',
+      virhe: 'Viežžan ii lihkostuvvan',
+      gt: 'GB',
+      mt: 'MB'
+    }
+    : fi
     ? {
         otsikko: 'Lataukset',
         offline: 'Palvelimeen ei saada yhteyttä. Ladatut elokuvat ja jaksot toimivat ilman verkkoa.',
@@ -35,7 +56,7 @@
         puuttuu: 'Missing: download again on the server page',
         virhe: 'Download failed'
       };
-  document.documentElement.lang = fi ? 'fi' : 'en';
+  document.documentElement.lang = se ? 'se' : fi ? 'fi' : 'en';
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const $ = (id) => document.getElementById(id);
   $('otsikko').textContent = t.otsikko;

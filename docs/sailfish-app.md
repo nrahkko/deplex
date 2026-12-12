@@ -15,7 +15,7 @@ What it has:
 - **Live TV** with now and next. Private channels must be unlocked in the browser first.
 - **Music**: albums, artists and tracks. Music keeps playing in the background; the cover shows the track and has
   play/pause and next.
-- **Profiles** with PIN, and the app's settings: HEVC direct play, quality, language (Finnish, English, Swedish),
+- **Profiles** with PIN, and the app's settings: HEVC direct play, quality, language (Finnish, English, North Sámi, Swedish),
   removing the phone from the server, changing server.
 
 What it does not have: photos, Radiopaja, people, collections, downloads, casting to a TV and administration. Use the

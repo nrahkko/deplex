@@ -73,5 +73,46 @@ const fi: IdeaDict = {
 	cancel: 'Peruuta'
 };
 
-const dicts: Partial<Record<string, IdeaDict>> = { en, fi };
+// Davvisámegiella: luonnoskäännökset (12.12.2026), sanasto tarkistettu.
+const se: IdeaDict = {
+	menu: "Ovddidanidea",
+	title: "Ovddidanidea Deplexii",
+	intro: "Mii dagašii Deplexa dutnje buorebun? Hálddašeaddji oaidná ideaid ja sáhttá gaskkustit daid ovddideddjiide.",
+	topic: "Masa dat guoská? (friddja)",
+	topics: {
+		katselu: "Geahččan",
+		suora_tv: "Njuolggo-TV",
+		profiilit: "Profiillat ja bearaš",
+		kirjastot: "Rájusat ja ohcan",
+		sovellukset: "TV- ja telefovdnaáppa",
+		yllapito: "Hálddašeapmi",
+		muu: "Juoga eará"
+	},
+	label: "Du idea",
+	placeholder: "Ovdamearkka dihte: sávašin, ahte …",
+	empty: "Čále vuos iežat idea.",
+	send: "Sádde idea",
+	thanks: "Giitu ideas!",
+	thanksNote: "Hálddašeaddji oaidná dan sajis Hálddašeapmi → Barggut.",
+	tabBugs: "Meattáhusdieđáhusat",
+	tabIdeas: "Ovddidanideat",
+	ideasIntro: "Dán bálvá geavaheddjiid ideat. Gaskkus buriid ovddos guvlui ovddideddjiide.",
+	noneIdeas: "Eai vel ideat.",
+	forward: "Sádde ovddideddjiide",
+	forwarded: (when) => `Rahppojuvvon GitHubas ${when}`,
+	forwardTitle: "Sádde ovddideddjiide",
+	forwardIntro: "Dát rahpá ođđa gilkorii gárvves GitHub-dieđáhusa. Namat, bajilčállagat, čujuhusat ja dovddaldagat leat guđđojuvvon eret, muhto loga teavstta: sihko buot priváhta ovdal go sáddet dan iežat GitHub-dovddaldagain. Deplex ii sádde maidege.",
+	forwardOpen: "Raba GitHubas",
+	fields: {
+		what: "Mii dáhpáhuvai",
+		details: "Teknihkalaš dieđut",
+		idea: "Idea",
+		area: "Fáddá",
+		version: "Veršuvdna"
+	},
+	forwardFailed: "Dieđáhusa ii sáhttán válmmaštit.",
+	cancel: "Gaskkalduhte"
+};
+
+const dicts: Partial<Record<string, IdeaDict>> = { en, fi, se };
 export const ti: IdeaDict = dicts[locale] ?? en;

@@ -5,6 +5,30 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-12
+
+### Added
+
+- **North Sámi (davvisámegiella) in every part of Deplex**, about 2 500 strings:
+  - the web interface: settings, administration, the setup wizard, libraries, Live TV and own channels, Radiopaja,
+    photos, wishes, statistics, updates and the bug and idea forms;
+  - the Android TV app (the rest of its texts) and the Android phone app, where North Sámi is new in the language
+    list;
+  - the desktop app's own pages (server address, Downloads, Install on a TV) and its menu;
+  - the Sailfish OS app, where North Sámi is new in the language list.
+
+  The glossary has been reviewed by a native speaker. The sentences are draft translations and will be corrected as
+  they are reviewed, so expect mistakes in inflection. Where North Sámi has no established word, the English term is
+  used. Reviewed strings stay in `web/src/lib/i18n/se.ts`; the drafts are in `se-luonnos.ts` and move over as they
+  are reviewed.
+
+### Changed
+
+- The desktop app's own pages and menu follow the operating system's language: Finnish, North Sámi, otherwise
+  English.
+- Release notes in the Android and Sailfish apps are shown in Finnish when the app's language is North Sámi, as in
+  the browser.
+
 ## [0.31.0] — 2026-12-12
 
 ### Added
