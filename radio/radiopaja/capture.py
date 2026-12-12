@@ -282,6 +282,8 @@ def heartbeat(wish_id: int | None, every: float | None = None):
         yield
     finally:
         stop.set()
+        # Odota käynnissä oleva kirjoitus loppuun: lohkon jälkeen aikaleimaa ei saa enää päivittää.
+        thread.join(timeout=max(1.0, interval * 2))
 
 
 def radio_tap(channel: dict) -> radio.ChannelTap:

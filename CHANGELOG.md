@@ -19,6 +19,11 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   from the GitHub release, checks it against `SHA256SUMS` and opens it in the system installer; **Later** hides it
   until the next version. Never to an older version, and the device key is not sent to GitHub.
 
+### Fixed
+
+- Radiopaja: a song wish's timestamp could still be updated once after its recording had ended (the heartbeat thread
+  is now waited for).
+
 ## [0.29.0] — 2026-12-12
 
 ### Added
