@@ -29,6 +29,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Watching.** Continue watching, My list, next-episode countdown, multiple versions of the same film, subtitle
   styles and height per profile, subtitle timing you can adjust while watching, subtitle search from
   OpenSubtitles.com and your own `.srt` files. Scenes (chapters) and extras on the title page.
+- **Offline viewing.** *Download for travel* saves a film or episode with its subtitles to the device (also an
+  iPhone's Home Screen app) for a flight or a cabin; the server makes a version every phone plays
+  ([docs/offline.md](docs/offline.md)).
 - **Finding things.** Person pages for cast and crew, collections, library filters (genre, decade, age rating,
   HD/4K, audio and subtitle language, studio), *New for you* with optional phone notifications, your own thumbs up
   and down, and recommendations computed on your own server (with privacy settings per profile).
@@ -122,6 +125,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Radiopaja](docs/radio.md) | Live radio, podcasts, recording wished songs (and turning it off), your responsibility |
 | [Android TV app](docs/tv-app.md) | Installing, pairing, kiosk mode, Samsung TVs, building your own copy, updates |
 | [Phone app](docs/mobile-app.md) | Installing, pairing, App Links, building your own signed copy |
+| [Offline viewing](docs/offline.md) | Downloads for travel: how they work, iPhone tips, the travel-version container |
 | [Desktop app (Linux, macOS, Windows)](docs/desktop-app.md) | Installing, playback with mpv, security, building |
 | [Sailfish OS app](docs/sailfish-app.md) | Installing, pairing, video formats, building |
 | [Development](docs/development.md) | Repository layout, building, tests |

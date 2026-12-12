@@ -124,6 +124,9 @@ export DEPLEX_HOME_NETWORKS="10.20.0.0/22,100.64.0.0/10,10.20.0.1/32"
 # beta.46: mainoskatkot (deplex-adbreaks-kontin .edl-tulokset); testit kirjoittavat tiedostot tähän kansioon.
 export DEPLEX_MAINOKSET=${DEPLEX_MAINOKSET:-$LOKI/mainokset}
 mkdir -p "$DEPLEX_MAINOKSET"
+# 0.28.0: matkaversiot (offline-katselu); matka_testi.py käynnistää oikean tekijän (deplex-matka).
+export DEPLEX_MATKA=${DEPLEX_MATKA-$LOKI/matka} DEPLEX_MATKA_VALI_S=${DEPLEX_MATKA_VALI_S:-1}
+[ -n "$DEPLEX_MATKA" ] && mkdir -p "$DEPLEX_MATKA"
 # beta.48: omat alkuteemavideot (ydin kirjoittaa latauksessa); katselukerta oletus 3 h, testit voivat lyhentää.
 export DEPLEX_ALKUTEEMAT=${DEPLEX_ALKUTEEMAT-$LOKI/alkuteemat}
 [ -n "$DEPLEX_ALKUTEEMAT" ] && mkdir -p "$DEPLEX_ALKUTEEMAT"

@@ -194,7 +194,8 @@ Jellyfin transcodes on the CPU by default. For a GPU, add one overlay:
 - **Compose:** `COMPOSE_FILE=compose.yaml:compose.nvidia.yaml` in `.env`, then `docker compose up -d`.
 - **Installer:** run it again with `--add-overlay nvidia` (Windows: `-AddOverlay nvidia`); see *Turning parts on later*.
 
-The overlay also tells Deplex which acceleration to configure in Jellyfin.
+The overlay also tells Deplex which acceleration to configure in Jellyfin. From 0.28.0 it also gives the GPU to
+`deplex-matka`, which makes the travel versions for offline viewing ([offline.md](offline.md)).
 
 ### 4K HDR and Dolby Vision in the browser
 

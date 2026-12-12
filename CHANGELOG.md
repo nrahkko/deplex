@@ -5,6 +5,23 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-12
+
+### Added
+
+- **Offline viewing in the browser and on iPhone and iPad**: *Download for travel* on a film or episode page saves it
+  with its subtitles and poster to the device; **Downloads** in the profile menu lists them with the space left. The
+  app opens without a connection straight to the downloads and plays them; the position you reached is sent to the
+  server when the connection returns. Interrupted downloads continue where they stopped. Adult profiles only. Works
+  in an app added to the iPhone Home Screen or the Mac Dock (see [offline.md](docs/offline.md)).
+- **Travel versions** on the server: a new container `deplex-matka` (in `compose.yaml`, no network, libraries
+  read-only) makes once per film an MP4 every phone plays — the picture copied when it is H.264 or HEVC, otherwise
+  converted to H.264 (4K becomes 1080p), the sound AAC stereo in the profile's audio language, up to eight text
+  subtitles as WebVTT with the profile's subtitle language first. GPU overlays give it the GPU (NVENC, VA-API).
+  Shared by everyone who can see the film; the least recently used go above `DEPLEX_MATKA_LIMIT_GB` (200) and after
+  `DEPLEX_MATKA_DAYS` (60). **Administration → Status → Offline downloads** shows and removes them. `DEPLEX_MATKA=off`
+  turns the feature off. The Android and Sailfish apps may download travel versions too (for their own downloads).
+
 ## [0.27.0] — 2026-12-12
 
 ### Added

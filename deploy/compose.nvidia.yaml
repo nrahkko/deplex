@@ -14,3 +14,14 @@ services:
   deplex:
     environment:
       DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-nvenc}
+  # 0.28.0: travel versions on the GPU too (a failed GPU job retries on the processor).
+  deplex-matka:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu, video, utility]
+    environment:
+      MATKA_KOODERI: ${DEPLEX_MATKA_ENCODER:-h264_nvenc}

@@ -28,6 +28,7 @@
 	import UutuusAsetukset from '$lib/components/UutuusAsetukset.svelte';
 	import YksityisyysAsetukset from '$lib/components/YksityisyysAsetukset.svelte';
 	import SuoraTvAdmin from '$lib/components/SuoraTvAdmin.svelte';
+	import MatkaAdmin from '$lib/components/MatkaAdmin.svelte';
 	import LiitannaisetAdmin from '$lib/components/LiitannaisetAdmin.svelte';
 	import JarjestelmaAdmin from '$lib/components/JarjestelmaAdmin.svelte';
 	import PaivityksetAdmin from '$lib/components/PaivityksetAdmin.svelte';
@@ -146,7 +147,7 @@
 		live: 'live', tila: 'grid', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
-	const TILA_KOHDAT = ['palvelin', 'osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet', 'liitannaiset', 'jftehtavat', 'paivitykset'] as const;
+	const TILA_KOHDAT = ['palvelin', 'osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet', 'liitannaiset', 'jftehtavat', 'paivitykset'] as const;
 	type TilaKohta = (typeof TILA_KOHDAT)[number];
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
 	const JA_KOHDAT: TilaKohta[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
@@ -365,6 +366,7 @@
 		{ osio: 'tila', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
 		{ osio: 'tila', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
 		{ osio: 'tila', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
+		{ osio: 'tila', kohta: 'matka', nimi: t.matkaAdmin.otsikko, sanat: 'offline matka travel lataus download iphone sailfish mp4 matkaversio' },
 		{ osio: 'tila', kohta: 'suoratv', nimi: ts.adm.dvr, sanat: 'suora tv live tv kanava channel m3u xmltv opas guide viritin tuner hdhomerun tallennus recording dvr esimerkkikanava ebs' },
 		{ osio: 'tila', kohta: 'suoratv', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
 		{ osio: 'tila', kohta: 'gpu', nimi: ts.adm.gpu, sanat: 'näytönohjain gpu nvidia intel quicksync qsv vaapi nvenc laitteisto hardware muunnos transcoding kiihdytys acceleration' },
@@ -1211,6 +1213,7 @@
 			{#if kohta === 'jftehtavat'}<JellyfinTehtavat />{/if}
 			{#if kohta === 'liitannaiset'}<LiitannaisetAdmin />{/if}
 			{#if kohta === 'suoratv'}<SuoraTvAdmin onnotice={(text) => (notice = text)} />{/if}
+			{#if kohta === 'matka'}<MatkaAdmin onnotice={(text) => (notice = text)} />{/if}
 			{/if}
 
 			{#if osio === 'kirjastot'}

@@ -10,6 +10,7 @@
 	import { music } from '$lib/music.svelte';
 	import { radiopaja } from '$lib/radiopaja.svelte';
 	import { session } from '$lib/session.svelte';
+	import { matka } from '$lib/matka.svelte';
 	import type { Me } from '$lib/types';
 	import Avatar from './Avatar.svelte';
 	import Icon from './Icon.svelte';
@@ -316,6 +317,9 @@
 						<p class="menu-name">{profile.name}</p>
 						<button role="menuitem" type="button" class="bug" onclick={reportBug} title={t.bug.button}><Icon name="bug" />{t.bug.button}</button>
 						<button role="menuitem" type="button" class="idea" onclick={suggestIdea} data-valikko-idea><Icon name="idea" />{ti.menu}</button>
+						{#if matka.sallittu || matka.lataukset.length > 0}
+							<a role="menuitem" href="/lataukset" onclick={() => (menuOpen = false)} data-valikko-lataukset><Icon name="download" />{t.matka.otsikko}</a>
+						{/if}
 						<a role="menuitem" href="/asetukset" onclick={() => (menuOpen = false)}><Icon name="settings" />{t.nav.settings}</a>
 						<!-- beta.59: ylläpito omana näkymänään (ylläpitäjän pääprofiili). -->
 						{#if session.me?.account.isAdmin && session.me.kind !== 'laite' && session.me.profile?.kind === 'owner'}

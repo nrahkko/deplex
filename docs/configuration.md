@@ -49,6 +49,7 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_LOG_FORMAT` | `json` | `text` for human-readable logs. |
 | `DEPLEX_LOG_DIR` | empty | Also write the log to this folder (`deplex.log.YYYY-MM-DD`, 14 days kept). Survives re-creating the container. |
 | `DEPLEX_TRICKPLAY` *stack* | `1` | Timeline preview images: Jellyfin generates them nightly at 02:00 (at most 5 hours) for video and series libraries. `0` turns them off in Jellyfin as well. |
+| `DEPLEX_MATKA` *stack* | `/matka` | Offline downloads (0.28.0): `off` turns them off. Size limit, days, folder and encoder: [offline.md](offline.md#the-server-side). |
 | `DEPLEX_ALKUTEEMAT` | `/data/alkuteemat` | Folder for intro videos uploaded under **Administration → Content → Intro**. Empty = only the built-in Deplex ident and notice cards. |
 
 ## Containers and versions
@@ -57,7 +58,7 @@ names the variable (`docker logs deplex`).
 |---|---|---|
 | `COMPOSE_FILE` | `compose.yaml` | Compose CLI only: the base file and overlays, `:`-separated (`compose.yaml:compose.nvidia.yaml`). Portainer uses *Additional paths* instead. |
 | `DEPLEX_HWACCEL` *stack* | `none`, or the overlay's | Jellyfin transcoding: `none`, `nvenc`, `qsv`, `vaapi`. The GPU overlays set `nvenc` or `qsv`; set `vaapi` for AMD. |
-| `DEPLEX_VERSION` *stack* | `latest` | Image tag for every Deplex image (`deplex`, `deplex-epg`, `deplex-epg-fi`, `deplex-arr-bridge`, `deplex-adbreaks`, `deplex-teksti`): a release (`0.3.0`), `latest` or `main`. |
+| `DEPLEX_VERSION` *stack* | `latest` | Image tag for every Deplex image (`deplex`, `deplex-matka`, `deplex-epg`, `deplex-epg-fi`, `deplex-arr-bridge`, `deplex-adbreaks`, `deplex-teksti`): a release (`0.3.0`), `latest` or `main`. |
 | `DEPLEX_IMAGE_BASE` *stack* | `ghcr.io/nrahkko` | Registry and owner of the images (for forks and local builds). |
 | `JELLYFIN_VERSION` *stack* | pinned in compose | Jellyfin image tag. Deplex is tested with the pinned version. |
 | `POSTGRES_VERSION` *stack* | `17-alpine` | PostgreSQL image tag. Do not change the major version of an existing database without a dump and restore. |

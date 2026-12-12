@@ -570,6 +570,12 @@ pub struct Config {
     pub radio: Option<RadioConfig>,
     /// beta.46: mainoskatkojen kansio (`DEPLEX_MAINOKSET`, deplex-adbreaks-kontin `.edl`-tulokset, vain luku). Tyhjä = pois.
     pub mainokset: Option<std::path::PathBuf>,
+    /// 0.28.0: matkaversioiden kansio (`DEPLEX_MATKA`), jaettu deplex-matka-kontin kanssa. `None` = pois.
+    pub matka: Option<std::path::PathBuf>,
+    /// 0.28.0: matkaversioiden yhteiskoko enintään (`DEPLEX_MATKA_RAJA_GT`, oletus 200 Gt), tavuina.
+    pub matka_raja: u64,
+    /// 0.28.0: käyttämätön versio poistetaan päivien jälkeen (`DEPLEX_MATKA_PAIVAT`, oletus 60).
+    pub matka_paivat: u32,
     /// beta.48: omien alkuteemavideoiden kansio (`DEPLEX_ALKUTEEMAT`, ydin kirjoittaa latauksessa). Tyhjä = vain
     /// valmis Media-tunnus ja tiedotekortit.
     pub alkuteemat: Option<std::path::PathBuf>,
@@ -617,6 +623,7 @@ impl fmt::Debug for Config {
             .field("immich", &self.immich.as_ref().map(|r| r.url.to_string()))
             .field("radio", &self.radio.as_ref().map(|r| r.url.to_string()))
             .field("mainokset", &self.mainokset)
+            .field("matka", &self.matka)
             .field("alkuteemat", &self.alkuteemat)
             .field("alkuteema_ikkuna", &self.alkuteema_ikkuna)
             .field("trickplay", &self.trickplay)
@@ -1512,6 +1519,9 @@ impl Config {
             romm: parse_romm(dev_mode)?,
             immich: parse_immich(dev_mode)?,
             radio: parse_radio(dev_mode)?,
+            matka: env("DEPLEX_MATKA").map(|s| s.trim().to_string()).filter(|s| s.starts_with('/') && !s.contains("..") && s != "/").map(Into::into),
+            matka_raja: env_or("DEPLEX_MATKA_RAJA_GT", "200").trim().parse::<u64>().unwrap_or(200).clamp(1, 10_000) * 1_000_000_000,
+            matka_paivat: env_or("DEPLEX_MATKA_PAIVAT", "60").trim().parse::<u32>().unwrap_or(60).clamp(1, 3650),
             mainokset: Some(env_or("DEPLEX_MAINOKSET", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteemat: Some(env_or("DEPLEX_ALKUTEEMAT", "")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).map(Into::into),
             alkuteema_ikkuna: std::time::Duration::from_secs(

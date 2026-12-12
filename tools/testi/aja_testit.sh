@@ -164,6 +164,10 @@ echo "== Lataa tiedostona (beta.50)"
 uusi_kanta
 python3 tools/testi/lataus_testi.py
 
+echo "== Matkaversiot (0.28.0)"
+uusi_kanta
+python3 tools/testi/matka_testi.py
+
 echo "== Pelivirta: pelirivit RomM:stä ja lapsen pelitila (beta.44)"
 uusi_kanta
 python3 tools/testi/pelit_testi.py
@@ -397,6 +401,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Kohdesivun ääni- ja tekstitysvalikot (0.26.0)"
   uusi_kanta
   python3 tools/testi/kohdevalinta_e2e.py "$KUVAT"
+  echo "== Matkalataukset selaimessa (0.28.0)"
+  uusi_kanta
+  python3 tools/testi/matka_sovellus_e2e.py
   echo "== Sovellusten lataus asetuksissa (0.27.0)"
   uusi_kanta
   python3 tools/testi/sovelluslataus_e2e.py

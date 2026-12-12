@@ -15,6 +15,8 @@
 	import { livetv } from '$lib/livetv.svelte';
 	import { music } from '$lib/music.svelte';
 	import { session } from '$lib/session.svelte';
+	import { matka } from '$lib/matka.svelte';
+	import LatausLista from '$lib/components/LatausLista.svelte';
 	import { soitin } from '$lib/soitin.svelte';
 	import { installSpatialNav } from '$lib/spatial';
 	import { merkitseSisainen, takaisin } from '$lib/nav';
@@ -60,6 +62,8 @@
 
 	onMount(() => {
 		const offDiag = installDiagnostics();
+		// 0.28.0: matkalataukset (tiedot laitteen muistista; toimii myös ilman verkkoa).
+		matka.init();
 		session.loadConfig();
 		session.loadMethods();
 		session.refresh();
@@ -83,6 +87,11 @@
 			catalog.load(profile.id);
 			livetv.load(profile.id);
 		}
+	});
+
+	// 0.28.0: palvelimen asetus ja istunto selvillä → service worker (vain selain) ja keskeneräiset lataukset jatkuvat.
+	$effect(() => {
+		if (session.matka !== null && session.status === 'ready' && profile) matka.asetus(session.matka);
 	});
 
 	// Televisio: tila haetaan, kun profiili on valittu (kaukosäädin näkyy kaikissa näkymissä).
@@ -150,6 +159,9 @@
 	<main id="sisalto" tabindex="-1">{@render children()}</main>
 {:else if session.status === 'loading'}
 	<div class="splash" aria-busy="true" aria-label={t.app.loading}></div>
+{:else if session.status === 'offline' && matka.lataukset.length > 0}
+	<!-- 0.28.0: ilman verkkoa sovellus näyttää lataukset (matkalla). -->
+	<main class="page offline-lataukset" id="sisalto" tabindex="-1" style="padding-top: max(2rem, env(safe-area-inset-top))"><LatausLista offline /></main>
 {:else if session.status === 'offline'}
 	<main id="sisalto" tabindex="-1"><Login offline /></main>
 {:else if sovellusOdottaa}

@@ -40,6 +40,7 @@ mod omat_sarjat;
 mod omat_tallennus;
 mod matrix;
 mod lataus;
+mod matkaversio;
 mod lisamateriaalit;
 mod media;
 mod microdvd;
@@ -201,6 +202,8 @@ async fn config_public(State(state): State<AppState>) -> impl IntoResponse {
         "radioPodcasts": state.radio.as_ref().is_some_and(|r| r.podcasts),
         // 1.10: Kuvat-osio (Immich) käytössä; kuka sen näkee, kerrotaan /api/me:n kentässä `kuvat`.
         "photos": state.immich.is_some(),
+        // 0.28.0: matkaversiot (offline-katselu).
+        "matka": matkaversio::kaytossa(&state),
         "subtitleSearch": state.tekstitys.is_some(),
         // beta.26: selain kysyy julkisen osoitteensa täältä ennen televisiolistaa (cast mesh-laitteelta).
         "osoitepalvelu": state.osoite.url(),
@@ -264,6 +267,12 @@ fn router(state: AppState) -> Router {
         .route("/items/{id}", get(media::item))
         .route("/items/{id}/next", get(media::next))
         .route("/items/{id}/lataus", get(lataus::hae))
+        // 0.28.0: matkaversiot (offline-katselu).
+        .route("/items/{id}/matka", get(matkaversio::tila).post(matkaversio::pyyda))
+        .route("/matka/{avain}/video", get(matkaversio::video).head(matkaversio::video))
+        .route("/matka/{avain}/teksti/{n}", get(matkaversio::teksti))
+        .route("/admin/matka", get(matkaversio::admin))
+        .route("/admin/matka/{avain}", axum::routing::delete(matkaversio::admin_poista))
         .route("/items/{id}/played", post(media::mark_played).delete(media::mark_unplayed))
         .route("/items/{id}/favorite", post(media::add_favorite).delete(media::remove_favorite))
         .route("/items/{id}/trailer", get(toiveet::trailer))
@@ -745,6 +754,7 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(toiveet::run(state.clone()));
     tokio::spawn(radio::run(state.clone()));
     tokio::spawn(tallenne::run(state.clone()));
+    tokio::spawn(matkaversio::run(state.clone()));
     tokio::spawn(tunnistus::run(state.clone()));
     tokio::spawn(kokoelmat::run(state.clone()));
     tokio::spawn(uutuudet::run(state.clone()));

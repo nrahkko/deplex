@@ -167,9 +167,16 @@ services:
       DEPLEX_TRICKPLAY: ${DEPLEX_TRICKPLAY:-1}
       # Intro videos uploaded by the administrator (Settings → Intro).
       DEPLEX_ALKUTEEMAT: /data/alkuteemat
+      # 0.28.0: travel versions for offline viewing (deplex-matka below). "off" turns downloads off. Size limit in GB
+      # (the least recently used go first) and how many days an unused version is kept. See docs/offline.md.
+      DEPLEX_MATKA: ${DEPLEX_MATKA:-/matka}
+      DEPLEX_MATKA_RAJA_GT: ${DEPLEX_MATKA_LIMIT_GB:-200}
+      DEPLEX_MATKA_PAIVAT: ${DEPLEX_MATKA_DAYS:-60}
     volumes:
       - deplex-data:/data
       - deplex-livetv-epg:/livetv-epg
+      # Travel versions; DEPLEX_MATKA_PATH puts them on a disk of your choice (owner 10001).
+      - ${DEPLEX_MATKA_PATH:-deplex-matka}:/matka
     networks:
       - default
       - deplex-internal
@@ -210,6 +217,40 @@ services:
       retries: 6
       start_period: 20s
 
+  # 0.28.0: travel versions for offline viewing (phones, the desktop app). Makes an MP4 every phone plays, once per
+  # film or episode, when someone downloads it: the picture is usually copied, the sound becomes AAC stereo.
+  # No network; the libraries read-only at the same paths as in Jellyfin. Idle when nothing is asked. The image is
+  # built on the Jellyfin image, so it shares its layers. GPUs: compose.nvidia.yaml or compose.intel.yaml.
+  deplex-matka:
+    image: ${DEPLEX_IMAGE_BASE:-ghcr.io/nrahkko}/deplex-matka:${DEPLEX_VERSION:-latest}
+    container_name: deplex-matka
+    restart: unless-stopped
+    init: true
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
+    mem_limit: ${DEPLEX_MATKA_MEM:-2g}
+    cpus: ${DEPLEX_MATKA_CPUS:-2.0}
+    pids_limit: 256
+    logging: *logging
+    environment:
+      TZ: ${TZ:-UTC}
+      MATKA_KANSIO: /matka
+      MATKA_JUURET: /media,/media2,/media3,/media4,/recordings
+      # libx264 (processor); the GPU overlays set h264_nvenc or h264_vaapi. A failed GPU job retries on libx264.
+      MATKA_KOODERI: ${DEPLEX_MATKA_ENCODER:-libx264}
+    volumes:
+      - ${DEPLEX_MATKA_PATH:-deplex-matka}:/matka
+      - ${DEPLEX_MEDIA_PATH:?set DEPLEX_MEDIA_PATH to the host folder with your media}:/media:ro
+      - ${DEPLEX_MEDIA_PATH_2:-deplex-media-2}:/media2:ro
+      - ${DEPLEX_MEDIA_PATH_3:-deplex-media-3}:/media3:ro
+      - ${DEPLEX_MEDIA_PATH_4:-deplex-media-4}:/media4:ro
+      - ${DEPLEX_RECORDINGS_PATH:-deplex-recordings}:/recordings:ro
+
   # The engine. CPU transcoding here; GPUs through an overlay file: compose.nvidia.yaml or compose.intel.yaml.
   deplex-jellyfin:
     <<: *jellyfin
@@ -227,6 +268,7 @@ volumes:
   deplex-media-2:
   deplex-media-3:
   deplex-media-4:
+  deplex-matka:
 
 networks:
   default:

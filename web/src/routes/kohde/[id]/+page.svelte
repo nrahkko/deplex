@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { androidille } from '$lib/android';
+	import MatkaNappi from '$lib/components/MatkaNappi.svelte';
+	import { matka } from '$lib/matka.svelte';
 	import { ApiError, del, get, post, sized } from '$lib/api';
 	import { blurhashUrl } from '$lib/blurhash';
 	import { bytes, clock, episodeCode, language, runtime, ticksToSeconds } from '$lib/format';
@@ -546,6 +548,9 @@
 				<button class="btn quiet" type="button" onclick={togglePlayed} disabled={busy} aria-pressed={!!item.userData?.played}>
 					<Icon name="check" />{item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
 				</button>
+				{#if matka.sallittu && (item.type === 'movie' || item.type === 'episode')}
+					<MatkaNappi kohde={item} />
+				{/if}
 				{#if canDownload && (item.type === 'movie' || item.type === 'episode')}
 					<button class="btn quiet" type="button" onclick={() => download(item!.id)} disabled={dlBusy} data-lataa>
 						<Icon name="download" />{t.item.download}
@@ -633,6 +638,9 @@
 								{#if runtime(ep.runtimeTicks)}<span class="ep-meta">{runtime(ep.runtimeTicks)}</span>{/if}
 							</span>
 						</a>
+						{#if matka.sallittu}
+							<MatkaNappi kohde={ep} pieni />
+						{/if}
 						{#if canDownload}
 							<button
 								class="ep-dl"

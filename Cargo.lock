@@ -295,6 +295,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chacha20poly1305",
+ "deplex-matka",
  "futures-util",
  "hex",
  "hkdf",
@@ -422,6 +423,14 @@ dependencies = [
  "generic-array",
  "rand_core 0.6.4",
  "typenum",
+]
+
+[[package]]
+name = "deplex-matka"
+version = "0.27.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

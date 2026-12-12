@@ -13,3 +13,11 @@ services:
   deplex:
     environment:
       DEPLEX_JELLYFIN_HWACCEL: ${DEPLEX_HWACCEL:-qsv}
+  # 0.28.0: travel versions through VA-API (Intel and AMD; a failed GPU job retries on the processor).
+  deplex-matka:
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${DEPLEX_RENDER_GID:-video}"
+    environment:
+      MATKA_KOODERI: ${DEPLEX_MATKA_ENCODER:-h264_vaapi}

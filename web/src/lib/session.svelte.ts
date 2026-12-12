@@ -25,6 +25,8 @@ class Session {
 	games = $state(false);
 	/** 1.10: Kuvat (Immich) käytössä palvelimella (kuka näkee: `me.kuvat`). */
 	photos = $state(false);
+	/** 0.28.0: matkaversiot (offline-lataus) käytössä palvelimella; null = asetusta ei vielä luettu. */
+	matka = $state<boolean | null>(null);
 	/** beta.26: osoitepalvelu (cast Media-televisioon myös mesh päällä); null = ei käytössä. */
 	osoitepalvelu: string | null = null;
 	/** J3: kirjautumistavat ja asennuksen tila (/api/auth/methods). */
@@ -79,6 +81,7 @@ class Session {
 				this.games = c.games === true;
 				if (c.features) this.features = { cast: c.features.cast !== false, download: c.features.download !== false, tvApp: c.features.tvApp ?? null, mobileApp: c.features.mobileApp ?? null };
 				this.photos = c.photos === true;
+				this.matka = c.matka === true;
 				this.osoitepalvelu = typeof c.osoitepalvelu === 'string' ? c.osoitepalvelu : null;
 				document.title = c.appName;
 			}

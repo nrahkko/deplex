@@ -40,7 +40,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Rust tests
-        run: cargo test --locked -p core-api -p deplex-teksti
+        run: cargo test --locked -p core-api -p deplex-teksti -p deplex-matka
       - name: TypeScript types match the core (web/src/lib/gen)
         run: sh tools/kehitys/tyypit.sh --check
       - uses: actions/setup-node@v4
@@ -354,6 +354,7 @@ jobs:
           - { name: deplex-arr-bridge, context: deploy/arr-bridge, file: deploy/arr-bridge/Dockerfile }
           - { name: deplex-adbreaks, context: deploy/adbreaks, file: deploy/adbreaks/Dockerfile }
           - { name: deplex-teksti, context: ., file: deploy/teksti/Dockerfile }
+          - { name: deplex-matka, context: ., file: deploy/matka/Dockerfile }
           - { name: deplex-edge, context: deploy/edge, file: deploy/edge/Dockerfile }
           - { name: deplex-radio, context: radio, file: radio/Dockerfile }
     steps:
@@ -400,7 +401,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [deplex, deplex-epg, deplex-epg-fi, deplex-arr-bridge, deplex-adbreaks, deplex-teksti, deplex-edge, deplex-radio]
+        name: [deplex, deplex-epg, deplex-epg-fi, deplex-arr-bridge, deplex-adbreaks, deplex-teksti, deplex-matka, deplex-edge, deplex-radio]
     steps:
       # Tarkat nimet: kuvio digest-deplex-* osuisi myös deplex-epg-* -imageihin.
       - uses: actions/download-artifact@v4

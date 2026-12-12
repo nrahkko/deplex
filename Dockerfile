@@ -31,8 +31,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p core-api --bin deplex \
  && install -m 0755 target/release/deplex /deplex
 # Writable directories with the right owner: Docker copies ownership into a new named volume.
-RUN mkdir -p /out/data /out/livetv-epg \
- && chown 10001:10001 /out/data /out/livetv-epg \
+RUN mkdir -p /out/data /out/livetv-epg /out/matka \
+ && chown 10001:10001 /out/data /out/livetv-epg /out/matka \
+ && chmod 0750 /out/matka \
  && chmod 0700 /out/data \
  && chmod 2775 /out/livetv-epg \
  && printf 'hosts: files dns\n' > /out/nsswitch.conf
@@ -49,6 +50,8 @@ COPY --from=core /out/nsswitch.conf /etc/nsswitch.conf
 # COPY resets the mode, so set it explicitly: /data private, /livetv-epg group-writable (deplex-epg runs as 10003:10001).
 COPY --from=core --chown=10001:10001 --chmod=0700 /out/data /data
 COPY --from=core --chown=10001:10001 --chmod=2775 /out/livetv-epg /livetv-epg
+# 0.28.0: travel versions, shared with deplex-matka (same uid).
+COPY --from=core --chown=10001:10001 --chmod=0750 /out/matka /matka
 
 ENV DEPLEX_STATIC_DIR=/app/web \
     DEPLEX_LISTEN=0.0.0.0:8080 \

@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.28.0",
+      "date": "2026-12-12",
+      "summary": {
+        "en": "Offline viewing: download films and episodes for travel in the browser and on iPhone; a new deplex-matka container makes versions every phone plays.",
+        "fi": "Offline-katselu: elokuvat ja jaksot ladataan matkalle selaimessa ja iPhonessa; uusi deplex-matka-kontti tekee version, jonka kaikki puhelimet toistavat."
+      },
+      "warnings": [
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "A new container, deplex-matka, starts with this update (it shares the Jellyfin image's layers and is idle until someone downloads). Travel versions use up to 200 GB by default: set DEPLEX_MATKA_LIMIT_GB, DEPLEX_MATKA_PATH or DEPLEX_MATKA=off.",
+          "fi": "Päivitys käynnistää uuden kontin deplex-matka (jakaa Jellyfin-kuvan kerrokset ja odottaa, kunnes joku lataa). Matkaversiot vievät oletuksena enintään 200 Gt: säädä DEPLEX_MATKA_LIMIT_GB, DEPLEX_MATKA_PATH tai DEPLEX_MATKA=off."
+        }
+      ]
+    },
+    {
       "version": "0.27.0",
       "date": "2026-12-12",
       "summary": {

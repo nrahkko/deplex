@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core-api", "crates/teksti"]
+members = ["crates/core-api", "crates/teksti", "crates/matka"]
 
 [workspace.package]
 version = "0.27.0"

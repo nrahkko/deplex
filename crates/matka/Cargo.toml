@@ -1,0 +1,17 @@
+[package]
+name = "deplex-matka"
+description = "Matkaversioiden tekijä: offline-katseluun sopiva MP4 (H.264/HEVC + AAC) ffmpegillä, ilman verkkoa"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "deplex-matka"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
