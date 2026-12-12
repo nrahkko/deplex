@@ -27,7 +27,7 @@ from api_testi import JF, request  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/media-kuvat"
 os.makedirs(OUT, exist_ok=True)
-KOHDAT = ["palvelin", "osoite", "palvelut", "tekstitykset", "suoratv", "gpu", "kirjautuminen", "ominaisuudet",
+KOHDAT = ["palvelin", "osoite", "palvelut", "tekstitykset", "suoratv", "matka", "gpu", "kirjautuminen", "ominaisuudet",
           "liitannaiset", "jftehtavat", "paivitykset"]
 
 
