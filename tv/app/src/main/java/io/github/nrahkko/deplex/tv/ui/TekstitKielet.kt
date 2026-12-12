@@ -1202,7 +1202,6 @@ object TekstitSe : TekstitFi() {
     // Luonnoskäännökset 12.12.2026: sanasto tarkistettu, rivit eivät vielä.
     override val kloKuvio = "HH.mm"
     override val qrKoodi = "QR-koda"
-    override val sovellus = BuildConfig.APP_NAME
     override fun lupaOtsikko(kuka: String) = "$kuka háliida geahččat TV:s"
     override fun lupaAikaa(s: Int) = "Vástit $s sekundda siste. Ruovttoluotta hilgu."
     override val salliKerran = "Divtte oktii"
