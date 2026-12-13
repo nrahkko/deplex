@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { androidille } from '$lib/android';
-	import MatkaNappi from '$lib/components/MatkaNappi.svelte';
+	import LataaNappi from '$lib/components/LataaNappi.svelte';
 	import { matka } from '$lib/matka.svelte';
 	import { ApiError, del, get, post, sized } from '$lib/api';
 	import { blurhashUrl } from '$lib/blurhash';
@@ -348,6 +348,52 @@
 		}
 	}
 
+	// 1.18 (P4): jakson merkitseminen katsotuksi suoraan jaksolistasta.
+	let epBusy = $state<string | null>(null);
+	async function toggleEpPlayed(ep: Item): Promise<void> {
+		if (epBusy) return;
+		epBusy = ep.id;
+		try {
+			const r = ep.userData?.played
+				? await del<{ userData: UserData }>(`/api/items/${ep.id}/played`)
+				: await post<{ userData: UserData }>(`/api/items/${ep.id}/played`);
+			episodes = episodes.map((e) => (e.id === ep.id ? { ...e, userData: r.userData } : e));
+		} finally {
+			epBusy = null;
+		}
+	}
+
+	// 1.18 / 0.33.0 (P3): koko kauden lataus matkaversioina (katsottavaksi ilman verkkoa).
+	const kaudenJaksot = $derived(episodes.filter((e) => e.seasonId === seasonId));
+	let kausiBusy = $state(false);
+	let kausiTila = $state<{ ok: boolean; text: string } | null>(null);
+	async function lataaKausi(): Promise<void> {
+		if (kausiBusy) return;
+		kausiBusy = true;
+		kausiTila = null;
+		try {
+			const uudet = kaudenJaksot.filter((e) => !matka.kohteelle(e.id));
+			if (!uudet.length) {
+				kausiTila = { ok: true, text: t.lataa.kausiJo };
+				return;
+			}
+			let ok = 0;
+			for (const ep of uudet) {
+				try {
+					await matka.lisaa(ep);
+					ok += 1;
+				} catch {
+					/* lasketaan alla */
+				}
+			}
+			kausiTila = ok === uudet.length ? { ok: true, text: t.lataa.kausiLisatty(ok) } : { ok: false, text: t.lataa.kausiOsa(ok, uudet.length) };
+		} catch (e) {
+			kausiTila = { ok: false, text: `${t.item.downloadFailed} ${String((e as Error)?.message ?? '')}`.trim() };
+		} finally {
+			kausiBusy = false;
+		}
+	}
+
 	async function togglePlayed(): Promise<void> {
 		if (!item) return;
 		busy = true;
@@ -489,73 +535,87 @@
 				</nav>
 			{/if}
 
-			<div class="actions">
-				{#if target}
-					<a class="btn primary" href={toistoOsoite(false)} data-autofocus>
-						<Icon name="play" />{watchLabel()}
-					</a>
-					{#if resume}
-						<a class="btn" href={toistoOsoite(true)}>{t.item.fromStart}</a>
+			<!-- 1.18 / 0.33.0 (M2): kolme riviä: katselu, ääni ja tekstitys, pienet toiminnot. -->
+			<div class="actions" data-toiminnot>
+				<div class="rivi paa">
+					{#if target}
+						<a class="btn primary" href={toistoOsoite(false)} data-autofocus>
+							<Icon name="play" />{watchLabel()}
+						</a>
+						{#if resume}
+							<a class="btn" href={toistoOsoite(true)}>{t.item.fromStart}</a>
+						{/if}
+						<CastButton
+							variant="button"
+							body={() => ({ itemId: target!.id, startTicks: resume ? (target!.userData?.positionTicks ?? 0) : 0 })}
+						/>
 					{/if}
-					{#if valintaAanet.length >= 2}
-						<label class="raitavalinta">
-							<span>{t.item.audio}</span>
-							<select class="input" bind:value={valintaAani} title={t.item.chooseAudio} data-raitavalinta="aani">
-								<option value="">{t.item.trackDefault}</option>
-								{#each valintaAanet as a (a.index)}
-									<option value={String(a.index)}>{aaniNimi(a)}</option>
-								{/each}
-							</select>
-						</label>
+					{#if trailer}
+						<button class="btn quiet" type="button" onclick={() => trailerDialog?.show()} data-trailer>
+							<Icon name="trailer" />{t.item.trailer}
+						</button>
 					{/if}
-					{#if valintaTekstit.length >= 1}
-						<label class="raitavalinta">
-							<span>{t.item.subtitles}</span>
-							<select class="input" bind:value={valintaTeksti} title={t.item.chooseSubtitles} data-raitavalinta="teksti">
-								<option value="">{t.item.trackDefault}</option>
-								<option value="-1">{t.item.noSubtitles}</option>
-								{#each valintaTekstit as x (x.index)}
-									<option value={String(x.index)}>{tekstiNimi(x)}</option>
-								{/each}
-							</select>
-						</label>
-					{/if}
-					<CastButton
-						variant="button"
-						body={() => ({ itemId: target!.id, startTicks: resume ? (target!.userData?.positionTicks ?? 0) : 0 })}
-					/>
+				</div>
+				{#if target && (valintaAanet.length >= 2 || valintaTekstit.length >= 1)}
+					<div class="rivi valinnat">
+						{#if valintaAanet.length >= 2}
+							<label class="raitavalinta">
+								<span>{t.item.audio}</span>
+								<select class="input" bind:value={valintaAani} title={t.item.chooseAudio} data-raitavalinta="aani">
+									<option value="">{t.item.trackDefault}</option>
+									{#each valintaAanet as a (a.index)}
+										<option value={String(a.index)}>{aaniNimi(a)}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+						{#if valintaTekstit.length >= 1}
+							<label class="raitavalinta">
+								<span>{t.item.subtitles}</span>
+								<select class="input" bind:value={valintaTeksti} title={t.item.chooseSubtitles} data-raitavalinta="teksti">
+									<option value="">{t.item.trackDefault}</option>
+									<option value="-1">{t.item.noSubtitles}</option>
+									{#each valintaTekstit as x (x.index)}
+										<option value={String(x.index)}>{tekstiNimi(x)}</option>
+									{/each}
+								</select>
+							</label>
+						{/if}
+					</div>
 				{/if}
-				{#if trailer}
-					<button class="btn quiet" type="button" onclick={() => trailerDialog?.show()} data-trailer>
-						<Icon name="trailer" />{t.item.trailer}
+				<div class="rivi pienet" data-pienet>
+					<button
+						class="btn quiet tiivis fav"
+						type="button"
+						onclick={toggleFavorite}
+						disabled={busy}
+						aria-pressed={!!item.userData?.favorite}
+						aria-label={item.userData?.favorite ? t.item.removeFavoriteLabel : t.item.addFavorite}
+						title={item.userData?.favorite ? t.item.removeFavorite : t.item.addFavorite}
+						data-favorite
+					>
+						<Icon name="heart" />{t.item.omaLista}
 					</button>
-				{/if}
-				<button
-					class="btn quiet fav"
-					type="button"
-					onclick={toggleFavorite}
-					disabled={busy}
-					aria-pressed={!!item.userData?.favorite}
-					aria-label={item.userData?.favorite ? t.item.removeFavoriteLabel : t.item.addFavorite}
-					data-favorite
-				>
-					<Icon name="heart" />{item.userData?.favorite ? t.item.removeFavorite : t.item.addFavorite}
-				</button>
-				{#if item.omaArvio !== undefined}
-					<!-- 1.4: oma arvio (vain elokuvat ja sarjat; ydin lähettää kentän vain niille). -->
-					<Arviointi itemId={item.id} bind:arvo={item.omaArvio} />
-				{/if}
-				<button class="btn quiet" type="button" onclick={togglePlayed} disabled={busy} aria-pressed={!!item.userData?.played}>
-					<Icon name="check" />{item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
-				</button>
-				{#if matka.sallittu && (item.type === 'movie' || item.type === 'episode')}
-					<MatkaNappi kohde={item} />
-				{/if}
-				{#if canDownload && (item.type === 'movie' || item.type === 'episode')}
-					<button class="btn quiet" type="button" onclick={() => download(item!.id)} disabled={dlBusy} data-lataa>
-						<Icon name="download" />{t.item.download}
+					{#if (matka.sallittu || canDownload) && (item.type === 'movie' || item.type === 'episode')}
+						<LataaNappi kohde={item} tiedosto={canDownload ? () => download(item!.id) : null} varattu={dlBusy} />
+					{/if}
+					<button
+						class="btn quiet tiivis katsottu"
+						type="button"
+						onclick={togglePlayed}
+						disabled={busy}
+						aria-pressed={!!item.userData?.played}
+						aria-label={item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
+						title={item.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
+						data-katsottu
+					>
+						<Icon name="check" />{t.item.katsottu}
 					</button>
-				{/if}
+					{#if item.omaArvio !== undefined}
+						<!-- 1.4: oma arvio (vain elokuvat ja sarjat). 1.18: yksi Arvioi-painike, peukut sen alla. -->
+						<Arviointi itemId={item.id} bind:arvo={item.omaArvio} tiivis />
+					{/if}
+				</div>
 			</div>
 			{#if dlMsg}
 				<p class="dl-msg" class:err={!dlMsg.ok} role="status" data-lataus-viesti>{dlMsg.text}</p>
@@ -580,6 +640,15 @@
 							{s.indexNumber != null ? t.item.season(s.indexNumber) : s.name}
 						</button>
 					{/each}
+				</div>
+			{/if}
+			{#if isSeries && kaudenJaksot.length > 0 && matka.sallittu}
+				<!-- 1.18 / 0.33.0 (P3): koko kauden lataus matkaversioina. -->
+				<div class="kausi-lataus">
+					<button class="btn quiet pieni" type="button" onclick={lataaKausi} disabled={kausiBusy} data-lataa-kausi>
+						<Icon name="download" />{t.lataa.kausi}
+					</button>
+					{#if kausiTila}<span class="kausi-tila" class:err={!kausiTila.ok} role="status" data-kausi-tila>{kausiTila.text}</span>{/if}
 				</div>
 			{/if}
 			{#if puuttuvat?.tuettu && (puuttuviaYhteensa > 0 || puuttuvat.tulossa > 0)}
@@ -638,22 +707,24 @@
 								{#if runtime(ep.runtimeTicks)}<span class="ep-meta">{runtime(ep.runtimeTicks)}</span>{/if}
 							</span>
 						</a>
-						{#if matka.sallittu}
-							<MatkaNappi kohde={ep} pieni />
-						{/if}
-						{#if canDownload}
+						<!-- 1.18 / 0.33.0 (M3, P4): jakson painikkeet yhtenä ryhmänä: lataus ja katsottu. -->
+						<div class="ep-napit" data-jakso-napit>
+							{#if matka.sallittu || canDownload}
+								<LataaNappi kohde={ep} pieni tiedosto={canDownload ? () => download(ep.id) : null} varattu={dlBusy} />
+							{/if}
 							<button
-								class="ep-dl"
+								class="ep-pyorea"
 								type="button"
-								onclick={() => download(ep.id)}
-								disabled={dlBusy}
-								aria-label={`${t.item.download}: ${ep.name}`}
-								title={t.item.download}
-								data-lataa-jakso
+								onclick={() => toggleEpPlayed(ep)}
+								disabled={epBusy === ep.id}
+								aria-pressed={!!ep.userData?.played}
+								aria-label={`${ep.userData?.played ? t.item.markUnplayed : t.item.markPlayed}: ${ep.name}`}
+								title={ep.userData?.played ? t.item.markUnplayed : t.item.markPlayed}
+								data-jakso-katsottu={ep.userData?.played ? '1' : '0'}
 							>
-								<Icon name="download" size="1.1em" />
+								<Icon name="check" size="1.1em" />
 							</button>
-						{/if}
+						</div>
 					</li>
 					{/if}
 				{/each}
@@ -1010,11 +1081,81 @@
 	}
 
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
 		gap: 0.7rem;
 		margin-top: 0.5rem;
+	}
+
+	/* 1.18 / 0.33.0 (M2): toiminnot kolmella rivillä. */
+	.rivi {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		gap: 0.7rem;
+	}
+
+	.rivi.pienet {
+		gap: 0.5rem;
+	}
+
+	.rivi.pienet :global(.btn.tiivis[aria-pressed='true']) {
+		color: var(--sun);
+		border-color: var(--sun);
+	}
+
+	@media (max-width: 40rem) {
+		/* Puhelimella neljä pientä painiketta mahtuu yhdelle riville: kuvake ja lyhyt nimi sen alla. */
+		.rivi.pienet {
+			flex-wrap: nowrap;
+			align-items: stretch;
+			gap: 0.4rem;
+		}
+		.rivi.pienet > :global(*) {
+			flex: 1 1 0;
+			min-width: 0;
+		}
+		.rivi.pienet :global(.btn.tiivis) {
+			width: 100%;
+			flex-direction: column;
+			gap: 0.25rem;
+			padding: 0.5rem 0.2rem;
+			font-size: 0.78rem;
+			line-height: 1.15;
+			text-align: center;
+			white-space: normal;
+		}
+		.rivi.paa > :global(.btn.primary) {
+			flex: 1 1 auto;
+			justify-content: center;
+		}
+	}
+
+	.kausi-lataus {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.7rem;
+		padding: 0 0 0.8rem;
+	}
+
+	.kausi-tila {
+		font-size: var(--fs-s);
+		opacity: 0.85;
+	}
+
+	.kausi-tila.err {
+		color: var(--danger, #ff8a7a);
+		opacity: 1;
+	}
+
+	/* 1.18 / 0.33.0 (M3): jakson painikkeet yhtenä ryhmänä oikeassa yläkulmassa. */
+	.ep-napit {
+		position: absolute;
+		top: 0.4rem;
+		right: 0.4rem;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 
 	.raitavalinta {
@@ -1300,24 +1441,6 @@
 	.eps li {
 		position: relative;
 	}
-	.ep-dl {
-		position: absolute;
-		top: 0.4rem;
-		right: 0.4rem;
-		display: grid;
-		place-items: center;
-		min-width: 2.5rem;
-		min-height: 2.5rem;
-		border: 0;
-		border-radius: 999px;
-		background: rgb(0 0 0 / 0.45);
-		color: inherit;
-		cursor: pointer;
-	}
-	.ep-dl:disabled {
-		opacity: 0.5;
-	}
-
 	/* 1.6: puuttuvat jaksot. */
 	.puuttuvat {
 		display: flex;

@@ -15,6 +15,8 @@
 	let email = $state('');
 	let admin = $state(false);
 	let link = $state<string | null>(null);
+	// 0.33.0: salasanan palautuslinkki paikalliselle tilille (näytetään vain kerran, tilin rivin alla).
+	let reset = $state<{ id: string; url: string; copied: boolean } | null>(null);
 	let copied = $state(false);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -65,6 +67,30 @@
 			fail(err);
 		} finally {
 			busy = false;
+		}
+	}
+
+	async function resetLink(a: Account) {
+		busy = true;
+		error = null;
+		reset = null;
+		try {
+			const r = await api<{ url: string }>('POST', `/api/admin/accounts/${a.id}/reset-link`, {});
+			reset = { id: a.id, url: r.url, copied: false };
+		} catch (err) {
+			fail(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function copyReset() {
+		if (!reset) return;
+		try {
+			await navigator.clipboard.writeText(reset.url);
+			reset.copied = true;
+		} catch {
+			// leikepöytä ei käytössä (http): linkin voi valita käsin
 		}
 	}
 
@@ -150,8 +176,21 @@
 					<strong>{a.displayName}</strong>{#if a.roles.includes('admin')} · {ts.family.admin}{/if}{#if a.id === session.me?.ownerId || a.displayName === session.me?.account.name} <span class="muted">({ts.family.you})</span>{/if}<br />
 					<span class="muted">{a.username ?? a.email ?? ''} · {a.authKind === 'local' ? ts.family.local : ts.family.oidc}{#if a.totpEnabled} · 2FA{/if} · {ts.family.profiles(a.profiles)} · {a.lastLoginAt ? ts.family.lastLogin(fmt(a.lastLoginAt)) : ts.family.never}</span>
 				</p>
-				{#if a.displayName !== session.me?.account.name}
-					<button class="btn quiet danger" type="button" disabled={busy} onclick={() => removeAccount(a)}>{ts.family.remove}</button>
+				<span class="toimet">
+					{#if a.authKind === 'local'}
+						<button class="btn quiet" type="button" disabled={busy} onclick={() => resetLink(a)} data-palautuslinkki={a.username ?? a.id}>{ts.family.resetLink}</button>
+					{/if}
+					{#if a.displayName !== session.me?.account.name}
+						<button class="btn quiet danger" type="button" disabled={busy} onclick={() => removeAccount(a)}>{ts.family.remove}</button>
+					{/if}
+				</span>
+				{#if reset?.id === a.id}
+					<div class="panel palautus" data-palautuspaneeli>
+						<p class="muted">{ts.family.resetFor(a.displayName)}</p>
+						<p class="link"><code>{reset.url}</code></p>
+						<div class="row"><button class="btn" type="button" onclick={copyReset}>{reset.copied ? ts.family.copied : ts.family.copy}</button></div>
+						<p class="muted small">{ts.family.resetNote}</p>
+					</div>
 				{/if}
 			</li>
 		{/each}
@@ -159,6 +198,18 @@
 </section>
 
 <style>
+	.toimet {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		justify-content: flex-end;
+	}
+	.list li:has(.palautus) {
+		flex-wrap: wrap;
+	}
+	.palautus {
+		flex-basis: 100%;
+	}
 	.form {
 		display: grid;
 		gap: 0.8rem;

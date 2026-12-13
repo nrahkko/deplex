@@ -67,7 +67,7 @@ the mpv window* with **Stop playback** and **Play in this window**.
 
 ## Offline downloads (0.29.0)
 
-**Download for travel** on a film or episode page works in the app too. The server makes the travel version
+**Download → To watch offline** on a film or episode page works in the app too. The server makes the travel version
 ([offline.md](offline.md)); the app then downloads the video, its subtitles and the poster into its own folder
 (Linux `~/.local/share/io.github.nrahkko.deplex.desktop/lataukset`, Mac `~/Library/Application Support/…`,
 Windows `%APPDATA%\…`) with signed links valid for 24 hours, so an interrupted download continues where it stopped.

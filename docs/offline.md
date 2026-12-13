@@ -9,7 +9,9 @@ from 0.29.0 in the desktop app (into the app's own folder, played with mpv; see
 
 ## How it works
 
-1. **Download for travel** on a film or episode page (adult profiles; not children's profiles, TVs or kiosks).
+1. **Download → To watch offline** on a film or episode page (adult profiles; not children's profiles, TVs or
+   kiosks). From 0.33.0 there is one *Download* button: it offers the offline version and, when file downloads are
+   allowed, the original file. **Download season** above a season's episodes adds all of them at once.
 2. The server makes a **travel version** once: an MP4 that every phone plays. The picture is copied as it is when it
    already is H.264 or HEVC (most films; this takes about a minute), otherwise converted to H.264. 4K becomes 1080p.
    The sound is AAC stereo in the profile's audio language (**Settings → Playback**). Up to eight text subtitles come
@@ -47,7 +49,7 @@ it shares its layers.
 | `DEPLEX_MATKA_ENCODER` *stack* | `libx264`, or the GPU overlay's | `libx264` (processor), `h264_nvenc` (NVIDIA, `compose.nvidia.yaml`) or `h264_vaapi` (Intel and AMD, `compose.intel.yaml`). A failed GPU job is retried on the processor. |
 | `DEPLEX_MATKA_CPUS`, `DEPLEX_MATKA_MEM` *stack* | `2.0`, `2g` | Limits for the container. Conversions run one at a time at a lower priority. |
 
-**Administration → Status → Offline downloads** lists the versions (queued, in progress, ready, failed), who asked
+**Administration → Server settings → Offline downloads** lists the versions (queued, in progress, ready, failed), who asked
 first, the space used and the limit, whether the container answers, and lets you remove a version (an unfinished one
 is cancelled).
 

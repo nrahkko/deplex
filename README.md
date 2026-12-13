@@ -21,15 +21,15 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Libraries your way.** Add, rename, share and remove libraries in the administration, from several disks; choose
   who sees each one. Home videos without internet lookups, and private libraries that only open with a PIN
   ([docs/libraries.md](docs/libraries.md)).
-- **Local accounts out of the box.** Passwords (Argon2id), optional two-factor codes (TOTP) and invite links for
-  family members. Single sign-on through any OpenID Connect provider (Authentik, Keycloak, Pocket ID, Authelia, …)
+- **Local accounts out of the box.** Passwords (Argon2id), optional two-factor codes (TOTP), invite links for
+  family members and one-time password reset links. Single sign-on through any OpenID Connect provider (Authentik, Keycloak, Pocket ID, Authelia, …)
   is optional.
 - **A setup wizard.** Language, administrator account, engine check and libraries in about five minutes, on a phone
   or a computer.
 - **Watching.** Continue watching, My list, next-episode countdown, multiple versions of the same film, subtitle
   styles and height per profile, subtitle timing you can adjust while watching, subtitle search from
   OpenSubtitles.com and your own `.srt` files. Scenes (chapters) and extras on the title page.
-- **Offline viewing.** *Download for travel* saves a film or episode with its subtitles to the device (also an
+- **Offline viewing.** *Download* saves a film, an episode or a whole season with its subtitles to the device (also an
   iPhone's Home Screen app) for a flight or a cabin; the server makes a version every phone plays
   ([docs/offline.md](docs/offline.md)).
 - **Finding things.** Person pages for cast and crew, collections, library filters (genre, decade, age rating,
@@ -104,7 +104,7 @@ Open `http://<server-ip>:8080`, choose **Get started** and enter the setup token
 folders, optionally [Sonarr](https://wiki.servarr.com/sonarr/quick-start-guide),
 [Radarr](https://wiki.servarr.com/radarr/quick-start-guide) and [Seerr](https://docs.seerr.dev/getting-started/)
 (links: their getting started guides), and the server address (with a short guide to domains, certificates
-and reverse proxies). Everything else is in **Administration → Status**. The full guide,
+and reverse proxies). Everything else is in **Administration → Server settings**. The full guide,
 including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/install.md).
 
 | Required variable | Example |

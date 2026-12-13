@@ -23,7 +23,8 @@
 	import { session } from '$lib/session.svelte';
 	import { moveFocus } from '$lib/spatial';
 	import { loadTekstitysTila, openTekstitys, tekstitys, type Muutos, type TekstitysTila } from '$lib/tekstitys.svelte';
-	import type { Esikatselu, Item, ItemDetail, Kohtaukset, Kohtaus, PlaybackStart, SubtitleTrack, Track, AudioTrack } from '$lib/types';
+	import type { Arvo, Esikatselu, Item, ItemDetail, Kohtaukset, Kohtaus, PlaybackStart, SubtitleTrack, Track, AudioTrack } from '$lib/types';
+	import Arviointi from '$lib/components/Arviointi.svelte';
 	import AikajanaKurkistus from '$lib/components/AikajanaKurkistus.svelte';
 	import KohtausKuva from '$lib/components/KohtausKuva.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
@@ -177,6 +178,7 @@
 		phase = 'loading';
 		failure = '';
 		next = null;
+		suljeArvio();
 		nextDismissed = false;
 		triedFallback = false;
 		time = 0;
@@ -640,7 +642,46 @@
 		else {
 			paused = true;
 			visible = true;
+			void kysyArvio();
 		}
+	}
+
+	// 1.18 / 0.33.0 (M10; päätös 12.12.2026): arvio kysytään, kun katselu päättyy eikä seuraavaa jaksoa ole.
+	// Elokuvalle kysytään elokuvan arvio, sarjan viimeisen jakson jälkeen sarjan arvio. Jo arvioitua ei kysytä.
+	let arvioKysely = $state<{ itemId: string; nimi: string } | null>(null);
+	let arvioArvo = $state<Arvo | null>(null);
+	let arvioKiitos = $state(false);
+	let arvioAjastin: ReturnType<typeof setTimeout> | undefined;
+
+	async function kysyArvio(): Promise<void> {
+		const d = item;
+		if (!d) return;
+		try {
+			let kohde: { id: string; name: string; omaArvio?: Arvo | null } | null = null;
+			if (d.type === 'movie') kohde = d;
+			else if (d.type === 'episode' && d.seriesId) kohde = await get<ItemDetail>(`/api/items/${d.seriesId}`);
+			// undefined = arviot eivät koske tätä profiilia tai kohdetta; muu kuin null = jo arvioitu.
+			if (!kohde || kohde.omaArvio !== null || item?.id !== d.id) return;
+			arvioArvo = null;
+			arvioKiitos = false;
+			arvioKysely = { itemId: kohde.id, nimi: kohde.name };
+			clearTimeout(arvioAjastin);
+			arvioAjastin = setTimeout(suljeArvio, 30_000);
+		} catch {
+			/* ei kyselyä */
+		}
+	}
+
+	function suljeArvio(): void {
+		clearTimeout(arvioAjastin);
+		arvioKysely = null;
+	}
+
+	function arvioitu(a: Arvo | null): void {
+		if (a == null) return;
+		arvioKiitos = true;
+		clearTimeout(arvioAjastin);
+		arvioAjastin = setTimeout(suljeArvio, 1800);
 	}
 
 	/** Jakso loppui: Seuraavaksi-ruutu laskurilla, tai kolmen itsestään alkaneen jälkeen kysymys. */
@@ -1930,6 +1971,15 @@
 		</div>
 	{/if}
 
+	{#if arvioKysely}
+		<div class="arvio-kysely" role="dialog" aria-labelledby="arvio-kysymys" data-arvio-kysely>
+			<p id="arvio-kysymys"><strong>{arvioKiitos ? t.arvio.kiitos : t.arvio.kysymys}</strong><span>{arvioKysely.nimi}</span></p>
+			{#if !arvioKiitos}
+				<Arviointi itemId={arvioKysely.itemId} bind:arvo={arvioArvo} onValittu={arvioitu} />
+				<button class="btn quiet pieni" type="button" onclick={suljeArvio} data-arvio-ei-nyt>{t.arvio.eiNyt}</button>
+			{/if}
+		</div>
+	{/if}
 	{#if ending && next}
 		{@const pic = next.images.still ?? next.images.thumb ?? next.images.backdrop}
 		<div class="ending" role="dialog" aria-modal="true" aria-labelledby="ending-title" data-ending={ending}>
@@ -2719,5 +2769,36 @@
 		.ending-card {
 			grid-template-columns: 1fr;
 		}
+	}
+
+	/* 1.18 (M10): arviokysely toiston lopussa. */
+	.arvio-kysely {
+		position: fixed;
+		z-index: 40;
+		left: 50%;
+		bottom: 24%;
+		transform: translateX(-50%);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.8rem;
+		max-width: min(34rem, 92vw);
+		padding: 0.9rem 1.1rem;
+		border-radius: 12px;
+		border: 1px solid var(--line);
+		background: var(--night-2);
+		box-shadow: var(--shadow);
+	}
+
+	.arvio-kysely p {
+		display: grid;
+		gap: 0.1rem;
+		margin: 0;
+	}
+
+	.arvio-kysely p span {
+		font-size: var(--fs-s);
+		opacity: 0.8;
 	}
 </style>

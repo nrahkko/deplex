@@ -51,7 +51,7 @@
 	// Television liittäminen ei vaadi profiilia: sivu näytetään heti kirjautumisen jälkeen.
 	const pairing = $derived(page.route.id === '/liita');
 	// J3: asennusvelho ja kirjautumissivu näytetään istunnon tilasta riippumatta.
-	const standalone = $derived(page.route.id === '/setup' || page.route.id === '/login' || page.route.id === '/kutsu/[token]');
+	const standalone = $derived(page.route.id === '/setup' || page.route.id === '/login' || page.route.id === '/kutsu/[token]' || page.route.id === '/palauta/[token]');
 	$effect(() => {
 		if (session.methods?.needsSetup && page.route.id !== '/setup') goto('/setup', { replaceState: true });
 	});

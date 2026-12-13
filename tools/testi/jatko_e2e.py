@@ -75,10 +75,11 @@ def main():
         page.goto(BASE + f"/kohde/{gid('m2')}")
         fav = page.locator("button[data-favorite]")
         expect(fav).to_be_visible(timeout=10000)
-        check("painike: Omalle listalle, ei painettuna", fav.get_attribute("aria-pressed") == "false" and "Omalle listalle" in fav.inner_text(), fav.inner_text())
+        # 1.18: painikkeen nimi on lyhyt "Oma lista"; tila näkyy aria-pressed-arvosta ja vihjetekstistä.
+        check("painike: Oma lista, ei painettuna", fav.get_attribute("aria-pressed") == "false" and fav.inner_text().strip() == "Oma lista" and fav.get_attribute("title") == "Omalle listalle", (fav.inner_text(), fav.get_attribute("title")))
         fav.click()
         expect(fav).to_have_attribute("aria-pressed", "true")
-        check("painalluksen jälkeen: Omalla listalla", "Omalla listalla" in fav.inner_text(), fav.inner_text())
+        check("painalluksen jälkeen: Omalla listalla", fav.get_attribute("title") == "Omalla listalla", fav.get_attribute("title"))
         shot(page, "J1_oma_lista_kohde")
         page.goto(BASE + "/")
         row = page.locator("section", has=page.locator("h2", has_text="Oma lista"))

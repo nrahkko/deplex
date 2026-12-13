@@ -198,7 +198,7 @@ def main():
         print("V5. Ylläpito")
         # pre.4 (media beta.59): palvelimen asetukset ovat ylläpidon Tila-osiossa.
         # 0.19.0: Tila on jaettu osiin (?kohta=).
-        page.goto(BASE + "/yllapito?osio=tila&kohta=palvelut")
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=palvelut")
         expect(page.locator("[data-jarjestelma]")).to_be_visible(timeout=10000)
         jar = page.locator("[data-jarjestelma]")
         try:
@@ -207,13 +207,13 @@ def main():
         except AssertionError as e:
             check("Sonarr näkyy yhdistettynä", False, str(e)[:200])
         shot(page, "6_yllapito")
-        page.goto(BASE + "/yllapito?osio=tila&kohta=osoite")
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=osoite")
         expect(jar.locator("[data-ryhma=osoite] input")).to_be_visible(timeout=10000)
         check("osoite näkyy", jar.locator("[data-ryhma=osoite] input").input_value() == BASE, jar.locator("[data-ryhma=osoite] input").input_value())
-        page.goto(BASE + "/yllapito?osio=tila&kohta=ominaisuudet")
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=ominaisuudet")
         expect(jar.locator("[data-ryhma=ominaisuudet]")).to_be_visible(timeout=10000)
         check("kytkimet näkyvät", jar.locator("[data-kytkin]").count() == 4)
-        page.goto(BASE + "/yllapito?osio=tila&kohta=suoratv")
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=suoratv")
         expect(jar.locator("[data-ryhma=viritin]")).to_be_visible(timeout=10000)
         # 0.8.0: esimerkkikanava lisätään tavallisena, muokattavana rivinä (ei tallenneta tässä: A7b).
         vir = jar.locator("[data-ryhma=viritin]")

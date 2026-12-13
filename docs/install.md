@@ -113,7 +113,7 @@ Open `http://<server-ip>:8080` in a browser. A new installation shows **Hello �
    rename, share and remove libraries in **Administration → Libraries** ([libraries.md](libraries.md)).
 7. **Your download services** (optional): connect Sonarr, Radarr and Seerr with their address and API key. Each is
    checked before it is saved. Seerr also asks which Seerr user family requests are sent as (pick one with only the
-   *Request* permission). Skip this and do it later in **Administration → Status**.
+   *Request* permission). Skip this and do it later in **Administration → Server settings**.
 8. **Server address.** The address you are using is filled in; an IP address and port work at home as they are. If
    you type a domain name, the wizard explains what else is needed: a DNS record, a reverse proxy that gets a free
    Let's Encrypt certificate (Traefik, Caddy, Nginx Proxy Manager), CrowdSec, and forwarding only ports 443/80 to the
@@ -132,6 +132,11 @@ Next steps in **Settings**:
   and under **Account** turn on two-factor sign-in.
 - **Administration → Family:** create invite links. Each invited person gets their own account and main profile.
   A link works once and for 7 days; send it privately.
+- **A forgotten password (0.33.0):** in the same list of accounts, *Password reset link* gives a link for that
+  account. The person opens it and chooses a new password; two-factor sign-in is switched off for the account and
+  its sessions end. A link works once and for 24 hours. If the only administrator is locked out, make the link on
+  the server instead: `docker exec deplex /deplex reset-link <username or email>`. Accounts that sign in through
+  an OpenID Connect provider change their password there.
 
 ## HTTPS and reverse proxies
 
@@ -139,7 +144,7 @@ This section is the technical reference. Which level to choose (home, VPN or you
 checklist for publishing Deplex: [remote-access.md](remote-access.md).
 
 Run Deplex behind a reverse proxy that terminates TLS and set the address to the https address (setup wizard,
-**Administration → Status**, or `DEPLEX_PUBLIC_URL`). With
+**Administration → Server settings**, or `DEPLEX_PUBLIC_URL`). With
 https, session cookies get the `Secure` flag and the `__Host-` prefix. A plain `http://` address works, but only use
 it inside your home network.
 
@@ -245,7 +250,7 @@ Download the installer and run it, e.g. `curl -fsSL https://github.com/nrahkko/d
   it is.
 
 Plugins (cards and API keys for your other services) and single sign-on need no overlay, only stack variables;
-RomM games rows are connected in the setup wizard or in Administration → Status: [configuration.md](configuration.md).
+RomM games rows are connected in the setup wizard or in Administration → Server settings: [configuration.md](configuration.md).
 
 ## Updating
 
@@ -279,6 +284,29 @@ Deplex migrates its database on start. With Compose or Portainer, read the updat
 | `deplex-livetv`, `deplex-livetv-epg` | Channel lists and guides | If you use live TV |
 | `deplex-jellyfin-cache`, `deplex-recordings` | Transcoding cache; recordings | Cache no; recordings as you like |
 
+**The simple way (0.33.0):** *Administration → Status → Backup → Download backup* gives one file,
+`deplex-backup-<date>.tar.gz`, with the database and the keys from `deplex-data` (the two rows marked **Yes**).
+The same file from the server, for a scheduled task:
+
+```sh
+docker exec deplex /deplex backup > deplex-backup-$(date +%F).tar.gz
+```
+
+Keep the file as private as a password: it holds the keys and the password hashes of the accounts. To restore it,
+on the same server or a new one with the stack deployed:
+
+```sh
+docker exec -i deplex /deplex restore-backup - --yes < deplex-backup-2026-12-13.tar.gz
+docker restart deplex
+```
+
+Restoring replaces the accounts, profiles, settings and keys that are there. A backup from an older version can be
+restored into a newer Deplex (the database is upgraded afterwards); a backup from a newer version cannot be restored
+into an older one. Without `--yes` the command only tells what the file contains. Keys that you set as stack
+variables are not in the file; keep those with your stack. Then test one login, one profile PIN and one playback.
+
+**By hand**, with PostgreSQL's own tools and the volume:
+
 ```sh
 docker exec deplex-db pg_dump -U deplex -Fc deplex > deplex-$(date +%F).dump
 docker run --rm -v deplex_deplex-data:/data -v "$PWD":/backup alpine tar czf /backup/deplex-data-$(date +%F).tgz -C /data .
@@ -308,6 +336,7 @@ new database password, so the installer stops and tells you (0.10.1). Either run
 | The stack does not start: "set DEPLEX_MEDIA_PATH" or similar | A required variable is missing. |
 | `deplex` restarts in a loop | `docker logs deplex`. A configuration error names the variable. |
 | Log says `password authentication failed for user "deplex"` | The database volume is from an earlier installation. See *Installing again from scratch* above. |
+| Administrator forgot the password or lost the two-factor device | `docker exec deplex /deplex reset-link <username>` prints a one-time link (see *The setup wizard*). |
 | Setup token not found | `docker logs deplex 2>&1 \| grep -i token`. The token is only printed while setup is pending. |
 | "Engine" step waits | `docker logs deplex-jellyfin`. The first start can take a minute. |
 | Libraries are empty | Is `DEPLEX_MEDIA_PATH` the folder that contains the subfolders? Inside Jellyfin it is `/media`. |

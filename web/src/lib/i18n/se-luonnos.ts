@@ -4,6 +4,17 @@
 import type { Dict, Osittainen } from '../i18n';
 
 export const seLuonnos: Osittainen<Dict> = {
+	lataa: {
+		otsikko: "Viečča",
+		ilmanVerkkoa: "Geahččan várás fierpmádaga haga",
+		ilmanVerkkoaOhje: "Unnit veršuvdna, mii geahččojuvvo Deplexis.",
+		tiedosto: "Álgovuolggalaš fiila",
+		tiedostoOhje: "Vurkejuvvo neahttalogana viežžamiidda.",
+		kausi: "Viečča áigodaga",
+		kausiLisatty: (n) => (n === 1 ? "1 oassi lasihuvvon viežžamiidda." : `${n} oasi lasihuvvon viežžamiidda.`),
+		kausiOsa: (ok, kaikki) => `${ok}/${kaikki} oasi lasihuvvon viežžamiidda. Loahppa ii lihkostuvvan.`,
+		kausiJo: "Áigodaga oasit leat juo viežžamiin."
+	},
 	matka: {
 		lataa: "Viečča mátkái",
 		lataaOhje: "Viečča dán ovttadahkii geahččan várás fierpmádaga haga (girdi, bartta).",
@@ -369,6 +380,10 @@ export const seLuonnos: Osittainen<Dict> = {
 		virhe: "Vurken ii lihkostuvvan"
 	},
 	arvio: {
+		arvioi: "Árvvoštala",
+		kysymys: "Mo liikojit?",
+		kiitos: "Giitu!",
+		eiNyt: "Ii dál",
 		otsikko: "Mu árvvoštallan",
 		alas: "Ii munnje",
 		ylos: "Liikojin",
@@ -499,6 +514,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		yOsiot: {
 			live: "Live",
 			tila: "Dilli",
+			palvelinasetukset: "Bálvvá ásahusat",
 			kirjastot: "Rájusat",
 			tehtavat: "Barggut",
 			sisalto: "Sisdoallu",
@@ -508,7 +524,8 @@ export const seLuonnos: Osittainen<Dict> = {
 		aKuvaus: "Profiillat, čuojaheapmi, ovttadagat ja bearaš",
 		yKuvaus: {
 			live: "Čuojaheamit, geavaheaddjit ja dáhtarávdnji dál",
-			tila: "Mediamohtor, bálvalusat ja tunerat",
+			tila: "Mediamohtor, lassemodulat ja ođasmahttimat",
+			palvelinasetukset: "Čujuhus, bálvalusat, njuolggo-TV ja sisačáliheapmi",
 			kirjastot: "Máhpat, skearrut ja gii oaidná maid",
 			tehtavat: "Meattáhusdieđáhusat ja sávaldagat",
 			sisalto: "Álgovideot, almmuhusat ja kanálagáldut",
@@ -526,6 +543,8 @@ export const seLuonnos: Osittainen<Dict> = {
 		slide: (i, n) => `${i}/${n}`
 	},
 	item: {
+		omaLista: "Mu listu",
+		katsottu: "Geahččon",
 		seasonCount: (n) => (n === 1 ? '1 áigodat' : `${n} áigodaga`),
 		readMore: "Loga eanet",
 		readLess: "Čájet unnit",

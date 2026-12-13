@@ -16,6 +16,7 @@ const en = {
 		ominaisuudet: 'Features',
 		liitannaiset: 'Plugins',
 		jftehtavat: 'Engine tasks',
+		varmuuskopio: 'Backup',
 		paivitykset: 'Updates'
 	} as Record<string, string>,
 	tilaKohdatOtsikko: 'Parts of Status',
@@ -46,6 +47,27 @@ const en = {
 		`${n === 1 ? '1 track' : `${n} tracks`} the media engine could not read (no length). Usually the files are not readable for the engine: they must be readable by others (644).`,
 	hakutulokset: 'Search results',
 	// 0.18.0: Administration → Status → Updates (Deplex does not update itself; Niila's choice C, 6 Dec 2026).
+	// 0.33.0: Administration → Status → Backup (database and keys as one file; restore on the server).
+	varmuus: {
+		title: 'Backup',
+		lead: 'Download accounts, profiles, watch history, settings and the server keys as one file. Your media and the media engine\'s library database are not included.',
+		last: (d: string) => `Last downloaded ${d}`,
+		never: 'No backup has been downloaded from here yet.',
+		size: (mb: string) => `The database is about ${mb} MB; the file is smaller.`,
+		download: 'Download backup',
+		busy: 'Preparing…',
+		done: 'Backup downloaded.',
+		failed: 'The backup could not be downloaded.',
+		secret: 'Keep the file as private as a password: it holds the server keys and the password hashes of the accounts.',
+		restoreTitle: 'Restoring',
+		restoreLead: 'Restoring is done on the server, because it replaces everything that is there now. A backup from an older version can be restored into a newer Deplex.',
+		restoreAfter: 'Then restart Deplex:',
+		scheduleTitle: 'On a schedule',
+		scheduleLead: 'The same file from the server, for example from a scheduled task:',
+		installer: 'The installer also saves a copy of the database in the backups folder before every update.',
+		copy: 'Copy',
+		copied: 'Copied'
+	},
 	upd: {
 		title: 'Updates',
 		lead: 'Deplex does not update itself. Check here whether a newer release exists; you update with the command shown.',
@@ -103,9 +125,9 @@ const en = {
 			{ t: 'TV app', d: 'Deplex TV for Android TV; pair it from Settings → Family.' }
 		],
 		svcTitle: 'Connect your services',
-		svcLead: 'Optional. Connect Sonarr, Radarr, Seerr and RomM now, or later in Administration → Status.',
+		svcLead: 'Optional. Connect Sonarr, Radarr, Seerr and RomM now, or later in Administration → Server settings.',
 		tvTitle: 'Live TV',
-		tvLead: 'Live TV and recording work without a tuner device: a channel list (M3U) is enough. Optional; you can change this later in Administration → Status → Channel sources.',
+		tvLead: 'Live TV and recording work without a tuner device: a channel list (M3U) is enough. Optional; you can change this later in Administration → Server settings → Channel sources.',
 		tvExample: (n: string) => `Add an example channel: ${n}`,
 		tvExampleNote: 'The European Union\'s TV service (press conferences, Parliament sessions, EU events), audio in 27 languages. It is streamed over the internet from the European Commission\'s server when someone watches it, and its guide is fetched from the Commission\'s schedule. Licence: CC BY 4.0. You can change or remove it at any time.',
 		tvExampleRow: 'It is added to Channel sources as an ordinary row, just like your own list. You can open, change or remove it later in Administration → Channel sources.',
@@ -146,7 +168,7 @@ const en = {
 		svcRommKeyHint: 'In RomM: your user settings → API tokens. Give it only roms.read, platforms.read, collections.read and assets.read.',
 		svcGames: (n: number) => `Connected (${n} latest games read).`,
 		addrTitle: 'Server address',
-		addrLead: 'The address family members open. The address you are using now works at home; you can change it any time in Administration → Status.',
+		addrLead: 'The address family members open. The address you are using now works at home; you can change it any time in Administration → Server settings.',
 		addrLabel: 'Address',
 		addrSave: 'Save address',
 		addrLocked: 'The address is set in the stack (DEPLEX_PUBLIC_URL).',
@@ -282,6 +304,9 @@ const en = {
 		oidcManaged: 'This account signs in through your single sign-on server; password and two-factor settings live there.'
 	},
 	family: {
+		resetLink: 'Password reset link',
+		resetFor: (n: string) => `Reset link for ${n}`,
+		resetNote: 'The link is shown only now. It is valid for 24 hours and works once: whoever opens it sets a new password, and two-step verification is turned off. Send it privately.',
 		title: 'Family',
 		intro: 'Invite family members: each gets their own account and main profile. Send the link privately — it works once and for 7 days.',
 		name: 'Name',
@@ -307,6 +332,15 @@ const en = {
 		you: 'you',
 		oidcNote: 'Accounts from the single sign-on server are created on first sign-in and cannot be invited here.'
 	},
+	reset: {
+		title: 'New password',
+		intro: (name: string, app: string) => `${name}, choose a new password for ${app}.`,
+		totpNote: 'Two-step verification will be turned off. You can turn it on again in Settings.',
+		submit: 'Change password',
+		done: 'The password has been changed. Other devices were signed out.',
+		toLogin: 'Sign in',
+		invalid: 'This reset link has already been used or has expired. Ask the administrator for a new one.'
+	},
 	invite: {
 		title: 'Welcome',
 		intro: (name: string, app: string) => `${name}, you have been invited to ${app}. Choose a username and a password to create your account.`,
@@ -329,6 +363,7 @@ const en = {
 		password: 'Password',
 		code: 'Authenticator code',
 		codeHint: 'Enter the 6-digit code from your authenticator app.',
+		forgot: 'Forgot your password? Ask the administrator for a reset link.',
 		submit: 'Sign in',
 		oidc: 'Sign in with single sign-on',
 		or: 'or',
@@ -443,6 +478,7 @@ const fi: SetupDict = {
 		ominaisuudet: 'Ominaisuudet',
 		liitannaiset: 'Liitännäiset',
 		jftehtavat: 'Moottorin tehtävät',
+		varmuuskopio: 'Varmuuskopio',
 		paivitykset: 'Päivitykset'
 	} as Record<string, string>,
 	tilaKohdatOtsikko: 'Tilan osat',
@@ -471,6 +507,26 @@ const fi: SetupDict = {
 	lukemattomat: (n: number) =>
 		`${n === 1 ? '1 kappale' : `${n} kappaletta`}, joita mediamoottori ei pystynyt lukemaan (ei kestoa). Yleensä moottori ei saa tiedostoja auki: niiden pitää olla muiden luettavissa (644).`,
 	hakutulokset: 'Hakutulokset',
+	varmuus: {
+		title: 'Varmuuskopio',
+		lead: 'Lataa tilit, profiilit, katseluhistoria, asetukset ja palvelimen avaimet yhtenä tiedostona. Media ja mediamoottorin kirjastotietokanta eivät ole mukana.',
+		last: (d: string) => `Viimeksi ladattu ${d}`,
+		never: 'Varmuuskopiota ei ole vielä ladattu täältä.',
+		size: (mb: string) => `Tietokanta on noin ${mb} Mt; tiedosto on sitä pienempi.`,
+		download: 'Lataa varmuuskopio',
+		busy: 'Kootaan…',
+		done: 'Varmuuskopio ladattu.',
+		failed: 'Varmuuskopion lataus ei onnistunut.',
+		secret: 'Säilytä tiedosto kuin salasana: siinä ovat palvelimen avaimet ja tilien salasanatiivisteet.',
+		restoreTitle: 'Palautus',
+		restoreLead: 'Palautus tehdään palvelimella, koska se korvaa kaiken nykyisen. Vanhemman version varmuuskopio palautuu uudempaan Deplexiin.',
+		restoreAfter: 'Käynnistä sitten Deplex uudelleen:',
+		scheduleTitle: 'Ajastettuna',
+		scheduleLead: 'Sama tiedosto palvelimelta, esimerkiksi ajastetusta tehtävästä:',
+		installer: 'Asennusohjelma tallentaa lisäksi tietokannan kopion backups-kansioon ennen jokaista päivitystä.',
+		copy: 'Kopioi',
+		copied: 'Kopioitu'
+	},
 	upd: {
 		title: 'Päivitykset',
 		lead: 'Deplex ei päivitä itseään. Tarkista täältä, onko uudempi versio julkaistu; päivität näytetyllä komennolla.',
@@ -528,9 +584,9 @@ const fi: SetupDict = {
 			{ t: 'TV-sovellus', d: 'Deplex TV Android TV:lle; pariliitos kohdasta Asetukset → Perhe.' }
 		],
 		svcTitle: 'Yhdistä palvelusi',
-		svcLead: 'Valinnainen. Yhdistä Sonarr, Radarr, Seerr ja RomM nyt tai myöhemmin kohdassa Ylläpito → Tila.',
+		svcLead: 'Valinnainen. Yhdistä Sonarr, Radarr, Seerr ja RomM nyt tai myöhemmin kohdassa Ylläpito → Palvelimen asetukset.',
 		tvTitle: 'Suora TV',
-		tvLead: 'Suora TV ja tallennus toimivat ilman viritinlaitetta: kanavalista (M3U) riittää. Valinnainen; voit muuttaa tätä myöhemmin kohdassa Ylläpito → Tila → Kanavalähteet.',
+		tvLead: 'Suora TV ja tallennus toimivat ilman viritinlaitetta: kanavalista (M3U) riittää. Valinnainen; voit muuttaa tätä myöhemmin kohdassa Ylläpito → Palvelimen asetukset → Kanavalähteet.',
 		tvExample: (n: string) => `Lisää esimerkkikanava: ${n}`,
 		tvExampleNote: 'Euroopan unionin TV-palvelu (tiedotustilaisuudet, parlamentin istunnot, EU:n tapahtumat), ääni 27 kielellä, myös suomeksi. Lähetys haetaan internetistä Euroopan komission palvelimelta, kun kanavaa katsotaan, ja opas komission aikataulusta. Lisenssi CC BY 4.0. Voit muokata tai poistaa sen milloin tahansa.',
 		tvExampleRow: 'Se lisätään Kanavalähteisiin tavallisena rivinä, samoin kuin oma listasi. Voit avata, muokata tai poistaa sen myöhemmin kohdassa Ylläpito → Kanavalähteet.',
@@ -571,7 +627,7 @@ const fi: SetupDict = {
 		svcRommKeyHint: 'RomMissa: käyttäjäasetukset → API-tunnukset. Anna sille vain roms.read, platforms.read, collections.read ja assets.read.',
 		svcGames: (n: number) => `Yhdistetty (${n} uusinta peliä luettu).`,
 		addrTitle: 'Palvelimen osoite',
-		addrLead: 'Osoite, jonka perhe avaa. Nyt käyttämäsi osoite toimii kotona; voit vaihtaa sen milloin tahansa kohdassa Ylläpito → Tila.',
+		addrLead: 'Osoite, jonka perhe avaa. Nyt käyttämäsi osoite toimii kotona; voit vaihtaa sen milloin tahansa kohdassa Ylläpito → Palvelimen asetukset.',
 		addrLabel: 'Osoite',
 		addrSave: 'Tallenna osoite',
 		addrLocked: 'Osoite on asetettu pinon muuttujissa (DEPLEX_PUBLIC_URL).',
@@ -707,6 +763,9 @@ const fi: SetupDict = {
 		oidcManaged: 'Tämä tili kirjautuu kertakirjautumispalvelimen kautta; salasana ja kaksivaiheinen tunnistus hallitaan siellä.'
 	},
 	family: {
+		resetLink: 'Salasanan palautuslinkki',
+		resetFor: (n: string) => `Palautuslinkki tilille ${n}`,
+		resetNote: 'Linkki näkyy vain nyt. Se on voimassa 24 tuntia ja toimii kerran: linkin avaaja asettaa uuden salasanan, ja kaksivaiheinen tunnistus poistuu käytöstä. Lähetä se yksityisesti.',
 		title: 'Perhe',
 		intro: 'Kutsu perheenjäsenet: jokainen saa oman tilin ja pääprofiilin. Lähetä linkki yksityisesti — se toimii kerran ja 7 päivää.',
 		name: 'Nimi',
@@ -732,6 +791,15 @@ const fi: SetupDict = {
 		you: 'sinä',
 		oidcNote: 'Kertakirjautumispalvelimen tilit syntyvät ensimmäisellä kirjautumisella, eikä niitä kutsuta täältä.'
 	},
+	reset: {
+		title: 'Uusi salasana',
+		intro: (name: string, app: string) => `${name}, valitse uusi salasana palveluun ${app}.`,
+		totpNote: 'Kaksivaiheinen tunnistus poistuu käytöstä. Voit ottaa sen uudelleen käyttöön asetuksista.',
+		submit: 'Vaihda salasana',
+		done: 'Salasana on vaihdettu. Muut laitteet kirjattiin ulos.',
+		toLogin: 'Kirjaudu sisään',
+		invalid: 'Tämä palautuslinkki on jo käytetty tai vanhentunut. Pyydä ylläpitäjältä uusi.'
+	},
 	invite: {
 		title: 'Tervetuloa',
 		intro: (name: string, app: string) => `${name}, sinut on kutsuttu palveluun ${app}. Valitse käyttäjätunnus ja salasana, niin tilisi luodaan.`,
@@ -754,6 +822,7 @@ const fi: SetupDict = {
 		password: 'Salasana',
 		code: 'Todennussovelluksen koodi',
 		codeHint: 'Syötä todennussovelluksen 6-numeroinen koodi.',
+		forgot: 'Unohtuiko salasana? Pyydä ylläpitäjältä palautuslinkki.',
 		submit: 'Kirjaudu',
 		oidc: 'Kirjaudu kertakirjautumisella',
 		or: 'tai',
@@ -867,6 +936,7 @@ const se: SetupDict = {
 		ominaisuudet: "Doaimmat",
 		liitannaiset: "Lassemodulat",
 		jftehtavat: "Mohtora barggut",
+		varmuuskopio: "Sihkkarvuođamáŋggus",
 		paivitykset: "Ođasmahttimat"
 	},
 	tilaKohdatOtsikko: "Dili oasit",
@@ -894,6 +964,26 @@ const se: SetupDict = {
 	osatKaikki: "Buot",
 	lukemattomat: (n) => `${n === 1 ? "1 lávlla" : `${n} lávlaga`}, maid mediamohtor ii nagodan lohkat (ii guhkkodat). Dábálaččat mohtor ii beasa rahpat fiillaid: dat galget leat earáid lohkan láhkai (644).`,
 	hakutulokset: "Ohcanbohtosat",
+	varmuus: {
+		title: "Sihkkarvuođamáŋggus",
+		lead: "Viečča kontuid, profiillaid, geahččanhistorjjá, ásahusaid ja bálvvá čoavdagiid oktan fiilan. Media ja mediamohtora rájusdiehtovuođđu eai leat mielde.",
+		last: (d: string) => `Maŋimusat vižžojuvvon ${d}`,
+		never: "Sihkkarvuođamáŋggus ii leat vel vižžojuvvon dáppe.",
+		size: (mb: string) => `Diehtovuođđu lea sullii ${mb} MB; fiila lea unnit.`,
+		download: "Viečča sihkkarvuođamáŋgosa",
+		busy: "Čohkkejuvvo…",
+		done: "Sihkkarvuođamáŋggus vižžojuvvon.",
+		failed: "Sihkkarvuođamáŋgosa viežžan ii lihkostuvvan.",
+		secret: "Vurke fiilla dego beassansáni: das leat bálvvá čoavdagat ja kontuid beassansátnečoahkkáigeasut.",
+		restoreTitle: "Máhcaheapmi",
+		restoreLead: "Máhcaheapmi dahkkojuvvo bálvás, danin go dat buhtte visot dálá dieđuid. Boarrásut veršuvnna sihkkarvuođamáŋggus máhccá ođđaset Deplexii.",
+		restoreAfter: "Álggat dasto Deplexa ođđasit:",
+		scheduleTitle: "Áigemeroštuvvon",
+		scheduleLead: "Seamma fiila bálvás, ovdamearkka dihte áigemeroštuvvon barggus:",
+		installer: "Sajáiduhttinprográmma vurke lassin diehtovuođu máŋgosa backups-máhppii ovdal juohke ođasmahttima.",
+		copy: "Máŋge",
+		copied: "Máŋgejuvvon"
+	},
 	upd: {
 		title: "Ođasmahttimat",
 		lead: "Deplex ii ođasmahte iežas. Dárkkis dáppe, leago ođđaset veršuvdna almmuhuvvon; ođasmahtát čájehuvvon gohččumiin.",
@@ -962,9 +1052,9 @@ const se: SetupDict = {
 		extrasLead: "Buot dát lea friddja ja gávdno Ásahusain dahje stacka variábeliin.",
 		extras: [{"t":"Bearaš","d":"Bovde bearašlahtuid sajis Ásahusat → Bearaš."},{"t":"Guovtteceahkat sisačáliheapmi","d":"Duođaštanáppa ala sajis Ásahusat → Sisačáliheapmi ja sihkkarvuohta."},{"t":"Njuolggo-TV","d":"Tunerat ja prográmmaoahpis variábeliiguin DEPLEX_LIVETV_*; suopmelaš oahpis lassefiillain compose.livetv-fi.yaml."},{"t":"Iežas bálvalusat","d":"Govat, balva, speallut, dahkujierbmi — liŋkakoarttat variábeliin DEPLEX_MODULES."},{"t":"TV-áppa","d":"Deplex TV Android TV:i; lahttin sajis Ásahusat → Bearaš."}],
 		svcTitle: "Lavtte iežat bálvalusaid",
-		svcLead: "Friddja. Lavtte Sonarr, Radarr, Seerr ja RomM dál dahje maŋŋil sajis Hálddašeapmi → Dilli.",
+		svcLead: "Friddja. Lavtte Sonarr, Radarr, Seerr ja RomM dál dahje maŋŋil sajis Hálddašeapmi → Bálvvá ásahusat.",
 		tvTitle: "Njuolggo-TV",
-		tvLead: "Njuolggo-TV ja báddem doibmet tunerovttadaga haga: kanálalistu (M3U) lea doarvái. Friddja; sáhtát rievdadit dán maŋŋil sajis Hálddašeapmi → Dilli → Kanálagáldut.",
+		tvLead: "Njuolggo-TV ja báddem doibmet tunerovttadaga haga: kanálalistu (M3U) lea doarvái. Friddja; sáhtát rievdadit dán maŋŋil sajis Hálddašeapmi → Bálvvá ásahusat → Kanálagáldut.",
 		tvExample: (n) => `Lasit ovdamearkakanála: ${n}`,
 		tvExampleNote: "Eurohpá uniovnna TV-bálvalus (preassadilálašvuođat, parlameantta čoahkkimat, EU dáhpáhusat), jietna 27 gillii, maiddái suomagillii. Sátta vižžojuvvo interneahtas Eurohpá kommišuvnna bálvás, go kanála gehččojuvvo, ja oahpis kommišuvnna áigetávvalis. Liseansa CC BY 4.0. Sáhtát rievdadit dahje sihkkut dan goas beare.",
 		tvExampleRow: "Dat lasihuvvo Kanálagálduide dábálaš linnján, seamma láhkai go iežat listu. Sáhtát rahpat, rievdadit dahje sihkkut dan maŋŋil sajis Hálddašeapmi → Kanálagáldut.",
@@ -1005,7 +1095,7 @@ const se: SetupDict = {
 		svcRommKeyHint: "RomMas: geavaheaddjiásahusat → API-dovddaldagat. Atte dasa dušše roms.read, platforms.read, collections.read ja assets.read.",
 		svcGames: (n) => `Laktojuvvon (${n} ođđaseamos spealu lohkkon).`,
 		addrTitle: "Bálvá čujuhus",
-		addrLead: "Čujuhus, man bearaš rahpá. Čujuhus, maid dál geavahat, doaibmá ruovttus; sáhtát molsut dan goas beare sajis Hálddašeapmi → Dilli.",
+		addrLead: "Čujuhus, man bearaš rahpá. Čujuhus, maid dál geavahat, doaibmá ruovttus; sáhtát molsut dan goas beare sajis Hálddašeapmi → Bálvvá ásahusat.",
 		addrLabel: "Čujuhus",
 		addrSave: "Vurke čujuhusa",
 		addrLocked: "Čujuhus lea biddjojuvvon stacka variábeliin (DEPLEX_PUBLIC_URL).",
@@ -1145,6 +1235,9 @@ const se: SetupDict = {
 		oidcManaged: "Dát kontu čáliha sisa oktasaš sisačálihanbálvá bokte; beassansátni ja guovtteceahkat duođašteapmi hálddašuvvojit doppe."
 	},
 	family: {
+		resetLink: 'Beassansáni máhcahanliŋka',
+		resetFor: (n: string) => `Máhcahanliŋka kontui ${n}`,
+		resetNote: 'Liŋka čájehuvvo dušše dál. Dat lea fámus 24 diimmu ja doaibmá oktii: liŋkka rahpi bidjá ođđa beassansáni, ja guovtteceahkat duođašteapmi váldojuvvo eret anus. Sádde dan priváhta.',
 		title: "Bearaš",
 		intro: "Bovde bearašlahtuid: juohkehaš oažžu iežas kontu ja váldoprofiilla. Sádde liŋkka priváhta — dat doaibmá oktii ja 7 beaivvi.",
 		name: "Namma",
@@ -1170,6 +1263,15 @@ const se: SetupDict = {
 		you: "don",
 		oidcNote: "Oktasaš sisačálihanbálvá kontut šaddet vuosttaš sisačálihemiin, eaige dat bovdejuvvo dáppe."
 	},
+	reset: {
+		title: 'Ođđa beassansátni',
+		intro: (name: string, app: string) => `${name}, vállje ođđa beassansáni bálvalussii ${app}.`,
+		totpNote: 'Guovtteceahkat duođašteapmi váldojuvvo eret anus. Sáhtát váldit dan fas atnui ásahusain.',
+		submit: 'Molsso beassansáni',
+		done: 'Beassansátni lea molsojuvvon. Eará ovttadagat čálihuvvojedje olggos.',
+		toLogin: 'Čálit sisa',
+		invalid: 'Dát máhcahanliŋka lea juo geavahuvvon dahje boarásmuvvan. Bivdde hálddašeaddjis ođđa.'
+	},
 	invite: {
 		title: "Bures boahtin",
 		intro: (name, app) => `${name}, don leat bovdejuvvon bálvalussii ${app}. Vállje geavaheaddjinama ja beassansáni, de du kontu ráhkaduvvo.`,
@@ -1192,6 +1294,7 @@ const se: SetupDict = {
 		password: "Beassansátni",
 		code: "Duođaštanáppa koda",
 		codeHint: "Čále duođaštanáppa 6-logu koda.",
+		forgot: "Vajálduhttet go beassansáni? Bivdde hálddašeaddjis máhcahanliŋkka.",
 		submit: "Čálit sisa",
 		oidc: "Čálit sisa oktasaš sisačálihemiin",
 		or: "dahje",

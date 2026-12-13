@@ -20,6 +20,18 @@ const fi = {
 		engineStarting: 'Mediamoottori käynnistyy. Sisältö tulee näkyviin hetken kuluttua.',
 		engineDown: 'Mediamoottoriin ei saada yhteyttä. Kirjastot eivät näy ennen kuin se vastaa.'
 	},
+	// 1.18 / 0.33.0: yksi Lataa-painike (valinta: katsottavaksi ilman verkkoa tai alkuperäinen tiedosto) ja kauden lataus.
+	lataa: {
+		otsikko: 'Lataa',
+		ilmanVerkkoa: 'Katsottavaksi ilman verkkoa',
+		ilmanVerkkoaOhje: 'Pienempi versio, jota katsotaan Deplexissä.',
+		tiedosto: 'Alkuperäinen tiedosto',
+		tiedostoOhje: 'Tallentuu selaimen latauksiin.',
+		kausi: 'Lataa kausi',
+		kausiLisatty: (n: number) => (n === 1 ? '1 jakso lisätty latauksiin.' : `${n} jaksoa lisätty latauksiin.`),
+		kausiOsa: (ok: number, kaikki: number) => `${ok}/${kaikki} jaksoa lisätty latauksiin. Loput eivät onnistuneet.`,
+		kausiJo: 'Kauden jaksot ovat jo latauksissa.'
+	},
 	matka: {
 		lataa: 'Lataa matkalle',
 		lataaOhje: 'Lataa tähän laitteeseen katsottavaksi ilman verkkoa (lento, mökki).',
@@ -368,6 +380,10 @@ const fi = {
 		virhe: 'Tallennus epäonnistui'
 	},
 	arvio: {
+		arvioi: 'Arvioi',
+		kysymys: 'Mitä pidit?',
+		kiitos: 'Kiitos!',
+		eiNyt: 'Ei nyt',
 		otsikko: 'Oma arvio',
 		alas: 'Ei minun juttuni',
 		ylos: 'Pidin',
@@ -478,9 +494,9 @@ const fi = {
 		yllapito: 'Ylläpito',
 		yllapitoValikko: 'Ylläpidon osiot',
 		yllapitoVaatii: 'Ylläpito vaatii pääprofiilin. Vaihda pääprofiiliin ja avaa ylläpito uudelleen.',
-		yOsiot: { live: 'Live', tila: 'Tila', kirjastot: 'Kirjastot', tehtavat: 'Tehtävät', sisalto: 'Sisältö', laitteet: 'Laitteet ja sovellukset', tilastot: 'Tilastot' },
+		yOsiot: { live: 'Live', tila: 'Tila', palvelinasetukset: 'Palvelimen asetukset', kirjastot: 'Kirjastot', tehtavat: 'Tehtävät', sisalto: 'Sisältö', laitteet: 'Laitteet ja sovellukset', tilastot: 'Tilastot' },
 		aKuvaus: 'Profiilit, toisto, laitteet ja perhe',
-		yKuvaus: { live: 'Toistot, käyttäjät ja datavirta nyt', tila: 'Mediamoottori, palvelut ja virittimet', kirjastot: 'Kansiot, levyt ja kuka näkee mitä', tehtavat: 'Vikailmoitukset ja toiveet', sisalto: 'Alkuteemat, tiedotteet ja kanavalähteet', laitteet: 'TV- ja puhelinsovelluksen jakelu', tilastot: 'Katselukerrat profiileittain ja laitteittain' },
+		yKuvaus: { live: 'Toistot, käyttäjät ja datavirta nyt', tila: 'Mediamoottori, liitännäiset ja päivitykset', palvelinasetukset: 'Osoite, palvelut, suora TV ja kirjautuminen', kirjastot: 'Kansiot, levyt ja kuka näkee mitä', tehtavat: 'Vikailmoitukset ja toiveet', sisalto: 'Alkuteemat, tiedotteet ja kanavalähteet', laitteet: 'TV- ja puhelinsovelluksen jakelu', tilastot: 'Katselukerrat profiileittain ja laitteittain' },
 		pinKaytossa: 'PIN käytössä',
 		eiPin: 'Ei PIN-koodia',
 		avaimia: (n: number) => (n === 1 ? '1 pääsyavain' : `${n} pääsyavainta`),
@@ -551,6 +567,8 @@ const fi = {
 		resume: (time: string) => `Jatka kohdasta ${time}`,
 		fromStart: 'Katso alusta',
 		markPlayed: 'Merkitse katsotuksi',
+		omaLista: 'Oma lista',
+		katsottu: 'Katsottu',
 		addFavorite: 'Omalle listalle',
 		removeFavorite: 'Omalla listalla',
 		removeFavoriteLabel: 'Poista omalta listalta',
@@ -1762,6 +1780,18 @@ const en: Dict = {
 		engineStarting: 'The media engine is starting. Content will appear shortly.',
 		engineDown: 'Cannot reach the media engine. Libraries stay hidden until it responds.'
 	},
+	// 1.18 / 0.33.0: yksi Lataa-painike (valinta: katsottavaksi ilman verkkoa tai alkuperäinen tiedosto) ja kauden lataus.
+	lataa: {
+		otsikko: 'Download',
+		ilmanVerkkoa: 'To watch offline',
+		ilmanVerkkoaOhje: 'A smaller version, watched in Deplex.',
+		tiedosto: 'Original file',
+		tiedostoOhje: 'Saved to the browser\'s downloads.',
+		kausi: 'Download season',
+		kausiLisatty: (n: number) => (n === 1 ? '1 episode added to downloads.' : `${n} episodes added to downloads.`),
+		kausiOsa: (ok: number, kaikki: number) => `${ok}/${kaikki} episodes added to downloads. The rest failed.`,
+		kausiJo: 'The season\'s episodes are already in downloads.'
+	},
 	matka: {
 		lataa: 'Download for travel',
 		lataaOhje: 'Download to this device for watching without a connection (flight, cabin).',
@@ -2110,6 +2140,10 @@ const en: Dict = {
 		virhe: 'Saving failed'
 	},
 	arvio: {
+		arvioi: 'Rate',
+		kysymys: 'How did you like it?',
+		kiitos: 'Thanks!',
+		eiNyt: 'Not now',
 		otsikko: 'My rating',
 		alas: 'Not for me',
 		ylos: 'I liked it',
@@ -2220,9 +2254,9 @@ const en: Dict = {
 		yllapito: 'Administration',
 		yllapitoValikko: 'Administration sections',
 		yllapitoVaatii: 'Administration requires the main profile. Switch to the main profile and open administration again.',
-		yOsiot: { live: 'Live', tila: 'Status', kirjastot: 'Libraries', tehtavat: 'Tasks', sisalto: 'Content', laitteet: 'Devices and apps', tilastot: 'Statistics' },
+		yOsiot: { live: 'Live', tila: 'Status', palvelinasetukset: 'Server settings', kirjastot: 'Libraries', tehtavat: 'Tasks', sisalto: 'Content', laitteet: 'Devices and apps', tilastot: 'Statistics' },
 		aKuvaus: 'Profiles, playback, devices and family',
-		yKuvaus: { live: 'Playbacks, users and data rate now', tila: 'Media engine, services and tuners', kirjastot: 'Folders, disks and who sees what', tehtavat: 'Bug reports and wishes', sisalto: 'Intro themes, notices and channel sources', laitteet: 'TV and phone app distribution', tilastot: 'Views by profile and device' },
+		yKuvaus: { live: 'Playbacks, users and data rate now', tila: 'Media engine, plugins and updates', palvelinasetukset: 'Address, services, live TV and sign-in', kirjastot: 'Folders, disks and who sees what', tehtavat: 'Bug reports and wishes', sisalto: 'Intro themes, notices and channel sources', laitteet: 'TV and phone app distribution', tilastot: 'Views by profile and device' },
 		pinKaytossa: 'PIN on',
 		eiPin: 'No PIN',
 		avaimia: (n: number) => (n === 1 ? '1 passkey' : `${n} passkeys`),
@@ -2293,6 +2327,8 @@ const en: Dict = {
 		resume: (time: string) => `Resume from ${time}`,
 		fromStart: 'Watch from start',
 		markPlayed: 'Mark as watched',
+		omaLista: 'My list',
+		katsottu: 'Watched',
 		addFavorite: 'Add to my list',
 		removeFavorite: 'On my list',
 		removeFavoriteLabel: 'Remove from my list',

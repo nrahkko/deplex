@@ -16,7 +16,8 @@ use uuid::Uuid;
 
 use crate::config::Config;
 
-pub async fn connect(cfg: &Config) -> anyhow::Result<PgPool> {
+/// Yhteys ilman migraatioita (0.33.0: varmuuskopion komennot lukevat tai tyhjentävät kannan itse).
+pub async fn connect_raaka(cfg: &Config) -> anyhow::Result<PgPool> {
     let opts = PgConnectOptions::new()
         .host(&cfg.db_host)
         .port(cfg.db_port)
@@ -24,12 +25,16 @@ pub async fn connect(cfg: &Config) -> anyhow::Result<PgPool> {
         .username(&cfg.db_user)
         .password(&cfg.db_password)
         .application_name("deplex");
-    let pool = PgPoolOptions::new()
+    PgPoolOptions::new()
         .max_connections(10)
         .acquire_timeout(Duration::from_secs(5))
         .connect_with(opts)
         .await
-        .context("PostgreSQL-yhteys")?;
+        .context("PostgreSQL-yhteys")
+}
+
+pub async fn connect(cfg: &Config) -> anyhow::Result<PgPool> {
+    let pool = connect_raaka(cfg).await?;
     siirra_deplexin_migraatiot(&pool).await?;
     sqlx::migrate!("./migrations").run(&pool).await.context("migraatiot")?;
     Ok(pool)

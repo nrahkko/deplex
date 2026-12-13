@@ -34,6 +34,7 @@
 	import PaivityksetAdmin from '$lib/components/PaivityksetAdmin.svelte';
 	import TiliAsetukset from '$lib/components/TiliAsetukset.svelte';
 	import KutsutAdmin from '$lib/components/KutsutAdmin.svelte';
+	import VarmuuskopioAdmin from '$lib/components/VarmuuskopioAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
@@ -135,22 +136,26 @@
 
 	type Alue = 'asetukset' | 'yllapito';
 	type AOsio = 'profiili' | 'toisto' | 'ilmoitukset' | 'yksityisyys' | 'laite' | 'turvallisuus' | 'perhe';
-	type YOsio = 'live' | 'tila' | 'kirjastot' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
+	type YOsio = 'live' | 'tila' | 'palvelinasetukset' | 'kirjastot' | 'tehtavat' | 'sisalto' | 'laitteet' | 'tilastot';
 	type Osio = AOsio | YOsio;
 	// 1.3: Ilmoitukset (uutuudet puhelimeen ja etusivulle) profiilin osioiden perään.
 	// 1.4: Suositukset ja yksityisyys (arviot, suositukset ja katseludata) Ilmoitusten perään.
 	const A_OSIOT: AOsio[] = ['profiili', 'toisto', 'ilmoitukset', 'yksityisyys', 'laite', 'turvallisuus', 'perhe'];
 	// beta.69: Live ensimmäisenä (toistot, käyttäjät ja datavirta yhdellä silmäyksellä).
-	const Y_OSIOT: YOsio[] = ['live', 'tila', 'kirjastot', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
+	// 0.33.0: Tila (mitä palvelimella tapahtuu) ja Palvelimen asetukset (säädöt) ovat eri osiot.
+	const Y_OSIOT: YOsio[] = ['live', 'tila', 'palvelinasetukset', 'kirjastot', 'tehtavat', 'sisalto', 'laitteet', 'tilastot'];
 	const IKONIT: Record<Osio, string> = {
 		profiili: 'user', toisto: 'play', ilmoitukset: 'bell', yksityisyys: 'kilpi', laite: 'tv', turvallisuus: 'lock', perhe: 'users',
-		live: 'live', tila: 'palvelin', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
+		live: 'live', tila: 'palvelin', palvelinasetukset: 'saatimet', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
-	const TILA_KOHDAT = ['palvelin', 'osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet', 'liitannaiset', 'jftehtavat', 'paivitykset'] as const;
-	type TilaKohta = (typeof TILA_KOHDAT)[number];
+	const TILA_KOHDAT = ['palvelin', 'liitannaiset', 'jftehtavat', 'varmuuskopio', 'paivitykset'] as const;
+	/** 0.33.0: palvelimen säädöt omana osionaan (ennen Tilan osia; vanhat osoitteet ohjataan tänne). */
+	const PA_KOHDAT = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
-	const JA_KOHDAT: TilaKohta[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
+	const JA_KOHDAT: string[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
+	/** Osiot, jotka avautuvat aina yhteen osaansa (ei Kaikki-kohtaa: sivu olisi liian pitkä). */
+	const yksiOsa = (o: Osio | null): boolean => o === 'tila' || o === 'palvelinasetukset';
 	const kohtaUrl = (k: string, o: Osio = osio ?? 'tila'): string => `${osioUrl(o)}&kohta=${k}`;
 	/** Vanhat ?osio=-arvot (beta.30–58) → uusi paikka (null = yleiskuva), 0.19.0: myös Tilan osa. */
 	const VANHAT: Record<string, [Alue, Osio | null, string?]> = {
@@ -170,6 +175,9 @@
 	function kohde(): [Alue, Osio | null, string?] | null {
 		const h = page.url.hash.slice(1);
 		if (q) {
+			// 0.33.0: Tilasta Palvelimen asetuksiin siirtyneet osat (vanhat linkit ja kirjanmerkit).
+			const vk = page.url.searchParams.get('kohta') ?? '';
+			if (q === 'tila' && (PA_KOHDAT as readonly string[]).includes(vk)) return ['yllapito', 'palvelinasetukset', vk];
 			if ((A_OSIOT as string[]).includes(q)) return alue === 'asetukset' ? null : ['asetukset', q as Osio];
 			if ((Y_OSIOT as string[]).includes(q)) return alue === 'yllapito' ? null : ['yllapito', q as Osio];
 			return VANHAT[q] ?? null;
@@ -223,6 +231,7 @@
 				...(yllapitoAuki ? [osa('kutsut')] : [])
 			],
 			tila: TILA_KOHDAT.map((k) => osa(k, ts.tilaKohdat[k])),
+			palvelinasetukset: PA_KOHDAT.map((k) => osa(k, ts.tilaKohdat[k])),
 			tehtavat: [
 				osa('vikailmoitukset'),
 				...(session.wishes ? [osa('toiveet')] : []),
@@ -240,7 +249,7 @@
 		if (!osio || osatNyt.length < 2) return null;
 		const k = page.url.searchParams.get('kohta') ?? '';
 		if (osatNyt.some((o) => o.id === k)) return k;
-		return osio === 'tila' ? osatNyt[0].id : null;
+		return yksiOsa(osio) ? osatNyt[0].id : null;
 	});
 	/** Näytetäänkö osa (osiot ilman alivalikkoa näyttävät kaiken). */
 	const nayta = (id: string): boolean => kohta === null || kohta === id;
@@ -368,17 +377,18 @@
 		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
 		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
 		{ osio: 'tila', kohta: 'palvelin', nimi: t.settings.server, sanat: 'jellyfin mediamoottori engine palvelin server skannaa scan kirjasto library versio' },
-		{ osio: 'tila', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
-		{ osio: 'tila', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
-		{ osio: 'tila', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
-		{ osio: 'tila', kohta: 'matka', nimi: t.matkaAdmin.otsikko, sanat: 'offline matka travel lataus download iphone sailfish mp4 matkaversio' },
-		{ osio: 'tila', kohta: 'suoratv', nimi: ts.adm.dvr, sanat: 'suora tv live tv kanava channel m3u xmltv opas guide viritin tuner hdhomerun tallennus recording dvr esimerkkikanava ebs' },
-		{ osio: 'tila', kohta: 'suoratv', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
-		{ osio: 'tila', kohta: 'gpu', nimi: ts.adm.gpu, sanat: 'näytönohjain gpu nvidia intel quicksync qsv vaapi nvenc laitteisto hardware muunnos transcoding kiihdytys acceleration' },
-		{ osio: 'tila', kohta: 'kirjautuminen', nimi: ts.adm.login, sanat: 'kirjautuminen login sso oidc openid authentik keycloak ryhmä group client id secret' },
-		{ osio: 'tila', kohta: 'ominaisuudet', nimi: ts.adm.features, sanat: 'ominaisuudet features chromecast lataus download tv-sovellus tv app puhelinsovellus mobile app linkki link kytkin switch' },
+		{ osio: 'palvelinasetukset', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
+		{ osio: 'palvelinasetukset', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
+		{ osio: 'palvelinasetukset', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
+		{ osio: 'palvelinasetukset', kohta: 'matka', nimi: t.matkaAdmin.otsikko, sanat: 'offline matka travel lataus download iphone sailfish mp4 matkaversio' },
+		{ osio: 'palvelinasetukset', kohta: 'suoratv', nimi: ts.adm.dvr, sanat: 'suora tv live tv kanava channel m3u xmltv opas guide viritin tuner hdhomerun tallennus recording dvr esimerkkikanava ebs' },
+		{ osio: 'palvelinasetukset', kohta: 'suoratv', nimi: t.suoratvAsetukset.server, sanat: 'viritin tuner opas guide tallenteet recordings' },
+		{ osio: 'palvelinasetukset', kohta: 'gpu', nimi: ts.adm.gpu, sanat: 'näytönohjain gpu nvidia intel quicksync qsv vaapi nvenc laitteisto hardware muunnos transcoding kiihdytys acceleration' },
+		{ osio: 'palvelinasetukset', kohta: 'kirjautuminen', nimi: ts.adm.login, sanat: 'kirjautuminen login sso oidc openid authentik keycloak ryhmä group client id secret' },
+		{ osio: 'palvelinasetukset', kohta: 'ominaisuudet', nimi: ts.adm.features, sanat: 'ominaisuudet features chromecast lataus download tv-sovellus tv app puhelinsovellus mobile app linkki link kytkin switch' },
 		{ osio: 'tila', kohta: 'liitannaiset', nimi: t.liitannaiset.title, sanat: 'palvelut services liitännäiset plugins integrations chromecast api-avain jellyfin avain key' },
 		{ osio: 'tila', kohta: 'jftehtavat', nimi: t.tehtavat.title, sanat: 'tehtävät tasks ajastettu scheduled jellyfin moottori engine skannaus kuvat images' },
+		{ osio: 'tila', kohta: 'varmuuskopio', nimi: ts.varmuus.title, sanat: 'varmuuskopio backup palautus restore tietokanta database avaimet keys kopio lataa download' },
 		{ osio: 'tila', kohta: 'paivitykset', nimi: ts.upd.title, sanat: 'päivitys päivitykset update updates versio version uusin newest github asennus install varmuuskopio backup' },
 		{ osio: 'kirjastot', nimi: t.asetukset.yOsiot.kirjastot, sanat: 'kirjasto library kansio folder levy disk elokuvat sarjat kotivideot jako share' },
 		{ osio: 'tehtavat', kohta: 'vikailmoitukset', nimi: t.asetukset.yKuvaus.tehtavat, sanat: 'vikailmoitus bug toive wish idea kehitysidea' },
@@ -767,7 +777,7 @@
 				{#if o === osio && osatNyt.length > 1 && alivalikkoAuki}
 					<!-- 0.19.0: Tilan osat alivalikkona sisennettyinä; 0.20.0: kaikki osiot, joissa on useampi osa. -->
 					<div class="alivalikko" role="group" aria-label={o === 'tila' ? ts.tilaKohdatOtsikko : ts.osatOtsikko} data-tila-kohdat={o === 'tila' ? '' : undefined} data-osat={o}>
-						{#if o !== 'tila'}
+						{#if !yksiOsa(o)}
 							<a href={osioUrl(o)} aria-current={kohta === null ? 'page' : undefined} data-kohta="" data-sveltekit-noscroll>{ts.osatKaikki}</a>
 						{/if}
 						{#each osatNyt as k (k.id)}
@@ -836,7 +846,7 @@
 			{#if osatNyt.length > 1}
 				<!-- 0.19.0: puhelimessa sivupalkki ei näy: osat rivinä otsikon alla (0.20.0: kaikki osiot). -->
 				<nav class="kohdat-rivi" aria-label={osio === 'tila' ? ts.tilaKohdatOtsikko : ts.osatOtsikko} data-kohdat-rivi>
-					{#if osio !== 'tila'}
+					{#if !yksiOsa(osio)}
 						<a href={osioUrl(osio)} aria-current={kohta === null ? 'page' : undefined} data-sveltekit-noscroll>{ts.osatKaikki}</a>
 					{/if}
 					{#each osatNyt as k (k.id)}
@@ -1156,7 +1166,7 @@
 				{/if}
 			{/if}
 
-			{#if osio === 'tila'}
+			{#if yksiOsa(osio)}
 			{#if kohta && (JA_KOHDAT as string[]).includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
 			{#if kohta === 'palvelin'}
 			<section aria-labelledby="palvelin">
@@ -1217,6 +1227,7 @@
 				{/if}
 			</section>
 			{/if}
+			{#if kohta === 'varmuuskopio'}<VarmuuskopioAdmin />{/if}
 			{#if kohta === 'paivitykset'}<PaivityksetAdmin />{/if}
 			{#if kohta === 'jftehtavat'}<JellyfinTehtavat />{/if}
 			{#if kohta === 'liitannaiset'}<LiitannaisetAdmin />{/if}

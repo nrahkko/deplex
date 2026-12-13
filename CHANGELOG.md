@@ -5,6 +5,48 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.33.0] — 2026-12-13
+
+### Added
+
+- **Password reset links.** *Settings → Family → Invites and accounts → Password reset link* gives a one-time link
+  for a local account. The person opens it and chooses a new password; two-factor sign-in is switched off for the
+  account, a lockout from wrong attempts is cleared and the account's sessions end. A link works once and for
+  24 hours, and making a new password also cancels other links made before it. If the only administrator is locked
+  out: `docker exec deplex /deplex reset-link <username or email>` on the server. The sign-in page tells where to ask.
+- **Backup from the administration pages.** *Administration → Status → Backup → Download backup* gives one file
+  (`deplex-backup-<date>.tar.gz`) with the database and the server's own keys; the page shows when a backup was last
+  downloaded. The same from the server: `docker exec deplex /deplex backup > file`.
+  **Restoring:** `docker exec -i deplex /deplex restore-backup - --yes < file`, then `docker restart deplex`.
+  A backup from an older version restores into a newer Deplex; without `--yes` the command only describes the file.
+  The file holds keys and password hashes: keep it private. Media and the media engine's library database are not
+  in it ([docs/install.md](docs/install.md), *Backups*).
+- **Download season** above a season's episodes adds every episode of the season to the offline downloads; episodes
+  that are already there are skipped.
+- **Mark an episode watched** (and back) straight from the episode list.
+- **A rating prompt when a film ends** ("What did you think?" with the three thumbs), and after the last available
+  episode of a series for the series. It is not shown for something already rated, and it closes by itself in
+  30 seconds or from *Not now*. Browser playback only.
+
+### Changed
+
+- **Administration → Status is split in two.** *Status* is what the server is doing: media engine, plugins, engine
+  tasks, backup and updates. The new **Server settings** has what you set: address, download and request services,
+  subtitle search, live TV, offline downloads, hardware conversion, sign-in and features. Old links and bookmarks
+  (`?osio=tila&kohta=…`) open the new place, and the settings search knows both.
+- **One Download button on the title page.** It opens a choice: *To watch offline* (a smaller version, watched in
+  Deplex) or *Original file* (to the browser's downloads). With one way available (the phone app, or offline
+  downloads switched off) it downloads directly. While a download is running or done the button shows it.
+- **Title page actions on three rows:** watch and send to TV · audio and subtitles · My list, Download, Watched,
+  Rate. On a phone the four small actions fit one row. The thumbs open from *Rate*.
+- An episode's buttons (download, watched) are one group in the corner of its row.
+- Dropdowns on the title page close with Esc and the back key without leaving the page.
+
+### Notes
+
+- New dependencies in the core: `tar` and `flate2` (the backup file). No database migration.
+- New Northern Sámi texts in this version are unreviewed drafts, like the rest of the drafts from 0.32.0.
+
 ## [0.32.2] — 2026-12-13
 
 ### Fixed

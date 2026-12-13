@@ -156,6 +156,10 @@ echo "== Paikallisten tilien turvatarkistukset (Deplex J6)"
 (export TESTI_VAPAA=1; uusi_kanta)
 python3 tools/testi/tili_testi.py
 
+echo "== Varmuuskopio ja palautus (0.33.0)"
+(export TESTI_VAPAA=1; uusi_kanta)
+python3 tools/testi/varmuuskopio_testi.py
+
 echo "== Liitännäiset API-avaimilla ja palvelinriippumaton OIDC (Deplex 0.3)"
 uusi_kanta
 python3 tools/testi/liitannaiset_testi.py
@@ -382,6 +386,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Tilan alivalikko ja asetushaku (0.19.0)"
   uusi_kanta
   python3 tools/testi/tila_alivalikko_e2e.py "$KUVAT"
+  echo "== Varmuuskopio ylläpidossa selaimessa (0.33.0)"
+  uusi_kanta
+  python3 tools/testi/varmuuskopio_e2e.py "$KUVAT"
   echo "== Yläpalkin ryhmät ja asetusten alivalikot (0.20.0)"
   su postgres -c "psql -q -c 'drop database if exists media with (force)' -c 'create database media owner media'"
   TESTI_RADIO=1 TESTI_KIRJASTOT="Elokuvat|movies|/media/elokuvat;Sarjat|tvshows|/media/sarjat;Musiikki|music|/media/musiikki;Radiopaja|music|/media/radiopaja" sh tools/testi/kaynnista.sh
@@ -389,6 +396,8 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Asennusvelho selaimessa (Deplex 0.3)"
   (export TESTI_VAPAA=1; uusi_kanta)
   python3 tools/testi/velho_e2e.py "$KUVAT"
+  echo "== Salasanan palautus selaimessa (0.33.0)"
+  python3 tools/testi/palautus_e2e.py "$KUVAT"
   echo "== Kortin kuva ja nimi erikseen selaimessa (beta.51)"
   uusi_kanta
   python3 tools/testi/kortti_e2e.py "$KUVAT"
@@ -401,6 +410,9 @@ if python3 -c "import playwright" 2>/dev/null; then
   echo "== Kohdesivun ääni- ja tekstitysvalikot (0.26.0)"
   uusi_kanta
   python3 tools/testi/kohdevalinta_e2e.py "$KUVAT"
+  echo "== Kohteen sivun toiminnot: rivit, Lataa-valinta, kauden lataus, arviokysely (0.33.0)"
+  uusi_kanta
+  python3 tools/testi/kohde_toiminnot_e2e.py "$KUVAT"
   echo "== Matkalataukset selaimessa (0.28.0)"
   uusi_kanta
   python3 tools/testi/matka_sovellus_e2e.py

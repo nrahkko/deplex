@@ -2,7 +2,7 @@
 """Leveän kortin kuva ja nimi erikseen (beta.51, 8.11.2026) selaimessa.
 
   K1. Jatka katselua -kortissa kaksi linkkiä: kuva → /katso/<id>, nimi → /kohde/<id>
-  K2. Nimen klikkaus avaa tietonäkymän, jossa on Lataa tiedostona -painike
+  K2. Nimen klikkaus avaa tietonäkymän, jossa on Lataa-painike
   K3. Kuvan klikkaus avaa soittimen
 Ajetaan puhtaalla kannalla testipinoa vasten: python3 tools/testi/kortti_e2e.py [kuvakansio]
 """
@@ -52,8 +52,10 @@ def main():
         nimi.click()
         page.wait_for_url(f"**/kohde/{m1}", timeout=10000)
         check("tietonäkymä auki", page.url.endswith(f"/kohde/{m1}"), page.url)
-        expect(page.locator("[data-lataa]")).to_be_visible(timeout=10000)
-        check("Lataa tiedostona -painike näkyy", page.locator("[data-lataa]").count() == 1)
+        # 0.33.0: yksi Lataa-painike (valinta aukeaa painikkeesta, kun matkaversiot ovat käytössä).
+        lataa = page.locator("[data-pudotus-nappi='lataa'], [data-toiminnot] > .rivi [data-lataa]")
+        expect(lataa.first).to_be_visible(timeout=10000)
+        check("Lataa-painike näkyy", lataa.count() == 1 and lataa.first.inner_text().strip() == "Lataa", lataa.first.inner_text())
 
         print("K3. Kuva avaa soittimen")
         page.go_back()

@@ -6,6 +6,8 @@ Ajetaan ilman ympäristön integraatioita (TESTI_VAPAA=1), jolloin velho luo pai
   T2. Kutsu: kaksi samanaikaista hyväksyntää samalla linkillä → täsmälleen yksi tili
   T3. Kutsu: käytetty linkki ei kelpaa uudelleen
   T4. TOTP: väärät koodit lukitsevat tilin samoin kuin väärät salasanat (5 yritystä → 423)
+  T5. Salasanan palautus (0.33.0): ylläpitäjän linkki, palvelimen komento; linkki toimii kerran, poistaa
+      kaksivaiheisen tunnistuksen ja lukituksen ja päättää istunnot; peukaloitu tai vanha linkki ei kelpaa
 Ajetaan puhtaalla kannalla: python3 tools/testi/tili_testi.py
 """
 import base64
@@ -118,6 +120,56 @@ def main():
     psql("update account set login_locked_until = null, failed_logins = 0 where username = 'aino'")
     st, js = login("aino", SALASANA, totp(secret), ip="203.0.113.91")
     check("lukituksen poiston jälkeen kirjautuminen toimii", st == 200, (st, js))
+
+    print("T5. Salasanan palautus")
+    UUSI = "uusi-salasana-456"
+    rc, aino_id = psql("select id from account where username = 'aino'")
+    st, _, _ = Browser().api("POST", f"/api/admin/accounts/{aino_id}/reset-link", {})
+    check("ilman istuntoa linkkiä ei saa", st in (401, 403), st)
+    st, js, _ = b.api("POST", f"/api/admin/accounts/{aino_id}/reset-link", {}, csrf=csrf)
+    check("ylläpitäjä saa palautuslinkin", st == 200 and "/palauta/" in js.get("url", "") and js.get("hours") == 24, (st, js))
+    linkki1 = js["url"].rsplit("/palauta/", 1)[1]
+    st, js, _ = b.api("POST", f"/api/admin/accounts/{aino_id}/reset-link", {}, csrf=csrf)
+    linkki2 = js["url"].rsplit("/palauta/", 1)[1]
+    st, js, _ = b.api("POST", "/api/admin/accounts/00000000-0000-0000-0000-000000000000/reset-link", {}, csrf=csrf)
+    check("tuntematon tili: 404", st == 404, st)
+    st, js, _ = Browser().api("GET", f"/api/auth/local/reset/{linkki1}")
+    check("linkin tiedot ilman kirjautumista", st == 200 and js.get("valid") is True and js.get("username") == "aino" and js.get("totp") is True, (st, js))
+    peukaloitu = linkki1[:10] + ("A" if linkki1[10] != "A" else "B") + linkki1[11:]
+    st, js, _ = Browser().api("GET", f"/api/auth/local/reset/{peukaloitu}")
+    check("peukaloitu linkki ei kelpaa", st == 200 and js.get("valid") is False, (st, js))
+    st, _, _ = Browser().api("POST", f"/api/auth/local/reset/{peukaloitu}", {"password": UUSI}, extra={"X-Real-Ip": "203.0.113.93"})
+    check("peukaloitu linkki: 409", st == 409, st)
+    st, _, _ = Browser().api("POST", f"/api/auth/local/reset/{linkki1}", {"password": "lyhyt"}, extra={"X-Real-Ip": "203.0.113.94"})
+    check("liian lyhyt salasana hylätään", st == 400, st)
+    psql("update account set failed_logins = 5, login_locked_until = now() + interval '10 minutes' where username = 'aino'")
+    st, js, _ = Browser().api("POST", f"/api/auth/local/reset/{linkki1}", {"password": UUSI}, extra={"X-Real-Ip": "203.0.113.95"})
+    check("uusi salasana asetettu", st == 200 and js.get("ok") is True, (st, js))
+    st, _, _ = b.api("GET", "/api/me")
+    check("vanha istunto päättyi", st == 401, st)
+    st, js = login("aino", SALASANA, ip="203.0.113.96")
+    check("vanha salasana ei kelpaa", st == 401, (st, js))
+    st, js = login("aino", UUSI, ip="203.0.113.97")
+    check("uusi salasana kelpaa ilman koodia (kaksivaiheinen poistui, lukitus purettu)", st == 200, (st, js))
+    st, _, _ = Browser().api("POST", f"/api/auth/local/reset/{linkki1}", {"password": "kolmas-salasana-789"}, extra={"X-Real-Ip": "203.0.113.98"})
+    check("linkki toimii vain kerran (409)", st == 409, st)
+    st, js, _ = Browser().api("GET", f"/api/auth/local/reset/{linkki2}")
+    check("aiemmin luotu toinen linkki mitätöityi", st == 200 and js.get("valid") is False, (st, js))
+    rc, n = psql("select count(*) from audit_log where event in ('password_reset', 'password_reset_link')")
+    check("tapahtumat lokissa", rc == 0 and n.isdigit() and int(n) >= 3, n)
+    # Palvelimen komento: sama ympäristö kuin käynnissä olevalla ytimellä.
+    import subprocess
+    pid = subprocess.run(["pgrep", "-x", "deplex"], capture_output=True, text=True).stdout.split()
+    env = dict(e.split("=", 1) for e in open(f"/proc/{pid[0]}/environ", encoding="utf-8", errors="replace").read().split("\0") if "=" in e)
+    exe = os.readlink(f"/proc/{pid[0]}/exe")
+    out = subprocess.run([exe, "reset-link", "aino"], capture_output=True, text=True, env=env, timeout=60)
+    m = re.search(r"/palauta/(\S+)", out.stdout)
+    check("komento tulostaa palautuslinkin", out.returncode == 0 and bool(m), (out.returncode, out.stdout[:200], out.stderr[:300]))
+    if m:
+        st, js, _ = Browser().api("GET", f"/api/auth/local/reset/{m.group(1)}")
+        check("komennon linkki on voimassa", st == 200 and js.get("valid") is True and js.get("totp") is False, (st, js))
+    out = subprocess.run([exe, "reset-link", "ei-ole"], capture_output=True, text=True, env=env, timeout=60)
+    check("komento: tuntematon tunnus epäonnistuu", out.returncode != 0 and "/palauta/" not in out.stdout, (out.returncode, out.stdout[:100]))
 
     print()
     if FAILS:

@@ -86,10 +86,15 @@
 		<p class="err" role="alert">{error}</p>
 	{/if}
 	<button class="cta" type="submit" disabled={busy}>{reauth ? ts.account.confirm : ts.login.submit}</button>
+	{#if !reauth}<p class="hint unohtui" data-unohtui>{ts.login.forgot}</p>{/if}
 </form>
 
 <style>
 	.lomake .cta {
 		margin-top: 0.4rem;
+	}
+	.unohtui {
+		text-align: center;
+		margin: 0;
 	}
 </style>

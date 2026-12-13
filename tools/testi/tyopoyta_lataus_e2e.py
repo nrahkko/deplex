@@ -95,10 +95,14 @@ def main():
 
         print("D1. Lataa matkalle")
         w.mene(BASE + f"/kohde/{iid}")
-        check(w.odota("return !!document.querySelector('[data-matka-nappi]')", 20), "painike näkyy työpöydällä")
+        # 0.33.0: yksi Lataa-painike. Jos tapoja on kaksi, painike avaa valinnan ja matkaversio on sen ensimmäinen kohta.
+        check(w.odota("return !!document.querySelector(\"[data-pudotus-nappi='lataa'], [data-toiminnot] [data-matka-nappi]\")", 20), "painike näkyy työpöydällä")
+        if w.js("return !!document.querySelector(\"[data-pudotus-nappi='lataa']\")"):
+            w.klikkaa("[data-pudotus-nappi='lataa']")
+            check(w.odota("return !!document.querySelector('[data-matka-nappi]')", 5), "valinta aukeaa")
         w.klikkaa("[data-matka-nappi]")
-        check(w.odota("return !!document.querySelector(\"[data-matka-nappi='valmis']\")", 120), "painike: Ladattu",
-              w.js("const b=document.querySelector('[data-matka-nappi]');return b&&[b.dataset.matkaNappi,b.textContent]"))
+        check(w.odota("return !!document.querySelector(\"[data-toiminnot] [data-lataus-tila='valmis'], [data-toiminnot] [data-matka-nappi='valmis']\")", 120),
+              "painike: Ladattu", w.js("const b=document.querySelector('[data-toiminnot] [data-pienet]');return b&&b.textContent"))
         lista = invoke(w, "lataukset_lista")["ok"]
         l = lista["lataukset"][0] if lista and lista["lataukset"] else {}
         avain = l.get("avain", "")

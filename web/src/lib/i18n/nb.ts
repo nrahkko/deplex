@@ -13,6 +13,18 @@ export const nb: Dict = {
 		engineStarting: 'Mediemotoren starter. Innholdet vises om litt.',
 		engineDown: 'Får ikke kontakt med mediemotoren. Bibliotekene vises når den svarer.'
 	},
+	// 1.18 / 0.33.0: yksi Lataa-painike (valinta: katsottavaksi ilman verkkoa tai alkuperäinen tiedosto) ja kauden lataus.
+	lataa: {
+		otsikko: 'Last ned',
+		ilmanVerkkoa: 'For å se uten nett',
+		ilmanVerkkoaOhje: 'En mindre versjon som ses i Deplex.',
+		tiedosto: 'Originalfil',
+		tiedostoOhje: 'Lagres i nettleserens nedlastinger.',
+		kausi: 'Last ned sesongen',
+		kausiLisatty: (n: number) => (n === 1 ? '1 episode er lagt til i nedlastinger.' : `${n} episoder er lagt til i nedlastinger.`),
+		kausiOsa: (ok: number, kaikki: number) => `${ok}/${kaikki} episoder ble lagt til. Resten mislyktes.`,
+		kausiJo: 'Sesongens episoder er allerede i nedlastinger.'
+	},
 	matka: {
 		lataa: 'Last ned for reisen',
 		lataaOhje: 'Last ned til telefonen for å se uten tilkobling (fly, hytte).',
@@ -361,6 +373,10 @@ export const nb: Dict = {
 		virhe: 'Kunne ikke lagre'
 	},
 	arvio: {
+		arvioi: 'Vurder',
+		kysymys: 'Hva syntes du?',
+		kiitos: 'Takk!',
+		eiNyt: 'Ikke nå',
 		otsikko: 'Min vurdering',
 		alas: 'Ikke noe for meg',
 		ylos: 'Jeg likte den',
@@ -471,9 +487,9 @@ export const nb: Dict = {
 		yllapito: 'Administrasjon',
 		yllapitoValikko: 'Administrasjonens deler',
 		yllapitoVaatii: 'Administrasjon krever hovedprofilen. Bytt til hovedprofilen og åpne administrasjonen igjen.',
-		yOsiot: { live: 'Live', tila: 'Status', kirjastot: 'Biblioteker', tehtavat: 'Oppgaver', sisalto: 'Innhold', laitteet: 'Enheter og apper', tilastot: 'Statistikk' },
+		yOsiot: { live: 'Live', tila: 'Status', palvelinasetukset: 'Serverinnstillinger', kirjastot: 'Biblioteker', tehtavat: 'Oppgaver', sisalto: 'Innhold', laitteet: 'Enheter og apper', tilastot: 'Statistikk' },
 		aKuvaus: 'Profiler, avspilling, enheter og familie',
-		yKuvaus: { live: 'Avspillinger, brukere og dataflyt nå', tila: 'Mediemotor, tjenester og mottakere', kirjastot: 'Mapper, disker og hvem som ser hva', tehtavat: 'Feilrapporter og ønsker', sisalto: 'Introtemaer, meldinger og kanalkilder', laitteet: 'Distribusjon av TV- og telefonappen', tilastot: 'Visninger per profil og enhet' },
+		yKuvaus: { live: 'Avspillinger, brukere og dataflyt nå', tila: 'Mediemotor, tillegg og oppdateringer', palvelinasetukset: 'Adresse, tjenester, TV og innlogging', kirjastot: 'Mapper, disker og hvem som ser hva', tehtavat: 'Feilrapporter og ønsker', sisalto: 'Introtemaer, meldinger og kanalkilder', laitteet: 'Distribusjon av TV- og telefonappen', tilastot: 'Visninger per profil og enhet' },
 		pinKaytossa: 'PIN-kode på',
 		eiPin: 'Ingen PIN-kode',
 		avaimia: (n: number) => (n === 1 ? '1 tilgangsnøkkel' : `${n} tilgangsnøkler`),
@@ -544,6 +560,8 @@ export const nb: Dict = {
 		resume: (time: string) => `Fortsett fra ${time}`,
 		fromStart: 'Se fra begynnelsen',
 		markPlayed: 'Merk som sett',
+		omaLista: 'Min liste',
+		katsottu: 'Sett',
 		addFavorite: 'Legg til i min liste',
 		removeFavorite: 'I min liste',
 		removeFavoriteLabel: 'Fjern fra min liste',

@@ -3,14 +3,16 @@
 
   T1. Tila avautuu ensimmäiseen osaan (Mediamoottori); sivupalkissa Tilan alla sisennetty alivalikko, muut osat
       eivät näy samalla sivulla
-  T2. Alivalikosta osaan: osoite ?kohta=, vain sen osan sisältö (Suora TV: kanavalähteet + suoran TV:n palvelin)
+  T2. (0.33.0) Säädöt ovat omassa osiossaan Palvelimen asetukset: se avautuu ensimmäiseen osaansa (Osoite);
+      alivalikosta osaan: osoite ?kohta=, vain sen osan sisältö (Suora TV: kanavalähteet + suoran TV:n palvelin)
   T3. Kanavalähteiden rivi ei mene kortin yli (esimerkkirivi lisättynä) leveyksillä 1440, 1100 ja 390
   T4. Muu osio: alivalikko kiinni
   T5. Puhelimessa: sivupalkki piilossa, osat rivinä otsikon alla, ei vaakavieritystä
   T6. Haku ylläpidossa: sivupalkin kenttä, tulos osa näkyvissä (Tila › Lataus- ja toivepalvelut), avaa osan ja
       korostaa otsikon, haku tyhjenee
   T7. Haku toimii osion ollessa auki; omien asetusten haku ennallaan
-  T8. Vanhat osoitteet: ?osio=liitannaiset → Tila › Liitännäiset, ?osio=palvelin → Tila › Mediamoottori
+  T8. Vanhat osoitteet: ?osio=liitannaiset → Tila › Liitännäiset, ?osio=palvelin → Tila › Mediamoottori;
+      (0.33.0) ?osio=tila&kohta=suoratv → Palvelimen asetukset › Suora TV
   T9. (0.20.1) Musiikkikirjaston kappale, jota moottori ei pystynyt lukemaan (ei kestoa), näkyy Mediamoottori-osassa
       kirjaston kohdalla; kun kesto palaa, ilmoitus poistuu
 Kuvakaappaukset hakemistoon, joka annetaan ensimmäisenä argumenttina.
@@ -27,8 +29,8 @@ from api_testi import JF, request  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/media-kuvat"
 os.makedirs(OUT, exist_ok=True)
-KOHDAT = ["palvelin", "osoite", "palvelut", "tekstitykset", "suoratv", "matka", "gpu", "kirjautuminen", "ominaisuudet",
-          "liitannaiset", "jftehtavat", "paivitykset"]
+KOHDAT = ["palvelin", "liitannaiset", "jftehtavat", "varmuuskopio", "paivitykset"]
+PA_KOHDAT = ["osoite", "palvelut", "tekstitykset", "suoratv", "matka", "gpu", "kirjautuminen", "ominaisuudet"]
 
 
 def yli_reunan(page):
@@ -61,13 +63,21 @@ def main():
         shot(a, "tila-1-mediamoottori")
 
         print("T2. Osaan alivalikosta")
-        a.locator("[data-tila-kohdat] a[data-kohta=suoratv]").click()
-        a.wait_for_url("**/yllapito?osio=tila&kohta=suoratv")
+        a.locator(".sivupalkki a[data-osio=palvelinasetukset]").click()
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset")
+        expect(a.locator("[data-ryhma=osoite]")).to_be_visible(timeout=10000)
+        pa = a.locator("[data-osat=palvelinasetukset] a").evaluate_all("l => l.map(x => x.dataset.kohta)")
+        check("Palvelimen asetusten osat järjestyksessä, ei Kaikki-kohtaa", pa == PA_KOHDAT, pa)
+        check("Tilan alivalikko sulkeutui", a.locator("[data-tila-kohdat]").count() == 0)
+        a.locator("[data-osat=palvelinasetukset] a[data-kohta=suoratv]").click()
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset&kohta=suoratv")
         expect(a.locator("[data-ryhma=viritin]")).to_be_visible(timeout=10000)
         expect(a.locator("[data-suoratv-admin]")).to_be_visible(timeout=10000)
         muut = a.locator("[data-ryhma=palvelut], [data-ryhma=osoite], [data-ryhma=oidc], section[aria-labelledby=palvelin], #paivitykset").count()
         check("vain Suora TV -osan sisältö", muut == 0, muut)
-        check("Tila yhä valittuna sivupalkissa", a.locator(".sivupalkki a[data-osio=tila][aria-current=page]").count() == 1)
+        check("Palvelimen asetukset valittuna sivupalkissa", a.locator(".sivupalkki a[data-osio=palvelinasetukset][aria-current=page]").count() == 1
+              and a.locator(".sivupalkki a[data-osio=tila][aria-current=page]").count() == 0)
+        shot(a, "tila-2b-palvelimen-asetukset")
 
         print("T3. Kanavalähteiden rivi kortin sisällä")
         # Testiympäristössä lähteet ovat pinon muuttujissa (lukittu näkymä); muokattava esimerkkirivi: velho_e2e V5.
@@ -86,13 +96,18 @@ def main():
         a.set_viewport_size({"width": 1440, "height": 900})
         a.locator(".sivupalkki a[data-osio=kirjastot]").click()
         a.wait_for_url("**/yllapito?osio=kirjastot")
-        check("alivalikko kiinni", a.locator("[data-tila-kohdat]").count() == 0)
+        check("alivalikko kiinni", a.locator("[data-tila-kohdat]").count() == 0 and a.locator("[data-osat=palvelinasetukset]").count() == 0)
 
         print("T5. Puhelimessa")
         a.set_viewport_size({"width": 390, "height": 844})
-        a.goto(BASE + "/yllapito?osio=tila&kohta=palvelut")
+        a.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=palvelut")
         expect(a.locator("[data-ryhma=palvelut]")).to_be_visible(timeout=10000)
         check("sivupalkki piilossa, osarivi näkyy", not a.locator(".sivupalkki").is_visible() and a.locator(".kohdat-rivi").is_visible())
+        a.locator(".kohdat-rivi a", has_text="Ominaisuudet").click()
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset&kohta=ominaisuudet")
+        expect(a.locator("[data-ryhma=ominaisuudet]")).to_be_visible(timeout=10000)
+        check("Palvelimen asetukset: ei vaakavieritystä", not a.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1"))
+        a.goto(BASE + "/yllapito?osio=tila")
         a.locator(".kohdat-rivi a", has_text="Päivitykset").click()
         a.wait_for_url("**/yllapito?osio=tila&kohta=paivitykset")
         expect(a.locator("#paivitykset")).to_be_visible(timeout=10000)
@@ -108,10 +123,10 @@ def main():
         kentta.fill("api-avain")
         tulos = a.locator("[data-hakutulokset] a[data-osuma-kohta=palvelut]")
         expect(tulos).to_be_visible(timeout=5000)
-        check("tulos kertoo osan", "Tila › Lataus- ja toivepalvelut" in tulos.inner_text(), tulos.inner_text())
+        check("tulos kertoo osan", "Palvelimen asetukset › Lataus- ja toivepalvelut" in tulos.inner_text(), tulos.inner_text())
         shot(a, "tila-4-haku")
         tulos.click()
-        a.wait_for_url("**/yllapito?osio=tila&kohta=palvelut")
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset&kohta=palvelut")
         expect(a.locator(".hakukorostus")).to_have_count(1, timeout=5000)
         check("korostettu otsikko", "Lataus- ja toivepalvelut" in a.locator(".hakukorostus").inner_text())
         check("haku tyhjeni", kentta.input_value() == "")
@@ -135,6 +150,14 @@ def main():
         a.wait_for_url("**/yllapito?osio=tila&kohta=palvelin", timeout=10000)
         expect(a.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=10000)
         check("vanha ?osio=palvelin → Mediamoottori", True)
+        # 0.33.0: Tilasta siirtyneet osat ohjautuvat Palvelimen asetuksiin (kirjanmerkit, ohjeiden linkit).
+        a.goto(BASE + "/yllapito?osio=tila&kohta=suoratv")
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset&kohta=suoratv", timeout=10000)
+        expect(a.locator("[data-ryhma=viritin]")).to_be_visible(timeout=10000)
+        a.goto(BASE + "/yllapito?osio=tila&kohta=osoite")
+        a.wait_for_url("**/yllapito?osio=palvelinasetukset&kohta=osoite", timeout=10000)
+        expect(a.locator("[data-ryhma=osoite]")).to_be_visible(timeout=10000)
+        check("vanha Tila › Suora TV ja Tila › Osoite → Palvelimen asetukset", True)
 
         print("T9. Kappaleet, joita moottori ei pystynyt lukemaan")
         a.goto(BASE + "/yllapito?osio=tila&kohta=palvelin")

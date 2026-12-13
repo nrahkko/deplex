@@ -13,6 +13,18 @@ export const de: Dict = {
 		engineStarting: 'Die Medien-Engine startet. Die Inhalte erscheinen gleich.',
 		engineDown: 'Keine Verbindung zur Medien-Engine. Die Mediatheken erscheinen, sobald sie antwortet.'
 	},
+	// 1.18 / 0.33.0: yksi Lataa-painike (valinta: katsottavaksi ilman verkkoa tai alkuperäinen tiedosto) ja kauden lataus.
+	lataa: {
+		otsikko: 'Herunterladen',
+		ilmanVerkkoa: 'Zum Ansehen ohne Netz',
+		ilmanVerkkoaOhje: 'Eine kleinere Version, die in Deplex angesehen wird.',
+		tiedosto: 'Originaldatei',
+		tiedostoOhje: 'Wird in den Downloads des Browsers gespeichert.',
+		kausi: 'Staffel herunterladen',
+		kausiLisatty: (n: number) => (n === 1 ? '1 Folge zu den Downloads hinzugefügt.' : `${n} Folgen zu den Downloads hinzugefügt.`),
+		kausiOsa: (ok: number, kaikki: number) => `${ok}/${kaikki} Folgen hinzugefügt. Der Rest ist fehlgeschlagen.`,
+		kausiJo: 'Die Folgen der Staffel sind bereits in den Downloads.'
+	},
 	matka: {
 		lataa: 'Für die Reise laden',
 		lataaOhje: 'Aufs Telefon laden, um ohne Verbindung zu schauen (Flug, Hütte).',
@@ -361,6 +373,10 @@ export const de: Dict = {
 		virhe: 'Speichern fehlgeschlagen'
 	},
 	arvio: {
+		arvioi: 'Bewerten',
+		kysymys: 'Wie hat es dir gefallen?',
+		kiitos: 'Danke!',
+		eiNyt: 'Nicht jetzt',
 		otsikko: 'Meine Bewertung',
 		alas: 'Nichts für mich',
 		ylos: 'Hat mir gefallen',
@@ -471,9 +487,9 @@ export const de: Dict = {
 		yllapito: 'Verwaltung',
 		yllapitoValikko: 'Bereiche der Verwaltung',
 		yllapitoVaatii: 'Die Verwaltung erfordert das Hauptprofil. Wechsle zum Hauptprofil und öffne die Verwaltung erneut.',
-		yOsiot: { live: 'Live', tila: 'Status', kirjastot: 'Mediatheken', tehtavat: 'Aufgaben', sisalto: 'Inhalte', laitteet: 'Geräte und Apps', tilastot: 'Statistik' },
+		yOsiot: { live: 'Live', tila: 'Status', palvelinasetukset: 'Servereinstellungen', kirjastot: 'Mediatheken', tehtavat: 'Aufgaben', sisalto: 'Inhalte', laitteet: 'Geräte und Apps', tilastot: 'Statistik' },
 		aKuvaus: 'Profile, Wiedergabe, Geräte und Familie',
-		yKuvaus: { live: 'Wiedergaben, Nutzer und Datenrate jetzt', tila: 'Medien-Engine, Dienste und Tuner', kirjastot: 'Ordner, Laufwerke und wer was sieht', tehtavat: 'Fehlermeldungen und Wünsche', sisalto: 'Intros, Hinweise und Senderquellen', laitteet: 'Verteilung der TV- und Handy-App', tilastot: 'Aufrufe nach Profil und Gerät' },
+		yKuvaus: { live: 'Wiedergaben, Nutzer und Datenrate jetzt', tila: 'Medien-Engine, Erweiterungen und Updates', palvelinasetukset: 'Adresse, Dienste, TV und Anmeldung', kirjastot: 'Ordner, Laufwerke und wer was sieht', tehtavat: 'Fehlermeldungen und Wünsche', sisalto: 'Intros, Hinweise und Senderquellen', laitteet: 'Verteilung der TV- und Handy-App', tilastot: 'Aufrufe nach Profil und Gerät' },
 		pinKaytossa: 'PIN aktiv',
 		eiPin: 'Keine PIN',
 		avaimia: (n: number) => (n === 1 ? '1 Passkey' : `${n} Passkeys`),
@@ -544,6 +560,8 @@ export const de: Dict = {
 		resume: (time: string) => `Fortsetzen ab ${time}`,
 		fromStart: 'Von Anfang an ansehen',
 		markPlayed: 'Als gesehen markieren',
+		omaLista: 'Meine Liste',
+		katsottu: 'Gesehen',
 		addFavorite: 'Zu meiner Liste',
 		removeFavorite: 'Auf meiner Liste',
 		removeFavoriteLabel: 'Von meiner Liste entfernen',

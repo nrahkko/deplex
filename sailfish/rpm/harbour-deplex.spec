@@ -1,6 +1,6 @@
 Name:       harbour-deplex
 Summary:    Deplex media server client
-Version:    0.32.2
+Version:    0.33.0
 Release:    1
 License:    AGPLv3
 URL:        https://github.com/nrahkko/deplex

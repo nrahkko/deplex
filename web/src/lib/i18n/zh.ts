@@ -13,6 +13,18 @@ export const zh: Dict = {
 		engineStarting: '媒体引擎正在启动，内容稍后显示。',
 		engineDown: '无法连接媒体引擎。在其响应之前，媒体库将保持隐藏。'
 	},
+	// 1.18 / 0.33.0: yksi Lataa-painike (valinta: katsottavaksi ilman verkkoa tai alkuperäinen tiedosto) ja kauden lataus.
+	lataa: {
+		otsikko: '下载',
+		ilmanVerkkoa: '离线观看',
+		ilmanVerkkoaOhje: '较小的版本，在 Deplex 中观看。',
+		tiedosto: '原始文件',
+		tiedostoOhje: '保存到浏览器的下载内容。',
+		kausi: '下载本季',
+		kausiLisatty: (n: number) => `已将 ${n} 集加入下载。`,
+		kausiOsa: (ok: number, kaikki: number) => `已加入 ${ok}/${kaikki} 集，其余失败。`,
+		kausiJo: '本季各集已在下载中。'
+	},
 	matka: {
 		lataa: '下载以便旅途观看',
 		lataaOhje: '下载到手机，无网络时也能观看（航班、小屋）。',
@@ -360,6 +372,10 @@ export const zh: Dict = {
 		virhe: '保存失败'
 	},
 	arvio: {
+		arvioi: '评分',
+		kysymys: '你觉得怎么样？',
+		kiitos: '谢谢！',
+		eiNyt: '以后再说',
 		otsikko: '我的评分',
 		alas: '不感兴趣',
 		ylos: '喜欢',
@@ -470,9 +486,9 @@ export const zh: Dict = {
 		yllapito: '管理',
 		yllapitoValikko: '管理分区',
 		yllapitoVaatii: '管理需要主个人资料。请切换到主个人资料后重新打开管理。',
-		yOsiot: { live: '实时', tila: '状态', kirjastot: '媒体库', tehtavat: '任务', sisalto: '内容', laitteet: '设备和应用', tilastot: '统计' },
+		yOsiot: { live: '实时', tila: '状态', palvelinasetukset: '服务器设置', kirjastot: '媒体库', tehtavat: '任务', sisalto: '内容', laitteet: '设备和应用', tilastot: '统计' },
 		aKuvaus: '档案、播放、设备和家庭',
-		yKuvaus: { live: '当前的播放、用户和数据速率', tila: '媒体引擎、服务和调谐器', kirjastot: '文件夹、磁盘和可见范围', tehtavat: '错误报告和愿望', sisalto: '片头主题、通知和频道来源', laitteet: '电视和手机应用分发', tilastot: '按个人资料和设备统计观看' },
+		yKuvaus: { live: '当前的播放、用户和数据速率', tila: '媒体引擎、插件和更新', palvelinasetukset: '地址、服务、电视和登录', kirjastot: '文件夹、磁盘和可见范围', tehtavat: '错误报告和愿望', sisalto: '片头主题、通知和频道来源', laitteet: '电视和手机应用分发', tilastot: '按个人资料和设备统计观看' },
 		pinKaytossa: '已设置 PIN 码',
 		eiPin: '未设置 PIN 码',
 		avaimia: (n: number) => `${n} 个通行密钥`,
@@ -543,6 +559,8 @@ export const zh: Dict = {
 		resume: (time: string) => `从 ${time} 继续`,
 		fromStart: '从头观看',
 		markPlayed: '标记为已观看',
+		omaLista: '我的列表',
+		katsottu: '已看',
 		addFavorite: '加入我的片单',
 		removeFavorite: '已在我的片单中',
 		removeFavoriteLabel: '从我的片单中移除',

@@ -20,6 +20,7 @@ mod etusivu;
 mod ilmoitus;
 mod images;
 mod invite;
+mod palautus;
 mod jarjestelma;
 mod henkilot;
 mod jellyfin;
@@ -75,6 +76,7 @@ mod tunnistus;
 mod uutuudet;
 mod tvpaivitys;
 mod osoite;
+mod varmuuskopio;
 mod versiot;
 mod web;
 mod paivitykset;
@@ -238,6 +240,10 @@ fn router(state: AppState) -> Router {
         .route("/admin/invites", get(invite::list).post(invite::create))
         .route("/admin/invites/{id}", axum::routing::delete(invite::delete))
         .route("/admin/accounts/{id}", axum::routing::delete(invite::delete_account))
+        .route("/admin/accounts/{id}/reset-link", post(palautus::luo_linkki))
+        // 0.33.0: varmuuskopio ylläpidosta (kanta ja avaimet yhtenä tiedostona).
+        .route("/admin/backup", get(varmuuskopio::tila).post(varmuuskopio::lataa))
+        .route("/auth/local/reset/{token}", get(palautus::tiedot).post(palautus::aseta))
         .route("/me", get(profiles::me))
         .route("/me/prefs", axum::routing::patch(profiles::prefs))
         .route("/me/soitin", get(asetukset::hae).put(asetukset::aseta))
@@ -782,10 +788,95 @@ async fn run() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// `deplex reset-link <tunnus>`: salasanan palautuslinkki ilman kirjautumista. Ajetaan palvelimella
+/// (`docker exec deplex /deplex reset-link aino`), joten se vaatii pääsyn konttiin eikä avaa mitään verkkoon.
+async fn palautuslinkki_komento(tunnus: Option<String>) -> anyhow::Result<()> {
+    let tunnus = tunnus.filter(|t| !t.trim().is_empty()).ok_or_else(|| anyhow::anyhow!("Käyttö: deplex reset-link <käyttäjätunnus tai sähköposti>"))?;
+    let mut cfg = Config::from_env()?;
+    let db = connect_db(&cfg).await?;
+    let (osoite_kannasta, _) = jarjestelma::kaynnistys(&mut cfg, &db).await;
+    let login = db::local_login_by_identifier(&db, tunnus.trim())
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("Paikallista tiliä ei löytynyt: {tunnus}"))?;
+    let vanhenee = time::OffsetDateTime::now_utc() + time::Duration::hours(palautus::VOIMASSA_TUNTEJA);
+    let tunniste = palautus::luo_tunniste(&Keys::derive(&cfg.session_key), &login, vanhenee)
+        .ok_or_else(|| anyhow::anyhow!("Tili kirjautuu kertakirjautumispalvelimen kautta; salasana vaihdetaan siellä."))?;
+    let alku = if cfg.public_url_env { cfg.public_origin() } else { osoite_kannasta.map(|u| u.origin().ascii_serialization()).unwrap_or_else(|| cfg.public_origin()) };
+    db::audit(&db, Some(login.account.id), None, "password_reset_link", serde_json::json!({ "account": login.account.id, "cli": true })).await;
+    println!("{alku}/palauta/{tunniste}");
+    println!("Voimassa {} tuntia, toimii kerran. Linkki asettaa uuden salasanan ja poistaa kaksivaiheisen tunnistuksen.", palautus::VOIMASSA_TUNTEJA);
+    Ok(())
+}
+
+/// `deplex backup [tiedosto]`: varmuuskopio tiedostoon tai (ilman nimeä tai nimellä `-`) vakiotulosteeseen,
+/// esim. `docker exec deplex /deplex backup > deplex-backup.tar.gz`. Ei muuta kantaa.
+async fn varmuuskopio_komento(kohde: Option<String>) -> anyhow::Result<()> {
+    use std::io::Write;
+    let cfg = Config::from_env()?;
+    let db = db::connect_raaka(&cfg).await?;
+    let (tiedot, tavut) = varmuuskopio::luo(&db, &cfg.data_dir).await?;
+    let rivit: u64 = tiedot.taulut.iter().map(|t| t.rivit).sum();
+    match kohde.as_deref().filter(|k| *k != "-") {
+        Some(polku) => std::fs::write(polku, &tavut).map_err(|e| anyhow::anyhow!("{polku}: {e}"))?,
+        None => std::io::stdout().write_all(&tavut)?,
+    }
+    eprintln!("Varmuuskopio: {} taulua, {rivit} riviä, {} tiedostoa, {} tavua. Säilytä se kuin salasana: mukana ovat palvelimen avaimet.", tiedot.taulut.len(), tiedot.tiedostot.len(), tavut.len());
+    Ok(())
+}
+
+/// `deplex restore-backup <tiedosto tai -> --yes`: palauttaa varmuuskopion. Tyhjentää nykyisen kannan,
+/// joten vaatii `--yes`; ilman sitä kertoo vain, mitä kopiossa on. Lopuksi ydin käynnistetään uudelleen.
+async fn palautus_komento(args: Vec<String>) -> anyhow::Result<()> {
+    use std::io::Read;
+    let vahvistettu = args.iter().any(|a| a == "--yes");
+    let lahde = args.iter().find(|a| !a.starts_with("--")).ok_or_else(|| anyhow::anyhow!("Käyttö: deplex restore-backup <tiedosto tai -> --yes"))?;
+    let mut tavut = Vec::new();
+    if lahde == "-" {
+        std::io::stdin().read_to_end(&mut tavut)?;
+    } else {
+        tavut = std::fs::read(lahde).map_err(|e| anyhow::anyhow!("{lahde}: {e}"))?;
+    }
+    let purettu = varmuuskopio::pura(&tavut)?;
+    let t = &purettu.tiedot;
+    let rivit: u64 = t.taulut.iter().map(|x| x.rivit).sum();
+    println!("Varmuuskopio: Deplex {}, luotu {}, {} taulua, {rivit} riviä, {} tiedostoa.", t.versio, t.luotu, t.taulut.len(), t.tiedostot.len());
+    if !vahvistettu {
+        println!("Palautus korvaa tämän palvelimen tilit, profiilit, asetukset ja avaimet. Lisää --yes, kun haluat palauttaa.");
+        return Ok(());
+    }
+    let cfg = Config::from_env()?;
+    let db = db::connect_raaka(&cfg).await?;
+    let ladattu = varmuuskopio::palauta(&db, &cfg.data_dir, &purettu).await?;
+    println!("Palautettu: {ladattu} riviä. Käynnistä Deplex uudelleen (docker restart deplex), jotta avaimet ja asetukset tulevat käyttöön.");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         return healthcheck();
+    }
+    // 0.33.0: `deplex reset-link <käyttäjätunnus tai sähköposti>` tulostaa salasanan palautuslinkin (ainoa ylläpitäjä lukossa).
+    if std::env::args().nth(1).as_deref() == Some("reset-link") {
+        return match palautuslinkki_komento(std::env::args().nth(2)).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    // 0.33.0: `deplex backup [tiedosto]` ja `deplex restore-backup <tiedosto> --yes`.
+    let komento = std::env::args().nth(1);
+    if matches!(komento.as_deref(), Some("backup") | Some("restore-backup")) {
+        let tulos = if komento.as_deref() == Some("backup") { varmuuskopio_komento(std::env::args().nth(2)).await } else { palautus_komento(std::env::args().skip(2).collect()).await };
+        return match tulos {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e:#}");
+                ExitCode::FAILURE
+            }
+        };
     }
     let _loki = init_tracing();
     match run().await {

@@ -71,6 +71,8 @@ def main():
 
         print("E1. Kohteen sivu")
         a.goto(BASE + f"/kohde/{k1}")
+        # 1.18: peukut ovat Arvioi-painikkeen alla.
+        a.locator("[data-pudotus-nappi='arvio']").click()
         ryhma = a.locator("[data-arviointi]")
         expect(ryhma).to_be_visible(timeout=10000)
         check("kolme peukkua", ryhma.locator("button").count() == 3 and ryhma.get_attribute("aria-label") == "Oma arvio")
@@ -85,9 +87,12 @@ def main():
         ryhma.locator("[data-arvo='1']").click()
         expect(ryhma.locator("[data-arvo='1']")).to_have_attribute("aria-pressed", "true", timeout=5000)
         a.reload()
+        expect(a.locator("[data-arvio-tila='1']")).to_be_visible(timeout=10000)
+        a.locator("[data-pudotus-nappi='arvio']").click()
         expect(a.locator("[data-arviointi] [data-arvo='1']")).to_have_attribute("aria-pressed", "true", timeout=10000)
         check("arvio näkyy uudelleen ladattaessa", True)
         a.goto(BASE + f"/kohde/{gid('s1')}")
+        a.locator("[data-pudotus-nappi='arvio']").click()
         expect(a.locator("[data-arviointi]")).to_be_visible(timeout=10000)
         check("sarjalle peukut", True)
 
@@ -180,6 +185,7 @@ def main():
         check("osio mahtuu", ph.evaluate("document.documentElement.scrollWidth") <= 390)
         shot(ph, "v14_yksityisyys_puhelin")
         ph.goto(BASE + f"/kohde/{k3}")
+        ph.locator("[data-pudotus-nappi='arvio']").click()
         expect(ph.locator("[data-arviointi]")).to_be_visible(timeout=10000)
         check("peukut mahtuvat", ph.evaluate("document.documentElement.scrollWidth") <= 390)
         shot(ph, "v14_kohde_puhelin")

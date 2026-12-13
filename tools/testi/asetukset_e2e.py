@@ -131,8 +131,8 @@ def main():
         check("PIN-vaihto ei enää Perhe-osiossa", a.locator("[data-vaihda-pin]").count() == 0)
 
         print("S4. Ylläpito → Palvelimen tila (Suora TV)")
-        osio(a, "tila", "yllapito")
-        a.locator("[data-tila-kohdat] a[data-kohta=suoratv]").click()  # 0.19.0: Tila on jaettu osiin
+        osio(a, "palvelinasetukset", "yllapito")  # 0.33.0: säädöt omassa osiossaan (ennen Tilan osia)
+        a.locator("[data-osat=palvelinasetukset] a[data-kohta=suoratv]").click()
         expect(a.locator("[data-suoratv-admin] [data-virittimet]")).to_be_visible(timeout=10000)
         txt = a.locator("[data-suoratv-admin]").inner_text()
         check("virittimet, tallenteet ja varakanavat", "Yle (netti)" in txt and "Antenni" in txt and "tallennetta" in txt and "1 → 901" in txt, txt)

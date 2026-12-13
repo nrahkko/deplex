@@ -79,7 +79,7 @@ from the internet: only devices you have added to the VPN can open Deplex.
    and on every device that travels.
 2. Open `http://<this computer's VPN address>:8080` on a travelling device, for example `http://100.101.5.6:8080`.
    Most VPNs also give the computer a name (Tailscale: MagicDNS) that you can use instead. Set that address in
-   **Administration → Status** if family members mostly use Deplex through the VPN.
+   **Administration → Server settings** if family members mostly use Deplex through the VPN.
 3. **Home networks.** `DEPLEX_HOME_NETWORKS` decides which devices count as *home* (full quality, home-only link
    cards). The installer puts the VPN's network there (Tailscale, Headscale and NetBird use `100.64.0.0/10`); add
    your home network too, separated by a comma: `192.168.1.0/24,100.64.0.0/10`. Leave the VPN out if you would
@@ -119,7 +119,7 @@ The installer asks how your address reaches Deplex:
   has no published port at all.
 - [ ] **Port forwarding:** only 443 (and 80, which Let's Encrypt uses to check the domain) to the reverse proxy.
   Never 8080.
-- [ ] **Address in Deplex:** `https://media.example.org` in the setup wizard, **Administration → Status**, or
+- [ ] **Address in Deplex:** `https://media.example.org` in the setup wizard, **Administration → Server settings**, or
   `DEPLEX_PUBLIC_URL`. With https, session cookies get the `Secure` flag.
 - [ ] **Trusted proxy:** `DEPLEX_PROXY_HOST` names the proxy whose `X-Real-Ip` header Deplex believes. The installer
   sets it for every choice: `deplex-edge`, `traefik`, `gateway` (your proxy on this computer) or your proxy's
@@ -170,7 +170,7 @@ At home Deplex also stays reachable on the home network at `http://<this compute
 router cannot reach your own domain from inside. On a machine with a public address (a rented server) the installer
 makes Deplex listen only on the computer itself.
 
-**Administration → Status → Security of your address** shows the certificate (issuer, expiry, whether browsers trust
+**Administration → Server settings → Security of your address** shows the certificate (issuer, expiry, whether browsers trust
 it) and CrowdSec (running, number of banned addresses). It only reads; nothing there changes the edge.
 
 **Privacy:** by default CrowdSec shares the addresses that attack you, and the scenario they triggered, with the
@@ -226,7 +226,7 @@ What Deplex needs from the proxy:
 1. **https** with a certificate browsers trust (Let's Encrypt, or a wildcard certificate you already have).
 2. Pass the client's address in **`X-Real-Ip`**, overwriting anything the client sent.
 3. **WebSockets** and long responses (video) must pass; the examples below do that.
-4. Set the https address in the setup wizard or **Administration → Status**.
+4. Set the https address in the setup wizard or **Administration → Server settings**.
 
 Deplex itself publishes only port 8080. Its database and media engine (Jellyfin) have no published ports, so a
 listener such as SSH on the same machine belongs to the machine, not to Deplex.

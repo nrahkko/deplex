@@ -3,6 +3,28 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.33.0",
+      "date": "2026-12-13",
+      "summary": {
+        "en": "Password reset links, a backup you can download and restore, Administration split into Status and Server settings, and one Download button with season downloads and a rating prompt on the title page.",
+        "fi": "Salasanan palautuslinkit, ladattava ja palautettava varmuuskopio, ylläpidon jako Tilaan ja Palvelimen asetuksiin sekä yksi Lataa-painike, kauden lataus ja arviokysely kohteen sivulla."
+      },
+      "warnings": [
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "Administration → Status is now two sections. Address, services, subtitle search, live TV, offline downloads, hardware conversion, sign-in and features moved to Administration → Server settings. Old links open the new place.",
+          "fi": "Ylläpito → Tila on nyt kaksi osiota. Osoite, palvelut, tekstitysten haku, suora TV, offline-lataukset, laitteistomuunnos, kirjautuminen ja ominaisuudet siirtyivät kohtaan Ylläpito → Palvelimen asetukset. Vanhat linkit avaavat uuden paikan."
+        },
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "The title page has one Download button instead of two, and its actions are on three rows. The thumbs are behind a Rate button.",
+          "fi": "Kohteen sivulla on yksi Lataa-painike kahden sijaan, ja toiminnot ovat kolmella rivillä. Peukut ovat Arvioi-painikkeen takana."
+        }
+      ]
+    },
+    {
       "version": "0.32.2",
       "date": "2026-12-13",
       "summary": {

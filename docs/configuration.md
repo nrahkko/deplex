@@ -1,7 +1,7 @@
 # Configuration
 
 Most integrations can be set in the browser: the setup wizard asks for the address and optionally Sonarr, Radarr and
-Seerr, and **Administration → Status → Server settings** covers the address, Sonarr/Radarr/Seerr, OpenSubtitles,
+Seerr, and **Administration → Server settings** covers the address, Sonarr/Radarr/Seerr, OpenSubtitles,
 live TV channel sources (M3U lists or tuners), hardware transcoding, OpenID Connect and the feature switches (casting, downloads, TV/mobile app
 links). They are stored in the database, API keys and passwords encrypted with the core's own key, and take effect
 immediately (tuners after a restart the page offers). A group that is also set as environment variables is shown
@@ -21,7 +21,7 @@ names the variable (`docker logs deplex`).
 
 | Variable | Default | |
 |---|---|---|
-| `DEPLEX_PUBLIC_URL` *stack* | empty | The address people open, e.g. `https://media.example.org`. Usually set in the setup wizard or **Administration → Status**; set here to lock it. With `https://` the session cookies are `Secure`. |
+| `DEPLEX_PUBLIC_URL` *stack* | empty | The address people open, e.g. `https://media.example.org`. Usually set in the setup wizard or **Administration → Server settings**; set here to lock it. With `https://` the session cookies are `Secure`. |
 | `DEPLEX_MEDIA_PATH` *stack, required* | — | Host folder with your media, mounted read-only as `/media` in Jellyfin. |
 | `DEPLEX_MEDIA_PATH_2`, `_3`, `_4` *stack* | empty | More media folders or disks, mounted read-only as `/media2` … `/media4`. Pick their folders in **Administration → Libraries** ([libraries.md](libraries.md)). Empty = an empty volume. |
 | `POSTGRES_PASSWORD` *stack, required* | — | Database password, used by `deplex-db` and the core. |
@@ -225,7 +225,7 @@ The core fetches the lists and covers; a game opens in RomM in a new tab, where 
 not show game rows.
 
 Connect RomM like Sonarr, Radarr and Seerr: in the setup wizard's *Connect your services* step, or later under
-**Administration → Status → Services → RomM**. You need three things:
+**Administration → Server settings → Services → RomM**. You need three things:
 
 1. **Address the server can reach**, e.g. `http://romm:8080` in the same Docker network, or
    `http://192.168.1.10:8080` (any address the `deplex` container reaches works; no compose changes needed).
@@ -254,7 +254,7 @@ home page: *Memories from this day*, a timeline by month, albums and people, wit
 only reads: it never changes, uploads, shares or deletes anything in Immich, and the original files are not fetched
 (previews and videos are streamed through the core, so the browser never talks to Immich).
 
-In **Administration → Status → Download and request services → Immich** give:
+In **Administration → Server settings → Download and request services → Immich** give:
 
 1. **Immich address** the core reaches, e.g. `http://immich-server:2283` in the same Docker network or
    `http://192.168.1.10:2283`.

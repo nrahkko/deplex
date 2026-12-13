@@ -43,6 +43,10 @@
 		grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
 		// 0.32.2: ylläpidolle oma kuvake (palvelinkaappi); ruudukko on Palvelut-valikon.
 		palvelin: 'M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01M11 8h5M11 16h5',
+		// 1.15 / 0.33.0: matkaversio (laukku): katsottavaksi ilman verkkoa.
+		matka: 'M4 8h16v11H4zM9 8V5.5h6V8M4 13h16',
+		// 0.33.0: Palvelimen asetukset (liukusäätimet; ratas on omien asetusten kuvake).
+		saatimet: 'M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4',
 		// beta.59: asetusten osiot (perhe, tilastot).
 		users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
 		chart: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',

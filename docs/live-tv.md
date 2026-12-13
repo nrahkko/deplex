@@ -11,7 +11,7 @@ age ratings apply to programmes and recordings as well.
 ## Without a tuner device
 
 A tuner device is not needed: live TV and recording work with a channel list (M3U) alone. In
-**Administration → Status → Channel sources** add a row: a name, the type *Channel list (M3U)*, the list's address
+**Administration → Server settings → Channel sources** add a row: a name, the type *Channel list (M3U)*, the list's address
 (http(s) or a file in the live TV folder), how many streams may play at once and, optionally, the source's own
 programme guide (XMLTV). A shared guide for all sources can be set below the rows. The setup wizard asks the same in
 its *Live TV* step.
