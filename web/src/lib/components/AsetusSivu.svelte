@@ -374,7 +374,7 @@
 		{ osio: 'turvallisuus', kohta: 'tili', nimi: t.nav.logout, sanat: 'kirjaudu ulos logout sign out tili account' },
 		{ osio: 'perhe', kohta: 'profiilit', nimi: t.settings.profiles, sanat: 'profiili profile lapsi child ikäraja' },
 		{ osio: 'perhe', kohta: 'kuvat', nimi: t.kuvat.asetukset.title, sanat: 'kuvat photos immich valokuvat albumi album avain key' },
-		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.title, sanat: 'televisio tv laite device kioski kiosk' },
+		{ osio: 'perhe', kohta: 'laitteet', nimi: ts.osat.laitteet, sanat: 'televisio tv laite device kioski kiosk' },
 		{ osio: 'perhe', kohta: 'laitteet', nimi: t.devices.pairWithCode, sanat: 'liitä koodi pair code' },
 		{ osio: 'tila', kohta: 'palvelin', nimi: t.settings.server, sanat: 'jellyfin mediamoottori engine palvelin server skannaa scan kirjasto library versio' },
 		{ osio: 'palvelinasetukset', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
@@ -1008,44 +1008,47 @@
 				{/if}
 				{#if nayta('toisto')}<SoitinAsetukset osa="laite" otsikko={false} onnotice={(text) => (notice = text)} />{/if}
 				{#if nayta('sovellukset')}
-				<SovellusLataus />
-				<!-- J6: palvelimen oma APK (ylläpitäjä on asettanut sen jakeluun) näkyy aina; ulkoinen linkki vain ilman sitä. -->
-				{#if sovellus}
-				<section aria-labelledby="sovellus" data-mobiilisovellus>
-					<h2 id="sovellus">{t.asetukset.sovellus}</h2>
-					<p class="muted">{t.asetukset.sovellusKuvaus}</p>
-					{#if android}
+				<!-- 0.33.1 (päätös 13.12.2026): yksi Sovellukset-kortti neljän sijaan. Kortin osat tulevat täältä, koska
+				     tila (palvelimen oma paketti, selaimen asennuskehote) on tällä sivulla. -->
+				{#snippet palvelimenApk()}
+					<!-- J6: palvelimen oma APK (ylläpitäjä on asettanut sen jakeluun) Android-selaimessa. -->
+					<div id="sovellus" data-mobiilisovellus>
+						<p class="muted">{t.asetukset.sovellusKuvaus}</p>
 						<div class="row">
-							<a class="btn" href={sovellus.osoite} download data-lataa-sovellus><Icon name="download" />{t.asetukset.sovellusLataa}</a>
-							<span class="muted small">{sovellus.versionName} · {megatavut(sovellus.koko)}</span>
+							<a class="btn primary" href={sovellus!.osoite} download data-lataa-sovellus><Icon name="download" />{t.asetukset.sovellusLataa}</a>
+							<span class="muted small">{sovellus!.versionName} · {megatavut(sovellus!.koko)}</span>
 						</div>
 						<p class="muted small">{t.asetukset.sovellusOhje}</p>
-					{:else}
-						<p class="muted small" data-sovellus-muu>{t.asetukset.sovellusMuu}</p>
-					{/if}
-				</section>
-				{/if}
-				{#if tietokone && !asennettu && me?.kind !== 'laite' && (kehote || safari || chromium)}
-					<section aria-labelledby="asenna" data-asenna>
-						<h2 id="asenna">{t.asetukset.asenna}</h2>
+					</div>
+				{/snippet}
+				{#snippet selaimenAsennus()}
+					<div class="alaosa" data-asenna>
+						<p><strong>{t.asetukset.asenna}</strong></p>
 						<p class="muted">{t.asetukset.asennaKuvaus}</p>
 						{#if kehote}
 							<div class="row"><button class="btn" type="button" onclick={asennaSovellukseksi} data-asenna-nappi><Icon name="download" />{t.asetukset.asennaNappi}</button></div>
 						{:else}
 							<p class="muted small" data-asenna-ohje>{safari ? t.asetukset.asennaSafari : t.asetukset.asennaChrome}</p>
 						{/if}
-					</section>
-				{/if}
-				<!-- Deplex 0.3: sovellusten latauslinkit (ylläpito voi piilottaa). -->
-				{#if session.features.tvApp || (session.features.mobileApp && !sovellus)}
-					<section aria-labelledby="sovellukset" data-sovellukset>
-						<h2 id="sovellukset">{ts.adm.apps}</h2>
-						<ul class="applinks">
+					</div>
+				{/snippet}
+				{#snippet muutLaitteet()}
+					{#if sovellus && !android}
+						<p class="muted small" id="sovellus" data-mobiilisovellus><span data-sovellus-muu>{t.asetukset.sovellusMuu}</span></p>
+					{/if}
+					<!-- Deplex 0.3: ylläpitäjän asettamat sovelluslinkit (Palvelimen asetukset → Ominaisuudet). -->
+					{#if session.features.tvApp || (session.features.mobileApp && !sovellus)}
+						<ul class="applinks" data-sovellukset>
 							{#if session.features.tvApp}<li><a href={session.features.tvApp} target="_blank" rel="noopener" data-tv-linkki>{ts.adm.appsTv}</a></li>{/if}
 							{#if session.features.mobileApp && !sovellus}<li><a href={session.features.mobileApp} target="_blank" rel="noopener" data-mobiili-linkki>{ts.adm.appsMobile}</a></li>{/if}
 						</ul>
-					</section>
-				{/if}
+					{/if}
+				{/snippet}
+				<SovellusLataus
+					apk={sovellus && android ? palvelimenApk : undefined}
+					selain={tietokone && !asennettu && me?.kind !== 'laite' && (kehote || safari || chromium) ? selaimenAsennus : undefined}
+					muut={muutLaitteet}
+				/>
 				{/if}
 			{/if}
 
@@ -1154,7 +1157,8 @@
 						</span>
 						<span class="muted small">{t.devices.pairWithCodeIntro}</span>
 					</form>
-					{#if isOwner}<p class="muted small">{t.devices.kioskIntro}</p>{/if}
+					<!-- 0.33.1 (päätös 13.12.2026): kioskin selitys vasta, kun listassa on televisio, johon sen voi kytkeä. -->
+					{#if isOwner && devices?.some((d) => d.kioski || d.kioskiMahdollinen)}<p class="muted small" data-kioski-selitys>{t.devices.kioskIntro}</p>{/if}
 				</section>
 				{/if}
 				{#if nayta('laitteet') && paaYllapito}
@@ -1906,5 +1910,9 @@
 	.toast.shown {
 		opacity: 1;
 		transform: translate(-50%, 0);
+	}
+	/* 0.33.1: Sovellukset-kortin alaosa (selaimen asennus). */
+	.alaosa {
+		margin-top: 1rem;
 	}
 </style>

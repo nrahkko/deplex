@@ -5,6 +5,21 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.33.1] — 2026-12-13
+
+### Changed
+
+- **Settings → This device: one *Apps* card** instead of up to four (*Download a Deplex app*, *Deplex app for
+  Android*, *Install on this computer*, *Apps*). *For this device* is first: the file for the device from the
+  release, the server's own Android package on an Android phone when the administrator offers one, and on a computer
+  also *Without a download: install from the browser*. *Other devices* below has the administrator's own app links
+  and the link to all apps.
+- **Settings → Family: the two device cards are named *Your devices* and *Devices of all accounts*** (were *Devices*
+  and *Connected devices*), and their descriptions say that paired phones are listed there too, not only TVs.
+  The explanation of kiosk mode is shown only when the list has a TV that kiosk mode can be switched on for.
+- The version line in *Settings → Sign-in and security → About* no longer says "beta"; the version number (0.x) and
+  the README say what stage the project is at.
+
 ## [0.33.0] — 2026-12-13
 
 ### Added

@@ -89,7 +89,7 @@ def main():
         r2 = page.request.post(BASE + f"/api/profiles/{me['ownerId']}/pin", data={"pin": "2468"}, headers=h)
         check("pääprofiili auki ja PIN asetettu", r.ok and r2.ok, (r.status, r2.status))
         page.goto(BASE + "/asetukset?osio=profiilit")  # beta.33: Profiilit ja laitteet -välilehti
-        expect(page.get_by_role("heading", name="Laitteet", exact=True)).to_be_visible(timeout=10000)
+        expect(page.get_by_role("heading", name="Omat laitteet", exact=True)).to_be_visible(timeout=10000)
         expect(page.locator("ul.devices strong")).to_have_count(2)
         names = page.locator("ul.devices strong").all_inner_texts()
         check("asetuksissa molemmat laitteet", sorted(names) == ["Keittiön TV", "Olohuone"], names)

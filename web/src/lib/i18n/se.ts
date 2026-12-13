@@ -310,7 +310,7 @@ export const se: Osittainen<Dict> = {
 		saved: 'Vurkejuvvon.',
 		account: 'Kontu',
 		signedInAs: (name: string) => `Sisačállon: ${name}`,
-		about: (v: string) => `Veršuvdna ${v}, beta`
+		about: (v: string) => `Veršuvdna ${v}`
 	},
 	format: {
 		minutesLeft: (m: number) => (m <= 1 ? 'unnit go minuhtta báhcá' : `${m} min báhcá`)

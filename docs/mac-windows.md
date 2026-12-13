@@ -33,7 +33,8 @@ Deplex can open in its own window, without the browser's address bar: from the D
 Windows or the app menu on Linux.
 
 - **Chrome, Chromium or Edge** (Mac, Windows and Linux): the install icon at the right end of the address bar, or
-  *Install Deplex* in the browser menu. Deplex also offers a button under **Settings → This device**, and the *Download a Deplex app* section there suggests the right desktop file for your computer.
+  *Install Deplex* in the browser menu. Deplex also offers a button under **Settings → This device**, and the *Apps*
+  card there suggests the right desktop file for your computer.
 - **Safari** (Mac): **File → Add to Dock**.
 
 Firefox does not install web apps on the desktop; use it as a normal tab.

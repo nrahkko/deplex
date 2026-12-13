@@ -38,7 +38,7 @@ The RPM needs `qt5-qtmultimedia` and `nemo-qml-plugin-keepalive`, which are part
 1. Enter your **server address**, the same one you open Deplex with in a browser (`https://` is added if missing).
    The app checks that a Deplex server answers there.
 2. The app shows a code and an address. Open the address in any browser, sign in if asked, and approve the code.
-   The phone then appears under **Settings → Family → Devices** like other phones and TVs.
+   The phone then appears under **Settings → Family → Your devices** like other phones and TVs.
 3. Choose who is watching (PIN if the profile has one).
 
 The device key is stored in `~/.config/io.github.nrahkko/harbour-deplex/asetukset.ini`, readable only by your

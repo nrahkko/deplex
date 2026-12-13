@@ -471,10 +471,11 @@ export const seLuonnos: Osittainen<Dict> = {
 		sovellusOhje: "Raba vižžon fiilla ja divtte sajáiduhttima, go Android jearrá. Lahte de áppa iežat kontui: áppa čájeha koda ja doalvu dohkkehansiidui.",
 		sovellusMuu: "Raba dán siiddu Android-telefovnnain dahje -tableahtain, de sáhtát viežžat áppa: Ásahusat → Dát ovttadat.",
 		lataus: {
-			otsikko: "Viečča Deplex-áppa",
+			otsikko: "Áppat",
 			kuvaus: "Deplexas leat áppat dihtorii, telefovdnii ja TV:i. Dat leat nuvttá ja rabas gáldokoda.",
 			lataa: "Viečča",
 			talle: "Dán ovttadahkii",
+			muut: "Eará ovttadagat",
 			mac: "Mac",
 			macArm: "Mac (Apple-čihppa)",
 			macIntel: "Mac (Intel)",
@@ -503,7 +504,7 @@ export const seLuonnos: Osittainen<Dict> = {
 			kaikki: "Buot áppat",
 			versio: (v) => `Veršuvdna ${v}, seamma go bálvás.`
 		},
-		asenna: "Sajáiduhte dán dihtorii",
+		asenna: "Viežžama haga: sajáiduhte neahttalohkkis",
 		asennaKuvaus: "Deplex rahpasa iežas lásii dego áppa: Maca Dockas, Windowsa Start-fálus dahje Linuxa áppafálus.",
 		asennaNappi: "Sajáiduhte áppan",
 		asennaSafari: "Safari: vállje File → Add to Dock.",
@@ -1638,8 +1639,8 @@ export const seLuonnos: Osittainen<Dict> = {
 		scanResult: (s) => ({ Completed: "gárvvis", Failed: "ii lihkostuvvan", Cancelled: "gaskkalduhttojuvvon", Aborted: "gaskkalduhttojuvvon" })[s] ?? s
 	},
 	devices: {
-		title: "Ovttadagat",
-		intro: "TV:t, mat leat lahttojuvvon du kontui. Sihko ovttadaga, maid it šat geavat dahje mii lea láhppon.",
+		title: "Iežat ovttadagat",
+		intro: "TV:t ja telefovnnat, mat leat lahttojuvvon du kontui. Sihko ovttadaga, maid it šat geavat dahje mii lea láhppon.",
 		none: "Eai lahttojuvvon ovttadagat.",
 		added: (d) => `Lahttojuvvon ${d}`,
 		lastSeen: (d) => `maŋimusat geavahuvvon ${d}`,
@@ -1663,8 +1664,8 @@ export const seLuonnos: Osittainen<Dict> = {
 		pairWithCode: "Lahte TV kodain",
 		pairWithCodeIntro: "Čále koda, man TV Čálit sisa -boallu dahje lahttinšearbma čájeha.",
 		kioskIntro: "Kioskadilli heive láigo- ja almmolaš geavaheami TV:i: oidnosis dušše prográmmaoahpis ja Njuolggo-TV. TV ovddas leahkki sáhttá čálihit sisa iežas profiillaide kodain, ja TV máhccá kioskii 2 diimmu geavatkeahtesvuođa maŋŋil.",
-		connectedTitle: "Lahttojuvvon ovttadagat",
-		connectedIntro: "Buot kontuid TV:t. Doaibmá maiddái ruovttu olggobealde; rievdadusat gáibidit varas sisačáliheami.",
+		connectedTitle: "Buot kontuid ovttadagat",
+		connectedIntro: "TV:t ja telefovnnat, mat leat lahttojuvvon bálvvá kontuide. Doaibmá maiddái ruovttu olggobealde; rievdadusat gáibidit varas sisačáliheami.",
 		connectedReauth: "Rievdadusaid várás čálit ođđasit sisa.",
 		connectedRemoveConfirm: (name, tili) => `Sihkkojuvvogo ${name} (${tili})? TV ferte lahttit ođđasit.`,
 		kioskTuners: (n, max) => `Kioskkaid antennakanálat anus ${n}/${max}. Neahttakanálat eai várre tunera.`,

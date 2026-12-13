@@ -55,6 +55,12 @@ def main():
         enter_pin(page, "2468")
         expect(page.locator("section.hero")).to_be_visible(timeout=15000)
 
+        # 0.33.1: kioskin selitys ei näy ennen kuin listassa on televisio, johon kioskin voi kytkeä.
+        page.goto(BASE + "/asetukset?osio=perhe&kohta=laitteet")
+        expect(page.get_by_role("heading", name="Omat laitteet", exact=True)).to_be_visible(timeout=10000)
+        check("ilman laitteita ei kioskin selitystä", page.locator("[data-kioski-selitys]").count() == 0)
+        check("pääylläpitäjän kortti: Kaikkien tilien laitteet", page.get_by_role("heading", name="Kaikkien tilien laitteet", exact=True).count() == 1)
+
         print("E1. Liitä koodilla")
         st, pa = tv("/api/laite/pariliitos", {"name": "Mökin TV"})
         hyvaksy(page, pa["code"])
@@ -69,6 +75,7 @@ def main():
         rivi = page.locator(f"li[data-laite='{ta['deviceId']}']")
         expect(rivi).to_be_visible(timeout=10000)
         check("TV-versio näkyy", "TV beta.44" in rivi.inner_text(), rivi.inner_text())
+        check("kioskin selitys näkyy, kun listassa on kioskiin kelpaava televisio", page.locator("[data-kioski-selitys]").count() == 1)
         vanha = page.locator("ul.devices li", has_text="Vanha TV")
         check("vanhalla TV:llä ei kioskinappia, ohje päivityksestä",
               vanha.locator("[data-kioski-paalle]").count() == 0 and "beta.44" in vanha.inner_text(), vanha.inner_text())

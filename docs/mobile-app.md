@@ -42,7 +42,7 @@ The server can also offer the APK for download in **Settings → This device** o
 ## Pairing
 
 The app shows a code; approve it in a browser (**Open the approval page**), where you may be asked to sign in. Paired
-phones are listed in **Settings → Family → Devices** like TVs.
+phones are listed in **Settings → Family → Your devices** like TVs.
 
 The profile can be opened with a passkey (Face ID, fingerprint) after it is set up in the browser under
 **Settings → Sign-in and security**. Passkeys are bound to the server address (`DEPLEX_PUBLIC_URL` or the address set

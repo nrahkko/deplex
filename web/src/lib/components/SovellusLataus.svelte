@@ -1,7 +1,9 @@
 <script lang="ts">
 	// 0.27.0: ladattavat sovellukset (Asetukset → Tämä laite → Sovellukset), kuten Media 1.16.0:ssa. Tunnistaa laitteen
 	// ja ehdottaa sopivinta tiedostoa saman version julkaisusta; aina linkki julkaisusivulle, jolla ovat kaikki sovellukset.
-	import { onMount } from 'svelte';
+	// 0.33.1 (päätös 13.12.2026): yksi Sovellukset-kortti. Ylimpänä tämä laite (ladattava sovellus, palvelimen oma
+	// Android-paketti tai selaimen asennus), sen alla muut laitteet (ylläpitäjän linkit ja kaikki sovellukset).
+	import { onMount, type Snippet } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
@@ -9,6 +11,18 @@
 	import { android as androidSovellus } from '$lib/android';
 	import { tunnista, ehdotus, julkaisusivu, type Laite, type Tiedosto } from '$lib/laitetunnistus';
 
+	let {
+		apk = undefined,
+		selain = undefined,
+		muut = undefined
+	}: {
+		/** Palvelimen oma Android-paketti tälle laitteelle: näytetään julkaisun tiedoston sijasta. */
+		apk?: Snippet;
+		/** Selaimen oma "asenna sovellukseksi" (tietokone). */
+		selain?: Snippet;
+		/** Muiden laitteiden lisärivit (ylläpitäjän linkit, ohje Android-pakettiin). */
+		muut?: Snippet;
+	} = $props();
 	let laite = $state<Laite | null>(null);
 	const omaSovellus = tyopoyta() ? 'tyopoyta' : androidSovellus() ? 'puhelin' : null;
 	onMount(() => {
@@ -62,11 +76,14 @@
 <section aria-labelledby="lataa-sovellus" data-sovelluslataus data-laite={laite ?? ''}>
 	<h2 id="lataa-sovellus">{L.otsikko}</h2>
 	<p class="muted">{L.kuvaus}</p>
+
+	<h3 data-talle>{L.talle}{#if laite && !omaSovellus && laitteenNimi(laite)}: <span data-laite-nimi>{laitteenNimi(laite)}</span>{/if}</h3>
 	{#if omaSovellus}
 		<p data-oma-sovellus={omaSovellus}>{omaSovellus === 'tyopoyta' ? L.tyopoyta : L.puhelin}</p>
+	{:else if apk}
+		{@render apk()}
 	{:else if laite}
 		{#if tiedostot.length}
-			<p class="ryhma">{L.talle}: <strong data-laite-nimi>{laitteenNimi(laite)}</strong></p>
 			<div class="row lataukset">
 				{#each tiedostot as x, i (x.nimi)}
 					<a class="btn" class:primary={i === 0} href={x.osoite} rel="noopener" data-lataa={x.nimi} title={x.nimi}>
@@ -81,6 +98,10 @@
 			<p class="muted" data-ei-sovellusta>{L.eiSovellusta}</p>
 		{/if}
 	{/if}
+	{#if selain && !omaSovellus}{@render selain()}{/if}
+
+	<h3 data-muut>{L.muut}</h3>
+	{#if muut}{@render muut()}{/if}
 	<p>
 		<a href={julkaisusivu(session.version)} target="_blank" rel="noopener" data-kaikki-sovellukset>{L.kaikki} →</a>
 	</p>
@@ -91,7 +112,8 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 	}
-	.ryhma {
-		margin-bottom: 0.4rem;
+	h3 {
+		margin: 1.2rem 0 0.5rem;
+		font-size: 1rem;
 	}
 </style>
