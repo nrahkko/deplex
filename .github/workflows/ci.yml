@@ -318,6 +318,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev \
             libssl-dev patchelf file >/dev/null
+          # 0.34.1: the AppImage bundles the GStreamer plugins found here (bundleMediaFramework). Without gst-libav the
+          # browser player in the AppImage cannot decode H.264, which is what the server converts to.
+          sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-libav >/dev/null
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -331,6 +335,14 @@ jobs:
       - name: Build .deb and AppImage
         working-directory: desktop
         run: npx --yes @tauri-apps/cli@2.13.0 build --bundles deb,appimage -- --locked
+      - name: AppImage has the GStreamer decoders
+        working-directory: desktop/target/release/bundle/appimage
+        run: |
+          ./*.AppImage --appimage-extract >/dev/null
+          for p in libgstlibav libgstapp libgstautodetect libgstplayback libgstvideoconvert libgstopus; do
+            ls squashfs-root/usr/lib/gstreamer-1.0/$p.so >/dev/null 2>&1 || ls squashfs-root/usr/lib/gstreamer-1.0/ | grep -q "^$p" || { echo "missing $p"; exit 1; }
+          done
+          rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
           name: deplex-desktop

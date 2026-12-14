@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.34.1",
+      "date": "2026-12-14",
+      "summary": {
+        "en": "Linux AppImage: the browser player now plays H.264 (the decoders were missing from 0.34.0's AppImage).",
+        "fi": "Linuxin AppImage: selaimen soitin toistaa nyt H.264-videota (0.34.0:n AppImagesta puuttuivat purkajat)."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.34.0",
       "date": "2026-12-14",
       "summary": {

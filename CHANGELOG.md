@@ -5,6 +5,15 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.34.1] — 2026-12-14
+
+### Fixed
+
+- **Linux AppImage: the browser player could not play H.264.** 0.34.0 put GStreamer into the AppImage, but the build
+  machine lacked the `gst-libav` decoders, so videos the server converts (H.264) still did not play with the
+  *Browser player*. The AppImage now includes them, and the build checks that they are there. In-window mpv playback
+  and the `.deb` are unchanged.
+
 ## [0.34.0] — 2026-12-14
 
 ### Added
