@@ -5,6 +5,17 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.34.2] — 2026-12-14
+
+### Fixed
+
+- **Linux desktop app: menus were slow and the app used a lot of CPU.** 0.34.0 turned off WebKit's GPU compositing
+  for the whole app whenever libmpv was installed. That is no longer done: the page is drawn with the GPU again, and
+  in-window mpv playback works with it.
+- **In-window player: audio and subtitle tracks had uninformative names** (twelve times "Surround 5.1", or a file
+  name like "Stream.vtt"). The track menus now use the same names as the playback page ("English, TRUEHD 7.1");
+  when those are not available, the name is built from the track's language, codec and channels.
+
 ## [0.34.1] — 2026-12-14
 
 ### Fixed

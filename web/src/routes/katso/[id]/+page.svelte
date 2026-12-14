@@ -64,6 +64,9 @@
 	let phase = $state<'loading' | 'ready' | 'error' | 'mpv' | 'upotettu' | 'valinta'>('loading');
 	let upotus = $state<UpotusTila | null>(null);
 	let upotettu = $state<UpotettuSoitin | null>(null);
+	// 0.34.2: raitojen nimet samassa muodossa kuin tällä sivulla (mpv:n oma nimi on usein vain "Surround 5.1").
+	let upotusAaniNimet = $state<string[]>([]);
+	let upotusTekstiNimet = $state<string[]>([]);
 	let odottaaValintaa: { sel: Selection; at: number; gen: number } | null = null;
 	// 0.22.0: työpöytäsovelluksen mpv-toisto (lib/tyopoyta.ts): kohta ja tauko luetaan mpv:ltä.
 	let mpvAjastin: ReturnType<typeof setInterval> | null = null;
@@ -352,6 +355,8 @@
 		const tekstiRaidat = r.subtitles.filter((s) => s.kind === 'text' && s.url);
 		const tekstitykset = tekstiRaidat.map((s) => absoluuttinen(s.assUrl ?? s.url!));
 		const valittu = tekstiRaidat.findIndex((s) => s.index === subIndex);
+		upotusAaniNimet = r.audioTracks.map(audioLabel);
+		upotusTekstiNimet = tekstiRaidat.map(subLabel);
 		await toistaUpotettu({
 			url: absoluuttinen(r.url),
 			otsikko: subtitleLine ? `${title} – ${subtitleLine}` : title,
@@ -1733,7 +1738,7 @@
 	{/if}
 
 	{#if phase === 'upotettu'}
-		<UpotettuSoitin bind:this={upotettu} tila={upotus} otsikko={title} alaotsikko={subtitleLine ?? ''} onlopeta={lopetaUpotettu} />
+		<UpotettuSoitin bind:this={upotettu} tila={upotus} aaniNimet={upotusAaniNimet} tekstiNimet={upotusTekstiNimet} otsikko={title} alaotsikko={subtitleLine ?? ''} onlopeta={lopetaUpotettu} />
 	{/if}
 
 	{#if phase === 'valinta'}

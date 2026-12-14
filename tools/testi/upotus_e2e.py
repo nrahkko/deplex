@@ -2,11 +2,12 @@
 
 Ajetaan kuten tyopoyta_e2e.py (Xvfb + tauri-driver + testiympäristö), mutta oikealla libmpv:llä: video
 puretaan ja piirretään sovellusikkunaan, ja sivun omat ohjaimet ovat sen päällä. Ohitetaan, jos libmpv puuttuu.
-Testi ei aseta WEBKIT_DISABLE_COMPOSITING_MODE-muuttujaa: sovellus asettaa sen itse, kun upotus on käytössä.
+0.34.2: WebKitin kiihdytetty koostaminen on päällä (testi ei aseta WEBKIT_DISABLE_COMPOSITING_MODE-muuttujaa).
 
   U1 tunniste kertoo upotuksesta (upotus: true)
   U2 ensimmäinen toisto alkaa ikkunassa ilman soitinkyselyä
   U3 mpv toistaa (aika etenee, kesto tiedossa)
+  U3b raidoilla on samat nimet kuin toistosivulla (0.34.2)
   U4 kuva näkyy ikkunassa (ruutukaappauksen keskikohta ei ole musta)
   U5 kohta raportoidaan ytimelle
   U6 tauko painikkeesta ja välilyönnistä
@@ -107,6 +108,11 @@ def main():
             time.sleep(0.5)
         check(tila.get("kaynnissa") is True and tila.get("aika", 0) > 3, "aika etenee", tila)
         check(tila.get("kesto", 0) > 10, "kesto tiedossa", tila.get("kesto"))
+
+        print("U3b. Raitojen nimet (0.34.2)")
+        w.js("document.querySelector('[data-upotettu]').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}))")
+        nimet = w.js("return [...document.querySelectorAll('[data-upotettu-teksti] option, [data-upotettu-aani] option')].map(o=>o.textContent.trim())")
+        check(nimet and not any(n.startswith("#") or ".vtt" in n.lower() for n in nimet), "raidoilla on luettavat nimet, ei tiedostonimeä", nimet)
 
         print("U4. Kuva ikkunassa")
         kuva = os.path.join(tmp, "ruutu.png")

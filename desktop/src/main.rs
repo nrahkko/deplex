@@ -459,8 +459,6 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
-    #[cfg(target_os = "linux")]
-    upotus::valmistele();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             palvelin_hae,

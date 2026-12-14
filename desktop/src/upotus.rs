@@ -102,22 +102,6 @@ struct Api {
     rc_update: FnRcUpdate,
 }
 
-/// Valmistelee ympäristön ennen ikkunan luomista. WebKitin kiihdytetty koostamistila ja GtkGLArea eivät jaa
-/// GL-pintaa luotettavasti (mpv:n kuva jäi mustaksi), joten upotettua toistoa käytettäessä sivu koostetaan
-/// ilman sitä. Käyttäjän oma `WEBKIT_DISABLE_COMPOSITING_MODE` ja `DEPLEX_EI_UPOTUSTA` ohittavat tämän.
-pub fn valmistele() {
-    if std::env::var_os("DEPLEX_EI_UPOTUSTA").is_some() || std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_some() {
-        return;
-    }
-    let loytyy = ["libmpv.so.2", "libmpv.so.1", "libmpv.so"]
-        .iter()
-        .any(|n| unsafe { libloading::Library::new(*n) }.is_ok());
-    if loytyy {
-        // Kutsutaan main-funktion alussa ennen kuin muita säikeitä on käynnistetty.
-        std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
-    }
-}
-
 fn lataa_api() -> Option<Api> {
     for nimi in ["libmpv.so.2", "libmpv.so.1", "libmpv.so"] {
         // SAFETY: kirjaston alustusfunktiot ovat libmpv:n omia; symbolit tarkistetaan alla ennen käyttöä.
@@ -187,8 +171,15 @@ pub struct Upotus {
 #[serde(rename_all = "camelCase")]
 pub struct Raita {
     id: i64,
-    nimi: String,
+    /// Raidan oma nimi tiedostossa (title), jos on.
+    nimi: Option<String>,
     kieli: Option<String>,
+    /// 0.34.2: koodekki (mpv:n nimi, esim. "truehd", "ac3", "subrip") ja kanavat, jotta sivu voi näyttää raidat
+    /// samassa muodossa kuin kohdesivu ("English, TRUEHD 7.1").
+    koodekki: Option<String>,
+    kanavat: Option<u32>,
+    pakotettu: bool,
+    ulkoinen: bool,
     valittu: bool,
 }
 
@@ -396,9 +387,16 @@ impl Upotus {
         for i in 0..n.min(64) {
             let p = |k: &str| self.hae(&format!("track-list/{i}/{k}"));
             let Some(id) = p("id").and_then(|s| s.parse::<i64>().ok()) else { continue };
-            let kieli = p("lang");
-            let nimi = p("title").or_else(|| kieli.clone()).unwrap_or_else(|| format!("#{id}"));
-            let r = Raita { id, nimi, kieli, valittu: p("selected").as_deref() == Some("yes") };
+            let r = Raita {
+                id,
+                nimi: p("title").filter(|s| !s.trim().is_empty()),
+                kieli: p("lang").filter(|s| !s.trim().is_empty()),
+                koodekki: p("codec").filter(|s| !s.trim().is_empty()),
+                kanavat: p("demux-channel-count").and_then(|s| s.parse().ok()),
+                pakotettu: p("forced").as_deref() == Some("yes"),
+                ulkoinen: p("external").as_deref() == Some("yes"),
+                valittu: p("selected").as_deref() == Some("yes"),
+            };
             match p("type").as_deref() {
                 Some("audio") => aanet.push(r),
                 Some("sub") => tekstit.push(r),

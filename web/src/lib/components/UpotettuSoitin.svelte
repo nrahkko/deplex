@@ -4,15 +4,27 @@
 	// sovellukselta (upotus_tila); komennot menevät sovellukselle (upotus_ohjaa).
 	import { onMount } from 'svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import { language } from '$lib/format';
 	import { t } from '$lib/i18n';
-	import { ikkunaKoko, upotusOhjaa, type UpotusTila } from '$lib/tyopoyta';
+	import { ikkunaKoko, upotusOhjaa, type UpotusRaita, type UpotusTila } from '$lib/tyopoyta';
 
 	let {
 		tila,
 		otsikko,
 		alaotsikko = '',
+		aaniNimet = [],
+		tekstiNimet = [],
 		onlopeta
-	}: { tila: UpotusTila | null; otsikko: string; alaotsikko?: string; onlopeta: () => void } = $props();
+	}: {
+		tila: UpotusTila | null;
+		otsikko: string;
+		alaotsikko?: string;
+		/** Palvelimen ääniraidat samassa järjestyksessä kuin tiedostossa (mpv:n aid = indeksi + 1). */
+		aaniNimet?: string[];
+		/** Erillisinä tiedostoina annetut tekstitykset samassa järjestyksessä kuin ne lisättiin mpv:lle. */
+		tekstiNimet?: string[];
+		onlopeta: () => void;
+	} = $props();
 
 	let nakyvissa = $state(true);
 	let ajastin: ReturnType<typeof setTimeout> | undefined;
@@ -32,6 +44,42 @@
 		// Tilakysely vahvisti tauon: odotettu tila pois.
 		if (tila && odotettuTauko !== null && tila.tauko === odotettuTauko) odotettuTauko = null;
 	});
+
+	// 0.34.2: raidan nimi samassa muodossa kuin kohdesivulla ("English, TRUEHD 7.1"). Tiedoston oma nimi
+	// ("Surround 5.1") lisätään sulkuihin vain, jos se kertoo jotain, mitä kieli ja koodekki eivät jo kerro.
+	const KOODEKIT: Record<string, string> = {
+		truehd: 'TRUEHD', eac3: 'EAC3', ac3: 'AC3', dts: 'DTS', aac: 'AAC', flac: 'FLAC', opus: 'OPUS', mp3: 'MP3',
+		vorbis: 'VORBIS', pcm_s16le: 'PCM', pcm_s24le: 'PCM', subrip: 'SRT', ass: 'ASS', ssa: 'SSA', webvtt: 'VTT',
+		hdmv_pgs_subtitle: 'PGS', dvd_subtitle: 'VOBSUB', mov_text: 'TX3G', dvb_subtitle: 'DVB'
+	};
+	function kanavat(n: number | null | undefined): string | null {
+		if (!n) return null;
+		if (n === 1) return 'mono';
+		if (n === 2) return 'stereo';
+		return `${n - 1}.1`;
+	}
+	function nimiSivulta(r: UpotusRaita, aani: boolean): string | null {
+		// Vain jos mpv näkee saman määrän raitoja kuin palvelin; muuten järjestys ei ole varma.
+		if (aani) return aaniNimet.length === (tila?.aanet.length ?? -1) ? (aaniNimet[r.id - 1] ?? null) : null;
+		if (!r.ulkoinen) return null;
+		const k = (tila?.tekstit ?? []).filter((x) => x.ulkoinen).findIndex((x) => x.id === r.id);
+		return k >= 0 ? (tekstiNimet[k] ?? null) : null;
+	}
+
+	function raidanNimi(r: UpotusRaita, aani: boolean): string {
+		const sivulta = nimiSivulta(r, aani);
+		if (sivulta) return sivulta;
+		const kieli = language(r.kieli);
+		const koodekki = r.koodekki ? (KOODEKIT[r.koodekki] ?? r.koodekki.toUpperCase()) : null;
+		const tekniset = [koodekki, aani ? kanavat(r.kanavat) : null].filter(Boolean).join(' ');
+		const perus = [kieli, tekniset].filter(Boolean).join(', ');
+		const oma = r.nimi?.trim() ?? '';
+		const turha = !oma || /^(surround|stereo|mono)\b/i.test(oma) || (kieli && oma.toLowerCase() === kieli.toLowerCase()) || oma.toLowerCase() === (r.kieli ?? '').toLowerCase();
+		let nimi = perus || oma || `#${r.id}`;
+		if (perus && !turha) nimi += ` (${oma})`;
+		if (r.pakotettu) nimi += ` (${t.item.forcedTrack})`;
+		return nimi;
+	}
 
 	function kello(s: number): string {
 		if (!Number.isFinite(s) || s < 0) s = 0;
@@ -142,7 +190,7 @@
 				<label class="valinta">
 					<Icon name="audio" />
 					<select aria-label={t.player.audio} value={String(valittuAani)} onchange={(e) => upotusOhjaa({ laji: 'aani', arvo: Number(e.currentTarget.value) })} data-upotettu-aani>
-						{#each tila?.aanet ?? [] as a (a.id)}<option value={String(a.id)}>{a.nimi}</option>{/each}
+						{#each tila?.aanet ?? [] as a (a.id)}<option value={String(a.id)}>{raidanNimi(a, true)}</option>{/each}
 					</select>
 				</label>
 			{/if}
@@ -151,7 +199,7 @@
 					<Icon name="subtitles" />
 					<select aria-label={t.player.subtitles} value={String(valittuTeksti)} onchange={(e) => upotusOhjaa({ laji: 'teksti', arvo: Number(e.currentTarget.value) })} data-upotettu-teksti>
 						<option value="0">{t.player.noSubtitles}</option>
-						{#each tila?.tekstit ?? [] as x (x.id)}<option value={String(x.id)}>{x.nimi}</option>{/each}
+						{#each tila?.tekstit ?? [] as x (x.id)}<option value={String(x.id)}>{raidanNimi(x, false)}</option>{/each}
 					</select>
 				</label>
 			{/if}

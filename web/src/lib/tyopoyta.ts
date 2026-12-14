@@ -20,8 +20,13 @@ export type Soitin = 'upotettu' | 'mpv' | 'selain';
 
 export interface UpotusRaita {
 	id: number;
-	nimi: string;
+	/** Raidan oma nimi tiedostossa, jos on (usein vain "Surround 5.1"). */
+	nimi?: string | null;
 	kieli?: string | null;
+	koodekki?: string | null;
+	kanavat?: number | null;
+	pakotettu?: boolean;
+	ulkoinen?: boolean;
 	valittu: boolean;
 }
 
