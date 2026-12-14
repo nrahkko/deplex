@@ -32,6 +32,7 @@ mod kuvat;
 mod laite;
 mod verkkosiirto;
 mod local;
+mod loki;
 mod live;
 mod livetv;
 mod omat;
@@ -111,7 +112,7 @@ use crate::{
 /// tyhjentää `docker logs` -historian; tiedosto liitetyssä kansiossa säilyy. Palauttaa kahvan, jota on
 /// pidettävä elossa ohjelman loppuun asti (taustakirjoittaja tyhjentää puskurin, kun kahva pudotetaan).
 fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
-    use tracing_subscriber::{EnvFilter, fmt, fmt::writer::MakeWriterExt};
+    use tracing_subscriber::{EnvFilter, Layer, fmt, fmt::writer::MakeWriterExt, layer::SubscriberExt, util::SubscriberInitExt};
     let filter = config::env("DEPLEX_LOG").and_then(|v| EnvFilter::try_new(v).ok()).unwrap_or_else(|| EnvFilter::new("info,sqlx=warn,tower_http=info"));
     let text = config::env("DEPLEX_LOG_FORMAT").as_deref() == Some("text");
     let file = config::env("DEPLEX_LOG_DIR").map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).and_then(|dir| {
@@ -123,26 +124,21 @@ fn init_tracing() -> Option<tracing_appender::non_blocking::WorkerGuard> {
             }
         }
     });
-    match file {
-        Some((dir, (writer, guard))) => {
-            let out = std::io::stdout.and(writer);
-            if text {
-                fmt().with_env_filter(filter).with_writer(out).init();
-            } else {
-                fmt().json().with_env_filter(filter).with_current_span(false).with_writer(out).init();
-            }
-            tracing::info!(kansio = %dir, "loki myös tiedostoon");
-            Some(guard)
-        }
-        None => {
-            if text {
-                fmt().with_env_filter(filter).init();
-            } else {
-                fmt().json().with_env_filter(filter).with_current_span(false).init();
-            }
-            None
-        }
+    // 0.35.0: sama suodatin kaikille; `loki::Kerros` kopioi tapahtumat ylläpidon lokinäkymään (muistiin).
+    let (kansio, guard, out): (Option<String>, Option<tracing_appender::non_blocking::WorkerGuard>, fmt::writer::BoxMakeWriter) = match file {
+        Some((dir, (writer, guard))) => (Some(dir), Some(guard), fmt::writer::BoxMakeWriter::new(std::io::stdout.and(writer))),
+        None => (None, None, fmt::writer::BoxMakeWriter::new(std::io::stdout)),
+    };
+    let muoto = if text {
+        fmt::layer().with_writer(out).boxed()
+    } else {
+        fmt::layer().json().with_current_span(false).with_writer(out).boxed()
+    };
+    tracing_subscriber::registry().with(filter).with(muoto).with(loki::Kerros).init();
+    if let Some(dir) = kansio {
+        tracing::info!(kansio = %dir, "loki myös tiedostoon");
     }
+    guard
 }
 
 /// Lokissa ei näy striimien allekirjoituksia eikä kyselyparametreja.
@@ -436,6 +432,7 @@ fn router(state: AppState) -> Router {
         .route("/admin/status", get(admin::status))
         // 0.18.0: päivitysten tarkistus vain pyynnöstä (ei taustahakua, ei itsepäivitystä).
         .route("/admin/paivitykset", get(paivitykset::admin_paivitykset))
+        .route("/admin/loki", get(loki::admin_loki))
         .route("/admin/scan", post(admin::scan))
         .route("/yksityinen", get(yksityinen::tila))
         .route("/yksityinen/avaa", post(yksityinen::avaa))

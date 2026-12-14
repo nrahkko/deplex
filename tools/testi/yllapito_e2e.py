@@ -13,6 +13,8 @@ ylläpitonäkymät vasta kun se onnistuu.
       ilmoitus "Ylläpito toimii vain kotiverkossa", muut asetukset näkyvät, 40 s aikana ei toistoa
   Y3. takaisin kotiverkkoon: sivun uudelleenlataus näyttää ylläpidon taas
   Y4. ei JavaScript-virheitä (paitsi jäljitellyn 403:n latausvirhe)
+  Y6. Loki (0.35.0): Deplexin rivit, tasosuodatin, haku, Jellyfinin tiedostot (uusin palvelinloki oletuksena,
+      3000 viimeistä riviä, salaisuudet peitetty, pinot kuuluvat merkintään), lataus tiedostona
   Y5. välilehdet (beta.30, päätös 2.11.2026, vikailmoitus b6fbb738; beta.33 uusi jako): Yleiset | Mediasoitin |
       Profiilit ja laitteet | Suora TV ja tallenteet | Liitännäiset | Jellyfin | Tilastot | Ylläpito; välilehti
       osoitteessa (?osio=, vanha ?osio=palvelin → Jellyfin), #kanavalahteet avaa Suora TV:n, Yleiset ei sisällä ylläpitoa
@@ -151,6 +153,52 @@ def main():
         wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
         check("puhelimen leveydellä ei vaakavieritystä", not wide)
         page.screenshot(path=os.path.join(OUT, "Y5-puhelin-palvelin.png"))
+
+        print("Y6. Loki (0.35.0)")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.goto(BASE + "/yllapito?osio=tila&kohta=loki")
+        expect(page.locator("[data-testid=loki]")).to_be_visible(timeout=8000)
+        expect(page.locator("[data-testid=loki-rivit] .rivi").first).to_be_visible(timeout=8000)
+        kaikki = page.locator("[data-testid=loki-rivit] .rivi").count()
+        check("Deplexin rivejä näkyy", kaikki > 3, kaikki)
+        check("Tila-alivalikossa Loki", page.locator("a[href*='kohta=loki']").count() >= 1)
+        check("oletuksena ilman pyyntörivejä", not any(" vastaus tila=" in t for t in page.locator("[data-testid=loki-rivit] .viesti").all_inner_texts()))
+        page.select_option("[data-testid=loki-taso]", "all")
+        check("Kaikki näyttää myös pyynnöt", page.locator("[data-testid=loki-rivit] .rivi").count() > kaikki)
+        page.select_option("[data-testid=loki-taso]", "events")
+        page.select_option("[data-testid=loki-taso]", "warn")
+        varoitukset = page.locator("[data-testid=loki-rivit] .rivi").count()
+        tasot = page.locator("[data-testid=loki-rivit] .rivi").evaluate_all("els => [...new Set(els.map(e => e.dataset.taso))]")
+        check("tasosuodatin: vain varoitukset ja virheet", varoitukset < kaikki and set(tasot) <= {"WARN", "ERROR"}, (varoitukset, kaikki, tasot))
+        page.select_option("[data-testid=loki-taso]", "all")
+        page.fill("[data-testid=loki-haku]", "jellyfin valmiina")
+        haetut = page.locator("[data-testid=loki-rivit] .rivi").all_inner_texts()
+        check("haku suodattaa", 0 < len(haetut) < kaikki and all("jellyfin valmiina" in h.lower() for h in haetut), len(haetut))
+        page.fill("[data-testid=loki-haku]", "")
+        with page.expect_download(timeout=5000) as dl:
+            page.click("[data-testid=loki-lataa]")
+        check("lataus tiedostona", dl.value.suggested_filename.startswith("deplex-loki-") and dl.value.suggested_filename.endswith(".txt"), dl.value.suggested_filename)
+        page.screenshot(path=os.path.join(OUT, "Y6-loki-deplex.png"))
+
+        page.click("[data-testid=loki-lahde-jellyfin]")
+        expect(page.locator("[data-testid=loki-tiedosto]")).to_be_visible(timeout=8000)
+        valittu = page.locator("[data-testid=loki-tiedosto]").input_value()
+        check("Jellyfin: uusin palvelinloki oletuksena", valittu == "log_20261215.log", valittu)
+        teksti = page.locator("[data-testid=loki-rivit]").inner_text()
+        check("Jellyfin: api_key peitetty", "mocksalainen123" not in teksti and "api_key=***" in teksti)
+        check("Jellyfin: vain lopun 3000 riviä", "rivi 499 " not in teksti and "rivi 3499 " in teksti and "3000" in page.locator(".loki").inner_text())
+        page.select_option("[data-testid=loki-taso]", "error")
+        virheet = page.locator("[data-testid=loki-rivit] .rivi").all_inner_texts()
+        check("Jellyfin: virhe ja sen pino yhtenä merkintänä", len(virheet) == 1 and "FFmpeg exited" in virheet[0] and "Jotain.Metodi" in virheet[0], virheet)
+        page.select_option("[data-testid=loki-taso]", "all")
+        page.select_option("[data-testid=loki-tiedosto]", "FFmpeg.Transcode-2026-12-15_08-00-00_abc.log")
+        expect(page.locator("[data-testid=loki-rivit]")).to_contain_text("FFmpeg.Transcode-2026-12-15", timeout=8000)
+        check("Jellyfin: muunnosloki valittavissa", True)
+        page.screenshot(path=os.path.join(OUT, "Y6-loki-jellyfin.png"))
+        page.set_viewport_size({"width": 390, "height": 844})
+        wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
+        check("Loki: puhelimella ei vaakavieritystä", not wide)
+        page.screenshot(path=os.path.join(OUT, "Y6-loki-puhelin.png"))
 
         print("Y4. Konsoli")
         unexpected = [e for e in console_errors if "403" not in e]

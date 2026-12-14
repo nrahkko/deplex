@@ -47,7 +47,7 @@ names the variable (`docker logs deplex`).
 | `DEPLEX_LIBRARIES` *stack* | empty | Libraries as `Name\|type\|/media/folder;…`, types `movies`, `tvshows`, `music`; several folders per library with `,`. Empty = choose in the setup wizard and **Administration → Libraries**. Libraries set here are locked there. Example: `Movies\|movies\|/media/movies;Shows\|tvshows\|/media/shows`. |
 | `DEPLEX_LOG` *stack* | `info` | Log level (`warn`, `info`, `debug`, or a filter such as `info,sqlx=warn`). |
 | `DEPLEX_LOG_FORMAT` | `json` | `text` for human-readable logs. |
-| `DEPLEX_LOG_DIR` | empty | Also write the log to this folder (`deplex.log.YYYY-MM-DD`, 14 days kept). Survives re-creating the container. |
+| `DEPLEX_LOG_DIR` | empty | Also write the log to this folder (`deplex.log.YYYY-MM-DD`, 14 days kept). Survives re-creating the container. The administrator's log view (Administration → Status → Log) shows the same events, the latest 3000 from memory. |
 | `DEPLEX_TRICKPLAY` *stack* | `1` | Timeline preview images: Jellyfin generates them nightly at 02:00 (at most 5 hours) for video and series libraries. `0` turns them off in Jellyfin as well. |
 | `DEPLEX_MATKA` *stack* | `/matka` | Offline downloads (0.28.0): `off` turns them off. Size limit, days, folder and encoder: [offline.md](offline.md#the-server-side). |
 | `DEPLEX_ALKUTEEMAT` | `/data/alkuteemat` | Folder for intro videos uploaded under **Administration → Content → Intro**. Empty = only the built-in Deplex ident and notice cards. |

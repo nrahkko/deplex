@@ -341,6 +341,10 @@ new database password, so the installer stops and tells you (0.10.1). Either run
 | "Engine" step waits | `docker logs deplex-jellyfin`. The first start can take a minute. |
 | Libraries are empty | Is `DEPLEX_MEDIA_PATH` the folder that contains the subfolders? Inside Jellyfin it is `/media`. |
 
+Once Deplex runs, an administrator can read the log in the browser: **Administration → Status → Log** shows Deplex's
+own recent events (the latest 3000, kept in memory) and the media engine's (Jellyfin's) log files, including the
+transcoding logs. Keys, passwords and stream signatures are hidden, and the log can be downloaded for a bug report.
+
 Server log messages, configuration errors included, are mostly in Finnish for now; an error always names the
 variable it is about. The setup token line is in English. Translating the logs is planned.
 

@@ -302,6 +302,22 @@ impl Jellyfin {
         Err(JfError::Unauthorized)
     }
 
+    /// 0.35.0: ylläpitäjän pyyntö, jonka vastaus on tekstiä (Jellyfinin lokitiedostot). Vanhentunut tunniste uusitaan kerran.
+    pub async fn admin_text(&self, path: &str, query: &[(&str, String)]) -> JfResult<String> {
+        for attempt in 0..2 {
+            let token = self.admin_token().await?;
+            let auth = auth_header("media-ydin", ADMIN_DEVICE_ID, Some(&token));
+            match self.request(Method::GET, path, query, None, &auth).await {
+                Err(JfError::Unauthorized) if attempt == 0 => {
+                    *self.admin_token.write().await = None;
+                }
+                Ok(resp) => return Ok(resp.text().await?),
+                Err(e) => return Err(e),
+            }
+        }
+        Err(JfError::Unauthorized)
+    }
+
     /// Profiilin pyyntö istunnon omalla tunnisteella.
     pub async fn user(
         &self,

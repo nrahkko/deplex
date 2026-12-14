@@ -17,7 +17,8 @@ const en = {
 		liitannaiset: 'Plugins',
 		jftehtavat: 'Engine tasks',
 		varmuuskopio: 'Backup',
-		paivitykset: 'Updates'
+		paivitykset: 'Updates',
+		loki: 'Log'
 	} as Record<string, string>,
 	tilaKohdatOtsikko: 'Parts of Status',
 	// 0.20.0: the same sub-menu for every section that has more than one part.
@@ -67,6 +68,26 @@ const en = {
 		installer: 'The installer also saves a copy of the database in the backups folder before every update.',
 		copy: 'Copy',
 		copied: 'Copied'
+	},
+	// 0.35.0: administrator log view (Deplex's own events and the media engine's log files).
+	loki: {
+		title: 'Log',
+		lead: 'What the server has done lately. Keys, passwords and stream signatures are hidden. Download the log to attach it to a bug report.',
+		sources: { deplex: 'Deplex', jellyfin: 'Media engine (Jellyfin)' } as Record<string, string>,
+		levels: { error: 'Errors', warn: 'Warnings and errors', events: 'Events (without requests)', all: 'Everything' } as Record<string, string>,
+		level: 'Show',
+		search: 'Search',
+		file: 'File',
+		refresh: 'Refresh',
+		follow: 'Follow new lines',
+		download: 'Download',
+		count: (n: number, all: number) => (n === all ? `${n} lines` : `${n} / ${all} lines`),
+		empty: 'No lines match.',
+		memoryNote: (n: number) => `Deplex keeps the latest ${n} lines in memory; a restart clears them. Older events: docker logs deplex.`,
+		truncated: (n: number) => `Showing the last ${n} lines of the file.`,
+		unreachable: 'Could not read the media engine\'s log. Is it running?',
+		failed: 'Could not load the log.',
+		newestFirst: 'Newest first'
 	},
 	upd: {
 		title: 'Updates',
@@ -479,7 +500,8 @@ const fi: SetupDict = {
 		liitannaiset: 'Liitännäiset',
 		jftehtavat: 'Moottorin tehtävät',
 		varmuuskopio: 'Varmuuskopio',
-		paivitykset: 'Päivitykset'
+		paivitykset: 'Päivitykset',
+		loki: 'Loki'
 	} as Record<string, string>,
 	tilaKohdatOtsikko: 'Tilan osat',
 	osat: {
@@ -526,6 +548,25 @@ const fi: SetupDict = {
 		installer: 'Asennusohjelma tallentaa lisäksi tietokannan kopion backups-kansioon ennen jokaista päivitystä.',
 		copy: 'Kopioi',
 		copied: 'Kopioitu'
+	},
+	loki: {
+		title: 'Loki',
+		lead: 'Mitä palvelin on viime aikoina tehnyt. Avaimet, salasanat ja striimien allekirjoitukset on peitetty. Lataa loki, jos haluat liittää sen vikailmoitukseen.',
+		sources: { deplex: 'Deplex', jellyfin: 'Mediamoottori (Jellyfin)' },
+		levels: { error: 'Virheet', warn: 'Varoitukset ja virheet', events: 'Tapahtumat (ilman pyyntöjä)', all: 'Kaikki' },
+		level: 'Näytä',
+		search: 'Hae',
+		file: 'Tiedosto',
+		refresh: 'Päivitä',
+		follow: 'Seuraa uusia rivejä',
+		download: 'Lataa',
+		count: (n, all) => (n === all ? `${n} riviä` : `${n} / ${all} riviä`),
+		empty: 'Yksikään rivi ei täsmää.',
+		memoryNote: (n) => `Deplex pitää muistissa ${n} viimeisintä riviä; uudelleenkäynnistys tyhjentää ne. Vanhemmat tapahtumat: docker logs deplex.`,
+		truncated: (n) => `Näytetään tiedoston ${n} viimeistä riviä.`,
+		unreachable: 'Mediamoottorin lokia ei saatu. Onko se käynnissä?',
+		failed: 'Lokia ei saatu ladattua.',
+		newestFirst: 'Uusin ensin'
 	},
 	upd: {
 		title: 'Päivitykset',
@@ -937,7 +978,8 @@ const se: SetupDict = {
 		liitannaiset: "Lassemodulat",
 		jftehtavat: "Mohtora barggut",
 		varmuuskopio: "Sihkkarvuođamáŋggus",
-		paivitykset: "Ođasmahttimat"
+		paivitykset: "Ođasmahttimat",
+		loki: "Logga"
 	},
 	tilaKohdatOtsikko: "Dili oasit",
 	osat: {
@@ -983,6 +1025,26 @@ const se: SetupDict = {
 		installer: "Sajáiduhttinprográmma vurke lassin diehtovuođu máŋgosa backups-máhppii ovdal juohke ođasmahttima.",
 		copy: "Máŋge",
 		copied: "Máŋgejuvvon"
+	},
+	// Luonnos 15.12.2026 (ei tarkistettu).
+	loki: {
+		title: "Logga",
+		lead: "Maid bálvá lea dahkan maŋimus áiggis. Čoavddat, beassansánit ja streamaid vuolláičállosat leat čihkkojuvvon. Viečča logga, jus háliidat laktit dan meattáhusdiedihussii.",
+		sources: { deplex: "Deplex", jellyfin: "Mediamohtor (Jellyfin)" },
+		levels: { error: "Meattáhusat", warn: "Várrehusat ja meattáhusat", events: "Dáhpáhusat (jearaldagaid haga)", all: "Buot" },
+		level: "Čájet",
+		search: "Oza",
+		file: "Fiila",
+		refresh: "Ođasmahte",
+		follow: "Čuovo ođđa linnjáid",
+		download: "Viečča",
+		count: (n, all) => (n === all ? `${n} linnjá` : `${n} / ${all} linnjá`),
+		empty: "Ii oktage linnjá heive.",
+		memoryNote: (n) => `Deplex vurke muittus ${n} maŋimus linnjá; ođđasit álggaheapmi sihko daid. Boarráset dáhpáhusat: docker logs deplex.`,
+		truncated: (n) => `Čájehuvvojit fiilla ${n} maŋimus linnjá.`,
+		unreachable: "Mediamohtora logga ii ožžon. Leago dat doaimmas?",
+		failed: "Logga ii sáhttán viežžat.",
+		newestFirst: "Ođđaseamos vuosttaš"
 	},
 	upd: {
 		title: "Ođasmahttimat",

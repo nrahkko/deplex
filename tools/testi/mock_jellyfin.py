@@ -1238,6 +1238,30 @@ class H(BaseHTTPRequestHandler):
                 return False
             return True
 
+        # 0.35.0: lokitiedostot (ylläpidon Loki-sivu). Sisällössä on salaisuuksia, jotka ytimen pitää peittää.
+        if p == "/system/logs" and self.command == "GET":
+            if not need_admin():
+                return
+            return self.send(200, [
+                {"Name": "log_20261214.log", "Size": 2048, "DateCreated": "2026-12-14T00:00:00Z", "DateModified": "2026-12-14T23:59:00Z"},
+                {"Name": "log_20261215.log", "Size": 4096, "DateCreated": "2026-12-15T00:00:00Z", "DateModified": "2026-12-15T09:00:00Z"},
+                {"Name": "FFmpeg.Transcode-2026-12-15_08-00-00_abc.log", "Size": 1024, "DateCreated": "2026-12-15T08:00:00Z", "DateModified": "2026-12-15T08:00:05Z"},
+            ])
+        if p == "/system/logs/log" and self.command == "GET":
+            if not need_admin():
+                return
+            nimi = q.get("name", "")
+            if nimi not in ("log_20261214.log", "log_20261215.log", "FFmpeg.Transcode-2026-12-15_08-00-00_abc.log"):
+                return self.send(404, {})
+            rivit = [f"[2026-12-15 08:00:{i % 60:02d}.000 +02:00] [INF] [1] Emby.Server: rivi {i} ({nimi})" for i in range(3500)]
+            rivit += [
+                "[2026-12-15 08:59:58.000 +02:00] [WRN] [12] MediaBrowser.Controller: hidas vastaus /Items?api_key=mocksalainen123&x=1",
+                "[2026-12-15 08:59:59.000 +02:00] [ERR] [12] MediaBrowser.MediaEncoding: FFmpeg exited with code 1",
+                "System.Exception: pino rivi 1",
+                "   at Jotain.Metodi()",
+            ]
+            return self.send(200, raw=("\n".join(rivit) + "\n").encode(), ctype="text/plain")
+
         m = re.fullmatch(r"/videos/([0-9a-f]+)/trickplay/(\d+)/(\d+)\.jpg", p)
         if m and self.command == "GET":
             # beta.49: esikatselukuva-arkki (Jellyfin 12.4: tunniste vaaditaan; mediaSourceId valitsee version).

@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.35.0",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "Administrators can read the server's log in the browser: Deplex's own events and the media engine's log files, with secrets hidden.",
+        "fi": "Ylläpitäjä näkee palvelimen lokin selaimessa: Deplexin omat tapahtumat ja mediamoottorin lokitiedostot, salaisuudet peitettyinä."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.34.3",
       "date": "2026-12-14",
       "summary": {

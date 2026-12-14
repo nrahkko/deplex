@@ -5,6 +5,18 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.35.0] — 2026-12-15
+
+### Added
+
+- **Log view for administrators** (Administration → Status → Log). Two sources:
+  - **Deplex:** the server's latest 3000 events, kept in memory (a restart clears them; `DEPLEX_LOG_DIR` still
+    keeps a file). Request lines are hidden by default; filter by level, search, follow new lines.
+  - **Media engine (Jellyfin):** its log files read through Jellyfin's own API — the server log and the
+    transcoding (FFmpeg) logs, the last 3000 lines of the chosen file. No access to Docker is needed.
+  Keys, tokens, passwords and stream signatures are hidden in both. The shown lines can be downloaded as a text
+  file for a bug report.
+
 ## [0.34.3] — 2026-12-14
 
 ### Fixed

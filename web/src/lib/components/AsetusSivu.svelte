@@ -35,6 +35,7 @@
 	import TiliAsetukset from '$lib/components/TiliAsetukset.svelte';
 	import KutsutAdmin from '$lib/components/KutsutAdmin.svelte';
 	import VarmuuskopioAdmin from '$lib/components/VarmuuskopioAdmin.svelte';
+	import LokiAdmin from '$lib/components/LokiAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
@@ -149,7 +150,7 @@
 		live: 'live', tila: 'palvelin', palvelinasetukset: 'saatimet', kirjastot: 'series', tehtavat: 'bug', sisalto: 'film', laitteet: 'download', tilastot: 'chart'
 	};
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
-	const TILA_KOHDAT = ['palvelin', 'liitannaiset', 'jftehtavat', 'varmuuskopio', 'paivitykset'] as const;
+	const TILA_KOHDAT = ['palvelin', 'liitannaiset', 'jftehtavat', 'loki', 'varmuuskopio', 'paivitykset'] as const;
 	/** 0.33.0: palvelimen säädöt omana osionaan (ennen Tilan osia; vanhat osoitteet ohjataan tänne). */
 	const PA_KOHDAT = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
@@ -388,6 +389,7 @@
 		{ osio: 'palvelinasetukset', kohta: 'ominaisuudet', nimi: ts.adm.features, sanat: 'ominaisuudet features chromecast lataus download tv-sovellus tv app puhelinsovellus mobile app linkki link kytkin switch' },
 		{ osio: 'tila', kohta: 'liitannaiset', nimi: t.liitannaiset.title, sanat: 'palvelut services liitännäiset plugins integrations chromecast api-avain jellyfin avain key' },
 		{ osio: 'tila', kohta: 'jftehtavat', nimi: t.tehtavat.title, sanat: 'tehtävät tasks ajastettu scheduled jellyfin moottori engine skannaus kuvat images' },
+		{ osio: 'tila', kohta: 'loki', nimi: ts.loki.title, sanat: 'loki log lokit logs virhe error varoitus warning diagnostiikka diagnostics vianetsintä troubleshooting jellyfin ffmpeg' },
 		{ osio: 'tila', kohta: 'varmuuskopio', nimi: ts.varmuus.title, sanat: 'varmuuskopio backup palautus restore tietokanta database avaimet keys kopio lataa download' },
 		{ osio: 'tila', kohta: 'paivitykset', nimi: ts.upd.title, sanat: 'päivitys päivitykset update updates versio version uusin newest github asennus install varmuuskopio backup' },
 		{ osio: 'kirjastot', nimi: t.asetukset.yOsiot.kirjastot, sanat: 'kirjasto library kansio folder levy disk elokuvat sarjat kotivideot jako share' },
@@ -1231,6 +1233,7 @@
 				{/if}
 			</section>
 			{/if}
+			{#if kohta === 'loki'}<LokiAdmin />{/if}
 			{#if kohta === 'varmuuskopio'}<VarmuuskopioAdmin />{/if}
 			{#if kohta === 'paivitykset'}<PaivityksetAdmin />{/if}
 			{#if kohta === 'jftehtavat'}<JellyfinTehtavat />{/if}
