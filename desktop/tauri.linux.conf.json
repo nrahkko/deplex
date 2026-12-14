@@ -7,8 +7,18 @@
     "linux": {
       "deb": {
         "depends": [
-          "mpv"
+          "mpv",
+          "gstreamer1.0-plugins-base",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-libav"
+        ],
+        "recommends": [
+          "libmpv2 | libmpv1",
+          "gstreamer1.0-plugins-bad"
         ]
+      },
+      "appimage": {
+        "bundleMediaFramework": true
       }
     }
   }

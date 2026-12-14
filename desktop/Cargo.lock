@@ -707,9 +707,12 @@ dependencies = [
 
 [[package]]
 name = "deplex-desktop"
-version = "0.33.1"
+version = "0.34.0"
 dependencies = [
  "adb_client",
+ "glib",
+ "gtk",
+ "libloading",
  "pkcs8",
  "rand",
  "rsa",
@@ -721,6 +724,7 @@ dependencies = [
  "tauri-build",
  "ureq",
  "url",
+ "webkit2gtk",
 ]
 
 [[package]]

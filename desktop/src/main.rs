@@ -8,6 +8,7 @@ mod lataukset;
 mod mpv;
 mod paivitys;
 mod tv;
+mod upotus;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -39,6 +40,22 @@ struct Sovellus {
     lataukset: Arc<lataukset::Lataukset>,
     /// 0.31.0: päivityksen vaihe ("", "ladataan", "asennetaan", "jarjestelma", "virhe: …").
     paivitys: Mutex<String>,
+    /// 0.34.0: mpv sovelluksen omassa ikkunassa (Linux, libmpv). `None` muualla tai ilman libmpv:tä.
+    #[cfg(target_os = "linux")]
+    upotus: Option<Arc<upotus::Upotus>>,
+}
+
+impl Sovellus {
+    #[cfg(target_os = "linux")]
+    fn upotus(&self) -> Result<&upotus::Upotus, String> {
+        self.upotus.as_deref().ok_or_else(|| "sovelluksen sisäinen toisto ei ole käytössä".to_string())
+    }
+    fn upotus_saatavilla(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        return self.upotus.is_some();
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
 }
 
 /// Sovelluksen oma sivu: WebView2 (Windows) käyttää http://tauri.localhost, muut tauri://localhost.
@@ -187,6 +204,66 @@ fn mpv_tila(tila: State<'_, Sovellus>) -> Result<mpv::Tila, String> {
     Ok(tila.mpv.lock().map_err(|_| "lukko")?.tila())
 }
 
+/// 0.34.0: toisto sovelluksen omassa ikkunassa (Linux).
+#[tauri::command]
+fn upotus_toista(tila: State<'_, Sovellus>, toisto: mpv::Toisto) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let palvelin = tila.palvelin.lock().map_err(|_| "lukko")?.clone().ok_or("palvelinta ei ole valittu")?;
+        tila.mpv.lock().map_err(|_| "lukko")?.lopeta();
+        tila.upotus()?.toista(&palvelin, &toisto)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (tila, toisto);
+        Err("ei käytössä tällä käyttöjärjestelmällä".into())
+    }
+}
+
+#[tauri::command]
+fn upotus_tila(tila: State<'_, Sovellus>) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "linux")]
+    return serde_json::to_value(tila.upotus()?.tila()).map_err(|e| e.to_string());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = tila;
+        Err("ei käytössä tällä käyttöjärjestelmällä".into())
+    }
+}
+
+#[tauri::command]
+fn upotus_ohjaa(tila: State<'_, Sovellus>, komento: serde_json::Value) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let k: upotus::Komento = serde_json::from_value(komento).map_err(|_| "tuntematon komento".to_string())?;
+        tila.upotus()?.ohjaa(k)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (tila, komento);
+        Err("ei käytössä tällä käyttöjärjestelmällä".into())
+    }
+}
+
+#[tauri::command]
+fn upotus_lopeta(tila: State<'_, Sovellus>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        tila.upotus()?.lopeta();
+        upotus::piirra_uudelleen();
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = tila;
+    Ok(())
+}
+
+/// 0.34.0: koko näyttö toistosivulta (sama kuin valikon Koko näyttö).
+#[tauri::command]
+fn ikkuna_koko(app: AppHandle, paalla: bool) -> Result<(), String> {
+    let w = app.get_webview_window("main").ok_or("ikkunaa ei ole")?;
+    w.set_fullscreen(paalla).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn mpv_lopeta(tila: State<'_, Sovellus>) -> Result<(), String> {
     tila.mpv.lock().map_err(|_| "lukko")?.lopeta();
@@ -327,10 +404,10 @@ fn paivitys_tila(tila: State<'_, Sovellus>) -> String {
 }
 
 /// Palvelimen sivulle lisättävä tunniste (`window.deplexTyopoyta`), vain palvelimen omalla osoitteella.
-fn tunnistekoodi(palvelin: &Url, mpv: bool) -> String {
+fn tunnistekoodi(palvelin: &Url, mpv: bool, upotus: bool) -> String {
     let alkupera = serde_json::to_string(&alkuperä(palvelin)).unwrap_or_else(|_| "\"\"".into());
     format!(
-        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},lataukset:true,paivitys:true}}),writable:false,configurable:false}});}})();",
+        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},upotus:{upotus},lataukset:true,paivitys:true}}),writable:false,configurable:false}});}})();",
         versio = serde_json::to_string(&oma_versio()).unwrap_or_default(),
     )
 }
@@ -382,6 +459,8 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    upotus::valmistele();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             palvelin_hae,
@@ -402,7 +481,12 @@ fn main() {
             lataukset_avaa,
             palvelin_avaa,
             paivitys_asenna,
-            paivitys_tila
+            paivitys_tila,
+            upotus_toista,
+            upotus_tila,
+            upotus_ohjaa,
+            upotus_lopeta,
+            ikkuna_koko
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -412,7 +496,19 @@ fn main() {
             let mpv_on = mpv.saatavilla();
             let kansio = app.path().app_data_dir().map(|d| d.join("lataukset")).unwrap_or_else(|_| std::env::temp_dir().join("deplex-lataukset"));
             let lataukset = lataukset::Lataukset::uusi(kansio);
-            app.manage(Sovellus { palvelin: Mutex::new(palvelin.clone()), mpv: Mutex::new(mpv), tv: tv::Tila::default(), lataukset, paivitys: Mutex::new(String::new()) });
+            // 0.34.0: sisäinen toisto vain, kun palvelin on valittu (aloitussivulla ei toisteta mitään).
+            #[cfg(target_os = "linux")]
+            let upotus = if palvelin.is_some() { upotus::Upotus::uusi() } else { None };
+            app.manage(Sovellus {
+                palvelin: Mutex::new(palvelin.clone()),
+                mpv: Mutex::new(mpv),
+                tv: tv::Tila::default(),
+                lataukset,
+                paivitys: Mutex::new(String::new()),
+                #[cfg(target_os = "linux")]
+                upotus: upotus.clone(),
+            });
+            let upotus_on = app.state::<Sovellus>().upotus_saatavilla();
 
             let url = match &palvelin {
                 Some(p) => {
@@ -435,7 +531,12 @@ fn main() {
                             .permission("allow-lataus-toista")
                             .permission("allow-lataukset-avaa")
                             .permission("allow-paivitys-asenna")
-                            .permission("allow-paivitys-tila"),
+                            .permission("allow-paivitys-tila")
+                            .permission("allow-upotus-toista")
+                            .permission("allow-upotus-tila")
+                            .permission("allow-upotus-ohjaa")
+                            .permission("allow-upotus-lopeta")
+                            .permission("allow-ikkuna-koko"),
                     )?;
                     WebviewUrl::External(p.clone())
                 }
@@ -447,9 +548,15 @@ fn main() {
                 .min_inner_size(720.0, 480.0)
                 .menu(valikko(&handle)?);
             if let Some(p) = &palvelin {
-                ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on));
+                ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on, upotus_on));
             }
-            ikkuna.build()?;
+            let _ikkuna = ikkuna.build()?;
+            #[cfg(target_os = "linux")]
+            if let Some(u) = upotus {
+                if let Err(e) = upotus::asenna(&_ikkuna, u) {
+                    eprintln!("upotus: {e}");
+                }
+            }
             if let Some(p) = &palvelin {
                 tarkista_yhteys(handle.clone(), p.clone());
             }
@@ -493,6 +600,10 @@ fn main() {
                     if let Ok(mut m) = tila.mpv.lock() {
                         m.lopeta();
                     }
+                    #[cfg(target_os = "linux")]
+                    if let Some(u) = &tila.upotus {
+                        u.lopeta();
+                    }
                 }
             }
         });
@@ -514,7 +625,7 @@ mod tests {
 
     #[test]
     fn tunniste_vain_palvelimelle() {
-        let k = tunnistekoodi(&Url::parse("https://media.example.org/").unwrap(), true);
+        let k = tunnistekoodi(&Url::parse("https://media.example.org/").unwrap(), true, false);
         assert!(k.contains(r#"location.origin!=="https://media.example.org""#));
         assert!(k.contains("mpv:true"));
     }

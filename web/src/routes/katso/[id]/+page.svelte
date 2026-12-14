@@ -10,7 +10,8 @@
 	import { bugReport } from '$lib/bugreport.svelte';
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import type { PlaybackStartBody } from '$lib/gen/PlaybackStartBody';
-	import { absoluuttinen, asetaSoitin, lopetaMpv, mpvKaytossa, mpvTila, toistaMpv } from '$lib/tyopoyta';
+	import { absoluuttinen, asetaSoitin, kaytettavaSoitin, lopetaMpv, lopetaUpotus, mpvTila, toistaMpv, toistaUpotettu, upotusOhjaa, upotusTila, type Soitin, type UpotusTila } from '$lib/tyopoyta';
+	import UpotettuSoitin from '$lib/components/UpotettuSoitin.svelte';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
 	import { dateLocale, t } from '$lib/i18n';
@@ -59,7 +60,11 @@
 
 	let item = $state<ItemDetail | null>(null);
 	let pb = $state<PlaybackStart | null>(null);
-	let phase = $state<'loading' | 'ready' | 'error' | 'mpv'>('loading');
+	// 0.34.0: 'upotettu' = mpv tässä ikkunassa (työpöytäsovellus, Linux), 'valinta' = soittimen valinta ensimmäisellä toistolla.
+	let phase = $state<'loading' | 'ready' | 'error' | 'mpv' | 'upotettu' | 'valinta'>('loading');
+	let upotus = $state<UpotusTila | null>(null);
+	let upotettu = $state<UpotettuSoitin | null>(null);
+	let odottaaValintaa: { sel: Selection; at: number; gen: number } | null = null;
 	// 0.22.0: työpöytäsovelluksen mpv-toisto (lib/tyopoyta.ts): kohta ja tauko luetaan mpv:ltä.
 	let mpvAjastin: ReturnType<typeof setInterval> | null = null;
 	let mpvAika = 0;
@@ -247,7 +252,15 @@
 
 	async function start(sel: Selection, at: number, gen = generation, fallback = false): Promise<void> {
 		if (!item) return;
-		const natiivi = !fallback && mpvKaytossa();
+		const soitin = fallback ? 'selain' : kaytettavaSoitin();
+		if (soitin === 'kysy') {
+			// 0.34.0 (päätös 14.12.2026, A): ensimmäisellä toistolla kysytään kerran, missä video toistetaan.
+			odottaaValintaa = { sel, at, gen };
+			phase = 'valinta';
+			waiting = false;
+			return;
+		}
+		const natiivi = soitin !== 'selain';
 		const caps = fallback ? minimalCaps(detectCaps()) : natiivi ? { ...toistoCaps(), natiivi: true } : toistoCaps();
 		const body: PlaybackStartBody = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
 		if (quality) body.quality = quality;
@@ -270,6 +283,10 @@
 		aaniTarkistettu = false;
 		aaniToistettu = 0;
 		aaniEdellinen = null;
+		if (soitin === 'upotettu') {
+			await kaynnistaUpotettu(r, at, gen);
+			return;
+		}
 		if (natiivi) {
 			await kaynnistaMpv(r, at, gen);
 			return;
@@ -316,6 +333,81 @@
 			}
 			exit();
 		}, 2000);
+	}
+
+	/** 0.34.0: valinta ensimmäisellä toistolla (ei sisäistä toistoa: Windows, Mac tai Linux ilman libmpv:tä). */
+	function valitseSoitin(s: Soitin): void {
+		asetaSoitin(s);
+		const o = odottaaValintaa;
+		odottaaValintaa = null;
+		if (!o || o.gen !== generation) return;
+		phase = 'loading';
+		waiting = true;
+		start(o.sel, o.at, o.gen).catch((e) => o.gen === generation && fail(e));
+	}
+
+	/** 0.34.0 (päätös 14.12.2026, C Linuxilla): mpv toistaa tämän ikkunan alla; sivu näyttää ohjaimet ja raportoi kohdan. */
+	async function kaynnistaUpotettu(r: PlaybackStart, at: number, gen: number): Promise<void> {
+		const audio = r.audioTracks.findIndex((a) => a.index === (audioIndex ?? r.defaultAudioIndex));
+		const tekstiRaidat = r.subtitles.filter((s) => s.kind === 'text' && s.url);
+		const tekstitykset = tekstiRaidat.map((s) => absoluuttinen(s.assUrl ?? s.url!));
+		const valittu = tekstiRaidat.findIndex((s) => s.index === subIndex);
+		await toistaUpotettu({
+			url: absoluuttinen(r.url),
+			otsikko: subtitleLine ? `${title} – ${subtitleLine}` : title,
+			alku: at,
+			aid: audio >= 0 ? audio + 1 : undefined,
+			tekstitykset,
+			teksti: valittu >= 0 ? valittu : undefined,
+			eiTekstia: subIndex < 0
+		});
+		if (gen !== generation) return;
+		mpvAika = at;
+		mpvTauko = false;
+		mpvRaportoitu = Date.now();
+		upotus = null;
+		phase = 'upotettu';
+		waiting = false;
+		reportedStart = true;
+		report('start');
+		pysaytaMpvSeuranta();
+		mpvAjastin = setInterval(async () => {
+			const tila = await upotusTila();
+			if (gen !== generation || !tila) return;
+			upotus = tila;
+			if (tila.kaynnissa) {
+				mpvAika = tila.aika;
+				mpvTauko = tila.tauko;
+				time = tila.aika;
+				if (tila.kesto > 0) duration = tila.kesto;
+				if (Date.now() - mpvRaportoitu > 10_000) {
+					mpvRaportoitu = Date.now();
+					report('progress');
+				}
+				return;
+			}
+			pysaytaMpvSeuranta();
+			const epaonnistui = !!tila.virhe && mpvAika < 1;
+			reportStop(epaonnistui);
+			if (epaonnistui) {
+				failure = t.player.upotusFailed;
+				phase = 'error';
+				return;
+			}
+			exit();
+		}, 500);
+	}
+
+	function lopetaUpotettu(): void {
+		pysaytaMpvSeuranta();
+		lopetaUpotus();
+		reportStop();
+		exit();
+	}
+
+	function upotettuSelaimeen(): void {
+		asetaSoitin('selain');
+		retry();
 	}
 
 	function pysaytaMpvSeuranta(): void {
@@ -408,7 +500,8 @@
 		destroyHls();
 		if (mpvAjastin) {
 			pysaytaMpvSeuranta();
-			lopetaMpv();
+			if (phase === 'upotettu') lopetaUpotus();
+			else lopetaMpv();
 		}
 		if (video) {
 			video.pause();
@@ -820,8 +913,8 @@
 				itemId: item.id,
 				mediaSourceId: pb.mediaSourceId,
 				playSessionId: pb.playSessionId,
-				positionTicks: Math.round((phase === 'mpv' ? mpvAika : (video?.currentTime ?? 0)) * TICKS),
-				isPaused: phase === 'mpv' ? mpvTauko : (video?.paused ?? true),
+				positionTicks: Math.round((phase === 'mpv' || phase === 'upotettu' ? mpvAika : (video?.currentTime ?? 0)) * TICKS),
+				isPaused: phase === 'mpv' || phase === 'upotettu' ? mpvTauko : (video?.paused ?? true),
 				audioIndex: audioIndex ?? undefined,
 				subtitleIndex: subIndex >= 0 ? subIndex : undefined,
 				playMethod: pb.playMethod,
@@ -1353,6 +1446,22 @@
 		if ((bugReport.isOpen || tekstitys.isOpen) && document.querySelector('dialog[open]')) return;
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		const k = e.key;
+		if (phase === 'upotettu' && upotettu) {
+			// 0.34.0: mpv tässä ikkunassa: näppäimet ohjaavat sitä.
+			if (k === ' ' || k === 'k' || k === 'MediaPlayPause') upotettu.vaihdaTauko();
+			else if (k === 'ArrowLeft') upotettu.siirry(-10);
+			else if (k === 'ArrowRight') upotettu.siirry(30);
+			else if (k === 'ArrowUp') upotusOhjaa({ laji: 'voimakkuus', arvo: Math.min(130, (upotus?.voimakkuus ?? 100) + 5) });
+			else if (k === 'ArrowDown') upotusOhjaa({ laji: 'voimakkuus', arvo: Math.max(0, (upotus?.voimakkuus ?? 100) - 5) });
+			else if (k === 'f') upotettu.vaihdaKoko();
+			else if (k === 'm') upotettu.vaihdaMykistys();
+			else if (k === 'Escape' || k === 'GoBack' || k === 'BrowserBack' || k === 'Backspace') lopetaUpotettu();
+			else return;
+			e.preventDefault();
+			e.stopPropagation();
+			upotettu.nayta();
+			return;
+		}
 		if (alku) {
 			// beta.48: alkuteeman aikana Enter, välilyönti ja OK ohittavat, Takaisin poistuu soittimesta.
 			e.preventDefault();
@@ -1623,6 +1732,26 @@
 		</div>
 	{/if}
 
+	{#if phase === 'upotettu'}
+		<UpotettuSoitin bind:this={upotettu} tila={upotus} otsikko={title} alaotsikko={subtitleLine ?? ''} onlopeta={lopetaUpotettu} />
+	{/if}
+
+	{#if phase === 'valinta'}
+		<div class="failure valinta" role="dialog" aria-labelledby="soitin-valinta" data-soitin-valinta>
+			<h1 id="soitin-valinta" class="title-font">{t.player.valintaOtsikko}</h1>
+			<div class="valinnat">
+				<button class="btn primary" type="button" onclick={() => valitseSoitin('mpv')} data-autofocus data-valitse-soitin="mpv">
+					<strong>{t.player.valintaMpv}</strong><small>{t.player.valintaMpvOhje}</small>
+				</button>
+				<button class="btn" type="button" onclick={() => valitseSoitin('selain')} data-valitse-soitin="selain">
+					<strong>{t.player.valintaSelain}</strong><small>{t.player.valintaSelainOhje}</small>
+				</button>
+			</div>
+			<p class="muted">{t.player.valintaMuisto}</p>
+			<button class="btn quiet" type="button" onclick={exit}>{t.player.back}</button>
+		</div>
+	{/if}
+
 	{#if phase === 'mpv'}
 		<div class="failure mpv" role="status" data-mpv>
 			<h1 class="title-font">{t.player.mpvPlaying}</h1>
@@ -1644,6 +1773,9 @@
 				<button class="btn" type="button" onclick={exit}>{t.player.back}</button>
 				<button class="btn quiet" type="button" onclick={reportBug}><Icon name="bug" />{t.bug.button}</button>
 			</div>
+			{#if failure === t.player.upotusFailed}
+				<button class="btn quiet" type="button" onclick={upotettuSelaimeen} data-upotettu-selaimeen>{t.player.upotusSelain}</button>
+			{/if}
 		</div>
 	{/if}
 
@@ -2634,6 +2766,27 @@
 
 	.failure h1 {
 		font-size: var(--fs-2xl);
+	}
+
+	/* 0.34.0: soittimen valinta ensimmäisellä toistolla. */
+	.valinnat {
+		display: grid;
+		gap: 0.7rem;
+		width: min(28rem, 100%);
+	}
+
+	.valinnat .btn {
+		display: grid;
+		gap: 0.2rem;
+		justify-items: start;
+		padding: 0.9rem 1.1rem;
+		text-align: left;
+		white-space: normal;
+	}
+
+	.valinnat small {
+		font-weight: 400;
+		opacity: 0.85;
 	}
 
 	.row {

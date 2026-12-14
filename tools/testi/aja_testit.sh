@@ -482,6 +482,9 @@ if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && comman
   echo "== Työpöytäsovellus (0.22.0)"
   uusi_kanta
   python3 tools/testi/tyopoyta_e2e.py
+  echo "== Upotettu toisto (0.34.0, libmpv ikkunassa)"
+  uusi_kanta
+  python3 tools/testi/upotus_e2e.py
   echo "== TV-asennin (0.25.0)"
   python3 tools/testi/tv_asennin_e2e.py
   echo "== Työpöytäsovelluksen lataukset (0.29.0)"

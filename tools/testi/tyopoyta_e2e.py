@@ -13,6 +13,9 @@ sovelluksen: DESKTOP_BIN (oletus desktop/target/debug/deplex-desktop).
   T5 kohta raportoidaan ytimelle mpv:n mukaan (Jellyfinin Playing/Progress)
   T6 Lopeta toisto sulkee mpv:n ja raportoi lopetuksen
   T7 mpv_toista kieltäytyy toisen palvelimen osoitteesta
+  T8 (0.34.0) ensimmäinen toisto kysyy soittimen kerran; valinta muistetaan
+
+Upotettu mpv (libmpv ikkunassa) on pois päältä (DEPLEX_EI_UPOTUSTA): se testataan erikseen (upotus_e2e.py).
 """
 import json
 import os
@@ -115,7 +118,8 @@ def main():
     os.chmod(os.path.join(polku, "mpv"), 0o755)
     env = dict(os.environ, DISPLAY=":97", XDG_CONFIG_HOME=os.path.join(tmp, "config"), XDG_DATA_HOME=os.path.join(tmp, "data"),
                XDG_CACHE_HOME=os.path.join(tmp, "cache"), PATH=polku + os.pathsep + os.environ["PATH"], MOCK_MPV_LOKI=mpv_loki,
-               LANG="fi_FI.UTF-8", WEBKIT_DISABLE_COMPOSITING_MODE="1")
+               LANG="fi_FI.UTF-8", WEBKIT_DISABLE_COMPOSITING_MODE="1",
+               DEPLEX_EI_UPOTUSTA="1")
     xvfb = subprocess.Popen(["Xvfb", ":97", "-screen", "0", "1440x900x24"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1)
     ajuri = subprocess.Popen([shutil.which("tauri-driver") or os.path.expanduser("~/.cargo/bin/tauri-driver")], env=env,
@@ -129,7 +133,8 @@ def main():
         print("T1. Palvelimen sivu ja tunniste")
         check(w.odota("return location.origin === arguments[0]", 30, BASE), "ikkuna avaa palvelimen sivun", w.js("return location.href"))
         tunniste = w.js("return window.deplexTyopoyta || null")
-        check(isinstance(tunniste, dict) and tunniste.get("mpv") is True and tunniste.get("versio"), "window.deplexTyopoyta (mpv: true)", tunniste)
+        check(isinstance(tunniste, dict) and tunniste.get("mpv") is True and tunniste.get("versio")
+              and tunniste.get("upotus") is False, "window.deplexTyopoyta (mpv: true, upotus: false)", tunniste)
 
         print("T2. Palvelimen sivu ei saa aloitussivun komentoja")
         r = w.js_async("const d=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('palvelin_hae').then(v=>d('sallittu:'+v),e=>d('kielletty:'+e))")
@@ -159,6 +164,10 @@ def main():
         nimi, mid = elokuvat[0]
         alku_rap = len(jf_tila()["reports"])
         w.mene(BASE + f"/katso/{mid}")
+        check(w.odota("return !!document.querySelector('[data-soitin-valinta]')", 20), "ensimmäinen toisto kysyy soittimen",
+              w.js("return document.body.innerText.slice(0,300)"))
+        check(not os.path.exists(mpv_loki), "mpv ei käynnisty ennen valintaa")
+        w.klikkaa("[data-valitse-soitin=mpv]")
         check(w.odota("return !!document.querySelector('[data-mpv]')", 20), "sivu kertoo toistosta mpv-ikkunassa", w.js("return document.body.innerText.slice(0,300)"))
         for _ in range(50):
             if os.path.exists(mpv_loki):
@@ -193,6 +202,19 @@ def main():
         stopped = [e for e in jf_tila()["reports"][alku_rap:] if e["p"] == "/sessions/playing/stopped"]
         check(len(stopped) >= 1, "lopetus raportoitiin", len(stopped))
         check(w.odota("return !document.querySelector('[data-mpv]')", 10), "soitinnäkymä suljettiin")
+
+        print("T8. Valinta muistetaan")
+        os.remove(mpv_loki)
+        w.mene(BASE + f"/katso/{mid}")
+        check(w.odota("return !!document.querySelector('[data-mpv]')", 20), "toinen toisto menee suoraan mpv:hen")
+        check(not w.js("return !!document.querySelector('[data-soitin-valinta]')"), "valintaa ei kysytä uudelleen")
+        for _ in range(50):
+            if os.path.exists(mpv_loki):
+                break
+            time.sleep(0.2)
+        check(os.path.exists(mpv_loki), "mpv käynnistyi")
+        w.klikkaa("[data-mpv] .btn.primary")
+        check(w.odota("return !document.querySelector('[data-mpv]')", 10), "soitinnäkymä suljettiin taas")
 
         print("T7. Vieras osoite hylätään")
         r = w.js_async("const d=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('mpv_toista',{toisto:{url:'https://evil.example.com/x.mkv',otsikko:'x',alku:0,tekstitykset:[]}}).then(()=>d('ok'),e=>d('virhe:'+e))")

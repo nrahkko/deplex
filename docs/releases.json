@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.34.0",
+      "date": "2026-12-14",
+      "summary": {
+        "en": "Linux desktop app: mpv now plays inside the app's own window with the Deplex controls on top of the picture, and the AppImage's browser player works again.",
+        "fi": "Linuxin työpöytäsovellus: mpv toistaa nyt sovelluksen omassa ikkunassa Deplexin ohjaimet kuvan päällä, ja AppImagen selaimen soitin toimii taas."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.33.1",
       "date": "2026-12-13",
       "summary": {

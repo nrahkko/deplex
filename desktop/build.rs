@@ -21,6 +21,11 @@ fn main() {
         "palvelin_avaa",
         "paivitys_asenna",
         "paivitys_tila",
+        "upotus_toista",
+        "upotus_tila",
+        "upotus_ohjaa",
+        "upotus_lopeta",
+        "ikkuna_koko",
     ])))
     .expect("tauri build");
 }

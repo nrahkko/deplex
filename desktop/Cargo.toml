@@ -4,7 +4,7 @@
 
 [package]
 name = "deplex-desktop"
-version = "0.33.1"
+version = "0.34.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
@@ -24,6 +24,13 @@ rsa = "0.10"
 rand = "0.10"
 pkcs8 = { version = "0.11.0", features = ["pem", "std"] }
 sha2 = "0.10"
+
+# 0.34.0: mpv sovelluksen omassa ikkunassa Linuxilla (libmpv ladataan ajon aikana; samat versiot kuin Taurissa).
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+glib = "0.22"
+webkit2gtk = "3.1"
+libloading = "0.9"
 
 [profile.release]
 codegen-units = 1

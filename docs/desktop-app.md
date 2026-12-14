@@ -17,7 +17,7 @@ Download from the project's GitHub Releases:
 | File | For | Install |
 |---|---|---|
 | `deplex-desktop-<version>-amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install ./deplex-desktop-<version>-amd64.deb` (installs mpv too) |
-| `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`). |
+| `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`): it brings libmpv too. |
 
 | `deplex-desktop-<version>-macos-arm64.dmg` | Macs with Apple silicon (M1 and newer) | Open the .dmg and drag Deplex to Applications (see *First start on a Mac*). |
 | `deplex-desktop-<version>-macos-x64.dmg` | Intel Macs | As above. |
@@ -55,15 +55,35 @@ downloads it from Microsoft.
 
 ## Playing videos
 
-Pressing play opens mpv in its own window. Useful mpv keys: **Space** pause, **←/→** 5 s, **↑/↓** 1 min, **f** full
+### Linux: mpv in the app's own window (0.34.0)
+
+On Linux, mpv plays **inside the Deplex window** (like Jellyfin Desktop): the app loads the system's libmpv
+(`libmpv.so.2` or `.so.1`, part of the mpv package) and draws the video under the page, so the player's own controls
+(seek bar, pause, audio and subtitle tracks, full screen) sit on top of the picture. Keys: **Space**/**k** pause,
+**←/→** 10 s back / 30 s forward, **↑/↓** volume, **f** full screen, **m** mute, **Esc** back. The file is still played
+as it is, without conversion.
+
+- **Settings → This device → Video player** chooses between *In this window (mpv)*, *Separate mpv window* and
+  *Browser player*.
+- If libmpv is missing, the first play asks once whether to use a separate mpv window or the browser player, and
+  remembers the answer.
+- If playback fails in the window, the player offers the browser player.
+- On a computer without a graphics driver (software OpenGL, such as some virtual machines) mpv uses its simpler
+  drawing mode. `DEPLEX_EI_UPOTUSTA=1` turns the in-window player off.
+
+macOS and Windows still open mpv in its own window; in-window playback there is planned.
+
+### Separate mpv window
+
+With *Separate mpv window*, pressing play opens mpv in its own window. Useful mpv keys: **Space** pause, **←/→** 5 s, **↑/↓** 1 min, **f** full
 screen, **#** audio track, **j** subtitles, **q** close (the position is saved). The Deplex window shows *Playing in
 the mpv window* with **Stop playback** and **Play in this window**.
 
 - **At home** the file is played directly: nothing is converted on the server.
 - **Away from home** the quality settings apply as in the browser (1080p at 8 Mbit/s by default), so the server
   converts the picture. Choose *Original* in **Settings → Media player** if your connection is fast enough.
-- **Settings → Media player → Video player** switches between mpv and *This window* (playback inside the app, like a
-  browser). Without mpv installed, the app plays in its window.
+- **Settings → This device → Video player** switches between mpv and the *Browser player* (playback inside the app,
+  like a browser: the server converts heavy files). Without mpv installed, the app uses the browser player.
 
 ## Offline downloads (0.29.0)
 
@@ -147,4 +167,8 @@ The packages are in `desktop/target/release/bundle/`. mpv is GPL-licensed and co
 releases (source: <https://github.com/mpv-player/mpv/releases/tag/v0.42.0>); its licence is in the app
 (`mpv/LICENSE.GPL` on Windows, inside `mpv.app` on macOS). The end-to-end test (`tools/testi/tyopoyta_e2e.py`) runs the
 real app with WebKitWebDriver (`webkit2gtk-driver`) and `tauri-driver` against the test environment, with an mpv
-stand-in.
+stand-in. `tools/testi/upotus_e2e.py` plays a real video with libmpv in the window (skipped without libmpv).
+
+The Linux AppImage includes GStreamer and its plugins (`bundleMediaFramework`), so the browser player also works on
+distributions without them; this makes the AppImage about 150 MB. The `.deb` depends on the distribution's GStreamer
+packages and recommends libmpv.

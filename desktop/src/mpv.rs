@@ -24,6 +24,37 @@ pub struct Toisto {
     aid: Option<u32>,
     #[serde(default)]
     tekstitykset: Vec<String>,
+    /// 0.34.0: sovelluksen sisäinen toisto valitsee `tekstitykset`-listasta tämän (erillinen mpv valitsee itse).
+    #[serde(default)]
+    teksti: Option<usize>,
+    /// 0.34.0: käyttäjä valitsi "ei tekstitystä".
+    #[serde(default)]
+    ei_tekstia: bool,
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+impl Toisto {
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+    pub fn otsikko(&self) -> &str {
+        &self.otsikko
+    }
+    pub fn alku(&self) -> f64 {
+        self.alku
+    }
+    pub fn aid(&self) -> Option<u32> {
+        self.aid
+    }
+    pub fn tekstitykset(&self) -> &[String] {
+        &self.tekstitykset
+    }
+    pub fn teksti(&self) -> Option<usize> {
+        self.teksti
+    }
+    pub fn ei_tekstia(&self) -> bool {
+        self.ei_tekstia
+    }
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -92,7 +123,7 @@ fn siivoa(ipc: &Path) {
 }
 
 /// Toisto-osoitteen tarkistus: saman palvelimen http(s)-osoite ilman tunnuksia.
-fn sallittu(osoite: &str, palvelin: &Url) -> Result<String, String> {
+pub(crate) fn sallittu(osoite: &str, palvelin: &Url) -> Result<String, String> {
     let u = Url::parse(osoite).map_err(|_| "virheellinen toisto-osoite".to_string())?;
     if !matches!(u.scheme(), "http" | "https") || !crate::sama_palvelin(&u, palvelin) || !u.username().is_empty() || u.password().is_some() {
         return Err("toisto-osoite ei ole tämän palvelimen".into());
@@ -100,7 +131,7 @@ fn sallittu(osoite: &str, palvelin: &Url) -> Result<String, String> {
     Ok(u.to_string())
 }
 
-fn siisti_otsikko(s: &str) -> String {
+pub(crate) fn siisti_otsikko(s: &str) -> String {
     s.chars().filter(|c| !c.is_control()).take(300).collect()
 }
 
@@ -297,7 +328,7 @@ mod tests {
     }
 
     fn toisto(url: &str) -> Toisto {
-        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![] }
+        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![], teksti: None, ei_tekstia: false }
     }
 
     #[test]

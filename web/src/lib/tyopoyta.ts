@@ -10,7 +10,43 @@ export interface Tyopoyta {
 	lataukset?: boolean;
 	/** 0.31.0: sovellus osaa päivittää itsensä käyttäjän pyynnöstä. */
 	paivitys?: boolean;
+	/** 0.34.0: mpv toistaa sovelluksen omassa ikkunassa (Linux, libmpv). */
+	upotus?: boolean;
 }
+
+/** 0.34.0: videon soitin työpöytäsovelluksessa. `upotettu` = mpv tässä ikkunassa, `mpv` = erillinen mpv-ikkuna,
+ *  `selain` = sivun oma soitin (palvelin muuntaa raskaat tiedostot). */
+export type Soitin = 'upotettu' | 'mpv' | 'selain';
+
+export interface UpotusRaita {
+	id: number;
+	nimi: string;
+	kieli?: string | null;
+	valittu: boolean;
+}
+
+export interface UpotusTila {
+	kaynnissa: boolean;
+	loppui: boolean;
+	virhe?: string | null;
+	aika: number;
+	kesto: number;
+	tauko: boolean;
+	puskuroi: boolean;
+	voimakkuus: number;
+	mykistetty: boolean;
+	aanet: UpotusRaita[];
+	tekstit: UpotusRaita[];
+}
+
+export type UpotusKomento =
+	| { laji: 'tauko'; arvo: boolean }
+	| { laji: 'siirry'; arvo: number }
+	| { laji: 'siirrySuhteellinen'; arvo: number }
+	| { laji: 'aani'; arvo: number }
+	| { laji: 'teksti'; arvo: number }
+	| { laji: 'voimakkuus'; arvo: number }
+	| { laji: 'mykistys'; arvo: boolean };
 
 export interface MpvTila {
 	kaynnissa: boolean;
@@ -29,6 +65,9 @@ export interface MpvToisto {
 	aid?: number;
 	/** Erilliset tekstitystiedostot (saman palvelimen osoitteet). */
 	tekstitykset: string[];
+	/** 0.34.0 (sisäinen toisto): valittava tekstitys `tekstitykset`-listasta; `eiTekstia` = ei tekstitystä. */
+	teksti?: number;
+	eiTekstia?: boolean;
 }
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -46,21 +85,42 @@ function invoke(): Invoke | null {
 	return i?.invoke ? i.invoke.bind(i) : null;
 }
 
-/** Toistetaanko videot mpv:llä: työpöytäsovellus, mpv asennettuna, eikä käyttäjä ole valinnut selaimen soitinta. */
-export function mpvKaytossa(): boolean {
-	const t = tyopoyta();
-	if (!t?.mpv || !invoke()) return false;
+function tallennettu(): string | null {
 	try {
-		return localStorage.getItem(ASETUS) !== 'selain';
+		return localStorage.getItem(ASETUS);
 	} catch {
-		return true;
+		return null;
 	}
 }
 
-export function asetaSoitin(soitin: 'mpv' | 'selain'): void {
+/** 0.34.0: käytettävä soitin. `kysy` = ei valintaa vielä eikä sisäistä toistoa: toistosivu kysyy kerran.
+ *  Selaimessa aina `selain`. */
+export function kaytettavaSoitin(): Soitin | 'kysy' {
+	const t = tyopoyta();
+	if (!t || !invoke() || (!t.mpv && !t.upotus)) return 'selain';
+	const v = tallennettu();
+	if (v === 'selain') return 'selain';
+	if (v === 'upotettu' && t.upotus) return 'upotettu';
+	if (v === 'mpv' && t.mpv) return 'mpv';
+	if (v === 'upotettu' && t.mpv) return 'mpv';
+	if (t.upotus) return 'upotettu';
+	return 'kysy';
+}
+
+/** Asetuksiin: valittu soitin (oletus näytetään valittuna, vaikka mitään ei ole tallennettu). */
+export function valittuSoitin(): Soitin | null {
+	const k = kaytettavaSoitin();
+	return k === 'kysy' ? null : k;
+}
+
+/** Vanha nimi (0.22.0): toistetaanko erillisellä mpv:llä. */
+export function mpvKaytossa(): boolean {
+	return kaytettavaSoitin() === 'mpv';
+}
+
+export function asetaSoitin(soitin: Soitin): void {
 	try {
-		if (soitin === 'mpv') localStorage.removeItem(ASETUS);
-		else localStorage.setItem(ASETUS, 'selain');
+		localStorage.setItem(ASETUS, soitin);
 	} catch {
 		/* asetus pätee tämän sivulatauksen ajan */
 	}
@@ -102,4 +162,30 @@ export async function komento<T = unknown>(cmd: string, args?: Record<string, un
 	const i = invoke();
 	if (!i) throw new Error('työpöytäsovellus puuttuu');
 	return i<T>(cmd, args);
+}
+
+/** 0.34.0: toisto sovelluksen omassa ikkunassa (Linux). */
+export async function toistaUpotettu(t: MpvToisto): Promise<void> {
+	await komento<void>('upotus_toista', { toisto: t });
+}
+
+export async function upotusTila(): Promise<UpotusTila | null> {
+	try {
+		return await komento<UpotusTila>('upotus_tila');
+	} catch {
+		return null;
+	}
+}
+
+export function upotusOhjaa(k: UpotusKomento): Promise<void> {
+	return komento<void>('upotus_ohjaa', { komento: k }).catch(() => {});
+}
+
+export async function lopetaUpotus(): Promise<void> {
+	const i = invoke();
+	if (i) await i<void>('upotus_lopeta').catch(() => {});
+}
+
+export function ikkunaKoko(paalla: boolean): Promise<void> {
+	return komento<void>('ikkuna_koko', { paalla }).catch(() => {});
 }

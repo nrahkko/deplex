@@ -5,6 +5,23 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.34.0] — 2026-12-14
+
+### Added
+
+- **Linux desktop app: mpv plays inside the app's own window.** The app loads the system's libmpv and draws the
+  video under the page, so the Deplex player controls (seek bar, pause, ±10/30 s, volume, audio and subtitle tracks,
+  full screen) sit on top of the picture, as in Jellyfin Desktop. No separate mpv window pops up. The file is still
+  played as it is. *Settings → This device → Video player* has *In this window (mpv)*, *Separate mpv window* and
+  *Browser player*. Without libmpv the first play asks once which player to use and remembers the answer.
+  macOS and Windows still use a separate mpv window.
+
+### Fixed
+
+- **Linux AppImage: *Play in this window* (the browser player) did not work.** The AppImage had no GStreamer plugins,
+  so the page crashed when a video started. The AppImage now includes them (it grows to about 150 MB); the `.deb`
+  depends on the distribution's GStreamer packages, including `gstreamer1.0-libav` for H.264, and recommends libmpv.
+
 ## [0.33.1] — 2026-12-13
 
 ### Changed
