@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.34.3",
+      "date": "2026-12-14",
+      "summary": {
+        "en": "Desktop app: no more slow menus or high CPU use while idle — the page no longer asks the app for its download list thousands of times a second.",
+        "fi": "Työpöytäsovellus: valikot eivät enää jumita eikä sovellus kuormita suoritinta levossa — sivu ei enää kysy sovellukselta latauslistaa tuhansia kertoja sekunnissa."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.34.2",
       "date": "2026-12-14",
       "summary": {

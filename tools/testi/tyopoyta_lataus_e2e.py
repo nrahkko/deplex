@@ -10,6 +10,7 @@ oikea mediatiedosto. Ytimen asetukset kuten matka_testi.py (DEPLEX_MATKA, DEPLEX
   D5 Rajat: lataus_lisaa hylkää toisen palvelimen osoitteen ja väärän avaimen; palvelimen sivu ei saa palvelin_avaa
   D6 Poisto vie tiedostot kansiosta
   D7 Ilman allekirjoitusta tai väärällä luvalla tiedostoa ei saa
+  D0 Lepotila (0.34.3): etusivu ei kutsu sovellusta silmukassa (lataukset_lista vain 1,5 s välein)
 """
 import json
 import os
@@ -92,6 +93,14 @@ def main():
         check(isinstance(tunniste, dict) and tunniste.get("lataukset") is True, "tunniste kertoo latauksista", tunniste)
         vaiheet = kirjaudu(w)
         check(vaiheet and vaiheet[-1] == "etusivu", "kirjautunut", vaiheet)
+
+        print("D0. Lepotila (0.34.3)")
+        time.sleep(3)
+        kutsut = w.js_async("""const d=arguments[arguments.length-1];const h=window.webkit.messageHandlers.ipc;const o=h.postMessage;let n=0;
+h.postMessage=function(m){try{if(JSON.parse(m).cmd==='lataukset_lista')n++}catch(e){};return o.call(h,m)};
+setTimeout(()=>{h.postMessage=o;d(n)},6000)""")
+        # Ennen korjausta reaktiivinen efekti kutsui listaa tuhansia kertoja sekunnissa; nyt 1,5 s välein (≈4 / 6 s).
+        check(isinstance(kutsut, int) and kutsut <= 8, "lataukset_lista ei pyöri silmukassa (6 s)", kutsut)
 
         print("D1. Lataa matkalle")
         w.mene(BASE + f"/kohde/{iid}")

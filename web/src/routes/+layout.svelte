@@ -4,7 +4,7 @@
 	import '$lib/styles/app.css';
 
 	import type { Snippet } from 'svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto, afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { cast } from '$lib/cast.svelte';
@@ -91,8 +91,12 @@
 	});
 
 	// 0.28.0: palvelimen asetus ja istunto selvillä → service worker (vain selain) ja keskeneräiset lataukset jatkuvat.
+	// 0.34.3: asetus() lukee ja kirjoittaa latauslistan (työpöytäsovelluksessa joka kutsulla), joten sen sisäiset lukemiset
+	// eivät saa olla tämän efektin riippuvuuksia: muuten efekti käynnisti itsensä heti uudelleen (tuhansia
+	// sovelluskutsuja sekunnissa, jumiset valikot ja jatkuva suoritinkuorma).
 	$effect(() => {
-		if (session.matka !== null && session.status === 'ready' && profile) matka.asetus(session.matka);
+		const kaytossa = session.matka;
+		if (kaytossa !== null && session.status === 'ready' && profile) untrack(() => matka.asetus(kaytossa));
 	});
 
 	// Televisio: tila haetaan, kun profiili on valittu (kaukosäädin näkyy kaikissa näkymissä).

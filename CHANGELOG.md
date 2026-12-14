@@ -5,6 +5,17 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.34.3] — 2026-12-14
+
+### Fixed
+
+- **Desktop app: menus were slow and the app used a lot of CPU while idle (Linux, Windows and macOS).** The real
+  cause was not GPU compositing (0.34.2 did not help): since 0.29.0 the page asked the app for its download list
+  thousands of times a second, because the code that resumes downloads re-ran itself every time the list was
+  updated. The list is now read every 1.5 seconds as intended, and only redrawn when it changes. Measured on the
+  home page: from about 180 % CPU to under 1 %.
+- Browsers: the same code could also loop while offline downloads had viewing positions waiting to be sent.
+
 ## [0.34.2] — 2026-12-14
 
 ### Fixed

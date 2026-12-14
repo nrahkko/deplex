@@ -262,6 +262,10 @@ class Matka {
 		} catch {
 			return;
 		}
+		// 0.34.3: kysely toistuu 1,5 s välein; muuttumaton lista ei piirrä sivua uudelleen.
+		const tunniste = JSON.stringify(lista) + '|' + [...this.valmisteltavat].join(',');
+		if (tunniste === this.edellinenLista) return;
+		this.edellinenLista = tunniste;
 		this.sovelluksen = lista.lataukset;
 		this.nopeus = lista.nopeus;
 		const valmisteilla = this.lataukset.filter((l) => this.valmisteltavat.has(l.avain));
@@ -272,6 +276,7 @@ class Matka {
 	}
 
 	private julisteet = new Map<string, string>();
+	private edellinenLista = '';
 
 	async paivitaTila(): Promise<void> {
 		if (this.natiivi) {
