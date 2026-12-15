@@ -19,6 +19,8 @@
 		reachable?: boolean;
 		search?: boolean;
 		profilesOff?: number;
+		modelError?: string | null;
+		retry?: Komento[];
 		index?: { items: number; done: number; running: boolean; builtAt: string | null; error: string | null };
 	};
 
@@ -117,6 +119,14 @@
 		<p class="small"><a href={OHJE} target="_blank" rel="noopener noreferrer">{k.guide}</a></p>
 	{:else if tila}
 		<p data-ai-tila="kylla"><strong>{k.installed}</strong></p>
+		{#if tila.modelError}
+			<div class="mallivirhe" role="alert" data-ai-mallivirhe>
+				<p><strong>{k.modelErrorTitle}</strong></p>
+				<p class="small"><code>{tila.modelError}</code></p>
+				<p class="small">{k.modelErrorHelp}</p>
+				{@render komennot(tila.retry ?? [], k.addCommand, k.addCompose)}
+			</div>
+		{/if}
 		<dl class="tiedot">
 			<dt>{tila.bundled ? k.bundled : k.external}</dt>
 			<dd class:ok={tila.reachable} class:pois={!tila.reachable} data-ai-vastaa={tila.reachable ? '1' : '0'}>
@@ -183,6 +193,18 @@
 	.pois,
 	.virhe {
 		color: var(--lingon);
+	}
+
+	.mallivirhe {
+		padding: 0.8rem 1rem;
+		border: 1px solid var(--lingon);
+		border-radius: 12px;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.mallivirhe p {
+		margin: 0 0 0.4rem;
 	}
 
 	.valinta {

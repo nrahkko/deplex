@@ -119,9 +119,10 @@ fi
 # 0.38.0: tekoäly (merkityshaku) testi-mallipalvelimelta. Oletuksena pois (TESTI_AI=1 = päällä), kuten asennus
 # ilman tekoälyä; DEPLEX_AI_INDEX_S lyhyt, jotta hakemisto valmistuu testissä heti.
 if [ -n "${TESTI_AI:-}" ]; then
-  export DEPLEX_AI_URL=http://127.0.0.1:9990 DEPLEX_AI_INDEX_S=${DEPLEX_AI_INDEX_S:-3}
+  mkdir -p "$LOKI/ai-malli"
+  export DEPLEX_AI_URL=http://127.0.0.1:9990 DEPLEX_AI_INDEX_S=${DEPLEX_AI_INDEX_S:-3} DEPLEX_AI_MODEL_DIR="$LOKI/ai-malli"
 else
-  unset DEPLEX_AI_URL DEPLEX_AI_INDEX_S
+  unset DEPLEX_AI_URL DEPLEX_AI_INDEX_S DEPLEX_AI_MODEL_DIR
 fi
 # 1.10: Kuvat testi-Immichistä. Oletuksena pois (TESTI_IMMICH=1 = päällä), jotta muiden testien asetus- ja
 # me-vastaukset pysyvät ennallaan.

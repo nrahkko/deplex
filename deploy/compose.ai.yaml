@@ -16,6 +16,7 @@ services:
     container_name: deplex-ai-malli
     restart: "no"
     read_only: true
+    tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m
@@ -23,17 +24,27 @@ services:
       MALLI_URL: https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/9eba04c5d75ba5a1595e45de734d36bef4e5cb98/bge-m3-q8_0.gguf
       MALLI_SHA256: aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173
     # The file is downloaded next to the model and renamed only after the checksum matches.
+    # 0.38.2: a failed download never stops Deplex: this step always ends successfully, writes the reason to
+    # /malli/VIRHE (shown under Administration → Server settings → AI), and the next install or start tries again.
     command:
       - sh
       - -c
       - |
-        set -e
         f=/malli/bge-m3-q8_0.gguf
+        rm -f /malli/VIRHE
         if [ -f "$$f" ] && echo "$$MALLI_SHA256  $$f" | sha256sum -c -s; then echo "model ok"; exit 0; fi
         echo "downloading the search model (about 0.6 GB, once)"
         rm -f "$$f.lataus"
-        wget -q -O "$$f.lataus" "$$MALLI_URL"
-        echo "$$MALLI_SHA256  $$f.lataus" | sha256sum -c -s || { rm -f "$$f.lataus"; echo "checksum does not match: not used" >&2; exit 1; }
+        if ! wget -q -T 60 -O "$$f.lataus" "$$MALLI_URL" 2>/tmp/virhe; then
+          rm -f "$$f.lataus"
+          echo "download failed: $$(head -c 300 /tmp/virhe) ($$MALLI_URL)" | tee /malli/VIRHE >&2
+          exit 0
+        fi
+        if ! echo "$$MALLI_SHA256  $$f.lataus" | sha256sum -c -s; then
+          rm -f "$$f.lataus"
+          echo "checksum does not match: the downloaded model was not used" | tee /malli/VIRHE >&2
+          exit 0
+        fi
         mv "$$f.lataus" "$$f"
         echo "model ok"
     volumes:
@@ -61,8 +72,13 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    command: ["-m", "/malli/bge-m3-q8_0.gguf", "--embeddings", "--pooling", "cls", "--host", "0.0.0.0", "--port", "8080",
-              "-c", "1024", "-b", "1024", "-ub", "1024", "-t", "2", "--no-webui"]
+    # 0.38.2: waits for the model (a failed download is retried by the next install) instead of restarting in a loop.
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while [ ! -f /malli/bge-m3-q8_0.gguf ]; do sleep 60; done
+        exec /app/llama-server -m /malli/bge-m3-q8_0.gguf --embeddings --pooling cls --host 0.0.0.0 --port 8080 \
+          -c 1024 -b 1024 -ub 1024 -t 2 --no-webui
     volumes:
       - deplex-ai-models:/malli:ro
     networks:
@@ -72,6 +88,10 @@ services:
     environment:
       DEPLEX_AI_URL: http://deplex-ai:8080
       DEPLEX_AI_MODEL: bge-m3
+      # 0.38.2: the core reads a failed download's reason from here (read-only) for the administration page.
+      DEPLEX_AI_MODEL_DIR: /ai-malli
+    volumes:
+      - deplex-ai-models:/ai-malli:ro
     networks:
       - deplex-ai
 

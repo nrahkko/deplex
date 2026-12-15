@@ -51,6 +51,12 @@ Administration → Server settings → AI shows the exact command for your insta
 **Docker Compose or Portainer:** add `compose.ai.yaml` from the release to the stack (Compose: `-f compose.ai.yaml` or
 `COMPOSE_FILE`; Portainer: *Additional paths*) and update the stack.
 
+## If the model download fails
+
+The model is downloaded from `huggingface.co`. If the server cannot reach it (a firewall, a proxy, no internet),
+Deplex still starts normally, and Administration → Server settings → AI shows the reason and the command to try
+again. You can also see it with `docker logs deplex-ai-malli`.
+
 ## Removing AI
 
 ```sh

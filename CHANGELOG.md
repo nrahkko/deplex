@@ -5,6 +5,15 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.38.2] — 2026-12-15
+
+### Fixed
+
+- **AI search: a failed model download stopped the whole install** (“starting Deplex failed”, seen on Windows). The
+  download step now always lets Deplex start; the reason is shown under Administration → Server settings → AI with
+  the command to try again, and the model server waits for the model instead of failing. An existing model is never
+  removed by a failed download.
+
 ## [0.38.1] — 2026-12-15
 
 ### Changed

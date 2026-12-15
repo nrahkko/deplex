@@ -502,6 +502,11 @@ pub async fn admin_tila(State(state): State<AppState>, AdminAuth(_a): AdminAuth)
     let t = y().tila.read().unwrap().clone();
     let profiileja_pois: i64 = sqlx::query_scalar("select count(*) from profile_tekoaly where not kaytossa").fetch_one(&state.db).await.unwrap_or(0);
     let rfc = |t: Option<time::OffsetDateTime>| t.and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok());
+    // 0.38.2: mallin latauksen virhe (compose.ai.yaml:n latausvaihe kirjoittaa sen taltioon).
+    let mallivirhe = match env("DEPLEX_AI_MODEL_DIR") {
+        Some(d) => tokio::fs::read_to_string(std::path::Path::new(&d).join("VIRHE")).await.ok().map(|s| s.trim().chars().take(500).collect::<String>()).filter(|s| !s.is_empty()),
+        None => None,
+    };
     let sisainen = url.contains("deplex-ai:") || url.contains("127.0.0.1") || url.contains("localhost");
     Ok(Json(json!({
         "installed": true,
@@ -513,6 +518,8 @@ pub async fn admin_tila(State(state): State<AppState>, AdminAuth(_a): AdminAuth)
         "search": t.haku,
         "index": { "items": t.kohteita, "done": t.valmiina, "running": t.kaynnissa, "builtAt": rfc(t.rakennettu), "error": t.virhe },
         "profilesOff": profiileja_pois,
+        "modelError": mallivirhe,
+        "retry": komennot(true),
         "remove": komennot(false),
     })))
 }

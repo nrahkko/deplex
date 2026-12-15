@@ -66,6 +66,15 @@ def main():
     check("ylläpito: paikallinen, malli, poistokomento sh ensin", st == 200 and t["installed"] and t["local"] and t["model"] == "bge-m3"
           and t["remove"][0]["method"] == "sh" and "--ai off" in t["remove"][0]["command"], (st, t))
 
+    malli = os.path.join(os.environ.get("LOKI", "/tmp/media-testi"), "ai-malli", "VIRHE")
+    with open(malli, "w") as f:
+        f.write("download failed: wget: bad address 'huggingface.co'\n")
+    st, t, _ = a.api("GET", "/api/admin/tekoaly")
+    check("mallin latausvirhe näkyy ylläpidolle, uusintakomento", "bad address" in (t.get("modelError") or "") and "--ai on" in t["retry"][0]["command"], t.get("modelError"))
+    os.remove(malli)
+    st, t, _ = a.api("GET", "/api/admin/tekoaly")
+    check("ilman virhettä: modelError null", t.get("modelError") is None, t.get("modelError"))
+
     print("T2. Hakemisto")
     t = odota(lambda: (lambda x: x if x["index"]["done"] >= 5 and not x["index"]["running"] else None)(a.api("GET", "/api/admin/tekoaly")[1]))
     check("hakemisto valmis (elokuvat ja sarjat)", t is not None, a.api("GET", "/api/admin/tekoaly")[1])
