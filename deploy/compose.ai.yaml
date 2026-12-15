@@ -1,0 +1,82 @@
+# Optional overlay: AI search by meaning (Deplex 0.38.0). Never added by itself: the installer adds it with
+# `--ai on` (asked on a first install, default no) and removes it with `--ai off`. See docs/ai.md.
+# Use together with compose.yaml (Portainer: "Additional paths"; Compose: -f).
+#
+# Two parts:
+# - deplex-ai-malli downloads the search model once (bge-m3, MIT licence, about 0.6 GB) from Hugging Face at a fixed
+#   revision and checks its SHA-256. A damaged or altered file is not used. Later starts only check the file.
+# - deplex-ai serves the model with llama.cpp (MIT licence) on the internal network deplex-ai: it has no route to
+#   the internet, and only the core talks to it. Searches and your library never leave the server.
+#
+# Removing AI (`--ai off`, or this file out of the stack and the volume deplex-ai-models deleted): the core deletes
+# all its AI data from the database the next time it starts.
+services:
+  deplex-ai-malli:
+    image: alpine:3.22
+    container_name: deplex-ai-malli
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    environment:
+      MALLI_URL: https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF/resolve/9eba04c5d75ba5a1595e45de734d36bef4e5cb98/bge-m3-q8_0.gguf
+      MALLI_SHA256: aa473d51f451a22f0fcf39ba3330c14bed38a385712b1113440f69df4047a173
+    # The file is downloaded next to the model and renamed only after the checksum matches.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        f=/malli/bge-m3-q8_0.gguf
+        if [ -f "$$f" ] && echo "$$MALLI_SHA256  $$f" | sha256sum -c -s; then echo "model ok"; exit 0; fi
+        echo "downloading the search model (about 0.6 GB, once)"
+        rm -f "$$f.lataus"
+        wget -q -O "$$f.lataus" "$$MALLI_URL"
+        echo "$$MALLI_SHA256  $$f.lataus" | sha256sum -c -s || { rm -f "$$f.lataus"; echo "checksum does not match: not used" >&2; exit 1; }
+        mv "$$f.lataus" "$$f"
+        echo "model ok"
+    volumes:
+      - deplex-ai-models:/malli
+
+  deplex-ai:
+    image: ghcr.io/ggml-org/llama.cpp:server-b13258
+    container_name: deplex-ai
+    restart: unless-stopped
+    depends_on:
+      deplex-ai-malli:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "10003:10003"
+    mem_limit: 1536m
+    cpus: 2.0
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: ["-m", "/malli/bge-m3-q8_0.gguf", "--embeddings", "--pooling", "cls", "--host", "0.0.0.0", "--port", "8080",
+              "-c", "1024", "-b", "1024", "-ub", "1024", "-t", "2", "--no-webui"]
+    volumes:
+      - deplex-ai-models:/malli:ro
+    networks:
+      - deplex-ai
+
+  deplex:
+    environment:
+      DEPLEX_AI_URL: http://deplex-ai:8080
+      DEPLEX_AI_MODEL: bge-m3
+    networks:
+      - deplex-ai
+
+volumes:
+  deplex-ai-models:
+
+networks:
+  # Core ↔ model server only. Internal: no route out.
+  deplex-ai:
+    internal: true

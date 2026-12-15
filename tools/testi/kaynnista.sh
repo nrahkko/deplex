@@ -75,6 +75,9 @@ else
   # 1.10: testi-Immich (Kuvat), portti 9980.
   nohup python3 tools/testi/mock_immich.py > "$LOKI/immich.log" 2>&1 &
   echo $! > "$LOKI/immich.pid"
+  # 0.38.0: testi-mallipalvelin (tekoälyn merkityshaku), portti 9990.
+  nohup python3 tools/testi/mock_ai.py > "$LOKI/ai.log" 2>&1 &
+  echo $! > "$LOKI/ai.pid"
 fi
 export DEPLEX_DEV=1 DEPLEX_LOG_FORMAT=text DEPLEX_LOG=${DEPLEX_LOG:-info,sqlx=warn}
 export DEPLEX_PUBLIC_URL=http://localhost:8080 DEPLEX_LISTEN=127.0.0.1:8080
@@ -112,6 +115,13 @@ if [ -n "${TESTI_RADIO:-}" ]; then
   export DEPLEX_RADIO_URL=${TESTI_RADIO_URL:-http://127.0.0.1:9970} DEPLEX_RADIO_KEY=testi-radio-avain-123456 DEPLEX_RADIO_SYNC_S=${DEPLEX_RADIO_SYNC_S:-2}
 else
   unset DEPLEX_RADIO_URL DEPLEX_RADIO_KEY DEPLEX_RADIO_SYNC_S
+fi
+# 0.38.0: tekoäly (merkityshaku) testi-mallipalvelimelta. Oletuksena pois (TESTI_AI=1 = päällä), kuten asennus
+# ilman tekoälyä; DEPLEX_AI_INDEX_S lyhyt, jotta hakemisto valmistuu testissä heti.
+if [ -n "${TESTI_AI:-}" ]; then
+  export DEPLEX_AI_URL=http://127.0.0.1:9990 DEPLEX_AI_INDEX_S=${DEPLEX_AI_INDEX_S:-3}
+else
+  unset DEPLEX_AI_URL DEPLEX_AI_INDEX_S
 fi
 # 1.10: Kuvat testi-Immichistä. Oletuksena pois (TESTI_IMMICH=1 = päällä), jotta muiden testien asetus- ja
 # me-vastaukset pysyvät ennallaan.

@@ -64,6 +64,8 @@ export interface Me {
 	kind?: 'selain' | 'laite';
 	profile: Profile | null;
 	ownerHasPin: boolean;
+	/** 0.38.0: tekoäly (merkityshaku): asennettu palvelimelle, profiilin oma valinta, käytössä tälle profiilille. */
+	ai?: { installed: boolean; profileOn?: boolean; search?: boolean };
 	/** 0.37.0: ylläpidon pakottama ulkoasu ja asennetut ulkoasupaketit. */
 	skins?: { forced: string | null; custom: import('./ulkoasu.svelte').UlkoasuManifest[] };
 	ownerId: string | null;

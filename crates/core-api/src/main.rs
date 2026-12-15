@@ -33,6 +33,7 @@ mod laite;
 mod verkkosiirto;
 mod linkkikortit;
 mod ulkoasut;
+mod tekoaly;
 mod local;
 mod loki;
 mod live;
@@ -456,6 +457,10 @@ fn router(state: AppState) -> Router {
         .route("/admin/linkkikortit/{id}", axum::routing::put(linkkikortit::muuta).delete(linkkikortit::poista))
         .route("/admin/ulkoasut", get(ulkoasut::admin_lista).post(ulkoasut::asenna).layer(DefaultBodyLimit::max(ulkoasut::MAX_PYYNTO)))
         .route("/admin/ulkoasut/pakotus", axum::routing::put(ulkoasut::aseta_pakotus))
+        .route("/admin/tekoaly", get(tekoaly::admin_tila).put(tekoaly::admin_aseta))
+        .route("/admin/tekoaly/rakenna", post(tekoaly::admin_rakenna))
+        .route("/haku/merkitys", get(tekoaly::hae))
+        .route("/me/tekoaly", axum::routing::put(tekoaly::aseta_profiili))
         .route("/admin/ulkoasut/{id}", axum::routing::delete(ulkoasut::poista))
         .route("/admin/jarjestelma", get(jarjestelma::hae))
         .route("/admin/jarjestelma/uudelleenkaynnistys", post(jarjestelma::uudelleenkaynnistys))
@@ -749,6 +754,7 @@ async fn run() -> anyhow::Result<()> {
     });
     jarjestelma::ota_kayttoon(&state).await;
     ulkoasut::lataa(&state).await;
+    tekoaly::kaynnista(state.clone()).await;
     setup::init(&state).await;
     tokio::spawn(jellyfin_supervisor(state.clone()));
     tokio::spawn(session_janitor(state.clone()));

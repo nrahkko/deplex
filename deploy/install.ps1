@@ -29,6 +29,8 @@ Deplex listens only on 127.0.0.1; an IPv4 address = the proxy runs on that compu
 -TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure),
 -Radio on|off (Radiopaja: song recorder, live radio and podcasts, each chosen separately; asked on a first install),
 -RadioRecording, -RadioLive, -RadioPodcasts on|off (with Radiopaja: the song recorder, default off; live radio and podcasts, default on),
+-AI on|off (AI search by meaning, a local model on this computer; never added by itself: asked only on a first install,
+default no; off removes the model server and the model again),
 -AddOverlay NAME[,NAME…], -RemoveOverlay NAME[,NAME…] (turn an optional part on or off later: nvidia, intel, livetv,
 livetv-fi, livetv-teksti, adbreaks, arr, sonarr). Overlays already in COMPOSE_FILE are kept on updates and refreshed.
 #>
@@ -57,6 +59,7 @@ param(
   [string]$RadioRecording = '',
   [string]$RadioLive = '',
   [string]$RadioPodcasts = '',
+  [string]$AI = '',
   [string[]]$AddOverlay = @(),
   [string[]]$RemoveOverlay = @()
 )
@@ -285,6 +288,8 @@ if ($Radio -and $Radio -notin 'on', 'off') { Fail '-Radio is on or off' }
 if ($RadioRecording -and $RadioRecording -notin 'on', 'off') { Fail '-RadioRecording is on or off' }
 if ($RadioLive -and $RadioLive -notin 'on', 'off') { Fail '-RadioLive is on or off' }
 if ($RadioPodcasts -and $RadioPodcasts -notin 'on', 'off') { Fail '-RadioPodcasts is on or off' }
+if ($AI -and $AI -notin 'on', 'off') { Fail '-AI is on or off' }
+$AiRemoved = $false
 # 0.16.0: optional overlays that can be added later (the reverse proxy and Radiopaja have their own parameters).
 $Overlays = 'nvidia', 'intel', 'livetv', 'livetv-fi', 'livetv-teksti', 'adbreaks', 'arr', 'sonarr'
 function Overlay-Of($n, $param) {
@@ -357,6 +362,7 @@ try {
   New-Item -ItemType Directory -Force -Path $Dir | Out-Null
   $Dir = (Resolve-Path -LiteralPath $Dir).Path
   $EnvFile = Join-Path $Dir '.env'
+  $FirstInstall = -not (Test-Path -LiteralPath $EnvFile)
   if (Test-Path -LiteralPath $EnvFile) {
     $lines = @(Get-Content -LiteralPath $EnvFile)
     $old = ($lines | Where-Object { $_ -like 'DEPLEX_VERSION=*' } | Select-Object -First 1) -replace '^DEPLEX_VERSION=', ''
@@ -505,15 +511,32 @@ try {
       Write-Host ("Radiopaja: on — " + ($parts -join ', ') + ' (change: -RadioRecording, -RadioLive, -RadioPodcasts on|off)')
     }
   }
+  # 0.38.0: AI search by meaning is never added by itself: asked only on a first install (default no).
+  $aiCur = Get-EnvLine $EnvFile 'DEPLEX_AI'
+  if (-not $AI -and -not $aiCur) {
+    if ($FirstInstall) {
+      Write-Host ''
+      Write-Host 'AI search by meaning (optional): finds films and series from a description, for example'
+      Write-Host '  "the film about a lonely robot". The model runs on this computer only (about 1.5 GB of disk,'
+      Write-Host '  200-700 MB of memory) and has no internet access: searches and your library stay here.'
+      $r = Ask 'Add AI search? yes/no' 'no' '-AI on|off'
+      $AI = if ($r -match '^(y|yes|k|kyllä)$') { 'on' } else { 'off' }
+    } else { $AI = 'off' }
+  }
+  if ($AI -eq 'on') { Set-EnvLine $EnvFile 'DEPLEX_AI' '1' }
+  elseif ($AI -eq 'off') { if ($aiCur -eq '1') { $AiRemoved = $true }; Set-EnvLine $EnvFile 'DEPLEX_AI' '0' }
+  if ((Get-EnvLine $EnvFile 'DEPLEX_AI') -eq '1') { Write-Host 'AI search: added (remove: -AI off)' }
+  else { Write-Host 'AI search: not added (add later: -AI on — see Administration → Server settings → AI)' }
   # The overlays in use: the reverse proxy's and Radiopaja's from .env, and since 0.16.0 every other overlay already in
   # COMPOSE_FILE (GPU, live TV, Sonarr …), with -AddOverlay / -RemoveOverlay applied.
   $OvOld = Get-EnvLine $EnvFile 'COMPOSE_FILE'
   $files = @('compose.yaml')
   switch (Get-EnvLine $EnvFile 'DEPLEX_PROXY') { 'edge' { $files += 'compose.edge.yaml' } 'traefik' { $files += 'compose.traefik.yaml' } }
   if ((Get-EnvLine $EnvFile 'DEPLEX_RADIO') -eq '1') { $files += 'compose.radio.yaml' }
+  if ((Get-EnvLine $EnvFile 'DEPLEX_AI') -eq '1') { $files += 'compose.ai.yaml' }
   $old = @("$OvOld" -split '[;:]' | Where-Object { $_ })
   foreach ($x in @($old + $OvAdd)) {
-    if ($x -in 'compose.yaml', 'compose.edge.yaml', 'compose.traefik.yaml', 'compose.radio.yaml') { continue }
+    if ($x -in 'compose.yaml', 'compose.edge.yaml', 'compose.traefik.yaml', 'compose.radio.yaml', 'compose.ai.yaml') { continue }
     if ($OvDel -contains $x -or $files -contains $x) { continue }
     $files += $x
   }
@@ -521,7 +544,7 @@ try {
   # 0.18.0: how and where Deplex was installed, for the update command in Administration → Status → Updates.
   Set-EnvLine $EnvFile 'DEPLEX_INSTALL_METHOD' 'ps1'
   Set-EnvLine $EnvFile 'DEPLEX_INSTALL_DIR' (Resolve-Path -LiteralPath $Dir).Path
-  $extra = @($files | ForEach-Object { if ($_ -match '^compose\.(.+)\.yaml$') { $Matches[1] } } | Where-Object { $_ -notin 'edge', 'traefik', 'radio' })
+  $extra = @($files | ForEach-Object { if ($_ -match '^compose\.(.+)\.yaml$') { $Matches[1] } } | Where-Object { $_ -notin 'edge', 'traefik', 'radio', 'ai' })
   if ($extra.Count -or $OvAdd.Count -or $OvDel.Count) {
     $shown = if ($extra.Count) { $extra -join ' ' } else { 'none' }
     Write-Host "Optional parts: $shown (change: -AddOverlay / -RemoveOverlay NAME)"
@@ -584,6 +607,11 @@ try {
   # -RemoveOrphans: containers of an overlay no longer in use (e.g. the bundled reverse proxy) are removed.
   docker compose up -d --remove-orphans
   if ($LASTEXITCODE -ne 0) { Fail 'starting Deplex failed' }
+  # 0.38.0: AI removed: the model is deleted too (the core deletes its AI data from the database when it starts).
+  if ($AiRemoved) {
+    docker volume rm deplex_deplex-ai-models 2>&1 | Out-Null
+    Write-Host 'AI search removed: the model server and the model are gone; Deplex deletes its AI data when it starts.'
+  }
 } finally { Pop-Location }
 
 Write-Host ''

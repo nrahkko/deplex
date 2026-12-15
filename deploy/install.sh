@@ -45,6 +45,8 @@
 #                      first install, after a reminder about recording broadcasts)
 #   --radio-recording on|off, --radio-live on|off, --radio-podcasts on|off
 #                      with Radiopaja: the song recorder (default off), live radio and podcasts (default on)
+#   --ai on|off        AI search by meaning (a local model on this computer; never added by itself: asked only on a
+#                      first install, default no). off removes the model server and the model again.
 #   --add-overlay NAME[,NAME…], --remove-overlay NAME[,NAME…]
 #                      turn an optional part on or off later: nvidia, intel (hardware
 #                      transcoding), livetv, livetv-fi, livetv-teksti, adbreaks (live TV), arr, sonarr (Sonarr and
@@ -55,7 +57,7 @@ REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""
+PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""; AI=""; AI_REMOVED=0; FIRST_INSTALL=0
 OV_ADD=""; OV_DEL=""; BACKUP=1
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
@@ -89,9 +91,10 @@ while [ $# -gt 0 ]; do
     --radio-recording) RADIO_REC=$2; shift 2 ;;
     --radio-live) RADIO_LIVE=$2; shift 2 ;;
     --radio-podcasts) RADIO_POD=$2; shift 2 ;;
+    --ai) AI=$2; shift 2 ;;
     --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
     --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
-    -h|--help) sed -n '2,51p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,53p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -128,6 +131,7 @@ case "$RADIO" in ""|on|off) ;; *) die "--radio is on or off" ;; esac
 case "$RADIO_REC" in ""|on|off) ;; *) die "--radio-recording is on or off" ;; esac
 case "$RADIO_LIVE" in ""|on|off) ;; *) die "--radio-live is on or off" ;; esac
 case "$RADIO_POD" in ""|on|off) ;; *) die "--radio-podcasts is on or off" ;; esac
+case "$AI" in ""|on|off) ;; *) die "--ai is on or off" ;; esac
 # 0.16.0: optional overlays that can be added later (the reverse proxy and Radiopaja have their own options).
 OVERLAYS="nvidia intel livetv livetv-fi livetv-teksti adbreaks arr sonarr"
 overlay_of() { n=${1#compose.}; n=${n%.yaml}; case " $OVERLAYS " in *" $n "*) printf 'compose.%s.yaml' "$n" ;; *) return 1 ;; esac; }
@@ -343,13 +347,14 @@ compose_files() {
     traefik) f="$f:compose.traefik.yaml" ;;
   esac
   [ "$(sed -n 's/^DEPLEX_RADIO=//p' "$ENV")" != 1 ] || f="$f:compose.radio.yaml"
+  [ "$(sed -n 's/^DEPLEX_AI=//p' "$ENV")" != 1 ] || f="$f:compose.ai.yaml"
   for x in $(printf '%s' "$OV_OLD" | tr ':' ' ') $OV_ADD; do
-    case "$x" in compose.yaml|compose.edge.yaml|compose.traefik.yaml|compose.radio.yaml) continue ;; esac
+    case "$x" in compose.yaml|compose.edge.yaml|compose.traefik.yaml|compose.radio.yaml|compose.ai.yaml) continue ;; esac
     case " $OV_DEL " in *" $x "*) continue ;; esac
     case ":$f:" in *":$x:"*) ;; *) f="$f:$x" ;; esac
   done
   set_env COMPOSE_FILE "$f"
-  extra=$(printf '%s' "$f" | tr ':' '\n' | sed -n 's/^compose\.\(.*\)\.yaml$/\1/p' | grep -Ev '^(edge|traefik|radio)$' | tr '\n' ' ' | sed 's/ *$//')
+  extra=$(printf '%s' "$f" | tr ':' '\n' | sed -n 's/^compose\.\(.*\)\.yaml$/\1/p' | grep -Ev '^(edge|traefik|radio|ai)$' | tr '\n' ' ' | sed 's/ *$//')
   [ -z "$extra$OV_ADD$OV_DEL" ] || say "Optional parts: ${extra:-none} (change: --add-overlay / --remove-overlay NAME)"
 }
 
@@ -403,6 +408,33 @@ choose_radio() {
     say "Radiopaja: no part chosen, so Radiopaja stays off (change: --radio on with --radio-live on, for example)"
   else
     say "Radiopaja: on —${parts%,} (change: --radio-recording, --radio-live, --radio-podcasts on|off)"
+  fi
+}
+
+# 0.38.0: AI search by meaning is never added by itself — not to new installs, not on updates. It is asked only on a
+# first install (default no); later it is added with --ai on or removed with --ai off.
+choose_ai() {
+  cur=$(sed -n 's/^DEPLEX_AI=//p' "$ENV")
+  if [ -z "$AI" ] && [ -z "$cur" ]; then
+    if [ "$FIRST_INSTALL" = 1 ]; then
+      say ""
+      say "AI search by meaning (optional): finds films and series from a description, for example"
+      say "  \"the film about a lonely robot\". The model runs on this computer only (about 1.5 GB of disk,"
+      say "  200-700 MB of memory) and has no internet access: searches and your library stay here."
+      ask "Add AI search? yes/no" "no" "--ai on|off"
+      case "$REPLY" in y|Y|yes|Yes|YES|k|kyllä) AI=on ;; *) AI=off ;; esac
+    else
+      AI=off
+    fi
+  fi
+  case "$AI" in
+    on) set_env DEPLEX_AI 1 ;;
+    off) [ "$cur" != 1 ] || AI_REMOVED=1; set_env DEPLEX_AI 0 ;;
+  esac
+  if [ "$(sed -n 's/^DEPLEX_AI=//p' "$ENV")" = 1 ]; then
+    say "AI search: added (remove: --ai off)"
+  else
+    say "AI search: not added (add later: --ai on — see Administration → Server settings → AI)"
   fi
 }
 
@@ -462,6 +494,7 @@ if [ ! -f "$DIR/.env" ] && ! docker inspect deplex >/dev/null 2>&1 && docker vol
 fi
 mkdir -p "$DIR"
 ENV="$DIR/.env"
+[ -f "$ENV" ] || FIRST_INSTALL=1
 if [ -f "$ENV" ]; then
   old=$(sed -n 's/^DEPLEX_VERSION=//p' "$ENV")
   if [ "$old" = "$TAG" ]; then
@@ -582,6 +615,7 @@ add_extras() {
 }
 [ -z "$EXTRAS" ] || add_extras
 choose_radio
+choose_ai
 compose_files
 # 0.18.0: how and where Deplex was installed, for the update command in Administration → Status → Updates.
 set_env DEPLEX_INSTALL_METHOD sh
@@ -630,6 +664,11 @@ cd "$DIR"
 if [ "$PULL" = 1 ]; then say "Downloading images (about 1 GB the first time)…"; docker compose pull; fi
 # --remove-orphans: containers of an overlay no longer in use (e.g. the bundled reverse proxy) are removed.
 docker compose up -d --remove-orphans
+# 0.38.0: AI removed: the model is deleted too (the core deletes its AI data from the database when it starts).
+if [ "$AI_REMOVED" = 1 ]; then
+  docker volume rm deplex_deplex-ai-models >/dev/null 2>&1 || true
+  say "AI search removed: the model server and the model are gone; Deplex deletes its AI data when it starts."
+fi
 say ""
 say "Waiting for Deplex to start (up to 3 minutes)…"
 URL="http://localhost:$PORT"

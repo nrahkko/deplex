@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, get, post } from '$lib/api';
@@ -31,6 +31,10 @@
 	let tracks = $state<Item[]>([]);
 	let artists = $state<Item[]>([]);
 	let people = $state<PersonHit[]>([]);
+	// 0.38.0: tekoälyn merkityshaku (vain kun palvelimella on tekoäly ja profiili ei ole kytkenyt sitä pois).
+	let merkitys = $state<Item[]>([]);
+	let merkitysHakee = $state(false);
+	let merkitysValmistuu = $state(false);
 	let searched = $state('');
 	let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle');
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -168,7 +172,36 @@
 
 	const titles = $derived(results.filter((i) => i.type !== 'episode'));
 	const episodes = $derived(results.filter((i) => i.type === 'episode'));
-	const nothing = $derived(!results.length && !albums.length && !tracks.length && !artists.length && !people.length);
+	const merkitysUudet = $derived(merkitys.filter((m) => !titles.some((x) => x.id === m.id)));
+	const nothing = $derived(
+		!results.length && !albums.length && !tracks.length && !artists.length && !people.length && !merkitysUudet.length && !merkitysHakee
+	);
+
+	// Istunto voi valmistua vasta haun jälkeen (sivu avattu suoraan osoitteella): haetaan, kun tekoäly tulee käyttöön.
+	let tekoalyOli = false;
+	$effect(() => {
+		const on = !!session.me?.ai?.search;
+		if (on && !tekoalyOli) untrack(() => searched.length >= 3 && !merkitysHakee && !merkitys.length && haeMerkitys(searched, seq));
+		tekoalyOli = on;
+	});
+
+	async function haeMerkitys(q: string, mine: number): Promise<void> {
+		merkitys = [];
+		merkitysValmistuu = false;
+		if (!session.me?.ai?.search || q.length < 3) return;
+		merkitysHakee = true;
+		try {
+			const r = await get<{ enabled: boolean; items: Item[]; indexing?: boolean }>(`/api/haku/merkitys?q=${encodeURIComponent(q)}`);
+			if (mine === seq) {
+				merkitys = r.items ?? [];
+				merkitysValmistuu = !!r.indexing;
+			}
+		} catch {
+			/* merkityshaku on lisä: tavallinen haku riittää */
+		} finally {
+			if (mine === seq) merkitysHakee = false;
+		}
+	}
 
 	async function search(q: string): Promise<void> {
 		const mine = ++seq;
@@ -181,11 +214,14 @@
 			tracks = [];
 			artists = [];
 			people = [];
+			merkitys = [];
+			merkitysHakee = false;
 			searched = '';
 			status = 'idle';
 			return;
 		}
 		status = 'loading';
+		haeMerkitys(trimmed, mine);
 		try {
 			const r = await get<Results>(`/api/search?q=${encodeURIComponent(trimmed)}`);
 			if (mine !== seq) return;
@@ -298,6 +334,21 @@
 			<h2>{t.search.titles}</h2>
 			<div class="grid">
 				{#each titles as item (item.id)}
+					<Poster {item} fill width={260} />
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if merkitysValmistuu && status === 'ready'}
+		<p class="muted small" data-haku-merkitys-valmistuu>{t.search.meaningIndexing}</p>
+	{/if}
+	{#if merkitysUudet.length}
+		<section data-haku-merkitys>
+			<h2>{t.search.meaning}</h2>
+			<p class="muted small merkitys-ohje">{t.search.meaningNote}</p>
+			<div class="grid">
+				{#each merkitysUudet as item (item.id)}
 					<Poster {item} fill width={260} />
 				{/each}
 			</div>

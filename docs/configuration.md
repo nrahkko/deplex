@@ -287,6 +287,12 @@ The same addresses as stack variables lock the card:
 | `DEPLEX_IMMICH_URL` *stack* | Address the core uses, e.g. `http://immich-server:2283`. Empty = set in the card (or off). |
 | `DEPLEX_IMMICH_PUBLIC_URL` *stack* | Address the browser opens Immich from. Defaults to `DEPLEX_IMMICH_URL`. |
 
+## AI search by meaning
+
+Optional and never added by itself: `--ai on` in the installer, or `compose.ai.yaml`. `DEPLEX_AI_URL` (the model
+server; without it there is no AI), `DEPLEX_AI_MODEL` (default `bge-m3`) and `DEPLEX_AI_INDEX_S` (index update
+interval, default 900 s). See [ai.md](ai.md).
+
 ## Looks
 
 Each profile chooses a look (colours and layout) under Settings → Profile; the administrator can choose one for

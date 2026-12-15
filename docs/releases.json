@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.38.0",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "Optional AI search by meaning with a model on your own server; never added by itself, and removable with its data.",
+        "fi": "Valinnainen tekoälyn merkityshaku omalla palvelimella toimivalla mallilla; ei koskaan lisäänny itsestään, ja sen voi poistaa tietoineen."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database gets tables for the AI search index and each profile's AI choice (migration 1006). The installer backs up the database before the update.",
+          "fi": "Tietokantaan tulee taulut tekoälyn hakemistolle ja profiilien tekoälyvalinnalle (migraatio 1006). Asennusohjelma varmuuskopioi tietokannan ennen päivitystä."
+        }
+      ]
+    },
+    {
       "version": "0.37.0",
       "date": "2026-12-15",
       "summary": {

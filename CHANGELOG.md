@@ -5,6 +5,28 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.38.0] — 2026-12-15
+
+### Added
+
+- **AI search by meaning (optional).** The search page shows *By meaning* results: films and series found from a
+  description (“the film about a lonely robot”), also when no word of the title matches. A multilingual model (bge-m3)
+  runs on your own server through llama.cpp, on an internal network with no route to the internet: searches and your
+  library never leave the server. Results are fetched with the profile's own permissions, so age limits and library
+  access apply as in ordinary search. Private libraries are not indexed.
+- **Optional at every level.** AI is never added by itself — not to new installs, not on updates. The installer asks
+  once on a first install (default no); `--ai on` / `--ai off` (Windows `-AI on|off`) add or remove it later.
+  Removing it deletes the model server and the model, and Deplex deletes all its AI data from the database when it
+  starts. Administration → Server settings → AI: state of the model and the index, search on or off for everyone,
+  *Update now*, and the exact commands to add or remove it. Settings → Privacy: each profile can turn it off for itself.
+- `deploy/compose.ai.yaml`; your own OpenAI-compatible embedding server with `DEPLEX_AI_URL` and `DEPLEX_AI_MODEL`.
+  See `docs/ai.md`.
+
+### Database
+
+- Migration 1006 adds the search index (`ai_upotus`) and each profile's AI choice (`profile_tekoaly`). The installer
+  backs up the database before the update.
+
 ## [0.37.0] — 2026-12-15
 
 ### Added

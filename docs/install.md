@@ -221,6 +221,7 @@ Away from home the default quality is 1080p at 8 Mbit/s, so the picture is alway
 |---|---|---|
 | `deploy/compose.arr.yaml` | `deplex-arr-bridge`: Sonarr and Radarr update the library right after a download | [configuration.md → Sonarr and Radarr](configuration.md#sonarr-and-radarr-new-files-appear-right-away); new to them: [Sonarr](https://wiki.servarr.com/sonarr/quick-start-guide), [Radarr](https://wiki.servarr.com/radarr/quick-start-guide) |
 | `deploy/compose.sonarr.yaml` | Missing episodes on series pages and requesting them from Sonarr (with `compose.arr.yaml`) | [configuration.md → Missing episodes](configuration.md#missing-episodes-sonarr) |
+| `deploy/compose.ai.yaml` | AI search by meaning: a local model server and model (`--ai on`; never added by itself) | [ai.md](ai.md) |
 | `deploy/compose.radio.yaml` | Radiopaja: live radio with a guide, podcasts and (optionally) the song recorder | [radio.md](radio.md) |
 | `deploy/compose.adbreaks.yaml` | `deplex-adbreaks`: commercial breaks in live TV recordings, with *Skip ad* in the players | [live-tv.md → Commercial breaks](live-tv.md#commercial-breaks-composeadbreaksyaml) |
 | `deploy/compose.livetv-teksti.yaml` | `deplex-teksti`: subtitles (and an audio fix) for antenna channels from a network tuner | [live-tv.md → Subtitles](live-tv.md#subtitles-for-antenna-channels-composelivetv-tekstiyaml) |

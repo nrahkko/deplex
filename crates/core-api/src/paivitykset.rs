@@ -83,6 +83,20 @@ fn ps_lainaa(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
+/// 0.38.0: asentajan komennot tälle versiolle lisävalitsimin (esim. tekoälyn lisäys tai poisto).
+/// `sh_lisa` lisätään sh-komentoon ja `ps_lisa` PowerShell-komentoon sellaisenaan (vain vakioita, ei käyttäjän syötettä).
+pub fn asennuskomennot(versio: &str, kansio: Option<&str>, sh_lisa: &str, ps_lisa: &str) -> Value {
+    let repo = repo();
+    let tag = format!("v{versio}");
+    let kansio = kansio.filter(|k| !k.is_empty() && k.len() < 500 && !k.contains(['\n', '\r', '\0']));
+    let sh_dir = kansio.map(|k| format!(" --dir {}", sh_lainaa(k))).unwrap_or_default();
+    let ps_dir = kansio.map(|k| format!(" -Dir {}", ps_lainaa(k))).unwrap_or_default();
+    json!([
+        { "method": "sh", "command": format!("curl -fsSL https://github.com/{repo}/releases/download/{tag}/install.sh | sh -s -- --version {tag}{sh_dir} {sh_lisa}") },
+        { "method": "ps1", "command": format!("& ([scriptblock]::Create((irm https://github.com/{repo}/releases/download/{tag}/install.ps1))) -Version {tag}{ps_dir} {ps_lisa}") },
+    ])
+}
+
 /// Komennot päivitykseen tähän versioon, asennustavan mukaiset ensin.
 pub fn komennot(repo: &str, uusin: Versio, tapa: Option<&str>, kansio: Option<&str>) -> Vec<Value> {
     let tag = format!("v{uusin}");

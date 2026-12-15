@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Testi-mallipalvelin (0.38.0): OpenAI-yhteensopiva /v1/embeddings ja /health, portti 9990.
+
+Upotus on merkkikolmikoiden tiiviste (512 ulottuvuutta) sekä pieni synonyymilista, joten "revontulet" löytää
+"Revontulten yö" -elokuvan ja "pohjoisen taivaan valot" myös. Ei oikeaa mallia: vain ytimen logiikan testaukseen.
+/_test/tila: kutsujen määrä ja viimeisimmät tekstit; /_test/alas ja /_test/ylos: palvelin "kaatuu" ja palaa.
+"""
+import hashlib
+import json
+import math
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DIM = 512
+SYNONYYMIT = {
+    "pohjoisen": "revontuli", "taivaan": "revontuli", "valot": "revontuli",
+    "robotti": "kone", "avaruus": "tähti", "lapsille": "perhe", "piirretty": "animaatio",
+}
+S = {"kutsuja": 0, "tekstit": [], "alhaalla": False}
+
+
+def upota(t):
+    v = [0.0] * DIM
+    sanat = re.findall(r"\w+", t.lower())
+    sanat += [SYNONYYMIT[s] for s in sanat if s in SYNONYYMIT]
+    for s in sanat:
+        s = f"#{s[:8]}#"
+        for i in range(len(s) - 2):
+            h = int(hashlib.md5(s[i:i + 3].encode()).hexdigest(), 16)
+            v[h % DIM] += 1.0
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def laheta(self, koodi, data):
+        b = json.dumps(data).encode()
+        self.send_response(koodi)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self.laheta(503 if S["alhaalla"] else 200, {"status": "ok"})
+        if self.path == "/_test/tila":
+            return self.laheta(200, S)
+        for p, arvo in (("/_test/alas", True), ("/_test/ylos", False)):
+            if self.path == p:
+                S["alhaalla"] = arvo
+                return self.laheta(200, {})
+        self.laheta(404, {})
+
+    def do_POST(self):
+        if self.path != "/v1/embeddings" or S["alhaalla"]:
+            return self.laheta(503 if S["alhaalla"] else 404, {})
+        n = int(self.headers.get("Content-Length") or 0)
+        d = json.loads(self.rfile.read(n) or b"{}")
+        syote = d.get("input")
+        tekstit = [syote] if isinstance(syote, str) else list(syote or [])
+        S["kutsuja"] += 1
+        S["tekstit"] = (S["tekstit"] + tekstit)[-50:]
+        self.laheta(200, {"object": "list", "model": d.get("model"),
+                          "data": [{"object": "embedding", "index": i, "embedding": upota(t)} for i, t in enumerate(tekstit)]})
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 9990), H).serve_forever()

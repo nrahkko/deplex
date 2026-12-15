@@ -23,6 +23,8 @@
 #   T19 oma välityspalvelin (0.21.1): DEPLEX_PROXY_HOST (gateway tai osoite), kotiverkot verkkotunnustasolla,
 #       Caddy-esimerkki loppuohjeessa, ristiriitaiset valinnat hylätään, kotitasolle palatessa luotto pois
 #   T20 kotitasolta omaan välityspalvelimeen jälkikäteen (0.21.2)
+#   T21 tekoäly (0.38.0): ei koskaan itsestään (ensiasennus kysyy, oletus ei; päivitys ei kysy eikä lisää), --ai on
+#       lisää compose.ai.yaml:n, päivitys säilyttää, --ai off poistaa lisätiedoston ja mallin taltion
 #   T18 putki (0.18.1): `curl … | sh` -päivitys menee loppuun, vaikka docker compose exec lukisi vakiosyötteen
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
@@ -94,7 +96,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --ai) echo -AI ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -299,6 +301,26 @@ aja --version v9.0.0 --yes --radio off
 tarkista "pois: overlay pois COMPOSE_FILEsta" '[ "$(env_arvo DEPLEX_RADIO)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ]'
 aja --version v9.0.0 --yes --radio-live maybe
 tarkista "väärä arvo: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -qi "radio-\?live is on or off\|radiolive is on or off" "$T/tuloste"'
+
+echo "T21. Tekoäly (0.38.0): ei koskaan itsestään, --ai on|off"
+rm -rf "$T/deplex"
+aja --version v9.0.0 --yes --media "$T/media"
+tarkista "ensiasennus: kerrotaan ja kysytään, oletus ei" '[ "$(koodi)" = 0 ] && grep -q "AI search by meaning (optional)" "$T/tuloste" && [ "$(env_arvo DEPLEX_AI)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && [ ! -e "$T/deplex/compose.ai.yaml" ] && grep -q "AI search: not added (add later" "$T/tuloste"'
+sed -i '/^DEPLEX_AI=/d' "$T/deplex/.env"
+aja --version v9.1.0 --yes
+tarkista "vanhan asennuksen päivitys: ei kysymystä, ei tekoälyä" '[ "$(koodi)" = 0 ] && ! grep -q "AI search by meaning (optional)" "$T/tuloste" && [ "$(env_arvo DEPLEX_AI)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ]'
+aja --version v9.0.0 --yes --ai on
+tarkista "--ai on: lisätiedosto julkaisusta" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_AI)" = 1 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml${EROTIN}compose.ai.yaml ] && head -1 "$T/deplex/compose.ai.yaml" | grep -q "# v9.0.0" && grep -q "AI search: added" "$T/tuloste"'
+aja --version v9.1.0 --yes
+tarkista "päivitys säilyttää tekoälyn ja päivittää lisätiedoston" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_AI)" = 1 ] && head -1 "$T/deplex/compose.ai.yaml" | grep -q "# v9.1.0"'
+: > "$T/kutsut"
+aja --version v9.1.0 --yes --ai off
+tarkista "--ai off: lisätiedosto pois, malli poistetaan" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_AI)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && grep -q "volume rm deplex_deplex-ai-models" "$T/kutsut" && grep -q "AI search removed" "$T/tuloste" && grep -q "compose up -d --remove-orphans" "$T/kutsut"'
+: > "$T/kutsut"
+aja --version v9.1.0 --yes --ai off
+tarkista "toinen --ai off: ei poistoa uudelleen" '! grep -q "volume rm deplex_deplex-ai-models" "$T/kutsut"'
+aja --version v9.1.0 --yes --ai maybe
+tarkista "väärä arvo: selkeä virhe" '[ "$(koodi)" != 0 ] && grep -qi "ai is on or off" "$T/tuloste"'
 
 echo "T16. Lisäosat jälkikäteen (0.16.0)"
 rm -rf "$T/deplex"

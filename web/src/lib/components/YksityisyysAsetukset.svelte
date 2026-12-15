@@ -2,7 +2,8 @@
 	import { onDestroy } from 'svelte';
 	import { ApiError, get, post, put } from '$lib/api';
 	import { t } from '$lib/i18n';
-	import type { Yksityisyys } from '$lib/types';
+	import type { Me, Yksityisyys } from '$lib/types';
+	import { session } from '$lib/session.svelte';
 
 	// 1.4 (päätös 3.12.2026, suunnitelma 4.4, P1 A): Asetukset → Suositukset ja yksityisyys. Oma profiili muuttaa
 	// omansa; lapsiprofiilin asetuksia muuttaa tilin pääprofiili profiilieditorissa (`lapsi` + `vartioitu` = tuore PIN).
@@ -38,6 +39,20 @@
 			return null;
 		} catch (e) {
 			return viesti(e, t.yksityisyys.virhe);
+		}
+	}
+
+	// 0.38.0: tekoäly tälle profiilille (vain kun palvelimella on tekoäly).
+	async function asetaTekoaly(kaytossa: boolean): Promise<void> {
+		busy = true;
+		error = '';
+		try {
+			await put('/api/me/tekoaly', { kaytossa });
+			session.set(await get<Me>('/api/me'));
+		} catch (e) {
+			error = viesti(e, t.yksityisyys.virhe);
+		} finally {
+			busy = false;
 		}
 	}
 
@@ -116,6 +131,14 @@
 			<span>{t.yksityisyys.keruuPois}</span>
 		</label>
 		<p class="muted small">{t.yksityisyys.keruuPoisVihje}</p>
+		{#if !lapsi && session.me?.ai?.installed}
+			<label class="check">
+				<input type="checkbox" checked={session.me.ai.profileOn} disabled={busy} data-tekoaly-profiili
+					onchange={(e) => asetaTekoaly((e.currentTarget as HTMLInputElement).checked)} />
+				<span>{t.yksityisyys.tekoaly}</span>
+			</label>
+			<p class="muted small">{t.yksityisyys.tekoalyVihje}</p>
+		{/if}
 		{#if !data.muokattavissa}
 			<p class="muted small" data-yksityisyys-lapsi>{t.yksityisyys.lapsiVihje}</p>
 		{:else}
