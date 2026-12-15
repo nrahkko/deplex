@@ -43,6 +43,8 @@
 				return L.windows;
 			case 'linux':
 				return L.linux;
+			case 'linux-arm':
+				return L.linuxArm;
 			case 'android':
 				return L.android;
 			case 'android-tv':

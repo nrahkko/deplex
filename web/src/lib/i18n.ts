@@ -466,6 +466,7 @@ const fi = {
 			macIntel: 'Mac (Intel)',
 			windows: 'Windows 10 ja 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: 'Android-puhelin ja -tabletti',
 			androidTv: 'Android TV ja Google TV',
 			samsung: 'Samsung-televisio',
@@ -1809,6 +1810,16 @@ const fi = {
 		tooMany: 'Liikaa kysymyksiä lyhyessä ajassa. Odota hetki.',
 		settingsCloud: (host: string) => `Olet hyväksynyt pilvipalvelun ${host}.`
 	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: 'Työpöytä',
+		ilmoitukset: 'Työpöytäilmoitukset (lataus tai tallenne valmis)',
+		taustalle: 'Sulkeminen jättää Deplexin ilmoitusalueelle',
+		taustalleVihje: 'Latausten aikana Deplex jää aina ilmoitusalueelle, kun suljet ikkunan. Avaa se kuvakkeesta tai käynnistämällä Deplex uudelleen.',
+		eiAluetta: 'Tällä työpöydällä ei näy ilmoitusaluetta, joten Deplex sulkeutuu kuten ennenkin.',
+		media: 'Näppäimistön mediapainikkeet ja työpöydän soitinpaneeli ohjaavat toistoa, ja näyttö pysyy päällä videon aikana.',
+		tallenneValmis: 'Tallenne valmis'
+	},
 	format: {
 		minutes: (m: number) => `${m} min`,
 		hours: (h: number) => `${h} t`,
@@ -2301,6 +2312,7 @@ const en: Dict = {
 			macIntel: 'Mac (Intel)',
 			windows: 'Windows 10 and 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: 'Android phone and tablet',
 			androidTv: 'Android TV and Google TV',
 			samsung: 'Samsung TV',
@@ -3640,6 +3652,16 @@ const en: Dict = {
 		} as Record<string, string>,
 		tooMany: 'Too many questions in a short time. Wait a moment.',
 		settingsCloud: (host: string) => `You have accepted the cloud service ${host}.`
+	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: 'Desktop',
+		ilmoitukset: 'Desktop notifications (download or recording finished)',
+		taustalle: 'Closing leaves Deplex in the system tray',
+		taustalleVihje: 'While downloads are running, Deplex always stays in the system tray when you close the window. Open it from the icon or by starting Deplex again.',
+		eiAluetta: 'This desktop shows no system tray, so Deplex closes as before.',
+		media: 'The keyboard’s media keys and the desktop’s media panel control playback, and the screen stays on during videos.',
+		tallenneValmis: 'Recording finished'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

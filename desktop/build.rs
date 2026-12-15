@@ -26,6 +26,11 @@ fn main() {
         "upotus_ohjaa",
         "upotus_lopeta",
         "ikkuna_koko",
+        "media_seuraava",
+        "nayton_esto",
+        "ilmoita",
+        "tyopoyta_asetukset",
+        "tyopoyta_asetukset_aseta",
     ])))
     .expect("tauri build");
 }

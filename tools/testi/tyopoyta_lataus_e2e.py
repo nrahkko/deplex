@@ -112,6 +112,20 @@ setTimeout(()=>{h.postMessage=o;d(n)},6000)""")
         w.klikkaa("[data-matka-nappi]")
         check(w.odota("return !!document.querySelector(\"[data-toiminnot] [data-lataus-tila='valmis'], [data-toiminnot] [data-matka-nappi='valmis']\")", 120),
               "painike: Ladattu", w.js("const b=document.querySelector('[data-toiminnot] [data-pienet]');return b&&b.textContent"))
+        # 0.40.0 (D1b): työpöytäilmoitus, kun testi ajetaan D-Bus-istunnossa ilmoitusjäljitelmän kanssa
+        # (`MOCK_DBUS_LOKI`, ks. mock_tyopoyta_dbus.py).
+        if os.environ.get("MOCK_DBUS_LOKI") and os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+            ilm = []
+            for _ in range(20):
+                try:
+                    with open(os.environ["MOCK_DBUS_LOKI"]) as f:
+                        ilm = [x for x in json.load(f)["notify"] if x["otsikko"] == "Lataus valmis"]
+                except (OSError, ValueError):
+                    pass
+                if ilm:
+                    break
+                time.sleep(0.5)
+            check(bool(ilm) and "Työpöytäelokuva" in ilm[0]["teksti"], "D1b työpöytäilmoitus: Lataus valmis", ilm)
         lista = invoke(w, "lataukset_lista")["ok"]
         l = lista["lataukset"][0] if lista and lista["lataukset"] else {}
         avain = l.get("avain", "")

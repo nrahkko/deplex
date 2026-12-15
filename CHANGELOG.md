@@ -5,6 +5,32 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.40.0] — 2026-12-15
+
+### Added
+
+- **Linux desktop app: media keys and the desktop's media panel (MPRIS).** With *In this window (mpv)* the app now
+  publishes the panel itself: title, series or year, poster, position, play/pause, seeking, *next episode* and stop
+  work from the keyboard's media keys and from KDE Plasma's, GNOME's and other desktops' media controls. Stop and
+  next go through the page, so the watched position is reported as before. (The browser player and music were
+  already shown by the web view.)
+- **The screen stays on during videos** in the Linux app: the screensaver and screen blanking are inhibited while a
+  video plays, with the app's own player and with the browser player (`org.freedesktop.ScreenSaver`, or GNOME's
+  session manager), and released on pause and stop.
+- **Desktop notifications** in the Linux app when a download finishes or fails and when a recording is ready.
+  *Settings → This device → Desktop* turns them off.
+- **System tray** in the Linux app: *Show Deplex*, *Downloads*, *Quit*. Closing the window while downloads are
+  running keeps Deplex in the tray; *Closing leaves Deplex in the system tray* makes this the default. Desktops
+  without a tray close the app as before.
+- **One window:** starting the Linux app again shows the window that is already open.
+- **64-bit ARM Linux:** `deplex-desktop-<version>-arm64.deb` and `-aarch64.AppImage` (Raspberry Pi 4 and 5 with a
+  64-bit system, ARM laptops). The app's update and the server's app suggestion pick the right file.
+
+### Changed
+
+- The .deb recommends `libayatana-appindicator3-1` (system tray). Without it the app works without a tray icon.
+- `DEPLEX_EI_JARJESTELMAA=1` turns the desktop integration off.
+
 ## [0.39.1] — 2026-12-15
 
 ### Fixed

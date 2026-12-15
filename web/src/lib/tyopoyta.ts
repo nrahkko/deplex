@@ -12,6 +12,8 @@ export interface Tyopoyta {
 	paivitys?: boolean;
 	/** 0.34.0: mpv toistaa sovelluksen omassa ikkunassa (Linux, libmpv). */
 	upotus?: boolean;
+	/** 0.40.0: soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux). */
+	jarjestelma?: boolean;
 }
 
 /** 0.34.0: videon soitin työpöytäsovelluksessa. `upotettu` = mpv tässä ikkunassa, `mpv` = erillinen mpv-ikkuna,
@@ -73,6 +75,10 @@ export interface MpvToisto {
 	/** 0.34.0 (sisäinen toisto): valittava tekstitys `tekstitykset`-listasta; `eiTekstia` = ei tekstitystä. */
 	teksti?: number;
 	eiTekstia?: boolean;
+	/** 0.40.0: soitinpaneeliin (MPRIS): toinen rivi, kansikuva (saman palvelimen osoite), seuraava jakso. */
+	alaotsikko?: string;
+	kuva?: string;
+	seuraava?: boolean;
 }
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -189,6 +195,42 @@ export function upotusOhjaa(k: UpotusKomento): Promise<void> {
 export async function lopetaUpotus(): Promise<void> {
 	const i = invoke();
 	if (i) await i<void>('upotus_lopeta').catch(() => {});
+}
+
+/** 0.40.0: työpöydän palvelut (Linux-sovellus 0.40.0 tai uudempi). */
+export function jarjestelma(): boolean {
+	return tyopoyta()?.jarjestelma === true && !!invoke();
+}
+
+/** 0.40.0: soitinpaneelin "seuraava jakso" toiston aikana. */
+export function mediaSeuraava(voi: boolean): void {
+	if (jarjestelma()) komento<void>('media_seuraava', { voi }).catch(() => {});
+}
+
+/** 0.40.0: näyttö päällä (WebKitGTK:ssa ei ole Screen Wake Lockia). */
+export function naytonEsto(paalla: boolean): void {
+	if (jarjestelma()) komento<void>('nayton_esto', { paalla }).catch(() => {});
+}
+
+/** 0.40.0: työpöytäilmoitus (sovellus rajaa tahdin ja käyttäjä voi kytkeä ne pois). */
+export function ilmoitaTyopoydalle(otsikko: string, teksti: string): void {
+	if (jarjestelma()) komento<void>('ilmoita', { otsikko, teksti }).catch(() => {});
+}
+
+export interface TyopoytaAsetukset {
+	ilmoitukset: boolean;
+	taustalle: boolean;
+	/** Näkyykö ilmoitusalue tällä työpöydällä. */
+	ilmoitusalue: boolean;
+}
+
+export async function tyopoytaAsetukset(): Promise<TyopoytaAsetukset | null> {
+	if (!jarjestelma()) return null;
+	return komento<TyopoytaAsetukset>('tyopoyta_asetukset').catch(() => null);
+}
+
+export async function asetaTyopoytaAsetukset(a: TyopoytaAsetukset): Promise<TyopoytaAsetukset | null> {
+	return komento<TyopoytaAsetukset>('tyopoyta_asetukset_aseta', { asetukset: a }).catch(() => null);
 }
 
 export function ikkunaKoko(paalla: boolean): Promise<void> {

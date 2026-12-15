@@ -18,6 +18,7 @@ Download from the project's GitHub Releases:
 |---|---|---|
 | `deplex-desktop-<version>-amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install ./deplex-desktop-<version>-amd64.deb` (installs mpv too) |
 | `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`): it brings libmpv too. |
+| `deplex-desktop-<version>-arm64.deb`, `-aarch64.AppImage` | 64-bit ARM Linux (0.40.0): Raspberry Pi 4 and 5 with a 64-bit system, ARM laptops | As above. |
 
 | `deplex-desktop-<version>-macos-arm64.dmg` | Macs with Apple silicon (M1 and newer) | Open the .dmg and drag Deplex to Applications (see *First start on a Mac*). |
 | `deplex-desktop-<version>-macos-x64.dmg` | Intel Macs | As above. |
@@ -84,6 +85,24 @@ the mpv window* with **Stop playback** and **Play in this window**.
   converts the picture. Choose *Original* in **Settings → Media player** if your connection is fast enough.
 - **Settings → This device → Video player** switches between mpv and the *Browser player* (playback inside the app,
   like a browser: the server converts heavy files). Without mpv installed, the app uses the browser player.
+
+## Desktop integration on Linux (0.40.0)
+
+- **Media keys and the desktop's media panel** (KDE Plasma, GNOME, Cinnamon and others that use MPRIS): play/pause,
+  seek, *next episode* and stop work from the keyboard and the panel, which shows the title, the series and the
+  poster. For *In this window (mpv)* the app publishes the panel itself; for the browser player and music the web
+  view does it.
+- **The screen stays on** while a video plays (screensaver and screen blanking are inhibited through
+  `org.freedesktop.ScreenSaver`, or GNOME's session manager).
+- **Desktop notifications** when a download finishes or fails and when a recording is ready. Turn them off under
+  *Settings → This device → Desktop*.
+- **System tray:** *Show Deplex*, *Downloads* and *Quit*. Closing the window while downloads are running keeps
+  Deplex in the tray (and says so in a notification); *Closing leaves Deplex in the system tray* makes this the
+  default. Desktops without a tray (GNOME without the AppIndicator extension) close the app as before. The tray needs
+  `libayatana-appindicator3-1` (recommended by the .deb, included in the AppImage).
+- **One window:** starting Deplex again shows the window that is already open, also from the tray.
+
+`DEPLEX_EI_JARJESTELMAA=1` turns all of this off.
 
 ## Offline downloads (0.29.0)
 

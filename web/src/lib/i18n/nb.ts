@@ -459,6 +459,7 @@ export const nb: Dict = {
 			macIntel: 'Mac (Intel)',
 			windows: 'Windows 10 og 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: 'Android-telefon og -nettbrett',
 			androidTv: 'Android TV og Google TV',
 			samsung: 'Samsung-TV',
@@ -1788,6 +1789,16 @@ export const nb: Dict = {
 		} as Record<string, string>,
 		tooMany: 'For mange spørsmål på kort tid. Vent litt.',
 		settingsCloud: (host: string) => `Du har godtatt skytjenesten ${host}.`
+	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: 'Skrivebord',
+		ilmoitukset: 'Skrivebordsvarsler (nedlasting eller opptak ferdig)',
+		taustalle: 'Lukking lar Deplex bli i systemstatusfeltet',
+		taustalleVihje: 'Under nedlastinger blir Deplex alltid i systemstatusfeltet når du lukker vinduet. Åpne det fra ikonet eller ved å starte Deplex på nytt.',
+		eiAluetta: 'Dette skrivebordet viser ikke systemstatusfeltet, så Deplex lukkes som før.',
+		media: 'Tastaturets medieknapper og skrivebordets mediepanel styrer avspillingen, og skjermen holdes på under videoer.',
+		tallenneValmis: 'Opptaket er ferdig'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

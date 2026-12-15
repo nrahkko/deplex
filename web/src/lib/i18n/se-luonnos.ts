@@ -1758,6 +1758,16 @@ export const seLuonnos: Osittainen<Dict> = {
 		tooMany: "Menddo ollu jearaldagat oanehis áiggis. Vuordde veaháš.",
 		settingsCloud: (host: string) => `Leat dohkkehan balvabálvalusa ${host}.`
 	},
+	// Luonnos 15.12.2026 (0.40, ei tarkistettu): čállinbeavdi.
+	tyopoytaIlmoitus: {
+		otsikko: "Čállinbeavdi",
+		ilmoitukset: "Čállinbeavdedieđáhusat (viežžan dahje báddejupmi gárvvis)",
+		taustalle: "Gidden guođđá Deplexa dieđihanguvlui",
+		taustalleVihje: "Go viežžamat leat jođus, Deplex báhcá álo dieđihanguvlui go giddet láse. Raba dan govažis dahje álggahettiin Deplexa ođđasit.",
+		eiAluetta: "Dán čállinbeavddis ii oidno dieđihanguovlu, nu ahte Deplex giddejuvvo nugo ovdal.",
+		media: "Boallobeavddi mediaboalut ja čállinbeavddi čuojanpaneala stivrejit čuojaheami, ja šearbma bissu rabas videoid áigge.",
+		tallenneValmis: "Báddejupmi lea gárvvis"
+	},
 	format: {
 		minutes: (m) => `${m} min`,
 		hours: (h) => `${h} dii`,

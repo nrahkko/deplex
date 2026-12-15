@@ -30,6 +30,14 @@ pub struct Toisto {
     /// 0.34.0: käyttäjä valitsi "ei tekstitystä".
     #[serde(default)]
     ei_tekstia: bool,
+    /// 0.40.0 (työpöydän soitinpaneeli, MPRIS): toinen rivi (sarja tai vuosi), kansikuva (saman palvelimen osoite)
+    /// ja onko seuraava jakso.
+    #[serde(default)]
+    alaotsikko: Option<String>,
+    #[serde(default)]
+    kuva: Option<String>,
+    #[serde(default)]
+    seuraava: bool,
 }
 
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -54,6 +62,15 @@ impl Toisto {
     }
     pub fn ei_tekstia(&self) -> bool {
         self.ei_tekstia
+    }
+    pub fn alaotsikko(&self) -> Option<&str> {
+        self.alaotsikko.as_deref()
+    }
+    pub fn kuva(&self) -> Option<&str> {
+        self.kuva.as_deref()
+    }
+    pub fn seuraava(&self) -> bool {
+        self.seuraava
     }
 }
 
@@ -328,7 +345,7 @@ mod tests {
     }
 
     fn toisto(url: &str) -> Toisto {
-        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![], teksti: None, ei_tekstia: false }
+        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![], teksti: None, ei_tekstia: false, alaotsikko: None, kuva: None, seuraava: false }
     }
 
     #[test]

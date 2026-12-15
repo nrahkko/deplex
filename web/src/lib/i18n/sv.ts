@@ -459,6 +459,7 @@ export const sv: Dict = {
 			macIntel: 'Mac (Intel)',
 			windows: 'Windows 10 och 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: 'Android-telefon och -surfplatta',
 			androidTv: 'Android TV och Google TV',
 			samsung: 'Samsung-tv',
@@ -1788,6 +1789,16 @@ export const sv: Dict = {
 		} as Record<string, string>,
 		tooMany: 'För många frågor på kort tid. Vänta en stund.',
 		settingsCloud: (host: string) => `Du har godkänt molntjänsten ${host}.`
+	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: 'Skrivbord',
+		ilmoitukset: 'Skrivbordsaviseringar (nedladdning eller inspelning klar)',
+		taustalle: 'Stängning lämnar Deplex i systemfältet',
+		taustalleVihje: 'Under nedladdningar stannar Deplex alltid i systemfältet när du stänger fönstret. Öppna det från ikonen eller genom att starta Deplex igen.',
+		eiAluetta: 'Det här skrivbordet visar inget systemfält, så Deplex stängs som förut.',
+		media: 'Tangentbordets medieknappar och skrivbordets mediepanel styr uppspelningen, och skärmen förblir på under videor.',
+		tallenneValmis: 'Inspelningen är klar'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

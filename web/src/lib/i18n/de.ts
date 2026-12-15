@@ -459,6 +459,7 @@ export const de: Dict = {
 			macIntel: 'Mac (Intel)',
 			windows: 'Windows 10 und 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: 'Android-Telefon und -Tablet',
 			androidTv: 'Android TV und Google TV',
 			samsung: 'Samsung-Fernseher',
@@ -1788,6 +1789,16 @@ export const de: Dict = {
 		} as Record<string, string>,
 		tooMany: 'Zu viele Fragen in kurzer Zeit. Warte einen Moment.',
 		settingsCloud: (host: string) => `Du hast dem Cloud-Dienst ${host} zugestimmt.`
+	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: 'Desktop',
+		ilmoitukset: 'Desktop-Benachrichtigungen (Download oder Aufnahme fertig)',
+		taustalle: 'Beim Schließen bleibt Deplex im Infobereich',
+		taustalleVihje: 'Während Downloads laufen, bleibt Deplex beim Schließen des Fensters immer im Infobereich. Öffne es über das Symbol oder durch einen erneuten Start.',
+		eiAluetta: 'Dieser Desktop zeigt keinen Infobereich, daher schließt sich Deplex wie bisher.',
+		media: 'Die Medientasten der Tastatur und das Medienfeld des Desktops steuern die Wiedergabe, und der Bildschirm bleibt bei Videos an.',
+		tallenneValmis: 'Aufnahme fertig'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

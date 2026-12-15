@@ -10,7 +10,7 @@
 	import { bugReport } from '$lib/bugreport.svelte';
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import type { PlaybackStartBody } from '$lib/gen/PlaybackStartBody';
-	import { absoluuttinen, asetaSoitin, kaytettavaSoitin, lopetaMpv, lopetaUpotus, mpvTila, toistaMpv, toistaUpotettu, upotusOhjaa, upotusTila, type Soitin, type UpotusTila } from '$lib/tyopoyta';
+	import { absoluuttinen, asetaSoitin, kaytettavaSoitin, lopetaMpv, lopetaUpotus, mediaSeuraava, mpvTila, naytonEsto, toistaMpv, toistaUpotettu, upotusOhjaa, upotusTila, type Soitin, type UpotusTila } from '$lib/tyopoyta';
 	import UpotettuSoitin from '$lib/components/UpotettuSoitin.svelte';
 	import { note, playbackQuality, StallMeter } from '$lib/diagnostics';
 	import { clock, episodeCode, language, TICKS } from '$lib/format';
@@ -364,7 +364,11 @@
 			aid: audio >= 0 ? audio + 1 : undefined,
 			tekstitykset,
 			teksti: valittu >= 0 ? valittu : undefined,
-			eiTekstia: subIndex < 0
+			eiTekstia: subIndex < 0,
+			// 0.40.0: soitinpaneeli (MPRIS)
+			alaotsikko: subtitleLine ?? (item?.year ? String(item.year) : undefined),
+			kuva: item ? kuvaPaneeliin(item) : undefined,
+			seuraava: !!next
 		});
 		if (gen !== generation) return;
 		mpvAika = at;
@@ -1568,6 +1572,25 @@
 
 	// ------------------------------------------------------------------ järjestelmä
 
+	/** 0.40.0: kansikuva työpöydän soitinpaneeliin (saman palvelimen osoite). */
+	function kuvaPaneeliin(d: ItemDetail): string | undefined {
+		const art = sized(d.images.poster ?? d.images.still, 512);
+		return art ? new URL(art, location.origin).href : undefined;
+	}
+
+	// 0.40.0: soitinpaneelin seuraava jakso ja lopetus (työpöytäsovellus, ikkunatoisto).
+	$effect(() => {
+		const voi = !!next;
+		if (phase === 'upotettu') untrack(() => mediaSeuraava(voi));
+	});
+
+	function mediaTapahtuma(e: Event): void {
+		const t = (e as CustomEvent<{ toiminto?: string }>).detail?.toiminto;
+		if (phase !== 'upotettu') return;
+		if (t === 'seuraava' && next) goNext();
+		else if (t === 'lopeta') lopetaUpotettu();
+	}
+
 	function setMediaSession(d: ItemDetail): void {
 		if (!('mediaSession' in navigator)) return;
 		try {
@@ -1587,6 +1610,11 @@
 	}
 
 	async function acquireWakeLock(): Promise<void> {
+		// 0.40.0: työpöytäsovellus (WebKitGTK ilman Screen Wake Lockia) estää näytönsäästäjän itse.
+		if (!('wakeLock' in navigator)) {
+			naytonEsto(true);
+			return;
+		}
 		try {
 			if (!wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
 				wakeLock = await navigator.wakeLock.request('screen');
@@ -1598,6 +1626,7 @@
 	}
 
 	function releaseWakeLock(): void {
+		if (!('wakeLock' in navigator)) naytonEsto(false);
 		wakeLock?.release().catch(() => {});
 		wakeLock = null;
 	}
@@ -1648,6 +1677,7 @@
 			if (document.visibilityState === 'visible' && video && !video.paused) acquireWakeLock();
 		};
 		window.addEventListener('keydown', onKey, { capture: true });
+		window.addEventListener('deplex-media', mediaTapahtuma);
 		document.addEventListener('fullscreenchange', onFs);
 		window.addEventListener('pagehide', onHide);
 		document.addEventListener('visibilitychange', onVisible);
@@ -1658,6 +1688,7 @@
 			clearTimeout(hideTimer);
 			clearTimeout(kurkistusTimer);
 			window.removeEventListener('keydown', onKey, { capture: true });
+			window.removeEventListener('deplex-media', mediaTapahtuma);
 			document.removeEventListener('fullscreenchange', onFs);
 			window.removeEventListener('pagehide', onHide);
 			document.removeEventListener('visibilitychange', onVisible);

@@ -707,9 +707,10 @@ dependencies = [
 
 [[package]]
 name = "deplex-desktop"
-version = "0.39.1"
+version = "0.40.0"
 dependencies = [
  "adb_client",
+ "gio",
  "glib",
  "gtk",
  "libc",

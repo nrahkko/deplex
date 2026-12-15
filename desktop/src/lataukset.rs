@@ -110,7 +110,11 @@ pub struct Lataukset {
     kaynnissa: AtomicBool,
     keskeyta: AtomicBool,
     nopeus: Mutex<f64>,
+    /// 0.40.0: kutsutaan, kun lataus valmistuu tai epäonnistuu (työpöytäilmoitus).
+    ilmoittaja: Mutex<Option<Ilmoittaja>>,
 }
+
+pub type Ilmoittaja = Box<dyn Fn(&Lataus) + Send + Sync>;
 
 pub fn kelvollinen_avain(s: &str) -> bool {
     s.len() == 24 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
@@ -138,9 +142,36 @@ impl Lataukset {
         let _ = fs::create_dir_all(&kansio);
         let mut lista: Vec<Lataus> = fs::read(kansio.join("lataukset.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         lista.retain(|l| kelvollinen_avain(&l.avain));
-        let l = Arc::new(Lataukset { kansio, lista: Mutex::new(lista), kaynnissa: AtomicBool::new(false), keskeyta: AtomicBool::new(false), nopeus: Mutex::new(0.0) });
+        let l = Arc::new(Lataukset {
+            kansio,
+            lista: Mutex::new(lista),
+            kaynnissa: AtomicBool::new(false),
+            keskeyta: AtomicBool::new(false),
+            nopeus: Mutex::new(0.0),
+            ilmoittaja: Mutex::new(None),
+        });
         l.tarkista();
         l
+    }
+
+    pub fn aseta_ilmoittaja(&self, f: Ilmoittaja) {
+        if let Ok(mut i) = self.ilmoittaja.lock() {
+            *i = Some(f);
+        }
+    }
+
+    /// 0.40.0: onko latauksia kesken (ladataan tai jonossa).
+    pub fn kesken(&self) -> bool {
+        self.kaynnissa.load(Ordering::SeqCst) || self.lista.lock().map(|l| l.iter().any(|x| x.tila == "ladataan" || x.tila == "jonossa")).unwrap_or(false)
+    }
+
+    fn ilmoita(&self, avain: &str) {
+        let Some(l) = self.hae(avain) else { return };
+        if let Ok(i) = self.ilmoittaja.lock() {
+            if let Some(f) = i.as_ref() {
+                f(&l);
+            }
+        }
     }
 
     pub fn kansio(&self) -> &Path {
@@ -354,15 +385,18 @@ impl Lataukset {
             Ok(koko)
         });
         match tulos {
-            Ok(koko) => self.muuta(&l.avain, |x| {
-                x.tila = "valmis".into();
-                x.koko = koko;
-                x.ladattu = koko;
-                x.linkit = None;
-                if !self.kansio.join(format!("{}.jpg", l.avain)).is_file() {
-                    x.juliste = None;
-                }
-            }),
+            Ok(koko) => {
+                self.muuta(&l.avain, |x| {
+                    x.tila = "valmis".into();
+                    x.koko = koko;
+                    x.ladattu = koko;
+                    x.linkit = None;
+                    if !self.kansio.join(format!("{}.jpg", l.avain)).is_file() {
+                        x.juliste = None;
+                    }
+                });
+                self.ilmoita(&l.avain);
+            }
             Err(e) => {
                 let keskeytetty = self.keskeyta.load(Ordering::SeqCst);
                 self.muuta(&l.avain, |x| {
@@ -373,6 +407,9 @@ impl Lataukset {
                         x.virhe = Some(siisti(&e, 300));
                     }
                 });
+                if !keskeytetty {
+                    self.ilmoita(&l.avain);
+                }
             }
         }
     }

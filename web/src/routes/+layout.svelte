@@ -17,6 +17,7 @@
 	import { music } from '$lib/music.svelte';
 	import { session } from '$lib/session.svelte';
 	import { matka } from '$lib/matka.svelte';
+	import { seuraaTallenteita } from '$lib/tyopoytailmoitukset';
 	import LatausLista from '$lib/components/LatausLista.svelte';
 	import PaivitysIlmoitus from '$lib/components/PaivitysIlmoitus.svelte';
 	import { soitin } from '$lib/soitin.svelte';
@@ -76,7 +77,10 @@
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		window.addEventListener('keydown', onMediaKey);
+		// 0.40.0: työpöytäsovelluksen ilmoitus valmistuneista tallenteista.
+		const offTallenteet = seuraaTallenteita();
 		return () => {
+			offTallenteet();
 			offDiag();
 			offNav();
 			document.removeEventListener('visibilitychange', onVisible);

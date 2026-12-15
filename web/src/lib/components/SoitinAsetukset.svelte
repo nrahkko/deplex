@@ -2,7 +2,8 @@
 	import { ApiError, patch } from '$lib/api';
 	import { t } from '$lib/i18n';
 	import { getQuality, QUALITIES, setQuality, type Paikka, type Quality } from '$lib/quality';
-	import { asetaSoitin, valittuSoitin, tyopoyta, type Soitin } from '$lib/tyopoyta';
+	import { asetaSoitin, jarjestelma, valittuSoitin, tyopoyta, type Soitin } from '$lib/tyopoyta';
+	import TyopoytaAsetukset from './TyopoytaAsetukset.svelte';
 	import { session } from '$lib/session.svelte';
 	import { soitin, type PlayerPrefs, type PlayerPrefsInput } from '$lib/soitin.svelte';
 	import type { Me, SubtitleSize } from '$lib/types';
@@ -278,6 +279,7 @@
 			<p class="muted small">{tp?.upotus ? t.soitin.desktopHintEmbedded : t.soitin.desktopHint}</p>
 		</fieldset>
 	{/if}
+	{#if jarjestelma()}<TyopoytaAsetukset {onnotice} />{/if}
 	{/if}
 </section>
 

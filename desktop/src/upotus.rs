@@ -418,6 +418,19 @@ impl Upotus {
         }
     }
 
+    /// 0.40.0: soitinpaneelin (MPRIS) tarvitsema kevyt tila ilman raitalistaa: (toistaa, tauolla, kohta, kesto,
+    /// voimakkuus 0–1). `toistaa` = toisto käynnissä eikä loppunut.
+    pub fn paneelin_tila(&self) -> (bool, bool, f64, f64, f64) {
+        let (kaynnissa, loppui) = self.sis.lock().map(|s| (s.kaynnissa, s.loppui)).unwrap_or((false, false));
+        (
+            kaynnissa && !loppui,
+            self.kylla("pause"),
+            self.luku("time-pos").unwrap_or(0.0),
+            self.luku("duration").unwrap_or(0.0),
+            (self.luku("volume").unwrap_or(100.0) / 100.0).clamp(0.0, 1.3),
+        )
+    }
+
     pub fn ohjaa(&self, k: Komento) -> Result<(), String> {
         let luku = |v: f64, min: f64, max: f64| if v.is_finite() { Ok(v.clamp(min, max)) } else { Err("virheellinen arvo".to_string()) };
         match k {

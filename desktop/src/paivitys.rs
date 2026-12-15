@@ -55,8 +55,9 @@ pub fn tiedostonimi(t: &Tapa, versio: &str) -> String {
     match t {
         Tapa::Windows => format!("deplex-desktop-{versio}-windows-x64-setup.exe"),
         Tapa::Mac => format!("deplex-desktop-{versio}-macos-{}.dmg", if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" }),
-        Tapa::AppImage(_) => format!("deplex-desktop-{versio}-x86_64.AppImage"),
-        Tapa::Deb => format!("deplex-desktop-{versio}-amd64.deb"),
+        // 0.40.0: myös 64-bittinen ARM (Raspberry Pi 5, ARM-kannettavat).
+        Tapa::AppImage(_) => format!("deplex-desktop-{versio}-{}.AppImage", if cfg!(target_arch = "aarch64") { "aarch64" } else { "x86_64" }),
+        Tapa::Deb => format!("deplex-desktop-{versio}-{}.deb", if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" }),
     }
 }
 
@@ -200,8 +201,16 @@ mod tests {
     #[test]
     fn tiedostonimet() {
         assert_eq!(tiedostonimi(&Tapa::Windows, "0.31.0"), "deplex-desktop-0.31.0-windows-x64-setup.exe");
-        assert_eq!(tiedostonimi(&Tapa::Deb, "0.31.0"), "deplex-desktop-0.31.0-amd64.deb");
-        assert_eq!(tiedostonimi(&Tapa::AppImage(PathBuf::from("/x")), "0.31.0"), "deplex-desktop-0.31.0-x86_64.AppImage");
+        #[cfg(target_arch = "x86_64")]
+        {
+            assert_eq!(tiedostonimi(&Tapa::Deb, "0.31.0"), "deplex-desktop-0.31.0-amd64.deb");
+            assert_eq!(tiedostonimi(&Tapa::AppImage(PathBuf::from("/x")), "0.31.0"), "deplex-desktop-0.31.0-x86_64.AppImage");
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            assert_eq!(tiedostonimi(&Tapa::Deb, "0.31.0"), "deplex-desktop-0.31.0-arm64.deb");
+            assert_eq!(tiedostonimi(&Tapa::AppImage(PathBuf::from("/x")), "0.31.0"), "deplex-desktop-0.31.0-aarch64.AppImage");
+        }
         assert!(tiedostonimi(&Tapa::Mac, "0.31.0").ends_with(".dmg"));
     }
 }

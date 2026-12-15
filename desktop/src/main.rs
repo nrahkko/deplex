@@ -4,6 +4,8 @@
 // on palvelimen oma, ja istunto säilyy WebKitin omassa tallennuksessa.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "linux")]
+mod jarjestelma;
 mod lataukset;
 mod mpv;
 mod paivitys;
@@ -32,6 +34,23 @@ fn oma_versio() -> String {
 #[derive(Default, Serialize, Deserialize)]
 struct Asetukset {
     palvelin: Option<String>,
+    /// 0.40.0: työpöytäilmoitukset (oletus päällä).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ilmoitukset: Option<bool>,
+    /// 0.40.0: ikkunan sulkeminen pienentää ilmoitusalueelle (oletus pois; latausten aikana aina, jos alue näkyy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    taustalle: Option<bool>,
+}
+
+/// 0.40.0: työpöydän asetukset sivulle (Asetukset → Tämä laite).
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+struct TyopoytaAsetukset {
+    ilmoitukset: bool,
+    taustalle: bool,
+    /// Näkyykö ilmoitusalue tällä työpöydällä (vain luku).
+    #[serde(default)]
+    ilmoitusalue: bool,
 }
 
 struct Sovellus {
@@ -45,6 +64,10 @@ struct Sovellus {
     /// 0.34.0: mpv sovelluksen omassa ikkunassa (Linux, libmpv). `None` muualla tai ilman libmpv:tä.
     #[cfg(target_os = "linux")]
     upotus: Option<Arc<upotus::Upotus>>,
+    /// 0.40.0: ilmoitusalueen kuvake luotiin (kirjasto löytyi).
+    ilmoitusalue: std::sync::atomic::AtomicBool,
+    /// 0.40.0: sivun ilmoitusten tahti (enintään 6 minuutissa).
+    ilmoitusajat: Mutex<std::collections::VecDeque<std::time::Instant>>,
 }
 
 impl Sovellus {
@@ -140,7 +163,12 @@ async fn palvelin_aseta(app: AppHandle, osoite: String) -> Result<(), String> {
         return Err("vastaus ei ole Deplexin".into());
     }
     let palvelin = lopullinen.strip_suffix("api/config").map(normalisoi).transpose()?.unwrap_or(u);
-    tallenna_asetukset(&app, &Asetukset { palvelin: Some(palvelin.to_string()) })?;
+    {
+        // 0.40.0: muut asetukset säilyvät palvelinta vaihdettaessa.
+        let mut a = lue_asetukset(&app);
+        a.palvelin = Some(palvelin.to_string());
+        tallenna_asetukset(&app, &a)?;
+    }
     app.restart();
 }
 
@@ -213,6 +241,7 @@ fn upotus_toista(tila: State<'_, Sovellus>, toisto: mpv::Toisto) -> Result<(), S
     {
         let palvelin = tila.palvelin.lock().map_err(|_| "lukko")?.clone().ok_or("palvelinta ei ole valittu")?;
         tila.mpv.lock().map_err(|_| "lukko")?.lopeta();
+        jarjestelma::aseta_tiedot(&toisto, &palvelin);
         tila.upotus()?.toista(&palvelin, &toisto)
     }
     #[cfg(not(target_os = "linux"))]
@@ -257,6 +286,72 @@ fn upotus_lopeta(tila: State<'_, Sovellus>) -> Result<(), String> {
     #[cfg(not(target_os = "linux"))]
     let _ = tila;
     Ok(())
+}
+
+/// 0.40.0: soitinpaneelin "seuraava" (seuraava jakso tuli tiedoksi toiston aikana).
+#[tauri::command]
+fn media_seuraava(voi: bool) {
+    #[cfg(target_os = "linux")]
+    jarjestelma::aseta_seuraava(voi);
+    #[cfg(not(target_os = "linux"))]
+    let _ = voi;
+}
+
+/// 0.40.0: näyttö päällä selaimen soittimen toistaessa (WebKitGTK:ssa ei ole Screen Wake Lockia).
+#[tauri::command]
+fn nayton_esto(app: AppHandle, paalla: bool) {
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(move || jarjestelma::sivun_esto(paalla));
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, paalla);
+}
+
+/// 0.40.0: työpöytäilmoitus palvelimen sivulta (esim. tallenne valmis). Tahti rajattu, ja käyttäjä voi kytkeä
+/// ilmoitukset pois (Asetukset → Tämä laite).
+#[tauri::command]
+fn ilmoita(app: AppHandle, tila: State<'_, Sovellus>, otsikko: String, teksti: String) -> Result<(), String> {
+    if lue_asetukset(&app).ilmoitukset == Some(false) {
+        return Ok(());
+    }
+    {
+        let mut ajat = tila.ilmoitusajat.lock().map_err(|_| "lukko")?;
+        let nyt = std::time::Instant::now();
+        while ajat.front().is_some_and(|t| nyt.duration_since(*t).as_secs() >= 60) {
+            ajat.pop_front();
+        }
+        if ajat.len() >= 6 {
+            return Err("liikaa ilmoituksia".into());
+        }
+        ajat.push_back(nyt);
+    }
+    ilmoita_tyopoydalle(&app, otsikko, teksti);
+    Ok(())
+}
+
+fn ilmoita_tyopoydalle(app: &AppHandle, otsikko: String, teksti: String) {
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(move || jarjestelma::ilmoita(&otsikko, &teksti));
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, otsikko, teksti);
+}
+
+#[tauri::command]
+fn tyopoyta_asetukset(app: AppHandle, tila: State<'_, Sovellus>) -> TyopoytaAsetukset {
+    let a = lue_asetukset(&app);
+    TyopoytaAsetukset {
+        ilmoitukset: a.ilmoitukset.unwrap_or(true),
+        taustalle: a.taustalle.unwrap_or(false),
+        ilmoitusalue: tila.ilmoitusalue.load(std::sync::atomic::Ordering::Relaxed),
+    }
+}
+
+#[tauri::command]
+fn tyopoyta_asetukset_aseta(app: AppHandle, tila: State<'_, Sovellus>, asetukset: TyopoytaAsetukset) -> Result<TyopoytaAsetukset, String> {
+    let mut a = lue_asetukset(&app);
+    a.ilmoitukset = Some(asetukset.ilmoitukset);
+    a.taustalle = Some(asetukset.taustalle);
+    tallenna_asetukset(&app, &a)?;
+    Ok(tyopoyta_asetukset(app, tila))
 }
 
 /// 0.34.0: koko näyttö toistosivulta (sama kuin valikon Koko näyttö).
@@ -408,10 +503,63 @@ fn paivitys_tila(tila: State<'_, Sovellus>) -> String {
 /// Palvelimen sivulle lisättävä tunniste (`window.deplexTyopoyta`), vain palvelimen omalla osoitteella.
 fn tunnistekoodi(palvelin: &Url, mpv: bool, upotus: bool) -> String {
     let alkupera = serde_json::to_string(&alkuperä(palvelin)).unwrap_or_else(|_| "\"\"".into());
+    // 0.40.0: `jarjestelma` = soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux).
+    let jarjestelma = cfg!(target_os = "linux");
     format!(
-        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},upotus:{upotus},lataukset:true,paivitys:true}}),writable:false,configurable:false}});}})();",
+        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},upotus:{upotus},lataukset:true,paivitys:true,jarjestelma:{jarjestelma}}}),writable:false,configurable:false}});}})();",
         versio = serde_json::to_string(&oma_versio()).unwrap_or_default(),
     )
+}
+
+/// Sovelluskuoren oma kieli (valikot, ilmoitusalue, ilmoitukset): käyttöjärjestelmän asetuksista.
+fn kieli() -> &'static str {
+    let k = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase();
+    if k.starts_with("se") {
+        "se"
+    } else if k.starts_with("fi") {
+        "fi"
+    } else {
+        "en"
+    }
+}
+
+/// 0.40.0: ilmoitusalueen kuvake (Linux, jos alueen kirjasto löytyy): Näytä Deplex · Lataukset · Lopeta.
+#[cfg(target_os = "linux")]
+fn ilmoitusalue(app: &AppHandle) -> tauri::Result<bool> {
+    use tauri::tray::TrayIconBuilder;
+    if std::env::var_os("DEPLEX_EI_JARJESTELMAA").is_some() || !jarjestelma::ilmoitusalueen_kirjasto() {
+        return Ok(false);
+    }
+    let (nayta, lataukset, lopeta) = match kieli() {
+        "se" => ("Čájet Deplexa", "Viežžamat", "Heaittit"),
+        "fi" => ("Näytä Deplex", "Lataukset", "Lopeta"),
+        _ => ("Show Deplex", "Downloads", "Quit"),
+    };
+    let valikko = Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "alue-nayta", nayta, true, None::<&str>)?,
+            &MenuItem::with_id(app, "lataukset", lataukset, true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "alue-lopeta", lopeta, true, None::<&str>)?,
+        ],
+    )?;
+    let mut b = TrayIconBuilder::with_id("deplex").tooltip("Deplex").menu(&valikko);
+    if let Some(k) = app.default_window_icon() {
+        b = b.icon(k.clone());
+    }
+    b.build(app)?;
+    Ok(true)
+}
+
+/// 0.40.0: suljetaanko ikkuna ilmoitusalueelle (latauksia kesken tai käyttäjän valinta, ja alue näkyy).
+#[cfg(target_os = "linux")]
+fn sulje_taustalle(app: &AppHandle) -> bool {
+    let Some(tila) = app.try_state::<Sovellus>() else { return false };
+    if !tila.ilmoitusalue.load(std::sync::atomic::Ordering::Relaxed) || !jarjestelma::ilmoitusalue_nakyy() {
+        return false;
+    }
+    lue_asetukset(app).taustalle == Some(true) || tila.lataukset.kesken()
 }
 
 fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -461,6 +609,11 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
+    // 0.40.0: Deplex on jo auki (ehkä ilmoitusalueella): näytetään se, ei toista ikkunaa.
+    #[cfg(target_os = "linux")]
+    if jarjestelma::toinen_kaynnistys() {
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             palvelin_hae,
@@ -486,7 +639,12 @@ fn main() {
             upotus_tila,
             upotus_ohjaa,
             upotus_lopeta,
-            ikkuna_koko
+            ikkuna_koko,
+            media_seuraava,
+            nayton_esto,
+            ilmoita,
+            tyopoyta_asetukset,
+            tyopoyta_asetukset_aseta
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -507,8 +665,41 @@ fn main() {
                 paivitys: Mutex::new(String::new()),
                 #[cfg(target_os = "linux")]
                 upotus: upotus.clone(),
+                ilmoitusalue: Default::default(),
+                ilmoitusajat: Default::default(),
             });
             let upotus_on = app.state::<Sovellus>().upotus_saatavilla();
+            // 0.40.0: soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux).
+            #[cfg(target_os = "linux")]
+            {
+                jarjestelma::kaynnista(&handle, upotus.clone());
+                match ilmoitusalue(&handle) {
+                    Ok(on) => app.state::<Sovellus>().ilmoitusalue.store(on, std::sync::atomic::Ordering::Relaxed),
+                    Err(e) => eprintln!("ilmoitusalue: {e}"),
+                }
+            }
+            {
+                let a = handle.clone();
+                app.state::<Sovellus>().lataukset.aseta_ilmoittaja(Box::new(move |l| {
+                    if lue_asetukset(&a).ilmoitukset == Some(false) {
+                        return;
+                    }
+                    let valmis = l.tila == "valmis";
+                    let otsikko = match (kieli(), valmis) {
+                        ("se", true) => "Viežžan lea gárvvis",
+                        ("se", false) => "Viežžan ii lihkostuvvan",
+                        ("fi", true) => "Lataus valmis",
+                        ("fi", false) => "Lataus epäonnistui",
+                        (_, true) => "Download complete",
+                        (_, false) => "Download failed",
+                    };
+                    let nimi = match &l.sarja {
+                        Some(s) if !s.is_empty() => format!("{s}: {}", l.nimi),
+                        _ => l.nimi.clone(),
+                    };
+                    ilmoita_tyopoydalle(&a, otsikko.to_string(), nimi);
+                }));
+            }
 
             let url = match &palvelin {
                 Some(p) => {
@@ -536,7 +727,12 @@ fn main() {
                             .permission("allow-upotus-tila")
                             .permission("allow-upotus-ohjaa")
                             .permission("allow-upotus-lopeta")
-                            .permission("allow-ikkuna-koko"),
+                            .permission("allow-ikkuna-koko")
+                            .permission("allow-media-seuraava")
+                            .permission("allow-nayton-esto")
+                            .permission("allow-ilmoita")
+                            .permission("allow-tyopoyta-asetukset")
+                            .permission("allow-tyopoyta-asetukset-aseta"),
                     )?;
                     WebviewUrl::External(p.clone())
                 }
@@ -568,7 +764,38 @@ fn main() {
             }
             Ok(())
         })
+        .on_window_event(|w, e| {
+            #[cfg(target_os = "linux")]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if w.label() == "main" && sulje_taustalle(w.app_handle()) {
+                    api.prevent_close();
+                    let _ = w.hide();
+                    let (o, t) = match kieli() {
+                        "se" => ("Deplex lea ain rabas", "Deplex lea dieđihanguovllus. Lataukset ja viežžamat jotkojuvvojit."),
+                        "fi" => ("Deplex on yhä auki", "Deplex on ilmoitusalueella, ja lataukset jatkuvat."),
+                        _ => ("Deplex is still open", "Deplex is in the system tray, and downloads continue."),
+                    };
+                    if lue_asetukset(w.app_handle()).ilmoitukset != Some(false) {
+                        jarjestelma::ilmoita(o, t);
+                    }
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = (w, e);
+        })
         .on_menu_event(|app, event| {
+            #[cfg(target_os = "linux")]
+            match event.id().as_ref() {
+                "alue-nayta" => {
+                    jarjestelma::nayta_ikkuna(app);
+                    return;
+                }
+                "alue-lopeta" => {
+                    app.exit(0);
+                    return;
+                }
+                _ => {}
+            }
             if event.id().as_ref() == "tv" {
                 avaa_tv_ikkuna(app);
                 return;

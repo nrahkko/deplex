@@ -8,6 +8,7 @@ export type Laite =
 	| 'mac'
 	| 'windows'
 	| 'linux'
+	| 'linux-arm'
 	| 'android'
 	| 'android-tv'
 	| 'samsung-tv'
@@ -39,7 +40,11 @@ export function tunnistaUa(ua: string, kosketus = 0, arkkitehtuuri: string | nul
 		if (arkkitehtuuri === 'x86') return 'mac-intel';
 		return 'mac';
 	}
-	if (/Linux|X11/.test(ua) && !/CrOS/.test(ua)) return /aarch64|armv|arm64/i.test(ua) || arkkitehtuuri === 'arm' ? 'tuntematon' : 'linux';
+	// 0.40.0: 64-bittinen ARM-Linux saa oman sovelluksen; 32-bittiselle (armv7) ei ole sovellusta.
+	if (/Linux|X11/.test(ua) && !/CrOS/.test(ua)) {
+		if (/armv[67]/i.test(ua)) return 'tuntematon';
+		return /aarch64|arm64/i.test(ua) || arkkitehtuuri === 'arm' ? 'linux-arm' : 'linux';
+	}
 	return 'tuntematon';
 }
 
@@ -97,6 +102,8 @@ export function ehdotus(laite: Laite, versio: string | null | undefined): Tiedos
 			return [t(`deplex-desktop-${versio}-windows-x64-setup.exe`)];
 		case 'linux':
 			return [t(`deplex-desktop-${versio}-amd64.deb`, 'deb'), t(`deplex-desktop-${versio}-x86_64.AppImage`, 'appimage')];
+		case 'linux-arm':
+			return [t(`deplex-desktop-${versio}-arm64.deb`, 'deb'), t(`deplex-desktop-${versio}-aarch64.AppImage`, 'appimage')];
 		case 'android':
 			return [t(`deplex-mobile-${versio}.apk`)];
 		case 'android-tv':

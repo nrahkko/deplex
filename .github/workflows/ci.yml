@@ -309,8 +309,14 @@ jobs:
   desktop:
     # 0.22.0: Linux desktop app (desktop/, Tauri 2 + mpv): unit tests, .deb and AppImage. Built on 22.04 so the
     # AppImage runs on older distributions too (glibc). The end-to-end test (tools/testi/tyopoyta_e2e.py) needs the
-    # whole test environment and runs with the local suite.
-    runs-on: ubuntu-22.04
+    # whole test environment and runs with the local suite. 0.40.0: also 64-bit ARM on GitHub's native ARM runner.
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-22.04 }
+          - { arch: arm64, runner: ubuntu-22.04-arm }
     steps:
       - uses: actions/checkout@v4
       - name: System libraries
@@ -345,7 +351,7 @@ jobs:
           rm -rf squashfs-root
       - uses: actions/upload-artifact@v4
         with:
-          name: deplex-desktop
+          name: deplex-desktop-linux-${{ matrix.arch }}
           path: |
             desktop/target/release/bundle/deb/*.deb
             desktop/target/release/bundle/appimage/*.AppImage
@@ -563,10 +569,6 @@ jobs:
           path: dl
       - uses: actions/download-artifact@v4
         with:
-          name: deplex-desktop
-          path: dl/desktop
-      - uses: actions/download-artifact@v4
-        with:
           name: deplex-tv-samsung
           path: dl/samsung
       - uses: actions/download-artifact@v4
@@ -599,9 +601,11 @@ jobs:
             [ -f "out/compose.$n.yaml" ] || { echo "::error::overlay compose.$n.yaml (install.sh OVERLAYS) missing from the release"; exit 1; }
           done
           python3 -c "import json,sys; d=json.load(open('out/releases.json')); sys.exit(0 if d['releases'][0]['version']=='$V' else 'releases.json: newest entry is not $V')"
-          # 0.22.0: Linux desktop app.
-          cp "$(find dl/desktop -name '*.deb' | head -1)" "out/deplex-desktop-$V-amd64.deb"
-          cp "$(find dl/desktop -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
+          # 0.22.0: Linux desktop app. 0.40.0: amd64 and arm64.
+          cp "$(find dl/desktop-muut/deplex-desktop-linux-amd64 -name '*.deb' | head -1)" "out/deplex-desktop-$V-amd64.deb"
+          cp "$(find dl/desktop-muut/deplex-desktop-linux-amd64 -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
+          cp "$(find dl/desktop-muut/deplex-desktop-linux-arm64 -name '*.deb' | head -1)" "out/deplex-desktop-$V-arm64.deb"
+          cp "$(find dl/desktop-muut/deplex-desktop-linux-arm64 -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-aarch64.AppImage"
           # 0.25.0: generic Samsung (Tizen) package.
           cp "dl/samsung/deplex-tv-samsung-$V.wgt" out/
           # 0.24.0: Mac and Windows desktop apps.

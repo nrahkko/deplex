@@ -458,6 +458,7 @@ export const zh: Dict = {
 			macIntel: 'Mac（Intel）',
 			windows: 'Windows 10 和 11',
 			linux: 'Linux',
+			linuxArm: 'Linux (ARM)',
 			android: '安卓手机和平板',
 			androidTv: 'Android TV 和 Google TV',
 			samsung: '三星电视',
@@ -1785,6 +1786,16 @@ export const zh: Dict = {
 		} as Record<string, string>,
 		tooMany: '短时间内提问太多。请稍等。',
 		settingsCloud: (host: string) => `你已同意云服务 ${host}。`
+	},
+	// 0.40.0: työpöytäsovelluksen ilmoitukset ja ilmoitusalue.
+	tyopoytaIlmoitus: {
+		otsikko: '桌面',
+		ilmoitukset: '桌面通知（下载或录制完成）',
+		taustalle: '关闭时将 Deplex 保留在系统托盘',
+		taustalleVihje: '下载进行时，关闭窗口后 Deplex 始终保留在系统托盘。可通过图标或再次启动 Deplex 打开。',
+		eiAluetta: '此桌面不显示系统托盘，因此 Deplex 会像以前一样关闭。',
+		media: '键盘的媒体键和桌面的媒体面板可控制播放，视频播放时屏幕保持开启。',
+		tallenneValmis: '录制完成'
 	},
 	format: {
 		minutes: (m: number) => `${m} 分钟`,
