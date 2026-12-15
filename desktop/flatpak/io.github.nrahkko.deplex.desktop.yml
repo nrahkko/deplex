@@ -62,13 +62,7 @@ modules:
       - -Dlua=disabled
       - -Djavascript=disabled
       - -Dmanpage-build=disabled
-      - -Dhtml-build=disabled
       - -Dvulkan=disabled
-      - -Dcdda=disabled
-      - -Ddvdnav=disabled
-      - -Dlibbluray=disabled
-      - -Dlibarchive=disabled
-      - -Dsdl2=disabled
     sources:
       - type: git
         url: https://github.com/mpv-player/mpv.git
