@@ -31,6 +31,7 @@ fn main() {
         "ilmoita",
         "tyopoyta_asetukset",
         "tyopoyta_asetukset_aseta",
+        "sovellus_toiminto",
     ])))
     .expect("tauri build");
 }

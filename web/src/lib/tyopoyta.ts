@@ -14,6 +14,10 @@ export interface Tyopoyta {
 	upotus?: boolean;
 	/** 0.40.0: soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux). */
 	jarjestelma?: boolean;
+	/** 0.40.0: onko sovelluksella valikkorivi (Linuxilla ei: toiminnot Asetukset → Tämä laite → Työpöytä). */
+	valikko?: boolean;
+	/** 0.40.0: Flatpakina asennettu (päivitys Flatpakilla, ei sovelluksesta). */
+	flatpak?: boolean;
 }
 
 /** 0.34.0: videon soitin työpöytäsovelluksessa. `upotettu` = mpv tässä ikkunassa, `mpv` = erillinen mpv-ikkuna,
@@ -231,6 +235,11 @@ export async function tyopoytaAsetukset(): Promise<TyopoytaAsetukset | null> {
 
 export async function asetaTyopoytaAsetukset(a: TyopoytaAsetukset): Promise<TyopoytaAsetukset | null> {
 	return komento<TyopoytaAsetukset>('tyopoyta_asetukset_aseta', { asetukset: a }).catch(() => null);
+}
+
+/** 0.40.0: sovelluksen oma toiminto (Linuxilla valikkorivin tilalla). */
+export function sovellusToiminto(toiminto: 'vaihda' | 'lataukset' | 'tv' | 'koko' | 'lataa'): void {
+	komento<void>('sovellus_toiminto', { toiminto }).catch(() => {});
 }
 
 export function ikkunaKoko(paalla: boolean): Promise<void> {

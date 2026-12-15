@@ -25,9 +25,19 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 - **One window:** starting the Linux app again shows the window that is already open.
 - **64-bit ARM Linux:** `deplex-desktop-<version>-arm64.deb` and `-aarch64.AppImage` (Raspberry Pi 4 and 5 with a
   64-bit system, ARM laptops). The app's update and the server's app suggestion pick the right file.
+- **Flatpak:** `deplex-desktop-<version>-x86_64.flatpak` and `-aarch64.flatpak` (Fedora, openSUSE, Arch, Steam Deck
+  and other distributions with Flatpak). `flatpak install ./deplex-desktop-<version>-x86_64.flatpak` fetches the
+  GNOME runtime from Flathub. The Flatpak includes libmpv (*In this window (mpv)*) and the tray library; there is no
+  separate mpv window. It is updated with Flatpak, not from the app: the update notice says how.
 
 ### Changed
 
+- **Linux app without a menu bar** (a tester found the *Deplex / Edit* buttons odd and needless): *Change server*,
+  *App downloads* and *Install on a TV* are under *Settings → This device → Desktop*, full screen is F11 and reload
+  F5 or Ctrl+R. Copy and paste work as before. macOS and Windows keep their menus.
+- **The app's own icon on Wayland:** the window now has the same name as the app's desktop entry (`Deplex`;
+  `StartupWMClass=Deplex`), so KDE Plasma, GNOME and others show Deplex's icon in the title bar and task bar instead
+  of a generic one.
 - The .deb recommends `libayatana-appindicator3-1` (system tray). Without it the app works without a tray icon.
 - `DEPLEX_EI_JARJESTELMAA=1` turns the desktop integration off.
 

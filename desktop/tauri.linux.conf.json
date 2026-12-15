@@ -16,7 +16,8 @@
           "libmpv2 | libmpv1",
           "libayatana-appindicator3-1",
           "gstreamer1.0-plugins-bad"
-        ]
+        ],
+        "desktopTemplate": "linux/deplex.desktop"
       },
       "appimage": {
         "bundleMediaFramework": true

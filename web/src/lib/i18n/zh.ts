@@ -80,6 +80,7 @@ export const zh: Dict = {
 		nykyinen: (v: string) => `你当前的版本是 ${v}。是否更新由你决定。`,
 		otsikkoSivu: (v: string) => `Deplex 已更新到 ${v}`,
 		sivuOhje: '重新加载页面即可使用新功能和修复。',
+		flatpakOhje: '使用 Flatpak 更新应用：在软件中心或运行 flatpak update。',
 		mitaUutta: '有哪些新内容？',
 		paivita: '更新应用',
 		lataaUudelleen: '重新加载',
@@ -1795,7 +1796,11 @@ export const zh: Dict = {
 		taustalleVihje: '下载进行时，关闭窗口后 Deplex 始终保留在系统托盘。可通过图标或再次启动 Deplex 打开。',
 		eiAluetta: '此桌面不显示系统托盘，因此 Deplex 会像以前一样关闭。',
 		media: '键盘的媒体键和桌面的媒体面板可控制播放，视频播放时屏幕保持开启。',
-		tallenneValmis: '录制完成'
+		tallenneValmis: '录制完成',
+		vaihda: '更换服务器',
+		lataukset: '应用下载',
+		tv: '安装到电视…',
+		nappaimet: 'F11：全屏 · F5 或 Ctrl+R：重新加载'
 	},
 	format: {
 		minutes: (m: number) => `${m} 分钟`,

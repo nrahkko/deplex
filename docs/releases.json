@@ -6,8 +6,8 @@
       "version": "0.40.0",
       "date": "2026-12-15",
       "summary": {
-        "en": "Linux desktop app: media keys and the desktop media panel, the screen stays on during videos, desktop notifications, system tray, one window, and builds for 64-bit ARM.",
-        "fi": "Linux-työpöytäsovellus: mediapainikkeet ja työpöydän soitinpaneeli, näyttö pysyy päällä videon aikana, työpöytäilmoitukset, ilmoitusalue, yksi ikkuna ja versiot 64-bittiselle ARMille."
+        "en": "Linux desktop app: media keys and the desktop media panel, the screen stays on during videos, desktop notifications, system tray, one window, builds for 64-bit ARM and a Flatpak.",
+        "fi": "Linux-työpöytäsovellus: mediapainikkeet ja työpöydän soitinpaneeli, näyttö pysyy päällä videon aikana, työpöytäilmoitukset, ilmoitusalue, yksi ikkuna versiot 64-bittiselle ARMille ja Flatpak."
       },
       "warnings": []
     },

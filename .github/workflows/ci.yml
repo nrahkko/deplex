@@ -357,6 +357,53 @@ jobs:
             desktop/target/release/bundle/appimage/*.AppImage
           retention-days: 14
 
+  desktop-flatpak:
+    # 0.40.0: the Linux app as a Flatpak bundle (x86_64, aarch64): the same build as the .deb, with libmpv and the
+    # tray library built around it; WebKitGTK comes from the GNOME runtime (installed by flatpak-builder from Flathub).
+    needs: desktop
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
+      options: --privileged
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, deb: amd64, runner: ubuntu-24.04 }
+          - { arch: aarch64, deb: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: deplex-desktop-linux-${{ matrix.deb }}
+          path: dl
+      - name: Sources
+        run: |
+          cp "$(find dl -name '*.deb' | head -1)" desktop/flatpak/deplex-desktop.deb
+          git clone -q https://github.com/flathub/shared-modules desktop/flatpak/shared-modules
+          git -C desktop/flatpak/shared-modules checkout -q 34add58f536223b780a3c9f077980cdaa51fc81f
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@933e9e8ca36e85046ebca8e211f0785c6becac40
+        with:
+          bundle: deplex-desktop-${{ matrix.arch }}.flatpak
+          manifest-path: desktop/flatpak/io.github.nrahkko.deplex.desktop.yml
+          arch: ${{ matrix.arch }}
+          cache-key: flatpak-${{ matrix.arch }}-${{ hashFiles('desktop/flatpak/*.yml') }}
+          upload-artifact: false
+      - name: The bundle installs and its libraries resolve
+        run: |
+          flatpak install -y --user --noninteractive ./deplex-desktop-${{ matrix.arch }}.flatpak
+          flatpak run --command=sh io.github.nrahkko.deplex.desktop -c 'ldd /app/bin/deplex-desktop; ls /app/lib' > kirjastot.txt 2>&1 || true
+          cat kirjastot.txt
+          ! grep -q "not found" kirjastot.txt
+          grep -q "libwebkit2gtk-4.1" kirjastot.txt
+          grep -q "libmpv.so" kirjastot.txt
+          grep -q "libayatana-appindicator3" kirjastot.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deplex-desktop-flatpak-${{ matrix.arch }}
+          path: deplex-desktop-${{ matrix.arch }}.flatpak
+          retention-days: 14
+
   # 0.4: monialustaimaget (linux/amd64 + linux/arm64). Kukin alusta käännetään omalla natiivikoneellaan
   # (ei QEMU-emulointia: Rust-käännös olisi sillä moninkertaisesti hitaampi) ja työnnetään pelkällä digestillä;
   # `images` yhdistää ne yhdeksi manifestilistaksi, antaa tagit ja allekirjoittaa sen.
@@ -557,7 +604,7 @@ jobs:
     # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
     # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, tizen, mobile, desktop, desktop-windows, desktop-mac, sailfish, images, installer, installer-e2e, edge-e2e]
+    needs: [test, audit, tv, tizen, mobile, desktop, desktop-flatpak, desktop-windows, desktop-mac, sailfish, images, installer, installer-e2e, edge-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -606,6 +653,10 @@ jobs:
           cp "$(find dl/desktop-muut/deplex-desktop-linux-amd64 -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-x86_64.AppImage"
           cp "$(find dl/desktop-muut/deplex-desktop-linux-arm64 -name '*.deb' | head -1)" "out/deplex-desktop-$V-arm64.deb"
           cp "$(find dl/desktop-muut/deplex-desktop-linux-arm64 -name '*.AppImage' | head -1)" "out/deplex-desktop-$V-aarch64.AppImage"
+          # 0.40.0: Flatpak bundles.
+          for a in x86_64 aarch64; do
+            cp "dl/desktop-muut/deplex-desktop-flatpak-$a/deplex-desktop-$a.flatpak" "out/deplex-desktop-$V-$a.flatpak"
+          done
           # 0.25.0: generic Samsung (Tizen) package.
           cp "dl/samsung/deplex-tv-samsung-$V.wgt" out/
           # 0.24.0: Mac and Windows desktop apps.
@@ -616,7 +667,7 @@ jobs:
           for a in aarch64 armv7hl; do
             cp "$(find dl/sailfish -name "harbour-deplex-*.$a.rpm" | grep -v debug | head -1)" "out/harbour-deplex-$V.$a.rpm"
           done
-          (cd out && sha256sum *.apk *.deb *.AppImage *.exe *.dmg *.rpm *.wgt compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
+          (cd out && sha256sum *.apk *.deb *.AppImage *.flatpak *.exe *.dmg *.rpm *.wgt compose*.yaml releases.json install.sh install.ps1 > SHA256SUMS)
           awk -v v="$V" 'index($0, "## [" v "]")==1 {p=1; next} p && /^## / {exit} p' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Deplex $V" > notes.md
       - uses: softprops/action-gh-release@v2

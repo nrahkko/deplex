@@ -80,6 +80,7 @@ export const sv: Dict = {
 		nykyinen: (v: string) => `Du har version ${v}. Du väljer själv om du uppdaterar.`,
 		otsikkoSivu: (v: string) => `Deplex har uppdaterats till ${v}`,
 		sivuOhje: 'Ladda om sidan för att använda de nya funktionerna och rättelserna.',
+		flatpakOhje: 'Uppdatera appen med Flatpak: i programcentret eller med flatpak update.',
 		mitaUutta: 'Vad är nytt?',
 		paivita: 'Uppdatera appen',
 		lataaUudelleen: 'Ladda om',
@@ -1798,7 +1799,11 @@ export const sv: Dict = {
 		taustalleVihje: 'Under nedladdningar stannar Deplex alltid i systemfältet när du stänger fönstret. Öppna det från ikonen eller genom att starta Deplex igen.',
 		eiAluetta: 'Det här skrivbordet visar inget systemfält, så Deplex stängs som förut.',
 		media: 'Tangentbordets medieknappar och skrivbordets mediepanel styr uppspelningen, och skärmen förblir på under videor.',
-		tallenneValmis: 'Inspelningen är klar'
+		tallenneValmis: 'Inspelningen är klar',
+		vaihda: 'Byt server',
+		lataukset: 'Appens nedladdningar',
+		tv: 'Installera på en tv…',
+		nappaimet: 'F11: helskärm · F5 eller Ctrl+R: ladda om'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

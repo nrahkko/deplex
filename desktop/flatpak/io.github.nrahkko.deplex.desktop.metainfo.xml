@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nrahkko.deplex.desktop</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Deplex</name>
+  <summary>App for a Deplex media server</summary>
+  <summary xml:lang="fi">Sovellus Deplex-mediapalvelimelle</summary>
+  <description>
+    <p>Deplex is a self-hosted media server for films, series, live TV, music and photos. This app opens your own
+      Deplex server's interface in a window and plays videos with mpv, as they are (4K HDR, Dolby Vision, TrueHD, every
+      subtitle format).</p>
+    <p>It needs a Deplex server: the app asks for its address on first start.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nrahkko.deplex.desktop.desktop</launchable>
+  <url type="homepage">https://github.com/nrahkko/deplex</url>
+  <url type="bugtracker">https://github.com/nrahkko/deplex/issues</url>
+  <developer id="io.github.nrahkko">
+    <name>nrahkko</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.40.0" date="2026-12-15"/>
+  </releases>
+</component>

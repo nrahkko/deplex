@@ -38,6 +38,11 @@ pub enum Tapa {
     Deb,
 }
 
+/// 0.40.0: Flatpakina asennettu sovellus päivitetään Flatpakilla, ei itse.
+pub fn flatpak() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some_and(|s| !s.is_empty())
+}
+
 /// Tämän koneen asennustapa ja julkaisun tiedostonimi.
 pub fn tapa() -> Tapa {
     if cfg!(windows) {

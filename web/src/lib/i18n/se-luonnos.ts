@@ -79,6 +79,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		nykyinen: (v) => `Dus lea veršuvdna ${v}. Ođasmahttin lea eaktodáhtolaš.`,
 		otsikkoSivu: (v) => `Deplex lea ođasmahttojuvvon veršuvdnii ${v}`,
 		sivuOhje: "Ládde siiddu ođđasit, de ođđa doaimmat ja divvumat bohtet atnui.",
+		flatpakOhje: "Ođasmahte áppa Flatpakain: prográmmaguovddážis dahje gohččumiin flatpak update.",
 		mitaUutta: "Mii lea ođđa?",
 		paivita: "Ođasmahte áppa",
 		lataaUudelleen: "Ládde ođđasit",
@@ -1766,7 +1767,11 @@ export const seLuonnos: Osittainen<Dict> = {
 		taustalleVihje: "Go viežžamat leat jođus, Deplex báhcá álo dieđihanguvlui go giddet láse. Raba dan govažis dahje álggahettiin Deplexa ođđasit.",
 		eiAluetta: "Dán čállinbeavddis ii oidno dieđihanguovlu, nu ahte Deplex giddejuvvo nugo ovdal.",
 		media: "Boallobeavddi mediaboalut ja čállinbeavddi čuojanpaneala stivrejit čuojaheami, ja šearbma bissu rabas videoid áigge.",
-		tallenneValmis: "Báddejupmi lea gárvvis"
+		tallenneValmis: "Báddejupmi lea gárvvis",
+		vaihda: "Molsso bálvá",
+		lataukset: "Áppa viežžamat",
+		tv: "Sajáiduhte TV:i…",
+		nappaimet: "F11: ollesšearbma · F5 dahje Ctrl+R: ládde ođđasit"
 	},
 	format: {
 		minutes: (m) => `${m} min`,

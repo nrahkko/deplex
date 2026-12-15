@@ -19,6 +19,7 @@ Download from the project's GitHub Releases:
 | `deplex-desktop-<version>-amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install ./deplex-desktop-<version>-amd64.deb` (installs mpv too) |
 | `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`): it brings libmpv too. |
 | `deplex-desktop-<version>-arm64.deb`, `-aarch64.AppImage` | 64-bit ARM Linux (0.40.0): Raspberry Pi 4 and 5 with a 64-bit system, ARM laptops | As above. |
+| `deplex-desktop-<version>-x86_64.flatpak`, `-aarch64.flatpak` | Any distribution with Flatpak (0.40.0): Fedora, openSUSE, Arch, Steam Deck | `flatpak install --user ./deplex-desktop-<version>-x86_64.flatpak` (the GNOME runtime comes from Flathub). Includes libmpv for *In this window (mpv)*; no separate mpv window. Update by installing the new file the same way (the app tells you when the server is newer). |
 
 | `deplex-desktop-<version>-macos-arm64.dmg` | Macs with Apple silicon (M1 and newer) | Open the .dmg and drag Deplex to Applications (see *First start on a Mac*). |
 | `deplex-desktop-<version>-macos-x64.dmg` | Intel Macs | As above. |
@@ -102,7 +103,10 @@ the mpv window* with **Stop playback** and **Play in this window**.
   `libayatana-appindicator3-1` (recommended by the .deb, included in the AppImage).
 - **One window:** starting Deplex again shows the window that is already open, also from the tray.
 
-`DEPLEX_EI_JARJESTELMAA=1` turns all of this off.
+- **No menu bar:** *Change server*, *App downloads* and *Install on a TV* are under *Settings → This device →
+  Desktop*. F11 toggles full screen, F5 or Ctrl+R reloads.
+
+`DEPLEX_EI_JARJESTELMAA=1` turns the panel, screen, notification and tray integration off.
 
 ## Offline downloads (0.29.0)
 

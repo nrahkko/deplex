@@ -30,9 +30,17 @@ const SOVELLUS: &str = "io.github.nrahkko.deplex.desktop";
 const SOVELLUS_POLKU: &str = "/io/github/nrahkko/deplex/desktop";
 const MPRIS_POLKU: &str = "/org/mpris/MediaPlayer2";
 const RAITA: &str = "/io/github/nrahkko/deplex/raita";
-/// Työpöydän .desktop-tiedoston nimi (Tauri: productName) ja kuvake (mainBinaryName).
+/// Näyttönimi. Työpöydän .desktop-tiedosto ja kuvake: .deb/AppImage (Tauri: productName, mainBinaryName) tai
+/// Flatpak (sovelluksen tunniste).
 const DESKTOP: &str = "Deplex";
-const KUVAKE: &str = "deplex-desktop";
+
+fn tyopoytatiedosto() -> String {
+    std::env::var("FLATPAK_ID").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| DESKTOP.to_string())
+}
+
+fn kuvake() -> String {
+    std::env::var("FLATPAK_ID").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "deplex-desktop".to_string())
+}
 
 const MPRIS_XML: &str = r#"<node>
  <interface name="org.mpris.MediaPlayer2">
@@ -326,7 +334,7 @@ fn ominaisuus_arvo(app: &AppHandle, nimi: &str) -> Variant {
         "CanRaise" | "CanPlay" | "CanPause" | "CanSeek" | "CanControl" => true.to_variant(),
         "CanGoNext" => n.tiedot.seuraava.to_variant(),
         "Identity" => DESKTOP.to_variant(),
-        "DesktopEntry" => DESKTOP.to_variant(),
+        "DesktopEntry" => tyopoytatiedosto().to_variant(),
         "SupportedUriSchemes" | "SupportedMimeTypes" => Vec::<String>::new().to_variant(),
         "PlaybackStatus" => tila_teksti(&Nakyma { toistaa, ..n }).to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0f64.to_variant(),
@@ -504,12 +512,12 @@ pub fn ilmoita(otsikko: &str, teksti: &str) {
     // Ilmoitusten runko on palvelimilla osin HTML:ää: merkit pois.
     let teksti: String = teksti.chars().filter(|c| *c == '\n' || !c.is_control()).filter(|c| !matches!(c, '<' | '>' | '&')).take(400).collect();
     let vihjeet = VariantDict::new(None);
-    vihjeet.insert_value("desktop-entry", &DESKTOP.to_variant());
+    vihjeet.insert_value("desktop-entry", &tyopoytatiedosto().to_variant());
     // Variant tuplen sisällä olisi "v": rakennetaan tuple osista, jotta tyyppi on (susssasa{sv}i).
     let param = Variant::tuple_from_iter([
         DESKTOP.to_variant(),
         0u32.to_variant(),
-        KUVAKE.to_variant(),
+        kuvake().to_variant(),
         otsikko.to_variant(),
         teksti.to_variant(),
         Vec::<String>::new().to_variant(),

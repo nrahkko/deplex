@@ -14,6 +14,8 @@ näytönsäästäjä, ilmoitukset ja ilmoitusalueen näyttäjä. Ohitetaan, jos 
   J8 Asetukset → Tämä laite näyttää työpöydän valinnat
   J9 toinen käynnistys ei avaa toista ikkunaa
   J10 sulkeminen ilmoitusalueelle (valinta päällä): ikkuna piiloon, ilmoitus, toinen käynnistys tuo takaisin
+  J12 ei valikkoriviä (Linux): toiminnot Asetukset → Tämä laite -sivulla ja näppäimissä; ikkunan nimi (WM_CLASS)
+      Deplex, jotta työpöytä löytää kuvakkeen
   (Latausilmoitus: tyopoyta_lataus_e2e.py D1b, kun se ajetaan D-Bus-istunnossa jäljitelmän kanssa.)
 
 `dbus-run-session -- python3 tools/testi/jarjestelma_e2e.py` (tarvitsee lisäksi python-xlibin ja python3.12:n gi:n).
@@ -131,7 +133,8 @@ def main():
         print("J1. Tunniste ja asetukset")
         check(w.odota("return location.origin === arguments[0]", 30, BASE), "ikkuna avaa palvelimen sivun", w.js("return location.href"))
         tunniste = w.js("return window.deplexTyopoyta || null")
-        check(isinstance(tunniste, dict) and tunniste.get("jarjestelma") is True, "window.deplexTyopoyta (jarjestelma: true)", tunniste)
+        check(isinstance(tunniste, dict) and tunniste.get("jarjestelma") is True and tunniste.get("valikko") is False,
+              "window.deplexTyopoyta (jarjestelma: true, valikko: false)", tunniste)
         a = kutsu("tyopoyta_asetukset")
         check(a.get("ok") == {"ilmoitukset": True, "taustalle": False, "ilmoitusalue": True}, "oletusasetukset, ilmoitusalue näkyy", a)
         check(len(dbus_loki()["sni"]) >= 1, "kuvake rekisteröityi ilmoitusalueelle", dbus_loki()["sni"])
@@ -232,6 +235,20 @@ def main():
               w.js("return document.body.innerText.slice(0,400)"))
         check(w.js("return document.querySelector('[data-tyopoyta-ilmoitukset]').checked") is True, "ilmoitukset päällä")
         check(w.js("return document.querySelector('[data-tyopoyta-taustalle]').disabled") is False, "ilmoitusaluevalinta käytettävissä")
+
+        print("J12. Ei valikkoriviä, ikkunan nimi")
+        check(w.js("return document.querySelectorAll('[data-tyopoyta-toiminnot] [data-toiminto]').length") == 3, "Vaihda palvelin, Lataukset, Televisioon")
+        r = kutsu("sovellus_toiminto", {"toiminto": "rm -rf"})
+        check("tuntematon" in str(r.get("virhe", "")), "tuntematon toiminto hylätään", r)
+        w.klikkaa("[data-toiminto='lataukset']")
+        check(w.odota("return /lataukset\\.html$/.test(location.pathname)", 10), "Lataukset-painike avaa sovelluksen lataukset", w.js("return location.href"))
+        w.mene(BASE + "/")
+        w.odota("return location.origin === arguments[0]", 15, BASE)
+        idt = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "^Deplex$"], env=env, capture_output=True, text=True).stdout.split()
+        luokka = subprocess.run(["xprop", "-id", idt[0], "WM_CLASS"], env=env, capture_output=True, text=True).stdout if idt else ""
+        check('"Deplex"' in luokka, "WM_CLASS = Deplex (sama kuin .desktop-tiedoston StartupWMClass)", luokka)
+        korkeus = w.js("return [window.innerHeight, window.outerHeight]")
+        check(korkeus and abs(korkeus[0] - korkeus[1]) < 4, "sivu täyttää ikkunan (ei valikkoriviä)", korkeus)
 
         print("J9. Toinen käynnistys")
         toinen = subprocess.run([BIN], env=env, capture_output=True, timeout=30)

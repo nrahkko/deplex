@@ -36,8 +36,8 @@
 	<aside class="ilmoitus" role="status" data-paivitys-ilmoitus={paivitys.laji}>
 		<Icon name="download" />
 		<div class="teksti">
-			<strong>{paivitys.laji === 'sovellus' ? T.otsikkoSovellus(uusi) : T.otsikkoSivu(uusi)}</strong>
-			<span class="muted">{paivitys.laji === 'sovellus' ? T.nykyinen(paivitys.oma) : T.sivuOhje}</span>
+			<strong>{paivitys.laji === 'sivu' ? T.otsikkoSivu(uusi) : T.otsikkoSovellus(uusi)}</strong>
+			<span class="muted">{paivitys.laji === 'sovellus' ? T.nykyinen(paivitys.oma) : paivitys.laji === 'flatpak' ? T.flatpakOhje : T.sivuOhje}</span>
 			{#if vaihe}
 				<span class="vaihe" data-paivitys-vaihe={vaihe.startsWith('virhe') ? 'virhe' : vaihe}>
 					{vaihe === 'ladataan' ? T.ladataan : vaihe === 'asennetaan' ? T.asennetaan : vaihe === 'jarjestelma' ? T.jarjestelma : vaihe.startsWith('virhe') ? T.virhe(vaihe.slice(7)) : ''}
@@ -46,9 +46,9 @@
 		</div>
 		<div class="napit">
 			<button class="btn quiet" type="button" onclick={avaa} data-paivitys-uutta>{T.mitaUutta}</button>
-			<button class="btn primary" type="button" onclick={() => paivitys.paivita()} disabled={vaihe === 'ladataan' || vaihe === 'asennetaan'} data-paivitys-paivita>
+			{#if paivitys.laji !== 'flatpak'}<button class="btn primary" type="button" onclick={() => paivitys.paivita()} disabled={vaihe === 'ladataan' || vaihe === 'asennetaan'} data-paivitys-paivita>
 				{paivitys.laji === 'sovellus' ? T.paivita : T.lataaUudelleen}
-			</button>
+			</button>{/if}
 			<button class="btn quiet" type="button" onclick={() => paivitys.myohemmin()} data-paivitys-myohemmin>{T.myohemmin}</button>
 		</div>
 	</aside>

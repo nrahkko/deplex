@@ -43,10 +43,11 @@ class Paivitys {
 	vaihe = $state<string>('');
 
 	/** Mikä tämä on: työpöytäsovellus, jonka voi päivittää, tai selaimen sivu. */
-	get laji(): 'sovellus' | 'sivu' | null {
+	get laji(): 'sovellus' | 'sivu' | 'flatpak' | null {
 		if (android()) return null;
 		const t = tyopoyta();
-		if (t) return t.paivitys ? 'sovellus' : null;
+		// 0.40.0: Flatpak päivitetään Flatpakilla (ilmoitus kertoo miten).
+		if (t) return t.paivitys ? 'sovellus' : t.flatpak ? 'flatpak' : null;
 		return 'sivu';
 	}
 

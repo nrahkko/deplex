@@ -87,6 +87,7 @@ const fi = {
 		nykyinen: (v: string) => `Sinulla on versio ${v}. Päivitys on vapaaehtoinen.`,
 		otsikkoSivu: (v: string) => `Deplex on päivitetty versioon ${v}`,
 		sivuOhje: 'Lataa sivu uudelleen, niin uudet ominaisuudet ja korjaukset tulevat käyttöön.',
+		flatpakOhje: 'Päivitä sovellus Flatpakilla: ohjelmistokeskuksesta tai komennolla flatpak update.',
 		mitaUutta: 'Mitä uutta?',
 		paivita: 'Päivitä sovellus',
 		lataaUudelleen: 'Lataa uudelleen',
@@ -1818,7 +1819,11 @@ const fi = {
 		taustalleVihje: 'Latausten aikana Deplex jää aina ilmoitusalueelle, kun suljet ikkunan. Avaa se kuvakkeesta tai käynnistämällä Deplex uudelleen.',
 		eiAluetta: 'Tällä työpöydällä ei näy ilmoitusaluetta, joten Deplex sulkeutuu kuten ennenkin.',
 		media: 'Näppäimistön mediapainikkeet ja työpöydän soitinpaneeli ohjaavat toistoa, ja näyttö pysyy päällä videon aikana.',
-		tallenneValmis: 'Tallenne valmis'
+		tallenneValmis: 'Tallenne valmis',
+		vaihda: 'Vaihda palvelin',
+		lataukset: 'Sovelluksen lataukset',
+		tv: 'Asenna televisioon…',
+		nappaimet: 'F11: koko näyttö · F5 tai Ctrl+R: lataa sivu uudelleen'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,
@@ -1933,6 +1938,7 @@ const en: Dict = {
 		nykyinen: (v: string) => `You have version ${v}. Updating is up to you.`,
 		otsikkoSivu: (v: string) => `Deplex has been updated to ${v}`,
 		sivuOhje: 'Reload the page to use the new features and fixes.',
+		flatpakOhje: 'Update the app with Flatpak: from your software centre or with flatpak update.',
 		mitaUutta: "What's new?",
 		paivita: 'Update the app',
 		lataaUudelleen: 'Reload',
@@ -3661,7 +3667,11 @@ const en: Dict = {
 		taustalleVihje: 'While downloads are running, Deplex always stays in the system tray when you close the window. Open it from the icon or by starting Deplex again.',
 		eiAluetta: 'This desktop shows no system tray, so Deplex closes as before.',
 		media: 'The keyboard’s media keys and the desktop’s media panel control playback, and the screen stays on during videos.',
-		tallenneValmis: 'Recording finished'
+		tallenneValmis: 'Recording finished',
+		vaihda: 'Change server',
+		lataukset: 'App downloads',
+		tv: 'Install on a TV…',
+		nappaimet: 'F11: full screen · F5 or Ctrl+R: reload'
 	},
 	format: {
 		minutes: (m: number) => `${m} min`,

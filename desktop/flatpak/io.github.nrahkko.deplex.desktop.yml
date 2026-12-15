@@ -1,0 +1,102 @@
+# 0.40.0: Deplex-työpöytäsovellus Flatpakina (Linux, x86-64 ja ARM64).
+#
+# Sovellus otetaan saman julkaisun .deb-paketista (sama käännös kuin .deb ja AppImage, ubuntu-22.04, glibc 2.35), ja
+# sen ympärille rakennetaan libmpv (mpv ikkunassa) ja ilmoitusalueen kirjasto. WebKitGTK (webkit2gtk-4.1) tulee
+# GNOME-ajoympäristöstä. Erillistä mpv-ohjelmaa ei ole: toisto ikkunassa tai selaimen soittimella.
+#
+# CI rakentaa: flatpak-builder --repo=repo build io.github.nrahkko.deplex.desktop.yml
+# (deplex-desktop.deb samaan kansioon ennen rakennusta).
+id: io.github.nrahkko.deplex.desktop
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: deplex-desktop
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --share=network
+  - --device=dri
+  - --socket=pulseaudio
+  # Työpöytäpalvelut (0.40.0): näytön esto, ilmoitukset, ilmoitusalue, soitinpaneeli.
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.gnome.SessionManager
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --own-name=org.mpris.MediaPlayer2.deplex.*
+  # WebKitGTK:n soitinpaneeli selaimen soittimelle ja musiikille.
+  - --own-name=org.mpris.MediaPlayer2.org.webkit.*
+modules:
+  - name: libass
+    buildsystem: autotools
+    config-opts: [--disable-static]
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.4/libass-0.17.4.tar.xz
+        sha256: 78f1179b838d025e9c26e8fef33f8092f65611444ffa1bfc0cfac6a33511a05a
+    cleanup: [/include, /lib/pkgconfig, '*.la']
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=disabled
+      - -Dglslang=disabled
+      - -Dshaderc=disabled
+      - -Dd3d11=disabled
+      - -Ddemos=false
+      - -Dtests=false
+      - -Dbench=false
+      - -Dfuzz=false
+    sources:
+      - type: git
+        url: https://github.com/haasn/libplacebo.git
+        tag: v7.360.1
+        commit: cee9b076f2c63104ccfd497fa79c39a867293ec4
+    cleanup: [/include, /lib/pkgconfig]
+
+  - name: libmpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dlua=disabled
+      - -Djavascript=disabled
+      - -Dmanpage-build=disabled
+      - -Dhtml-build=disabled
+      - -Dvulkan=disabled
+      - -Dcdda=disabled
+      - -Ddvdnav=disabled
+      - -Dlibbluray=disabled
+      - -Dlibarchive=disabled
+      - -Dsdl2=disabled
+    sources:
+      - type: git
+        url: https://github.com/mpv-player/mpv.git
+        tag: v0.41.0
+        commit: 41f6a645068483470267271e1d09966ca3b9f413
+    cleanup: [/include, /lib/pkgconfig, /share]
+
+  # Ilmoitusalue (Tauri: libayatana-appindicator), Flathubin yhteisestä moduulista (CI hakee shared-modules-kansion
+  # lukittuun committiin). Ilman sitä sovellus toimii ilman kuvaketta.
+  - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
+
+  - name: deplex
+    buildsystem: simple
+    sources:
+      - type: file
+        path: deplex-desktop.deb
+      - type: file
+        path: io.github.nrahkko.deplex.desktop.metainfo.xml
+    build-commands:
+      - ar x deplex-desktop.deb
+      - tar -xf data.tar.*
+      - install -Dm755 usr/bin/deplex-desktop /app/bin/deplex-desktop
+      # Taurin .deb: Deplex.desktop ja kuvakkeet nimellä deplex-desktop → Flatpakin nimeäminen sovelluksen tunnisteella.
+      - install -Dm644 usr/share/applications/Deplex.desktop /app/share/applications/io.github.nrahkko.deplex.desktop.desktop
+      - desktop-file-edit --set-icon=io.github.nrahkko.deplex.desktop --set-key=StartupWMClass --set-value=io.github.nrahkko.deplex.desktop /app/share/applications/io.github.nrahkko.deplex.desktop.desktop
+      - |
+        for d in usr/share/icons/hicolor/*/apps; do
+          koko=$(basename "$(dirname "$d")")
+          install -Dm644 "$d/deplex-desktop.png" "/app/share/icons/hicolor/$koko/apps/io.github.nrahkko.deplex.desktop.png"
+        done
+      - install -Dm644 io.github.nrahkko.deplex.desktop.metainfo.xml /app/share/metainfo/io.github.nrahkko.deplex.desktop.metainfo.xml

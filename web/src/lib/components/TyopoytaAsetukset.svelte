@@ -3,7 +3,7 @@
 	// sovelluksessa (laitekohtaiset), eivät palvelimella.
 	import { onMount } from 'svelte';
 	import { t } from '$lib/i18n';
-	import { asetaTyopoytaAsetukset, tyopoytaAsetukset, type TyopoytaAsetukset } from '$lib/tyopoyta';
+	import { asetaTyopoytaAsetukset, sovellusToiminto, tyopoyta, tyopoytaAsetukset, type TyopoytaAsetukset } from '$lib/tyopoyta';
 
 	let { onnotice }: { onnotice: (text: string) => void } = $props();
 	let a = $state<TyopoytaAsetukset | null>(null);
@@ -37,6 +37,14 @@
 		</label>
 		<p class="muted small">{a.ilmoitusalue ? t.tyopoytaIlmoitus.taustalleVihje : t.tyopoytaIlmoitus.eiAluetta}</p>
 		<p class="muted small">{t.tyopoytaIlmoitus.media}</p>
+		{#if tyopoyta()?.valikko === false}
+			<div class="napit" data-tyopoyta-toiminnot>
+				<button class="btn small" type="button" onclick={() => sovellusToiminto('vaihda')} data-toiminto="vaihda">{t.tyopoytaIlmoitus.vaihda}</button>
+				<button class="btn small" type="button" onclick={() => sovellusToiminto('lataukset')} data-toiminto="lataukset">{t.tyopoytaIlmoitus.lataukset}</button>
+				<button class="btn small" type="button" onclick={() => sovellusToiminto('tv')} data-toiminto="tv">{t.tyopoytaIlmoitus.tv}</button>
+			</div>
+			<p class="muted small">{t.tyopoytaIlmoitus.nappaimet}</p>
+		{/if}
 	</fieldset>
 {/if}
 
@@ -60,5 +68,11 @@
 
 	p {
 		margin: 0;
+	}
+
+	.napit {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 	}
 </style>

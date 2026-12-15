@@ -354,6 +354,47 @@ fn tyopoyta_asetukset_aseta(app: AppHandle, tila: State<'_, Sovellus>, asetukset
     Ok(tyopoyta_asetukset(app, tila))
 }
 
+/// Valikon toiminnot (Mac/Windows-valikko, Linuxin ilmoitusalue ja 0.40.0:sta palvelimen sivu).
+fn suorita_toiminto(app: &AppHandle, toiminto: &str) -> bool {
+    match toiminto {
+        "tv" => avaa_tv_ikkuna(app),
+        "lataukset" => avaa_lataukset(app, false),
+        "vaihda" | "lataa" | "koko" => {
+            let Some(w) = app.get_webview_window("main") else { return false };
+            match toiminto {
+                "vaihda" => {
+                    if let Some(u) = oma_sivu("index.html") {
+                        let _ = w.navigate(u);
+                    }
+                }
+                "lataa" => {
+                    let _ = w.eval("location.reload()");
+                }
+                _ => {
+                    let koko = w.is_fullscreen().unwrap_or(false);
+                    let _ = w.set_fullscreen(!koko);
+                }
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// 0.40.0: Linuxilla ei ole valikkoriviä (testaajan palaute: oudot ja turhat napit); sen toiminnot ovat palvelimen
+/// sivulla (Asetukset → Tämä laite → Työpöytä) ja näppäimissä (F11, F5 / Ctrl+R).
+#[tauri::command]
+fn sovellus_toiminto(app: AppHandle, toiminto: String) -> Result<(), String> {
+    if !matches!(toiminto.as_str(), "tv" | "lataukset" | "vaihda" | "lataa" | "koko") {
+        return Err("tuntematon toiminto".into());
+    }
+    let a = app.clone();
+    app.run_on_main_thread(move || {
+        suorita_toiminto(&a, &toiminto);
+    })
+    .map_err(|e| e.to_string())
+}
+
 /// 0.34.0: koko näyttö toistosivulta (sama kuin valikon Koko näyttö).
 #[tauri::command]
 fn ikkuna_koko(app: AppHandle, paalla: bool) -> Result<(), String> {
@@ -449,6 +490,9 @@ fn tarkista_yhteys(app: AppHandle, palvelin: Url) {
 /// 0.31.0: päivitys palvelimen versioon käyttäjän painalluksesta (palvelimen sivu kysyy ensin, näyttää muutokset).
 #[tauri::command]
 async fn paivitys_asenna(app: AppHandle, versio: String) -> Result<(), String> {
+    if paivitys::flatpak() {
+        return Err("Flatpak-sovellus päivitetään Flatpakilla".into());
+    }
     paivitys::sallittu(&versio, &oma_versio())?;
     let pohja = std::env::var("DEPLEX_TESTI_JULKAISUT").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| tv::JULKAISUT.to_string());
     let kansio = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("paivitys");
@@ -505,8 +549,18 @@ fn tunnistekoodi(palvelin: &Url, mpv: bool, upotus: bool) -> String {
     let alkupera = serde_json::to_string(&alkuperä(palvelin)).unwrap_or_else(|_| "\"\"".into());
     // 0.40.0: `jarjestelma` = soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux).
     let jarjestelma = cfg!(target_os = "linux");
+    // 0.40.0: Flatpak päivittyy Flatpakin kautta (sivu näyttää ohjeen napin sijaan).
+    let flatpak = paivitys::flatpak();
+    let paivitys = !flatpak;
+    // 0.40.0: Linuxilla ei valikkoriviä: koko näyttö (F11) ja uudelleenlataus (F5, Ctrl+R) näppäimistä.
+    let valikko = !cfg!(target_os = "linux");
+    let nappaimet = if valikko {
+        ""
+    } else {
+        "addEventListener('keydown',function(e){if(e.defaultPrevented)return;if(e.key==='F11'){e.preventDefault();var i=window.__TAURI_INTERNALS__;i&&i.invoke('sovellus_toiminto',{toiminto:'koko'});}else if(e.key==='F5'||((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==='r'||e.key==='R'))){e.preventDefault();location.reload();}},true);"
+    };
     format!(
-        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},upotus:{upotus},lataukset:true,paivitys:true,jarjestelma:{jarjestelma}}}),writable:false,configurable:false}});}})();",
+        "(function(){{if(location.origin!=={alkupera})return;Object.defineProperty(window,'deplexTyopoyta',{{value:Object.freeze({{versio:{versio},mpv:{mpv},upotus:{upotus},lataukset:true,paivitys:{paivitys},jarjestelma:{jarjestelma},flatpak:{flatpak},valikko:{valikko}}}),writable:false,configurable:false}});{nappaimet}}})();",
         versio = serde_json::to_string(&oma_versio()).unwrap_or_default(),
     )
 }
@@ -562,6 +616,7 @@ fn sulje_taustalle(app: &AppHandle) -> bool {
     lue_asetukset(app).taustalle == Some(true) || tila.lataukset.kesken()
 }
 
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Macin ja Windowsin ohjelmilla ei ole LANG-muuttujaa: kieli käyttöjärjestelmän asetuksista.
     let kieli = sys_locale::get_locale().or_else(|| std::env::var("LANG").ok()).unwrap_or_default().to_lowercase();
@@ -609,6 +664,11 @@ fn valikko(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn main() {
+    // 0.40.0: ohjelman nimi ennen GTK:ta. Wayland tunnistaa ikkunan tällä nimellä (app_id) ja hakee kuvakkeen samannimisestä
+    // .desktop-tiedostosta: .deb/AppImage "Deplex" (Deplex.desktop, StartupWMClass=Deplex), Flatpak sovelluksen tunniste.
+    // Ennen nimi oli ohjelmatiedoston "deplex-desktop", jolle ei ole .desktop-tiedostoa: Waylandissa oletuskuvake.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some(std::env::var("FLATPAK_ID").ok().filter(|s| !s.is_empty()).as_deref().unwrap_or("Deplex")));
     // 0.40.0: Deplex on jo auki (ehkä ilmoitusalueella): näytetään se, ei toista ikkunaa.
     #[cfg(target_os = "linux")]
     if jarjestelma::toinen_kaynnistys() {
@@ -644,7 +704,8 @@ fn main() {
             nayton_esto,
             ilmoita,
             tyopoyta_asetukset,
-            tyopoyta_asetukset_aseta
+            tyopoyta_asetukset_aseta,
+            sovellus_toiminto
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -732,7 +793,8 @@ fn main() {
                             .permission("allow-nayton-esto")
                             .permission("allow-ilmoita")
                             .permission("allow-tyopoyta-asetukset")
-                            .permission("allow-tyopoyta-asetukset-aseta"),
+                            .permission("allow-tyopoyta-asetukset-aseta")
+                            .permission("allow-sovellus-toiminto"),
                     )?;
                     WebviewUrl::External(p.clone())
                 }
@@ -741,8 +803,12 @@ fn main() {
             let mut ikkuna = WebviewWindowBuilder::new(app, "main", url)
                 .title("Deplex")
                 .inner_size(1280.0, 800.0)
-                .min_inner_size(720.0, 480.0)
-                .menu(valikko(&handle)?);
+                .min_inner_size(720.0, 480.0);
+            // 0.40.0: valikkorivi vain Macilla ja Windowsilla (Macilla leikepöydän pikanäppäimet tarvitsevat sen).
+            #[cfg(not(target_os = "linux"))]
+            {
+                ikkuna = ikkuna.menu(valikko(&handle)?);
+            }
             if let Some(p) = &palvelin {
                 ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on, upotus_on));
             }
@@ -796,30 +862,7 @@ fn main() {
                 }
                 _ => {}
             }
-            if event.id().as_ref() == "tv" {
-                avaa_tv_ikkuna(app);
-                return;
-            }
-            if event.id().as_ref() == "lataukset" {
-                avaa_lataukset(app, false);
-                return;
-            }
-            let Some(w) = app.get_webview_window("main") else { return };
-            match event.id().as_ref() {
-                "vaihda" => {
-                    if let Some(u) = oma_sivu("index.html") {
-                        let _ = w.navigate(u);
-                    }
-                }
-                "lataa" => {
-                    let _ = w.eval("location.reload()");
-                }
-                "koko" => {
-                    let koko = w.is_fullscreen().unwrap_or(false);
-                    let _ = w.set_fullscreen(!koko);
-                }
-                _ => {}
-            }
+            suorita_toiminto(app, event.id().as_ref());
         })
         .build(tauri::generate_context!())
         .expect("Deplex-sovellus ei käynnistynyt")
