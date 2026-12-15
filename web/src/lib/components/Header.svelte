@@ -205,10 +205,10 @@
 
 <svelte:window onscroll={onScroll} onclick={onDocClick} onresize={() => (auki = null)} onkeydown={(e) => e.key === 'Escape' && (auki = null)} />
 
-<header class:scrolled>
+<header class:scrolled data-osa="ylapalkki">
 	<a class="skip" href="#sisalto" data-nav="ohita">{t.nav.skip}</a>
 	<a class="mark" href="/" aria-label={session.appName}><Logo nimi={session.appName} /></a>
-	<nav aria-label={t.nav.menu} bind:this={navEl}>
+	<nav aria-label={t.nav.menu} bind:this={navEl} data-osa="navigaatio">
 		<a href="/" class:active={path === '/'} data-nav="koti">{t.nav.home}</a>
 		{#each ryhmat as r (r.id)}
 			{#if r.id === 'musiikki' && livetv.enabled && !yksityinen.paalla}

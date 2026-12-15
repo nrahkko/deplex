@@ -28,7 +28,7 @@
 	});
 </script>
 
-<section class="row">
+<section class="row" data-osa="rivi">
 	<header>
 		<h2>{title}</h2>
 		{#if href}<a class="all" {href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{t.home.showAll}</a>{/if}

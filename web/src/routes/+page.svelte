@@ -10,6 +10,8 @@
 	import GameCard from '$lib/components/GameCard.svelte';
 	import EtusivuSuoraTv from '$lib/components/EtusivuSuoraTv.svelte';
 	import Hero from '$lib/components/Hero.svelte';
+	import KirjastoRuudut from '$lib/components/KirjastoRuudut.svelte';
+	import { ulkoasu } from '$lib/ulkoasu.svelte';
 	import Poster from '$lib/components/Poster.svelte';
 	import Row from '$lib/components/Row.svelte';
 	import { yksityinen } from '$lib/yksityinen.svelte';
@@ -110,10 +112,13 @@
 		<button class="btn" type="button" onclick={load}>{t.app.retry}</button>
 	</div>
 {:else if status === 'ready'}
-	{#if heroes.length}
+	{#if heroes.length && ulkoasu.asettelu.nosto !== 'ei'}
 		<Hero items={heroes} />
 	{:else}
-		<div class="no-hero"></div>
+		<div class="no-hero" data-osa="ei-nostoa"></div>
+	{/if}
+	{#if ulkoasu.asettelu.kirjastoruudut && !yksityinen.paalla}
+		<KirjastoRuudut />
 	{/if}
 
 	<WishNotices />

@@ -2,6 +2,7 @@
 	import '@fontsource-variable/schibsted-grotesk';
 	import '@fontsource-variable/newsreader/opsz.css';
 	import '$lib/styles/app.css';
+	import '$lib/styles/ulkoasut.css';
 
 	import type { Snippet } from 'svelte';
 	import { onMount, untrack } from 'svelte';

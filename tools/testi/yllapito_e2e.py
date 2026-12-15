@@ -259,11 +259,11 @@ def main():
         vari = page.locator("section.services a.card", has_text="Kotiautomaatio").get_attribute("style") or ""
         check("kortin väri etusivulla", "#82c99a" in vari, vari)
         page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=linkkikortit")
-        for _ in range(2):
+        for jaljella in (1, 0):
             expect(page.locator("[data-kortti-poista]").first).to_be_visible(timeout=8000)
             page.locator("[data-kortti-poista]").first.click()
             page.locator("[data-kortti-vahvista]").first.click()
-            page.wait_for_timeout(700)
+            expect(page.locator("[data-kortti]")).to_have_count(jaljella, timeout=8000)
         check("kortit poistettu", page.locator("[data-kortti]").count() == 0 and page.locator(".lukitut li").count() == lukittuja)
         page.set_viewport_size({"width": 390, "height": 844})
         page.click("[data-kortti-uusi]")

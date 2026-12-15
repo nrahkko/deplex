@@ -5,6 +5,28 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.37.0] — 2026-12-15
+
+### Added
+
+- **Looks (skins).** Each profile chooses a look under Settings → Profile → Look. **Deplex** stays the default (the
+  original look with its themes); four new looks change the colours and the layout: **Theatre** (black screen, tall
+  featured title, wide cards), **Amber** (sidebar on wide screens, grey gradient, posters), **Midnight** (midnight
+  blue, framed featured title, library tiles, rounded wide cards) and **Turquoise** (black top bar, turquoise accent,
+  wide cards). Text size and card density work with every look.
+- **One look for everyone.** Administration → Server settings → Looks: the administrator can choose one look for all
+  profiles. Profiles keep their own choice and get it back when this is removed.
+- **Your own looks.** A look is a folder with `manifest.json` (colours and layout choices) and optional CSS, images
+  and fonts — no scripts. The administrator adds it from the interface (choose the folder) or copies it to
+  `<DEPLEX_DATA_DIR>/ulkoasut/`. Deplex refuses `@import`, links to other addresses, SVG and files whose content does
+  not match their type, and the page's content security policy keeps a look from loading anything from elsewhere.
+  Removing a look moves its profiles back to the Deplex look. Instructions and an example: `docs/skins.md`,
+  `docs/skin-example/`.
+
+### Database
+
+- Migration 1005 adds the look to the profile appearance table. The installer backs up the database before the update.
+
 ## [0.36.0] — 2026-12-15
 
 ### Added

@@ -106,6 +106,7 @@
 {#if current}
 	<section
 		class="hero"
+		data-osa="nosto"
 		aria-roledescription={multi ? 'karuselli' : undefined}
 		aria-label={multi ? t.home.carousel : undefined}
 		aria-labelledby={multi ? undefined : 'hero-title'}

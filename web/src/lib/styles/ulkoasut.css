@@ -1,0 +1,378 @@
+/*
+ * 0.37.0: ulkoasut (skinit). Värit asettaa ulkoasu.svelte.ts CSS-muuttujiin; tässä asettelu ja ulkoasujen omat
+ * yksityiskohdat. Valitsimet alkavat :root[data-…], jotta ne voittavat komponenttien omat tyylit.
+ *
+ * Asettelun attribuutit (myös ulkoasupaketit voivat käyttää näitä, ks. docs/skins.md):
+ *   data-nav="sivu"          sivupalkki leveällä näytöllä (≥ 1000 px), kapealla yläpalkki
+ *   data-nosto="kehys"       etusivun nostokuva kehyksessä, pyöristetyin kulmin
+ *   data-kortit="vaaka"      rivien kortit 16:9-kuvina
+ *   data-otsikkofontti="sans" otsikot käyttöliittymän fontilla, lihavoituna
+ * Osat: [data-osa="ylapalkki" | "navigaatio" | "nosto" | "rivi" | "kortti" | "palvelut" | "kirjastoruudut"]
+ */
+
+/* ---------------------------------------------------------------- yhteiset asettelut */
+
+:root[data-otsikkofontti='sans'] {
+	--font-title: var(--font-ui);
+}
+
+:root[data-otsikkofontti='sans'] .title-font {
+	font-weight: 800;
+	letter-spacing: -0.02em;
+}
+
+/* Nostokuva kehyksessä */
+:root[data-nosto='kehys'] [data-osa='nosto'] {
+	margin: 4.9rem var(--gutter) 0;
+	min-height: min(58vh, 36rem);
+	padding: 3rem clamp(1.2rem, 3.4vw, 3.4rem) 1.8rem;
+	border-radius: calc(var(--radius) * 2);
+	overflow: hidden;
+	box-shadow: 0 30px 50px -24px rgb(0 0 0 / 0.75);
+}
+
+:root[data-nosto='kehys'] [data-osa='nosto'] .sky {
+	mask-image: none;
+}
+
+:root[data-nosto='kehys'] [data-osa='nosto'] .horizon {
+	display: none;
+}
+
+/* Sivupalkki */
+@media (min-width: 1000px) {
+	:root[data-nav='sivu'] {
+		--sivupalkki: 14.5rem;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ylapalkki'] {
+		position: fixed;
+		inset: 0 auto 0 0;
+		width: var(--sivupalkki);
+		height: auto;
+		margin: 0;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 1.1rem;
+		padding: 1.3rem 0.9rem 1.3rem;
+		background: color-mix(in oklab, var(--night-1) 88%, black);
+		box-shadow: 1px 0 0 var(--line);
+		backdrop-filter: none;
+		overflow-y: auto;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ylapalkki'] .mark {
+		padding: 0 0.6rem;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ylapalkki'] .tools {
+		order: -1;
+		justify-content: flex-start;
+		margin: 0;
+		padding: 0 0.3rem;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ylapalkki'] .mark {
+		order: -2;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ylapalkki'] .menu {
+		left: 0;
+		right: auto;
+	}
+
+	:root[data-nav='sivu'] [data-osa='navigaatio'] {
+		flex-direction: column;
+		gap: 0.15rem;
+		overflow: visible;
+		padding: 0;
+	}
+
+	:root[data-nav='sivu'] [data-osa='navigaatio'] a,
+	:root[data-nav='sivu'] [data-osa='navigaatio'] .ryhma {
+		display: flex;
+		justify-content: space-between;
+		padding: 0.55rem 0.8rem;
+		border-radius: 6px;
+	}
+
+	:root[data-nav='sivu'] [data-osa='navigaatio'] a.active,
+	:root[data-nav='sivu'] [data-osa='navigaatio'] .ryhma.active {
+		background: var(--sun-soft);
+		color: var(--sun);
+	}
+
+	:root[data-nav='sivu'] [data-osa='navigaatio'] a::after,
+	:root[data-nav='sivu'] [data-osa='navigaatio'] .ryhma::after {
+		display: none;
+	}
+
+	:root[data-nav='sivu'] #sisalto {
+		margin-left: var(--sivupalkki);
+	}
+
+	:root[data-nav='sivu'] [data-osa='nosto'],
+	:root[data-nav='sivu'][data-nosto='kehys'] [data-osa='nosto'] {
+		margin-top: 1.4rem;
+	}
+
+	:root[data-nav='sivu'] [data-osa='ei-nostoa'] {
+		height: 1.4rem;
+	}
+}
+
+/* ---------------------------------------------------------------- Teatteri */
+
+:root[data-ulkoasu='teatteri'] body {
+	background: var(--night-0);
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='ylapalkki'] {
+	background: linear-gradient(180deg, rgb(0 0 0 / 0.72) 10%, transparent);
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='ylapalkki'].scrolled {
+	background: var(--night-0);
+	box-shadow: none;
+	backdrop-filter: none;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] a,
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] .ryhma {
+	color: #e5e5e5;
+	font-weight: 500;
+	font-size: 0.94rem;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] a.active,
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] .ryhma.active {
+	color: #ffffff;
+	font-weight: 700;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] a::after,
+:root[data-ulkoasu='teatteri'] [data-osa='navigaatio'] .ryhma::after {
+	display: none;
+}
+
+:root[data-ulkoasu='teatteri'] .btn {
+	border-radius: 4px;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='nosto'] {
+	min-height: min(88vh, 60rem);
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='nosto'] .horizon {
+	display: none;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='nosto'] .btn {
+	border: 0;
+	background: rgb(109 109 110 / 0.7);
+	color: #ffffff;
+	font-size: var(--fs-l);
+	padding: 0.7rem 1.8rem;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='nosto'] .btn.primary {
+	background: #ffffff;
+	color: #000000;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='nosto'] .btn.primary:hover {
+	background: rgb(255 255 255 / 0.75);
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='rivi'] h2 {
+	font-size: var(--fs-l);
+	font-weight: 700;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='kortti'] .art {
+	box-shadow: none;
+	transform-origin: center;
+}
+
+:root[data-ulkoasu='teatteri'] [data-osa='kortti']:hover .art,
+:root[data-ulkoasu='teatteri'] [data-osa='kortti']:focus-visible .art {
+	transform: scale(1.06);
+	box-shadow: 0 14px 30px -10px rgb(0 0 0 / 0.9);
+}
+
+/* ---------------------------------------------------------------- Meripihka */
+
+:root[data-ulkoasu='meripihka'] body {
+	background:
+		radial-gradient(70% 60% at 0% 0%, #2c3135 0%, transparent 70%),
+		radial-gradient(60% 50% at 100% 0%, #3a3020 0%, transparent 70%),
+		radial-gradient(70% 60% at 100% 100%, #23272b 0%, transparent 70%),
+		var(--night-0);
+	background-attachment: fixed;
+}
+
+:root[data-ulkoasu='meripihka'] [data-osa='ylapalkki'].scrolled {
+	background: color-mix(in oklab, var(--night-0) 94%, transparent);
+}
+
+:root[data-ulkoasu='meripihka'] .btn {
+	border-radius: 4px;
+}
+
+:root[data-ulkoasu='meripihka'] [data-osa='kortti']:hover .art,
+:root[data-ulkoasu='meripihka'] [data-osa='kortti']:focus-visible .art {
+	transform: none;
+	outline: 2px solid var(--sun);
+	outline-offset: 2px;
+}
+
+:root[data-ulkoasu='meripihka'] [data-osa='rivi'] h2 {
+	font-size: var(--fs-l);
+	font-weight: 650;
+}
+
+/* ---------------------------------------------------------------- Keskiyö */
+
+:root[data-ulkoasu='keskiyo'] body {
+	background:
+		radial-gradient(130% 80% at 50% -10%, #1a2151 0%, #0e1735 45%, transparent 80%),
+		var(--night-0);
+	background-attachment: fixed;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='ylapalkki'].scrolled {
+	background: #090b13;
+	box-shadow: none;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='navigaatio'] a,
+:root[data-ulkoasu='keskiyo'] [data-osa='navigaatio'] .ryhma {
+	color: var(--snow);
+	text-transform: uppercase;
+	letter-spacing: 0.12em;
+	font-size: 0.82rem;
+	font-weight: 600;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='navigaatio'] a.active::after,
+:root[data-ulkoasu='keskiyo'] [data-osa='navigaatio'] .ryhma.active::after {
+	background: var(--snow);
+}
+
+:root[data-ulkoasu='keskiyo'] .btn {
+	border-radius: 4px;
+	letter-spacing: 0.06em;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='nosto'] .btn {
+	text-transform: uppercase;
+	background: rgb(0 0 0 / 0.3);
+	border: 1px solid var(--snow);
+	color: var(--snow);
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='nosto'] .btn.primary {
+	background: var(--snow);
+	border-color: var(--snow);
+	color: #040714;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='nosto'] .btn.primary:hover {
+	background: #cacbd0;
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='nosto'] {
+	border: 3px solid rgb(249 249 249 / 0.1);
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='kortti'] .art {
+	border: 3px solid rgb(249 249 249 / 0.1);
+	box-shadow:
+		rgb(0 0 0 / 0.69) 0 26px 30px -10px,
+		rgb(0 0 0 / 0.73) 0 16px 10px -10px;
+	transition:
+		transform 0.25s var(--ease),
+		border-color 0.25s var(--ease);
+}
+
+:root[data-ulkoasu='keskiyo'] [data-osa='kortti']:hover .art,
+:root[data-ulkoasu='keskiyo'] [data-osa='kortti']:focus-visible .art {
+	transform: scale(1.05);
+	border-color: rgb(249 249 249 / 0.8);
+	outline: none;
+}
+
+/* ---------------------------------------------------------------- Turkoosi */
+
+:root[data-ulkoasu='turkoosi'] body {
+	background: var(--night-0);
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='ylapalkki'],
+:root[data-ulkoasu='turkoosi'] [data-osa='ylapalkki'].scrolled {
+	background: #000000;
+	box-shadow: none;
+	backdrop-filter: none;
+	margin-bottom: 0;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='navigaatio'] a,
+:root[data-ulkoasu='turkoosi'] [data-osa='navigaatio'] .ryhma {
+	color: rgb(255 255 255 / 0.71);
+	font-weight: 600;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='navigaatio'] a.active,
+:root[data-ulkoasu='turkoosi'] [data-osa='navigaatio'] .ryhma.active {
+	color: var(--snow);
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='nosto'] {
+	min-height: min(64vh, 40rem);
+	padding-top: 3rem;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='ei-nostoa'] {
+	height: 1.2rem;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='nosto'] .horizon {
+	display: none;
+}
+
+:root[data-ulkoasu='turkoosi'] .btn {
+	border-radius: 999px;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='nosto'] .btn {
+	background: transparent;
+	border: 2px solid var(--snow);
+	color: var(--snow);
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='nosto'] .btn.primary {
+	background: var(--snow);
+	color: #131415;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='nosto'] .btn.primary:hover {
+	background: rgb(255 255 255 / 0.71);
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='kortti']:hover .art,
+:root[data-ulkoasu='turkoosi'] [data-osa='kortti']:focus-visible .art {
+	transform: none;
+	outline: 3px solid var(--sun);
+	outline-offset: 2px;
+}
+
+:root[data-ulkoasu='turkoosi'] [data-osa='rivi'] h2 {
+	font-size: var(--fs-l);
+	font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root[data-ulkoasu] [data-osa='kortti']:hover .art {
+		transform: none;
+	}
+}

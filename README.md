@@ -53,6 +53,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
   ([docs/configuration.md](docs/configuration.md#photos-immich)).
 - **Radiopaja (optional).** Three parts you choose separately: live internet radio with a guide, podcasts, and a
   song recorder for your own radio channels (off by default; check your local rules first) ([docs/radio.md](docs/radio.md)).
+- **Looks.** Each profile picks a look: the default Deplex look with its themes, or one of four other layouts
+  (a sidebar, wide cards, library tiles and their own colours). The administrator can set one look for everyone and
+  add looks of their own: a folder with colours, layout choices and CSS, no scripts ([docs/skins.md](docs/skins.md)).
 - **Polish.** Home rows per profile, themes, timeline preview images, an intro before films, audio-language order,
   audio description tracks, and commercial-break skipping for recordings.
 - **Seven languages:** English, Finnish, North Sámi, Swedish, Norwegian Bokmål, German and Chinese.
@@ -119,6 +122,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
 | [Away from home](docs/remote-access.md) | Three levels (at home, VPN, your own domain) with diagrams; why never to forward port 8080 |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
+| [Looks](docs/skins.md) | Choosing a look, one look for everyone, making and adding your own |
 | [Libraries](docs/libraries.md) | Adding and sharing libraries, extra disks, home videos, private libraries |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
 | [Live TV](docs/live-tv.md) | Tuners, guides, recordings, subtitles, commercial breaks, users' own channels, Chromecast |

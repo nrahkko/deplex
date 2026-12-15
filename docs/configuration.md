@@ -287,6 +287,12 @@ The same addresses as stack variables lock the card:
 | `DEPLEX_IMMICH_URL` *stack* | Address the core uses, e.g. `http://immich-server:2283`. Empty = set in the card (or off). |
 | `DEPLEX_IMMICH_PUBLIC_URL` *stack* | Address the browser opens Immich from. Defaults to `DEPLEX_IMMICH_URL`. |
 
+## Looks
+
+Each profile chooses a look (colours and layout) under Settings → Profile; the administrator can choose one for
+everyone and add looks of their own under Administration → Server settings → Looks. Added looks are stored in
+`<DEPLEX_DATA_DIR>/ulkoasut/`. How to make one: [skins.md](skins.md).
+
 ## Integrations
 
 ### Requests and trailers: Jellyseerr / Overseerr

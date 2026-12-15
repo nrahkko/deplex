@@ -21,11 +21,13 @@ pub struct Ilme {
     pub pohja: String,
     pub koko: String,
     pub tiheys: String,
+    /// 0.37.0: ulkoasu (skin), ks. `ulkoasut.rs`.
+    pub ulkoasu: String,
 }
 
 impl Default for Ilme {
     fn default() -> Self {
-        Self { korostus: OLETUSKOROSTUS.into(), pohja: "tumma".into(), koko: "normaali".into(), tiheys: "valja".into() }
+        Self { korostus: OLETUSKOROSTUS.into(), pohja: "tumma".into(), koko: "normaali".into(), tiheys: "valja".into(), ulkoasu: crate::ulkoasut::OLETUS.into() }
     }
 }
 
@@ -56,6 +58,7 @@ impl Ilme {
             "base": ulos(&POHJAT, &self.pohja),
             "textSize": ulos(&KOOT, &self.koko),
             "density": ulos(&TIHEYDET, &self.tiheys),
+            "skin": self.ulkoasu,
         })
     }
 }
@@ -68,6 +71,8 @@ pub struct IlmeBody {
     pub base: Option<String>,
     pub text_size: Option<String>,
     pub density: Option<String>,
+    /// 0.37.0: ulkoasun tunniste (sisäänrakennettu tai asennettu paketti).
+    pub skin: Option<String>,
 }
 
 /// Uusi ulkoasu: vanha + muutokset. Virhe = 400 ilman kannan muutosta.
@@ -88,12 +93,18 @@ pub fn yhdista(vanha: &Ilme, b: &IlmeBody) -> AppResult<Ilme> {
     if let Some(x) = &b.density {
         u.tiheys = sisaan(&TIHEYDET, x, "tiheys")?.into();
     }
+    if let Some(x) = &b.skin {
+        if !crate::ulkoasut::olemassa(x) {
+            return Err(AppError::BadRequest("tuntematon ulkoasu".into()));
+        }
+        u.ulkoasu = x.clone();
+    }
     Ok(u)
 }
 
 pub async fn hae(db: &PgPool, profile_id: Uuid) -> Ilme {
-    let r: Option<(String, String, String, String)> =
-        sqlx::query_as("select korostus, pohja, koko, tiheys from profile_ilme where profile_id = $1")
+    let r: Option<(String, String, String, String, String)> =
+        sqlx::query_as("select korostus, pohja, koko, tiheys, ulkoasu from profile_ilme where profile_id = $1")
             .bind(profile_id)
             .fetch_optional(db)
             .await
@@ -101,20 +112,25 @@ pub async fn hae(db: &PgPool, profile_id: Uuid) -> Ilme {
                 tracing::warn!(virhe = %e, "ulkoasua ei saatu; käytetään oletusta");
                 None
             });
-    r.map_or_else(Ilme::default, |(korostus, pohja, koko, tiheys)| Ilme { korostus, pohja, koko, tiheys })
+    r.map_or_else(Ilme::default, |(korostus, pohja, koko, tiheys, ulkoasu)| {
+        // Poistettu paketti (esim. kansio siirretty käsin): Deplex-ulkoasu.
+        let ulkoasu = if crate::ulkoasut::olemassa(&ulkoasu) { ulkoasu } else { crate::ulkoasut::OLETUS.into() };
+        Ilme { korostus, pohja, koko, tiheys, ulkoasu }
+    })
 }
 
 pub async fn tallenna(db: &PgPool, profile_id: Uuid, i: &Ilme) -> AppResult<()> {
     sqlx::query(
-        "insert into profile_ilme (profile_id, korostus, pohja, koko, tiheys) values ($1, $2, $3, $4, $5)
+        "insert into profile_ilme (profile_id, korostus, pohja, koko, tiheys, ulkoasu) values ($1, $2, $3, $4, $5, $6)
          on conflict (profile_id) do update set korostus = excluded.korostus, pohja = excluded.pohja,
-             koko = excluded.koko, tiheys = excluded.tiheys, updated_at = now()",
+             koko = excluded.koko, tiheys = excluded.tiheys, ulkoasu = excluded.ulkoasu, updated_at = now()",
     )
     .bind(profile_id)
     .bind(&i.korostus)
     .bind(&i.pohja)
     .bind(&i.koko)
     .bind(&i.tiheys)
+    .bind(&i.ulkoasu)
     .execute(db)
     .await?;
     Ok(())
@@ -127,7 +143,7 @@ mod tests {
     #[test]
     fn oletus_ja_json() {
         let v = Ilme::default().json();
-        assert_eq!(v, json!({"accent": "#e0bc68", "base": "dark", "textSize": "normal", "density": "comfortable"}));
+        assert_eq!(v, json!({"accent": "#e0bc68", "base": "dark", "textSize": "normal", "density": "comfortable", "skin": "deplex"}));
     }
 
     #[test]

@@ -1,0 +1,30 @@
+{
+  "id": "tunturi",
+  "nimi": { "en": "Fell", "fi": "Tunturi" },
+  "kuvaus": { "en": "Example look: slate background, lichen green accent.", "fi": "Esimerkkiulkoasu: liuskekivi ja jäkälänvihreä korostus." },
+  "tekija": "Your name",
+  "versio": "1.0.0",
+  "pohja": "tumma",
+  "varit": {
+    "tausta": "#14181b",
+    "pinta": "#1b2024",
+    "pinta2": "#242b30",
+    "pinta3": "#2e363c",
+    "viiva": "#36414a",
+    "teksti": "#eef2f0",
+    "teksti2": "#a9b6b0",
+    "himmea": "#73817b",
+    "korostus": "#8fd19e",
+    "korostusteksti": "#0c1a10",
+    "vaara": "#ef6a6a"
+  },
+  "asettelu": {
+    "navigaatio": "yla",
+    "nosto": "kehys",
+    "kortit": "vaaka",
+    "otsikkofontti": "sans",
+    "pyoristys": 10,
+    "kirjastoruudut": true
+  },
+  "css": "ulkoasu.css"
+}

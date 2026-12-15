@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.37.0",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "Looks: each profile chooses Deplex or one of four new layouts; the administrator can set one look for everyone and add looks of their own.",
+        "fi": "Ulkoasut: jokainen profiili valitsee Deplexin tai yhden neljästä uudesta asettelusta; ylläpitäjä voi asettaa kaikille saman ulkoasun ja lisätä omia."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The profile appearance table gets a column for the look (migration 1005). The installer backs up the database before the update.",
+          "fi": "Profiilin ulkoasutauluun tulee sarake ulkoasulle (migraatio 1005). Asennusohjelma varmuuskopioi tietokannan ennen päivitystä."
+        }
+      ]
+    },
+    {
       "version": "0.36.0",
       "date": "2026-12-15",
       "summary": {

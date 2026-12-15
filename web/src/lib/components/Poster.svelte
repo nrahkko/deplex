@@ -4,19 +4,23 @@
 	import { t } from '$lib/i18n';
 	import type { Item } from '$lib/types';
 	import Icon from './Icon.svelte';
+	import { ulkoasu } from '$lib/ulkoasu.svelte';
 
 	// fill: täyttää ruudukon solun (kirjasto, haku); muuten rivin vakioleveys.
 	let { item, width = 220, fill = false }: { item: Item; width?: number; fill?: boolean } = $props();
 
-	const src = $derived(sized(item.images.poster, width));
-	const placeholder = $derived(blurhashUrl(item.images.posterHash));
+	// 0.37.0: ulkoasun vaakakortit riveillä (kirjastojen ja haun ruudukot pysyvät julisteina).
+	const vaaka = $derived(!fill && ulkoasu.asettelu.kortit === 'vaaka');
+	const vaakakuva = $derived(item.images.thumb ?? item.images.backdrop ?? item.images.still);
+	const src = $derived(vaaka && vaakakuva ? sized(vaakakuva, Math.round(width * 1.8)) : sized(item.images.poster, width));
+	const placeholder = $derived(blurhashUrl(vaaka && vaakakuva ? (item.images.backdropHash ?? item.images.posterHash) : item.images.posterHash));
 	const progress = $derived(item.userData?.progress ?? 0);
 	const unplayed = $derived(item.type === 'series' ? item.userData?.unplayed : null);
 	let loaded = $state(false);
 	let failed = $state(false);
 </script>
 
-<a class="poster" class:fill href={`/kohde/${item.id}`} data-sveltekit-preload-data="tap">
+<a class="poster" class:fill class:vaaka href={`/kohde/${item.id}`} data-sveltekit-preload-data="tap" data-osa="kortti">
 	<div class="art" style:background-image={placeholder ? `url(${placeholder})` : undefined}>
 		{#if src && !failed}
 			<img {src} alt="" loading="lazy" decoding="async" class:loaded onload={() => (loaded = true)} onerror={() => (failed = true)} />
@@ -52,6 +56,14 @@
 
 	.poster.fill {
 		width: auto;
+	}
+
+	.poster.vaaka {
+		width: var(--thumb-w);
+	}
+
+	.poster.vaaka .art {
+		aspect-ratio: 16 / 9;
 	}
 
 	.art {

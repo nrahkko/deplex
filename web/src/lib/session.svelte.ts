@@ -1,4 +1,5 @@
 import { kayta, OLETUS } from './ilme';
+import { kaytaUlkoasu } from './ulkoasu.svelte';
 import type { Appearance, Me } from './types';
 
 type Status = 'loading' | 'anon' | 'ready' | 'offline';
@@ -94,6 +95,7 @@ class Session {
 		this.me = me;
 		this.status = 'ready';
 		applyTheme(me.profile?.theme ?? 'yo', me.profile?.appearance);
+		kaytaUlkoasu(me.profile?.appearance?.skin, me.skins);
 	}
 
 	loggedOut(): void {

@@ -37,8 +37,10 @@
 	import VarmuuskopioAdmin from '$lib/components/VarmuuskopioAdmin.svelte';
 	import LokiAdmin from '$lib/components/LokiAdmin.svelte';
 	import LinkkikortitAdmin from '$lib/components/LinkkikortitAdmin.svelte';
+	import UlkoasutAdmin from '$lib/components/UlkoasutAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
+	import { kaikki as kaikkiUlkoasut, ulkoasu, teksti as ulkoasuTeksti, type UlkoasuManifest } from '$lib/ulkoasu.svelte';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
 	import { livetv } from '$lib/livetv.svelte';
 	import ProfileEditor, { type ProfileInput } from '$lib/components/ProfileEditor.svelte';
@@ -153,7 +155,7 @@
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
 	const TILA_KOHDAT = ['palvelin', 'liitannaiset', 'jftehtavat', 'loki', 'varmuuskopio', 'paivitykset'] as const;
 	/** 0.33.0: palvelimen säädöt omana osionaan (ennen Tilan osia; vanhat osoitteet ohjataan tänne). */
-	const PA_KOHDAT = ['osoite', 'palvelut', 'linkkikortit', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
+	const PA_KOHDAT = ['osoite', 'palvelut', 'linkkikortit', 'ulkoasut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
 	const JA_KOHDAT: string[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
 	/** Osiot, jotka avautuvat aina yhteen osaansa (ei Kaikki-kohtaa: sivu olisi liian pitkä). */
@@ -350,6 +352,7 @@
 
 	type Osuma = { osio: Osio; nimi: string; sanat?: string; kohta?: string };
 	const HAKEMISTO = $derived<Osuma[]>([
+		{ osio: 'profiili', nimi: t.settings.skin, sanat: 'ulkoasu skin look layout asettelu sivupalkki sidebar' },
 		{ osio: 'profiili', nimi: t.settings.theme, sanat: 'teema theme väri color tumma vaalea dark light' },
 		{ osio: 'profiili', nimi: t.settings.pictureThemes, sanat: 'maisema landscape' },
 		{ osio: 'profiili', nimi: t.settings.accent, sanat: 'korostus accent' },
@@ -381,6 +384,7 @@
 		{ osio: 'tila', kohta: 'palvelin', nimi: t.settings.server, sanat: 'jellyfin mediamoottori engine palvelin server skannaa scan kirjasto library versio' },
 		{ osio: 'palvelinasetukset', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
 		{ osio: 'palvelinasetukset', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
+		{ osio: 'palvelinasetukset', kohta: 'ulkoasut', nimi: ts.ulkoasut.title, sanat: 'ulkoasu skin look teema theme modi mod pakota force css' },
 		{ osio: 'palvelinasetukset', kohta: 'linkkikortit', nimi: ts.kortit.title, sanat: 'linkki link kortti card palvelu service kuvake icon väri color sovellusvalikko apps menu home assistant' },
 		{ osio: 'palvelinasetukset', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
 		{ osio: 'palvelinasetukset', kohta: 'matka', nimi: t.matkaAdmin.otsikko, sanat: 'offline matka travel lataus download iphone sailfish mp4 matkaversio' },
@@ -728,6 +732,16 @@
 			location.href = '/';
 		}
 	}
+
+	// 0.37.0: ulkoasut.
+	function ulkoasuNimi(m: UlkoasuManifest): string {
+		return m.oma ? ulkoasuTeksti(m.nimi, locale) : (t.settings.skins[m.id] ?? m.id);
+	}
+	function ulkoasuKuvaus(m: UlkoasuManifest): string {
+		return m.oma ? ulkoasuTeksti(m.kuvaus, locale) || t.settings.skinCustom : (t.settings.skinDescriptions[m.id] ?? '');
+	}
+	const ulkoasuValittu = $derived(ilme.skin ?? 'deplex');
+	const ulkoasuNyt = $derived(kaikkiUlkoasut().find((m) => m.id === ulkoasu.id));
 </script>
 
 <svelte:head>
@@ -869,6 +883,43 @@
 					<AvatarUpload image={profile.avatar} upload={uploadOwn} />
 				{/if}
 
+				<fieldset data-ulkoasut>
+					<legend>{t.settings.skin}</legend>
+					{#if ulkoasu.pakotettu && ulkoasuNyt}
+						<p class="muted" data-ulkoasu-pakotettu>{t.settings.skinForced(ulkoasuNimi(ulkoasuNyt))}</p>
+					{:else}
+						<p class="muted small">{t.settings.skinHint}</p>
+						<div class="ulkoasut" role="radiogroup" aria-label={t.settings.skin}>
+							{#each kaikkiUlkoasut() as m (m.id)}
+								<button
+									type="button"
+									role="radio"
+									class="ulkoasu"
+									aria-checked={ulkoasuValittu === m.id}
+									data-ulkoasu-valinta={m.id}
+									disabled={prefsBusy}
+									style:--u-tausta={m.varit.tausta ?? '#070c16'}
+									style:--u-pinta={m.varit.pinta2 ?? '#16233b'}
+									style:--u-korostus={m.varit.korostus ?? '#e0bc68'}
+									style:--u-teksti={m.varit.teksti ?? '#eef2f6'}
+									onclick={() => setPrefs({ appearance: { skin: m.id } })}
+								>
+									<span class="u-nayte" class:sivu={m.asettelu.navigaatio === 'sivu'} class:vaaka={m.asettelu.kortit === 'vaaka'} class:kehys={m.asettelu.nosto === 'kehys'} aria-hidden="true">
+										<span class="u-palkki"></span>
+										<span class="u-nosto"><span class="u-nappi"></span></span>
+										<span class="u-kortit"><span></span><span></span><span></span><span></span></span>
+									</span>
+									<span class="u-nimi">{ulkoasuNimi(m)}</span>
+									<span class="u-kuvaus">{ulkoasuKuvaus(m)}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</fieldset>
+
+				{#if ulkoasu.id !== 'deplex' && ulkoasuNyt}
+					<p class="muted small" data-ulkoasu-varit>{t.settings.skinColorsFrom(ulkoasuNimi(ulkoasuNyt))}</p>
+				{:else}
 				<fieldset>
 					<legend>{t.settings.theme}</legend>
 					<div class="themes" role="radiogroup" aria-label={t.settings.theme}>
@@ -951,6 +1002,7 @@
 							{/each}
 						</div>
 					</fieldset>
+				{/if}
 				{/if}
 
 				<fieldset>
@@ -1177,6 +1229,7 @@
 			{#if yksiOsa(osio)}
 			{#if kohta && (JA_KOHDAT as string[]).includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
 			{#if kohta === 'linkkikortit'}<LinkkikortitAdmin />{/if}
+			{#if kohta === 'ulkoasut'}<UlkoasutAdmin />{/if}
 			{#if kohta === 'palvelin'}
 			<section aria-labelledby="palvelin">
 				<h2 id="palvelin">{t.settings.server}</h2>
@@ -1920,5 +1973,101 @@
 	/* 0.33.1: Sovellukset-kortin alaosa (selaimen asennus). */
 	.alaosa {
 		margin-top: 1rem;
+	}
+
+	/* 0.37.0: ulkoasun valinta pienoisnäytteillä. */
+	.ulkoasut {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+		gap: 0.8rem;
+	}
+
+	.ulkoasu {
+		display: grid;
+		gap: 0.35rem;
+		align-content: start;
+		text-align: left;
+		padding: 0.7rem;
+		border-radius: 10px;
+		border: 1px solid var(--line);
+		background: transparent;
+		color: var(--frost);
+		cursor: pointer;
+		font: inherit;
+	}
+
+	.ulkoasu[aria-checked='true'] {
+		border-color: var(--sun);
+		box-shadow: 0 0 0 1px var(--sun);
+		color: var(--snow);
+	}
+
+	.u-nimi {
+		font-weight: 650;
+		color: var(--snow);
+	}
+
+	.u-kuvaus {
+		font-size: var(--fs-xs);
+		line-height: 1.35;
+	}
+
+	.u-nayte {
+		display: grid;
+		grid-template-columns: 1fr;
+		grid-template-rows: 1fr 4fr 2.6fr;
+		gap: 0.25rem;
+		aspect-ratio: 16 / 9;
+		padding: 0.35rem;
+		border-radius: 6px;
+		background: var(--u-tausta);
+		overflow: hidden;
+	}
+
+	.u-nayte.sivu {
+		grid-template-columns: 1.3rem 1fr;
+		grid-template-rows: 4fr 2.6fr;
+	}
+
+	.u-palkki {
+		border-radius: 2px;
+		background: color-mix(in oklab, var(--u-teksti) 22%, transparent);
+	}
+
+	.u-nayte.sivu .u-palkki {
+		grid-row: 1 / 3;
+	}
+
+	.u-nosto {
+		display: flex;
+		align-items: flex-end;
+		padding: 0.2rem;
+		background: linear-gradient(110deg, color-mix(in oklab, var(--u-pinta) 90%, black), color-mix(in oklab, var(--u-korostus) 30%, var(--u-pinta)));
+	}
+
+	.u-nayte.kehys .u-nosto {
+		border-radius: 3px;
+	}
+
+	.u-nappi {
+		width: 1.3rem;
+		height: 0.4rem;
+		border-radius: 2px;
+		background: var(--u-korostus);
+	}
+
+	.u-kortit {
+		display: grid;
+		grid-template-columns: repeat(6, 1fr);
+		gap: 0.15rem;
+	}
+
+	.u-nayte.vaaka .u-kortit {
+		grid-template-columns: repeat(4, 1fr);
+	}
+
+	.u-kortit span {
+		border-radius: 2px;
+		background: color-mix(in oklab, var(--u-teksti) 30%, var(--u-pinta));
 	}
 </style>

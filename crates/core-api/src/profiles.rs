@@ -68,6 +68,8 @@ pub async fn me_json(state: &AppState, auth: &Auth) -> AppResult<Value> {
         "kind": auth.session.kind,
         "profile": profile,
         "ownerHasPin": owner.as_ref().is_some_and(Profile::has_pin),
+        // 0.37.0: ylläpidon pakottama ulkoasu ja asennettujen ulkoasupakettien manifestit.
+        "skins": crate::ulkoasut::me_json(),
         "ownerId": owner.as_ref().map(|p| p.id),
         "authFresh": auth.auth_is_fresh(),
         "reauthFresh": auth.reauth_is_fresh(),

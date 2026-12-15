@@ -44,7 +44,7 @@
 </script>
 
 {#if catalog.modules.length}
-	<section class="services" aria-labelledby="palvelut">
+	<section class="services" aria-labelledby="palvelut" data-osa="palvelut">
 		<h2 id="palvelut">{t.services.title}</h2>
 		<ul>
 			{#each catalog.modules as m (m.id)}

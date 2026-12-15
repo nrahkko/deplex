@@ -1,0 +1,24 @@
+/* Example look "tunturi". Rules only apply while this look is chosen, because of :root[data-ulkoasu='tunturi']. */
+
+:root[data-ulkoasu='tunturi'] body {
+	background:
+		radial-gradient(120% 70% at 50% -20%, #243029 0%, transparent 70%),
+		var(--night-0);
+	background-attachment: fixed;
+}
+
+/* Row titles in small capitals. */
+:root[data-ulkoasu='tunturi'] [data-osa='rivi'] h2 {
+	font-size: var(--fs-m);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	color: var(--frost);
+}
+
+/* Cards: a thin accent line instead of moving on hover. */
+:root[data-ulkoasu='tunturi'] [data-osa='kortti']:hover .art,
+:root[data-ulkoasu='tunturi'] [data-osa='kortti']:focus-visible .art {
+	transform: none;
+	outline: 2px solid var(--sun);
+	outline-offset: 2px;
+}

@@ -22,6 +22,8 @@ export interface Appearance {
 	base: 'dark' | 'light' | 'system';
 	textSize: 'normal' | 'large' | 'larger';
 	density: 'comfortable' | 'compact';
+	/** 0.37.0: ulkoasu (skin), ks. ulkoasu.svelte.ts. */
+	skin?: string;
 }
 export type SubtitleSize = 's' | 'm' | 'l' | 'xl';
 
@@ -62,6 +64,8 @@ export interface Me {
 	kind?: 'selain' | 'laite';
 	profile: Profile | null;
 	ownerHasPin: boolean;
+	/** 0.37.0: ylläpidon pakottama ulkoasu ja asennetut ulkoasupaketit. */
+	skins?: { forced: string | null; custom: import('./ulkoasu.svelte').UlkoasuManifest[] };
 	ownerId: string | null;
 	authFresh: boolean;
 	reauthFresh: boolean;
