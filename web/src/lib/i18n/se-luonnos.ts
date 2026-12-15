@@ -398,6 +398,9 @@ export const seLuonnos: Osittainen<Dict> = {
 		koskaKatsoit: (nimi) => `Danne go gehččet: ${nimi}`
 	},
 	yksityisyys: {
+		// Luonnos 15.12.2026 (0.38–0.39, ei tarkistettu).
+		tekoaly: "Dahkkoáddjá mearkkašumi mielde ohcan dán profiillas",
+		tekoalyVihje: "Ohcan gávdná filmmaid ja ráidduid maiddái govvádusa vuođul (omd. ”filbma okto robohtas”). Málle doaibmá dán bálvás, eaige ohcamat sáddejuvvo eará sajiide.",
 		info: {
 			suositukset: "Deplex evttoha dutnje geahččamuša du iežat árvvoštallamiid (bealgit sisdoalu siiddus) ja geahččamiid vuođul. Ávžžuhusat rehkenastojuvvojit Deplexa bálvás rájusa iežas dieđuin: šlájain, dahkkiin, studios, jahkelogis, riikkas ja gielas. Dieđut eai sáddejuvvo eará bálvalusaide.",
 			nakyvyys: "Du árvvoštallamat ja ávžžuhusat oidnojit dušše dán profiilii. Dat eai čájehuvvo eará profiillaide eaige hálddašeamis, ja dat jávket go profiila sihkkojuvvo.",
@@ -541,6 +544,8 @@ export const seLuonnos: Osittainen<Dict> = {
 		odottaa: (n) => `${n} vuordá`
 	},
 	home: {
+		// Luonnos 15.12.2026 (0.37, ei tarkistettu).
+		libraryTiles: "Rájut",
 		slide: (i, n) => `${i}/${n}`
 	},
 	item: {
@@ -589,6 +594,10 @@ export const seLuonnos: Osittainen<Dict> = {
 		youtubeNote: "Video čuojahuvvo YouTubes."
 	},
 	search: {
+		// Luonnos 15.12.2026 (0.38, ei tarkistettu).
+		meaning: "Mearkkašumi mielde",
+		meaningNote: "Dahkkoáddjá evttohusat govvádusaid vuođul. Málle doaibmá dán bálvás, eaige ohcamat sáddejuvvo eará sajiide.",
+		meaningIndexing: "Mearkkašumi mielde ohcan lea fargga gárvvis: registtar ráhkaduvvo ain.",
 		wishHint: "Dát eai leat vel rájusis. Sávaldat manná hálddašeaddjái, ja dohkkehuvvon filbma dahje ráidu ihtá rájusii viežžama maŋŋil.",
 		wishNone: "Dáinna ohcamiin ii gávdnon mihkkege maid sávvat.",
 		wishLoading: "Ohcamin maid sávvat…",
@@ -1542,6 +1551,20 @@ export const seLuonnos: Osittainen<Dict> = {
 		}
 	},
 	settings: {
+		// Luonnos 15.12.2026 (0.37, ei tarkistettu). Hámiid namat leat luonnosat.
+		skin: "Hápmi",
+		skinHint: "Hápmi rievdada ivnniid ja ortnega. Deplex-hámis sáhtát lassin válljet teema.",
+		skinForced: (nimi: string) => `Hálddašeaddji lea válljen buohkaide hámi ${nimi}.`,
+		skinColorsFrom: (nimi: string) => `Ivnnit bohtet hámis ${nimi}. Teema sáhttá válljet Deplex-hámis.`,
+		skinCustom: "Lasihuvvon hápmi",
+		skins: { deplex: "Deplex", teatteri: "Teáhter", meripihka: "Ámbbár", keskiyo: "Gaskaidja", turkoosi: "Turkosa" } as Record<string, string>,
+		skinDescriptions: {
+			deplex: "Skábmaáiggi alit boddu, teemat ja eanadagat.",
+			teatteri: "Čáhppes filbmaláidi, stuora ovdagovva ja govddes koarttat.",
+			meripihka: "Bealleráidu, ránes vuođđu ja ámbbárivdnásaš deattuhus.",
+			keskiyo: "Gaskaija alit, rájusruvttut ja jorba koarttat.",
+			turkoosi: "Čáhppes bajitsáhcu, turkosa deattuhus ja govddes koarttat."
+		} as Record<string, string>,
 		aboutTitle: 'Dieđut',
 		themes: {
 			oma: "Iežas",
@@ -1696,6 +1719,44 @@ export const seLuonnos: Osittainen<Dict> = {
 		rejected: "Ovttadat ii lahttojuvvon.",
 		expired: "Koda geargga boarásmuvvat. Bivdde TV:s ođđa koda.",
 		back: "Ruovttoluotta ovdasiidui"
+	},
+	// Luonnos 15.12.2026 (0.39, ei tarkistettu): giellamálle, duogášdieđut ja rávvagat.
+	kielimalli: {
+		infoTitle: "Dahkkoáddjá duogášdieđut",
+		infoButton: "Muital duogážis",
+		askPlaceholder: "Jeara dán namahusas…",
+		ask: "Jeara",
+		thinking: "Dahkkoáddjá jurddaša…",
+		answerNote: "Dahkkoáddjá vástádusas sáhttet leat boasttuvuođat. Vástádus ii almmut dáhpáhusaid.",
+		tipsTitle: "Maid galggašin geahččat?",
+		tipsLead: "Muital makkár millii leat, de dahkkoáddjá evttoha juoidá du rájusis.",
+		tipsPlaceholder: "Omd. ”juoga geahppa ja suohtas olles bearrašii”",
+		tipsButton: "Evttot",
+		tipsEmpty: "Dahkkoáddjá ii gávdnan evttohusaid. Geahččal eará sániiguin.",
+		localTo: "Málle doaibmá du iežat fierpmádagas.",
+		consentTitle: "Dieđáhusat sáddejuvvojit balvabálvalussii",
+		consentOk: "Dohkkehan",
+		cancel: "Gaskkalduhte",
+		error: "Dahkkoáddjá ii vástidan",
+		settingsInfo: "Dahkkoáddjá duogášdieđut namahusain",
+		settingsTips: "Dahkkoáddjá rávvagat (Maid galggašin geahččat?)",
+		settingsHint: "Jaddat daid, jus it hálit geavahit daid.",
+		revoke: "Geasset dohkkeheami ruovttoluotta",
+		cloudTo: (host: string) => `Dieđáhusat sáddejuvvojit balvabálvalussii ${host}.`,
+		consentBody: (host: string) => `Dahkkoáddjá doaibmá bálvalusas ${host}, mii ii leat dán bálvás. Dohko vuolgget du jearaldagat ja namahusa dieđut, rávvagiin maiddái maŋimusat geahččan namahusaid ja buoremusaid namat. Bálvalus sáhttá vurket daid iežas eavttuid mielde. Sáhtát geassit dohkkeheami ruovttoluotta: Ásahusat → Ávžžuhusat ja priváhtavuohta.`,
+		errors: {
+			timeout: "Málle ii vástidan áiggis. Geahččal fas veaháš maŋŋil.",
+			unreachable: "Mállebálvá ii olahuvvon.",
+			key: "Mállebálvá hilggui API-čoavdaga.",
+			notFound: "Málle dahje čujuhus ii gávdnon mállebálvvás.",
+			quota: "Mállebálvalusa geavahanráddji lea dievva.",
+			status: "Mállebálvá máhcahii meattáhusa.",
+			unreadable: "Mállebálvvá vástádusa ii sáhttán lohkat.",
+			empty: "Málle ii addán vástádusa.",
+			noPicks: "Málle ii addán geavahahtti rávvagiid. Geahččal eará sániiguin."
+		} as Record<string, string>,
+		tooMany: "Menddo ollu jearaldagat oanehis áiggis. Vuordde veaháš.",
+		settingsCloud: (host: string) => `Leat dohkkehan balvabálvalusa ${host}.`
 	},
 	format: {
 		minutes: (m) => `${m} min`,

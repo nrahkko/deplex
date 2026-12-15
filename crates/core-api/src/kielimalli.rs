@@ -271,8 +271,23 @@ fn http() -> &'static reqwest::Client {
     H.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(180)).build().expect("http-asiakas"))
 }
 
-/// Yksi kysymys mallille. Virheteksti ei sisällä viestejä.
-async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<String, String> {
+/// Mallikutsun virhe: koodi, jonka käyttöliittymä kääntää (`timeout`, `unreachable`, `key`, `notFound`, `quota`,
+/// `status`, `unreadable`, `empty`), ja palvelimen HTTP-tila. Ei viestien sisältöä.
+#[derive(Debug, Clone, Copy)]
+struct MalliVirhe {
+    koodi: &'static str,
+    tila: Option<u16>,
+}
+
+impl MalliVirhe {
+    fn json(self) -> Value {
+        json!({ "error": self.koodi, "httpStatus": self.tila })
+    }
+}
+
+/// Yksi kysymys mallille.
+async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<String, MalliVirhe> {
+    let v = |koodi, tila| MalliVirhe { koodi, tila };
     let mut req = http().post(chat_osoite(&a.url)).json(&json!({
         "model": if a.malli.is_empty() { "default" } else { a.malli.as_str() },
         "messages": viestit,
@@ -283,18 +298,19 @@ async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<Str
     if let Some(k) = &a.avain {
         req = req.bearer_auth(k);
     }
-    let r = req.send().await.map_err(|e| if e.is_timeout() { "malli ei vastannut ajoissa".to_string() } else { "mallipalvelimeen ei saatu yhteyttä".to_string() })?;
+    let r = req.send().await.map_err(|e| v(if e.is_timeout() { "timeout" } else { "unreachable" }, None))?;
     let tila = r.status();
     if !tila.is_success() {
+        let t = Some(tila.as_u16());
         return Err(match tila.as_u16() {
-            401 | 403 => "mallipalvelin hylkäsi avaimen".into(),
-            404 => "mallia tai osoitetta ei löytynyt".into(),
-            429 => "mallipalvelun käyttöraja täynnä".into(),
-            _ => format!("mallipalvelin vastasi {tila}"),
+            401 | 403 => v("key", t),
+            404 => v("notFound", t),
+            429 => v("quota", t),
+            _ => v("status", t),
         });
     }
-    let d: Value = r.json().await.map_err(|_| "mallipalvelimen vastausta ei voitu lukea".to_string())?;
-    d["choices"][0]["message"]["content"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or_else(|| "malli ei palauttanut vastausta".into())
+    let d: Value = r.json().await.map_err(|_| v("unreadable", None))?;
+    d["choices"][0]["message"]["content"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or(v("empty", None))
 }
 
 fn kielen_nimi(kieli: &str) -> &'static str {
@@ -399,9 +415,11 @@ pub async fn lisatieto(State(state): State<AppState>, v: Viewer, Json(b): Json<L
     tracing::info!(tapahtuma = "kielimalli_lisatieto", pilvi = o.a.pilvi(), "kielimallin lisätieto");
     match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], 400).await {
         Ok(vastaus) => Ok(Json(json!({ "answer": vastaus, "model": malli_json(&o.a) }))),
-        Err(syy) => {
-            tracing::warn!(tapahtuma = "kielimalli_virhe", syy, "kielimalli ei vastannut");
-            Ok(Json(json!({ "error": syy, "model": malli_json(&o.a) })))
+        Err(e) => {
+            tracing::warn!(tapahtuma = "kielimalli_virhe", koodi = e.koodi, tila = e.tila, "kielimalli ei vastannut");
+            let mut j = e.json();
+            j["model"] = malli_json(&o.a);
+            Ok(Json(j))
         }
     }
 }
@@ -504,9 +522,12 @@ pub async fn vinkit(State(state): State<AppState>, v: Viewer, Json(b): Json<Vink
     tracing::info!(tapahtuma = "kielimalli_vinkit", pilvi = o.a.pilvi(), ehdokkaita = ehdokkaat.len(), "kielimallin vinkit");
     let vastaus = match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], 500).await {
         Ok(v) => v,
-        Err(syy) => {
-            tracing::warn!(tapahtuma = "kielimalli_virhe", syy, "kielimalli ei vastannut");
-            return Ok(Json(json!({ "items": [], "error": syy, "model": malli_json(&o.a) })));
+        Err(e) => {
+            tracing::warn!(tapahtuma = "kielimalli_virhe", koodi = e.koodi, tila = e.tila, "kielimalli ei vastannut");
+            let mut j = e.json();
+            j["items"] = json!([]);
+            j["model"] = malli_json(&o.a);
+            return Ok(Json(j));
         }
     };
     let valinnat: Vec<(usize, String)> = json_vastauksesta(&vastaus)
@@ -520,7 +541,7 @@ pub async fn vinkit(State(state): State<AppState>, v: Viewer, Json(b): Json<Vink
         })
         .collect();
     if valinnat.is_empty() {
-        return Ok(Json(json!({ "items": [], "error": "malli ei antanut kelvollisia vinkkejä", "model": malli_json(&o.a) })));
+        return Ok(Json(json!({ "items": [], "error": "noPicks", "model": malli_json(&o.a) })));
     }
     let mut ids: Vec<String> = Vec::new();
     let mut syyt: HashMap<String, String> = HashMap::new();
@@ -691,7 +712,11 @@ pub async fn admin_testi(State(state): State<AppState>, AdminAuth(a): AdminAuth)
     let r = kysy(&asetukset, vec![json!({ "role": "user", "content": "Reply with the single word: ok" })], 10).await;
     Ok(Json(match r {
         Ok(v) => json!({ "ok": true, "reply": v.chars().take(80).collect::<String>(), "ms": alku.elapsed().as_millis() as u64 }),
-        Err(e) => json!({ "ok": false, "error": e }),
+        Err(e) => {
+            let mut j = e.json();
+            j["ok"] = json!(false);
+            j
+        }
     }))
 }
 

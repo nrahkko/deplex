@@ -1753,12 +1753,12 @@ export const sv: Dict = {
 	},
 	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
 	kielimalli: {
-		infoTitle: 'AI berättar',
+		infoTitle: 'Bakgrund från AI:n',
 		infoButton: 'Berätta bakgrunden',
 		askPlaceholder: 'Fråga om den här titeln…',
 		ask: 'Fråga',
 		thinking: 'AI:n tänker…',
-		answerNote: 'AI-svar kan innehålla fel. Handlingen avslöjas inte.',
+		answerNote: 'AI-svar kan innehålla fel. Svaren avslöjar inte handlingen.',
 		tipsTitle: 'Vad ska jag titta på?',
 		tipsLead: 'Berätta vad du är sugen på så föreslår AI:n något ur ditt bibliotek.',
 		tipsPlaceholder: 'T.ex. ”något lätt och roligt för hela familjen”',
@@ -1769,12 +1769,24 @@ export const sv: Dict = {
 		consentOk: 'Jag godkänner',
 		cancel: 'Avbryt',
 		error: 'AI:n svarade inte',
-		settingsInfo: 'Mer om titlar från AI:n',
+		settingsInfo: 'Bakgrund om titlar från AI:n',
 		settingsTips: 'AI-tips (Vad ska jag titta på?)',
-		settingsHint: 'Stäng av dem om du inte vill använda dessa AI-funktioner.',
+		settingsHint: 'Stäng av dem om du inte vill använda dem.',
 		revoke: 'Återkalla godkännandet',
 		cloudTo: (host: string) => `Meddelanden skickas till molntjänsten ${host}.`,
-		consentBody: (host: string) => `AI:n körs hos ${host}, inte på den här servern. Dit skickas dina frågor och uppgifterna om titeln, för tips även namnen på det du nyss sett och dina favoriter. Tjänsten kan spara dem enligt sina egna villkor. Du kan återkalla godkännandet i inställningarna (Integritet).`,
+		consentBody: (host: string) => `AI:n körs hos ${host}, inte på den här servern. Dit skickas dina frågor och uppgifterna om titeln, för tips även namnen på det du nyss sett och dina favoriter. Tjänsten kan spara dem enligt sina egna villkor. Du kan återkalla godkännandet under Inställningar → Rekommendationer och integritet.`,
+		errors: {
+			timeout: 'Modellen svarade inte i tid. Försök igen om en stund.',
+			unreachable: 'Det gick inte att ansluta till modellservern.',
+			key: 'Modellservern godkände inte API-nyckeln.',
+			notFound: 'Modellen eller adressen hittades inte på modellservern.',
+			quota: 'Modelltjänstens användningsgräns är nådd.',
+			status: 'Modellservern returnerade ett fel.',
+			unreadable: 'Modellserverns svar kunde inte läsas.',
+			empty: 'Modellen gav inget svar.',
+			noPicks: 'Modellen gav inga användbara tips. Prova med andra ord.'
+		} as Record<string, string>,
+		tooMany: 'För många frågor på kort tid. Vänta en stund.',
 		settingsCloud: (host: string) => `Du har godkänt molntjänsten ${host}.`
 	},
 	format: {

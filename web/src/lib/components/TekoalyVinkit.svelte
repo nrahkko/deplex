@@ -1,7 +1,8 @@
 <script lang="ts">
 	// 0.39.0: "Mitä katsoisin?" hakusivulla. Profiili kertoo tuulensa, kielimalli valitsee enintään viisi nimikettä
 	// profiilin omasta kirjastosta (palvelin hyväksyy vain kirjaston ehdokkaat) ja perustelee valinnan.
-	import { ApiError, post } from '$lib/api';
+	import { post } from '$lib/api';
+	import { kielimalliVirhe } from '$lib/kielimalli';
 	import { locale, t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import type { Item } from '$lib/types';
@@ -29,10 +30,10 @@
 		try {
 			const r = await post<{ items: Vinkki[]; error?: string }>('/api/tekoaly/vinkit', { toive: toive.trim() || undefined, kieli: locale });
 			vinkit = r.items ?? [];
-			if (r.error) virhe = `${t.kielimalli.error}: ${r.error}`;
+			if (r.error) virhe = kielimalliVirhe(r.error);
 			haettu = true;
 		} catch (e) {
-			virhe = e instanceof ApiError && typeof e.data?.message === 'string' ? `${t.kielimalli.error}: ${e.data.message}` : t.kielimalli.error;
+			virhe = kielimalliVirhe(e);
 		} finally {
 			kesken = false;
 		}

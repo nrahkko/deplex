@@ -1750,7 +1750,7 @@ export const zh: Dict = {
 	},
 	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
 	kielimalli: {
-		infoTitle: 'AI 介绍',
+		infoTitle: 'AI 背景介绍',
 		infoButton: '介绍背景',
 		askPlaceholder: '询问这部作品…',
 		ask: '提问',
@@ -1766,12 +1766,24 @@ export const zh: Dict = {
 		consentOk: '我同意',
 		cancel: '取消',
 		error: 'AI 没有回答',
-		settingsInfo: '由 AI 提供作品的更多信息',
+		settingsInfo: '由 AI 提供作品背景介绍',
 		settingsTips: 'AI 推荐（看点什么？）',
 		settingsHint: '如不想使用这些 AI 功能，可将其关闭。',
 		revoke: '撤回同意',
 		cloudTo: (host: string) => `消息将发送到云服务 ${host}。`,
-		consentBody: (host: string) => `AI 运行在 ${host}，不在本服务器上。你的问题和作品信息会发送到那里；推荐时还包括你最近观看的作品和收藏的名称。该服务可能按其条款保存这些内容。你可以在设置（隐私）中撤回同意。`,
+		consentBody: (host: string) => `AI 运行在 ${host}，不在本服务器上。你的问题和作品信息会发送到那里；推荐时还包括你最近观看的作品和收藏的名称。该服务可能按其条款保存这些内容。你可以在“设置 → 推荐和隐私”中撤回同意。`,
+		errors: {
+			timeout: '模型未能及时回答。请稍后再试。',
+			unreachable: '无法连接到模型服务器。',
+			key: '模型服务器拒绝了 API 密钥。',
+			notFound: '模型服务器上找不到该模型或地址。',
+			quota: '模型服务的使用额度已用完。',
+			status: '模型服务器返回了错误。',
+			unreadable: '无法读取模型服务器的回答。',
+			empty: '模型没有给出回答。',
+			noPicks: '模型没有给出可用的推荐。换个说法试试。'
+		} as Record<string, string>,
+		tooMany: '短时间内提问太多。请稍等。',
 		settingsCloud: (host: string) => `你已同意云服务 ${host}。`
 	},
 	format: {

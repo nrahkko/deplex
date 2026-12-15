@@ -143,9 +143,9 @@ def main():
     print("K8. Mallipalvelimen virhe")
     ai("/_test/chat-virhe?koodi=401")
     st, r, _ = a.api("POST", "/api/tekoaly/lisatieto", {"itemId": item["id"], "kysymys": "Salainen kysymys 4711"}, csrf=csrf)
-    check("virhe kerrotaan, ei 500", st == 200 and "avaimen" in r.get("error", ""), (st, r))
+    check("virhekoodi kerrotaan, ei 500", st == 200 and r.get("error") == "key" and r.get("httpStatus") == 401, (st, r))
     st, r, _ = a.api("POST", "/api/admin/kielimalli/testi", {}, csrf=csrf)
-    check("kokeilu kertoo virheen", st == 200 and r["ok"] is False and r.get("error"), r)
+    check("kokeilu kertoo virhekoodin", st == 200 and r["ok"] is False and r.get("error") == "key", r)
     ai("/_test/chat-ok")
     check("lokissa ei kysymyksen tekstiä", "Salainen kysymys 4711" not in ydin_loki())
 

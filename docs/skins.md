@@ -1,6 +1,6 @@
 # Looks (skins)
 
-A *look* changes Deplex's colours and layout. Each profile chooses its own under **Settings → Profile → Look**.
+A *look* changes Deplex's colours and layout. Each profile chooses its own under **Settings → Profile and appearance → Look**.
 The administrator can choose one look for everyone under **Administration → Server settings → Looks**; profiles
 keep their own choice and get it back when the administrator removes it.
 
@@ -14,7 +14,7 @@ Built-in looks:
 | **Midnight** | Midnight blue gradient, framed featured title, library tiles, rounded wide cards. |
 | **Turquoise** | Black top bar, charcoal background, turquoise accent, wide cards. |
 
-Text size and card density (Settings → Profile) work with every look.
+Text size and card density (Settings → Profile and appearance) work with every look.
 
 ## Making your own look
 
@@ -163,6 +163,6 @@ Deplex look and clears the "same look for everyone" choice if it pointed to it.
 
 ## Testing your look
 
-1. Add it and choose it under Settings → Profile → Look.
+1. Add it and choose it under Settings → Profile and appearance → Look.
 2. Look at the home page, a library, a title page, the player and the settings, on a wide screen and on a phone.
 3. Change the CSS and add the folder again (same `id`): the old version is replaced. Reload the page.

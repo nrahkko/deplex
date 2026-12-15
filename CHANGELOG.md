@@ -5,6 +5,21 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.39.1] — 2026-12-15
+
+### Fixed
+
+- **Language model errors are shown in the profile’s language.** The server now returns an error code (no answer in
+  time, no connection, key rejected, usage limit reached…) and the app shows it translated, instead of a Finnish
+  sentence for everyone. *Too many questions* has its own message.
+- **Wording of the new features** (link cards, looks, AI, language model) reviewed in every language: menu paths now
+  match the real settings sections (*Settings → Recommendations and privacy*, *Settings → Profile and appearance*),
+  “child profiles” is used consistently, the singular is right when one profile has accepted a cloud service, and
+  several Finnish, English, Swedish, Norwegian, German and Chinese texts read more naturally. The language model is
+  called *Background and tips* in the settings.
+- North Sámi: draft texts for search by meaning, looks and the language model (before this, these appeared in
+  Finnish). Like the other North Sámi drafts, they are waiting for a native speaker’s review.
+
 ## [0.39.0] — 2026-12-15
 
 ### Added

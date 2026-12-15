@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { ApiError, del, get, post, put } from '$lib/api';
 	import { ts } from '$lib/i18n/setup';
+	import { kielimalliVirhe } from '$lib/kielimalli';
 	import { session } from '$lib/session.svelte';
 	import type { Me } from '$lib/types';
 
@@ -119,7 +120,7 @@
 		testi = null;
 		try {
 			const r = await post<{ ok: boolean; ms?: number; error?: string }>('/api/admin/kielimalli/testi', {});
-			testi = r.ok ? { ok: true, text: k.testOk(r.ms ?? 0) } : { ok: false, text: `${k.testFail} ${r.error ?? ''}` };
+			testi = r.ok ? { ok: true, text: k.testOk(r.ms ?? 0) } : { ok: false, text: `${k.testFail} ${kielimalliVirhe(r.error ?? '')}` };
 		} catch (e) {
 			testi = { ok: false, text: viesti(e) };
 		} finally {

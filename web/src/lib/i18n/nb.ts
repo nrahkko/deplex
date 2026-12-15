@@ -1753,12 +1753,12 @@ export const nb: Dict = {
 	},
 	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
 	kielimalli: {
-		infoTitle: 'KI forteller',
+		infoTitle: 'Bakgrunn fra KI-en',
 		infoButton: 'Fortell bakgrunnen',
 		askPlaceholder: 'Spør om denne tittelen…',
 		ask: 'Spør',
 		thinking: 'KI-en tenker…',
-		answerNote: 'KI-svar kan inneholde feil. Handlingen avsløres ikke.',
+		answerNote: 'KI-svar kan inneholde feil. Svarene avslører ikke handlingen.',
 		tipsTitle: 'Hva skal jeg se?',
 		tipsLead: 'Fortell hva du har lyst på, så foreslår KI-en noe fra biblioteket ditt.',
 		tipsPlaceholder: 'F.eks. «noe lett og morsomt for hele familien»',
@@ -1769,12 +1769,24 @@ export const nb: Dict = {
 		consentOk: 'Jeg godtar',
 		cancel: 'Avbryt',
 		error: 'KI-en svarte ikke',
-		settingsInfo: 'Mer om titler fra KI-en',
+		settingsInfo: 'Bakgrunn om titler fra KI-en',
 		settingsTips: 'KI-tips (Hva skal jeg se?)',
-		settingsHint: 'Slå dem av hvis du ikke vil bruke disse KI-funksjonene.',
+		settingsHint: 'Slå dem av hvis du ikke vil bruke dem.',
 		revoke: 'Trekk tilbake samtykket',
 		cloudTo: (host: string) => `Meldinger sendes til skytjenesten ${host}.`,
-		consentBody: (host: string) => `KI-en kjører hos ${host}, ikke på denne serveren. Dit sendes spørsmålene dine og opplysningene om tittelen, for tips også navnene på det du nylig har sett og favorittene dine. Tjenesten kan lagre dem etter egne vilkår. Du kan trekke tilbake samtykket i innstillingene (Personvern).`,
+		consentBody: (host: string) => `KI-en kjører hos ${host}, ikke på denne serveren. Dit sendes spørsmålene dine og opplysningene om tittelen, for tips også navnene på det du nylig har sett og favorittene dine. Tjenesten kan lagre dem etter egne vilkår. Du kan trekke tilbake samtykket under Innstillinger → Anbefalinger og personvern.`,
+		errors: {
+			timeout: 'Modellen svarte ikke i tide. Prøv igjen om litt.',
+			unreachable: 'Fikk ikke kontakt med modellserveren.',
+			key: 'Modellserveren avviste API-nøkkelen.',
+			notFound: 'Fant ikke modellen eller adressen på modellserveren.',
+			quota: 'Bruksgrensen for modelltjenesten er nådd.',
+			status: 'Modellserveren returnerte en feil.',
+			unreadable: 'Svaret fra modellserveren kunne ikke leses.',
+			empty: 'Modellen ga ikke noe svar.',
+			noPicks: 'Modellen ga ingen brukbare tips. Prøv med andre ord.'
+		} as Record<string, string>,
+		tooMany: 'For mange spørsmål på kort tid. Vent litt.',
 		settingsCloud: (host: string) => `Du har godtatt skytjenesten ${host}.`
 	},
 	format: {

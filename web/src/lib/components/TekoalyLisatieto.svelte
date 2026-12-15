@@ -1,7 +1,8 @@
 <script lang="ts">
 	// 0.39.0: "Tekoäly kertoo" nimikkeen sivulla: taustat tai vastaus yhteen kysymykseen (ei juonipaljastuksia).
 	// Näkyy vain, kun palvelin ja profiili sallivat; pilvipalvelussa ensin profiilin hyväksyntä.
-	import { ApiError, post } from '$lib/api';
+	import { post } from '$lib/api';
+	import { kielimalliVirhe } from '$lib/kielimalli';
 	import { locale, t } from '$lib/i18n';
 	import { session } from '$lib/session.svelte';
 	import PilviSuostumus from './PilviSuostumus.svelte';
@@ -29,9 +30,9 @@
 		try {
 			const r = await post<{ answer?: string; error?: string }>('/api/tekoaly/lisatieto', { itemId, kysymys: q || undefined, kieli: locale });
 			vastaus = r.answer ?? '';
-			if (r.error) virhe = `${t.kielimalli.error}: ${r.error}`;
+			if (r.error) virhe = kielimalliVirhe(r.error);
 		} catch (e) {
-			virhe = e instanceof ApiError && typeof e.data?.message === 'string' ? `${t.kielimalli.error}: ${e.data.message}` : t.kielimalli.error;
+			virhe = kielimalliVirhe(e);
 		} finally {
 			kesken = false;
 		}

@@ -11,7 +11,7 @@ after the ordinary results.
 | **Server** | Not installed by default — not on new installs, not on updates. The installer asks once on a first install (default *no*). Add or remove it any time with `--ai on` / `--ai off`. |
 | **Removal** | `--ai off` removes the model server and the model, and Deplex deletes all its AI data from its database the next time it starts. Search works as before. |
 | **Administrator** | Administration → Server settings → AI: search by meaning on or off for everyone, the state of the model and the index, and the commands to add or remove it. |
-| **Profile** | Settings → Privacy: each profile can turn AI off for itself. |
+| **Profile** | Settings → Recommendations and privacy: each profile can turn AI off for itself. |
 
 When AI is off at any level, Deplex shows nothing about it (except the add instructions to the administrator).
 
@@ -83,11 +83,11 @@ Any server with an OpenAI-compatible `/v1/embeddings` endpoint works (llama.cpp,
 Use a multilingual embedding model if your library has titles in several languages. A model on another computer
 gets the search texts and title descriptions, so keep it in your own network.
 
-## Language model: more about titles and tips (0.39.0)
+## Language model: background on titles and tips (0.39.0)
 
 With a language model, profiles can ask about a title and get tips on what to watch from their own library:
 
-- **More about titles** (title page): *Tell me the background* gives a short, spoiler-free background (production,
+- **Background on titles** (title page): *Tell me the background* gives a short, spoiler-free background (production,
   reception, what kind of experience it is), and a profile can ask its own question about the title.
 - **What should I watch?** (search page): the profile says how it feels (*“something light for the whole family”*)
   and gets up to five titles **from its own library** with a reason for each. Deplex only accepts titles it offered
@@ -104,9 +104,9 @@ without a GPU an answer can take a minute.
 | Level | How |
 |---|---|
 | **Server** | Nothing until the administrator sets an address (Administration → Server settings → AI → Language model). *Remove language model* deletes the address, the key and every profile’s choices and consents. |
-| **Capabilities** | The administrator allows *more about titles* and *tips* separately. |
+| **Capabilities** | The administrator allows *background on titles* and *tips* separately. |
 | **Children** | Off for child profiles unless the administrator allows them. Answers are not filtered for children; tips only offer titles the child profile may see. |
-| **Profile** | Settings → Privacy: each profile turns *more about titles* and *tips* off for itself. |
+| **Profile** | Settings → Recommendations and privacy: each profile turns *background on titles* and *tips* off for itself. |
 
 **Your own network or the cloud.** Deplex classifies the address: `localhost`, a container name, `*.local`,
 `*.lan`, `*.home.arpa`, private addresses (10/8, 172.16/12, 192.168/16, 100.64/10 and the IPv6 equivalents) are
@@ -114,7 +114,7 @@ your own network; everything else is a **cloud service**. For a cloud service:
 
 1. The address must use `https://`, and the administrator sees a warning naming the service and must confirm it.
 2. Each profile sees where messages go and must accept the service before its first message. A profile can withdraw
-   its consent under Settings → Privacy. A different service needs new confirmation and consent.
+   its consent under Settings → Recommendations and privacy. A different service needs new confirmation and consent.
 
 **What is sent:** the title’s name, year, genres, studios, people, age rating and description, and the question;
 for tips also the wish, the names of the profile’s recently watched titles and favourites, and the candidate titles.
