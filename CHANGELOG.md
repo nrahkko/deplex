@@ -5,6 +5,20 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.40.1] — 2026-12-15
+
+### Added
+
+- **Flatpak repository with automatic updates.** The Linux app's Flatpak is now published in a signed repository on
+  GitHub Pages, <https://nrahkko.github.io/deplex/>: `flatpak install --user
+  https://nrahkko.github.io/deplex/io.github.nrahkko.deplex.desktop.flatpakref`, and later versions arrive with
+  `flatpak update` and through software centres such as GNOME Software and KDE Discover. The repository is rebuilt
+  after every release from the release's own bundles, holds x86-64 and ARM64, and its commits and summary are
+  signed (public key `desktop/flatpak/deplex-flatpak.gpg`).
+- **The `.flatpak` files update themselves.** From 0.40.1 the bundles are signed and carry the repository's address
+  and key, so an install from a file also updates from the repository. A 0.40.0 install from a file moves over with
+  two commands, see [desktop-app.md](docs/desktop-app.md#flatpak-repository-0401).
+
 ## [0.40.0] — 2026-12-15
 
 ### Added

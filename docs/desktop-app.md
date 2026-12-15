@@ -19,7 +19,7 @@ Download from the project's GitHub Releases:
 | `deplex-desktop-<version>-amd64.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install ./deplex-desktop-<version>-amd64.deb` (installs mpv too) |
 | `deplex-desktop-<version>-x86_64.AppImage` | Other distributions | `chmod +x deplex-desktop-*.AppImage`, then run it. Install mpv with your package manager (`sudo dnf install mpv`, `sudo pacman -S mpv`): it brings libmpv too. |
 | `deplex-desktop-<version>-arm64.deb`, `-aarch64.AppImage` | 64-bit ARM Linux (0.40.0): Raspberry Pi 4 and 5 with a 64-bit system, ARM laptops | As above. |
-| `deplex-desktop-<version>-x86_64.flatpak`, `-aarch64.flatpak` | Any distribution with Flatpak (0.40.0): Fedora, openSUSE, Arch, Steam Deck | `flatpak install --user ./deplex-desktop-<version>-x86_64.flatpak` (the GNOME runtime comes from Flathub). Includes libmpv for *In this window (mpv)*; no separate mpv window. Update by installing the new file the same way (the app tells you when the server is newer). |
+| `deplex-desktop-<version>-x86_64.flatpak`, `-aarch64.flatpak` | Any distribution with Flatpak (0.40.0): Fedora, openSUSE, Arch, Steam Deck | Best from the [Deplex Flatpak repository](https://nrahkko.github.io/deplex/) (0.40.1): `flatpak install --user https://nrahkko.github.io/deplex/io.github.nrahkko.deplex.desktop.flatpakref`, after which the app updates with `flatpak update` and in software centres. The `.flatpak` file installs with `flatpak install --user ./deplex-desktop-<version>-x86_64.flatpak` and, from 0.40.1, updates from the same repository. The GNOME runtime comes from Flathub. Includes libmpv for *In this window (mpv)*; no separate mpv window. |
 
 | `deplex-desktop-<version>-macos-arm64.dmg` | Macs with Apple silicon (M1 and newer) | Open the .dmg and drag Deplex to Applications (see *First start on a Mac*). |
 | `deplex-desktop-<version>-macos-x64.dmg` | Intel Macs | As above. |
@@ -195,3 +195,28 @@ stand-in. `tools/testi/upotus_e2e.py` plays a real video with libmpv in the wind
 The Linux AppImage includes GStreamer and its plugins (`bundleMediaFramework`), so the browser player also works on
 distributions without them; this makes the AppImage about 150 MB. The `.deb` depends on the distribution's GStreamer
 packages and recommends libmpv.
+
+## Flatpak repository (0.40.1)
+
+GitHub Pages serves a signed Flatpak repository at <https://nrahkko.github.io/deplex/> with the newest version for
+x86-64 and ARM64. It is rebuilt from the release's bundles after each release (`.github/workflows/flatpak-repo.yml`,
+`tools/julkaisu/flatpak_repo.sh`).
+
+```sh
+flatpak install --user https://nrahkko.github.io/deplex/io.github.nrahkko.deplex.desktop.flatpakref
+flatpak update                      # later updates; software centres do this on their own
+```
+
+Commits and the repository summary are signed. The public key is `desktop/flatpak/deplex-flatpak.gpg`, fingerprint
+`81D8 7E7B F750 7D26 CACB  6F51 15DA 2F83 A2EC 0CFB`; Flatpak refuses anything else.
+
+The `.flatpak` files of 0.40.1 and later carry the repository's address and key, so an install from a file updates
+from the repository too (the remote is called `desktop-origin`). A 0.40.0 install from a file has no remote; move it
+over once, settings are kept:
+
+```sh
+flatpak remote-add --user --if-not-exists deplex https://nrahkko.github.io/deplex/deplex.flatpakrepo
+flatpak install --user --reinstall -y deplex io.github.nrahkko.deplex.desktop
+```
+
+Use `--system` instead of `--user` in both if you installed system-wide.

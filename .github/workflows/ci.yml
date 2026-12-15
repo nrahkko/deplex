@@ -389,9 +389,38 @@ jobs:
           arch: ${{ matrix.arch }}
           cache-key: flatpak-${{ matrix.arch }}-${{ hashFiles('desktop/flatpak/*.yml') }}
           upload-artifact: false
+      - name: Signed bundle that updates from the Deplex repository
+        # 0.40.1: the commit is signed with the Flatpak repository key and the bundle carries the repository's
+        # address and public key, so an install from the .flatpak file updates with `flatpak update` and in software
+        # centres (flatpak-repo.yml publishes the repository). Without the secret (forks) the bundle stays plain;
+        # a release tag requires it.
+        env:
+          FLATPAK_GPG_KEY: ${{ secrets.FLATPAK_GPG_KEY }}
+        run: |
+          if [ -z "$FLATPAK_GPG_KEY" ]; then
+            case "$GITHUB_REF" in refs/tags/v*) echo "::error::secret FLATPAK_GPG_KEY is not set"; exit 1 ;; esac
+            echo "::notice::FLATPAK_GPG_KEY not set: plain bundle"; exit 0
+          fi
+          H="$RUNNER_TEMP/gnupg"; mkdir -m 700 "$H"
+          printf '%s\n' "$FLATPAK_GPG_KEY" | gpg --homedir "$H" --batch --import
+          ID=$(gpg --homedir "$H" --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10; exit}')
+          ODOTUS=$(gpg --batch --with-colons --show-keys desktop/flatpak/deplex-flatpak.gpg | awk -F: '/^fpr/{print $10; exit}')
+          [ "$ID" = "$ODOTUS" ] || { echo "::error::FLATPAK_GPG_KEY is not desktop/flatpak/deplex-flatpak.gpg"; exit 1; }
+          flatpak build-sign --arch=${{ matrix.arch }} --gpg-sign="$ID" --gpg-homedir="$H" repo io.github.nrahkko.deplex.desktop master
+          rm -rf "$H"
+          flatpak build-bundle --arch=${{ matrix.arch }} \
+            --repo-url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/repo/" \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            --gpg-keys=desktop/flatpak/deplex-flatpak.gpg \
+            repo deplex-desktop-${{ matrix.arch }}.flatpak io.github.nrahkko.deplex.desktop master
+          echo ALLEKIRJOITETTU=1 >> "$GITHUB_ENV"
       - name: The bundle installs and its libraries resolve
         run: |
           flatpak install -y --user --noninteractive ./deplex-desktop-${{ matrix.arch }}.flatpak
+          if [ "${ALLEKIRJOITETTU:-}" = 1 ]; then
+            flatpak remotes --user -d | tee remotes.txt
+            grep -q "github.io/.*/repo/" remotes.txt
+          fi
           flatpak run --command=sh io.github.nrahkko.deplex.desktop -c 'ldd /app/bin/deplex-desktop; ls /app/lib' > kirjastot.txt 2>&1 || true
           cat kirjastot.txt
           ! grep -q "not found" kirjastot.txt
