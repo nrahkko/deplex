@@ -5,6 +5,36 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.39.0] — 2026-12-15
+
+### Added
+
+- **Language model (optional): more about titles and tips.** On a title page, *Tell me the background* gives a
+  short, spoiler-free background, and a profile can ask its own question about the title. On the search page,
+  *What should I watch?* suggests up to five titles from the profile’s own library with a reason for each; with
+  search by meaning added, the candidates are the titles closest to the wish. Deplex only accepts titles it offered
+  the model, fetched as the profile, so age limits and library access apply.
+- Administration → Server settings → AI → **Language model**: the address of any server with the OpenAI chat API
+  (Ollama, LM Studio, a cloud service), model name, API key (stored encrypted, never shown again), *Test*, the two
+  capabilities separately, child profiles (off by default) and *Remove language model*, which deletes the settings,
+  the key and every profile’s choices and consents. Or `DEPLEX_AI_CHAT_URL`, `DEPLEX_AI_CHAT_MODEL` and
+  `DEPLEX_AI_CHAT_KEY(_FILE)`.
+- **Cloud services need two yeses.** Addresses outside your own network are classified as cloud services: they must
+  use `https://`, the administrator sees a warning naming the service and must confirm it, and each profile is
+  shown where messages go and must accept the service before its first message (withdraw under Settings → Privacy).
+  A different service needs new confirmation and consent.
+- Settings → Privacy: each profile turns *more about titles* and *tips* off for itself.
+
+### Changed
+
+- The title page no longer reloads when the session is refreshed without a change of profile.
+
+### Privacy
+
+- Sent to the model: the title’s details and the question; for tips also the wish and the names of the profile’s
+  recently watched titles and favourites. Never profile, account or e-mail names. Questions and answers are not
+  logged. Limit: 30 requests per profile in 10 minutes.
+
 ## [0.38.2] — 2026-12-15
 
 ### Fixed

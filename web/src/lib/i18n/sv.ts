@@ -1751,6 +1751,32 @@ export const sv: Dict = {
 		expired: 'Koden har gått ut. Be tv:n om en ny kod.',
 		back: 'Tillbaka till startsidan'
 	},
+	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
+	kielimalli: {
+		infoTitle: 'AI berättar',
+		infoButton: 'Berätta bakgrunden',
+		askPlaceholder: 'Fråga om den här titeln…',
+		ask: 'Fråga',
+		thinking: 'AI:n tänker…',
+		answerNote: 'AI-svar kan innehålla fel. Handlingen avslöjas inte.',
+		tipsTitle: 'Vad ska jag titta på?',
+		tipsLead: 'Berätta vad du är sugen på så föreslår AI:n något ur ditt bibliotek.',
+		tipsPlaceholder: 'T.ex. ”något lätt och roligt för hela familjen”',
+		tipsButton: 'Föreslå',
+		tipsEmpty: 'AI:n hittade inga förslag. Prova med andra ord.',
+		localTo: 'Modellen körs i ditt eget nätverk.',
+		consentTitle: 'Meddelanden skickas till en molntjänst',
+		consentOk: 'Jag godkänner',
+		cancel: 'Avbryt',
+		error: 'AI:n svarade inte',
+		settingsInfo: 'Mer om titlar från AI:n',
+		settingsTips: 'AI-tips (Vad ska jag titta på?)',
+		settingsHint: 'Stäng av dem om du inte vill använda dessa AI-funktioner.',
+		revoke: 'Återkalla godkännandet',
+		cloudTo: (host: string) => `Meddelanden skickas till molntjänsten ${host}.`,
+		consentBody: (host: string) => `AI:n körs hos ${host}, inte på den här servern. Dit skickas dina frågor och uppgifterna om titeln, för tips även namnen på det du nyss sett och dina favoriter. Tjänsten kan spara dem enligt sina egna villkor. Du kan återkalla godkännandet i inställningarna (Integritet).`,
+		settingsCloud: (host: string) => `Du har godkänt molntjänsten ${host}.`
+	},
 	format: {
 		minutes: (m: number) => `${m} min`,
 		hours: (h: number) => `${h} h`,

@@ -39,6 +39,7 @@
 	import LinkkikortitAdmin from '$lib/components/LinkkikortitAdmin.svelte';
 	import UlkoasutAdmin from '$lib/components/UlkoasutAdmin.svelte';
 	import TekoalyAdmin from '$lib/components/TekoalyAdmin.svelte';
+	import KielimalliAdmin from '$lib/components/KielimalliAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
 	import { kaikki as kaikkiUlkoasut, ulkoasu, teksti as ulkoasuTeksti, type UlkoasuManifest } from '$lib/ulkoasu.svelte';
@@ -1232,7 +1233,7 @@
 			{#if kohta && (JA_KOHDAT as string[]).includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
 			{#if kohta === 'linkkikortit'}<LinkkikortitAdmin />{/if}
 			{#if kohta === 'ulkoasut'}<UlkoasutAdmin />{/if}
-			{#if kohta === 'tekoaly'}<TekoalyAdmin />{/if}
+			{#if kohta === 'tekoaly'}<TekoalyAdmin /><KielimalliAdmin />{/if}
 			{#if kohta === 'palvelin'}
 			<section aria-labelledby="palvelin">
 				<h2 id="palvelin">{t.settings.server}</h2>

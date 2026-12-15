@@ -56,6 +56,20 @@
 		}
 	}
 
+	// 0.39.0: kielimallin kyvyt tälle profiilille ja pilvipalvelun hyväksynnän peruminen.
+	async function asetaKielimalli(muutos: { lisatieto?: boolean; vinkit?: boolean; pilviHyvaksytty?: boolean }): Promise<void> {
+		busy = true;
+		error = '';
+		try {
+			await put('/api/me/kielimalli', muutos);
+			session.set(await get<Me>('/api/me'));
+		} catch (e) {
+			error = viesti(e, t.yksityisyys.virhe);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function load(): Promise<void> {
 		const problem = await kutsu(async () => (data = await get<Yksityisyys>(polku)));
 		if (problem) error = problem;
@@ -138,6 +152,28 @@
 				<span>{t.yksityisyys.tekoaly}</span>
 			</label>
 			<p class="muted small">{t.yksityisyys.tekoalyVihje}</p>
+		{/if}
+		{#if !lapsi && session.me?.aiChat?.available}
+			{@const c = session.me.aiChat}
+			{#if c.serverInfo}
+				<label class="check">
+					<input type="checkbox" checked={c.ownInfo} disabled={busy} data-kielimalli-lisatieto
+						onchange={(e) => asetaKielimalli({ lisatieto: (e.currentTarget as HTMLInputElement).checked })} />
+					<span>{t.kielimalli.settingsInfo}</span>
+				</label>
+			{/if}
+			{#if c.serverTips}
+				<label class="check">
+					<input type="checkbox" checked={c.ownTips} disabled={busy} data-kielimalli-vinkit
+						onchange={(e) => asetaKielimalli({ vinkit: (e.currentTarget as HTMLInputElement).checked })} />
+					<span>{t.kielimalli.settingsTips}</span>
+				</label>
+			{/if}
+			<p class="muted small">{t.kielimalli.settingsHint} {c.cloud ? t.kielimalli.cloudTo(c.host ?? '') : t.kielimalli.localTo}</p>
+			{#if c.cloud && c.consent}
+				<p class="muted small" data-kielimalli-pilvi>{t.kielimalli.settingsCloud(c.host ?? '')}
+					<button class="btn small" type="button" disabled={busy} onclick={() => asetaKielimalli({ pilviHyvaksytty: false })} data-kielimalli-peru>{t.kielimalli.revoke}</button></p>
+			{/if}
 		{/if}
 		{#if !data.muokattavissa}
 			<p class="muted small" data-yksityisyys-lapsi>{t.yksityisyys.lapsiVihje}</p>

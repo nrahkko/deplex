@@ -72,6 +72,8 @@ pub async fn me_json(state: &AppState, auth: &Auth) -> AppResult<Value> {
         "skins": crate::ulkoasut::me_json(),
         // 0.38.0: tekoäly (asennettu, profiilin valinta, merkityshaku käytössä).
         "ai": crate::tekoaly::me_json(state, auth.profile.as_ref().map(|p| p.id)).await,
+        // 0.39.0: kielimalli (lisätieto, vinkit), profiilin oikeudet ja pilvipalvelun hyväksyntä.
+        "aiChat": crate::kielimalli::me_json(state, auth.profile.as_ref()).await,
         "ownerId": owner.as_ref().map(|p| p.id),
         "authFresh": auth.auth_is_fresh(),
         "reauthFresh": auth.reauth_is_fresh(),

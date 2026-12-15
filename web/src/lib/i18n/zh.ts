@@ -1748,6 +1748,32 @@ export const zh: Dict = {
 		expired: '代码已过期。请在电视上获取新代码。',
 		back: '返回首页'
 	},
+	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
+	kielimalli: {
+		infoTitle: 'AI 介绍',
+		infoButton: '介绍背景',
+		askPlaceholder: '询问这部作品…',
+		ask: '提问',
+		thinking: 'AI 正在思考…',
+		answerNote: 'AI 的回答可能有误。不会剧透。',
+		tipsTitle: '看点什么？',
+		tipsLead: '说说你的心情，AI 会从你的媒体库中推荐。',
+		tipsPlaceholder: '例如“适合全家的轻松搞笑片”',
+		tipsButton: '推荐',
+		tipsEmpty: 'AI 没有找到推荐。换个说法试试。',
+		localTo: '模型在你自己的网络中运行。',
+		consentTitle: '消息将发送到云服务',
+		consentOk: '我同意',
+		cancel: '取消',
+		error: 'AI 没有回答',
+		settingsInfo: '由 AI 提供作品的更多信息',
+		settingsTips: 'AI 推荐（看点什么？）',
+		settingsHint: '如不想使用这些 AI 功能，可将其关闭。',
+		revoke: '撤回同意',
+		cloudTo: (host: string) => `消息将发送到云服务 ${host}。`,
+		consentBody: (host: string) => `AI 运行在 ${host}，不在本服务器上。你的问题和作品信息会发送到那里；推荐时还包括你最近观看的作品和收藏的名称。该服务可能按其条款保存这些内容。你可以在设置（隐私）中撤回同意。`,
+		settingsCloud: (host: string) => `你已同意云服务 ${host}。`
+	},
 	format: {
 		minutes: (m: number) => `${m} 分钟`,
 		hours: (h: number) => `${h} 小时`,

@@ -391,6 +391,22 @@ async fn rakenna_sisalto(state: &AppState, url: &str) -> anyhow::Result<()> {
 
 // ------------------------------------------------------------ haku
 
+/// 0.39.0: merkityksen mukaan lähimmät kohteet (tunnisteet) kielimallin vinkkeihin. `None`, jos merkityshaku ei ole
+/// käytössä tai mallipalvelin ei vastaa; profiilin rajaukset tehdään kutsujassa (Jellyfin profiilin käyttäjällä).
+pub async fn lahimmat(teksti: &str, montako: usize) -> Option<Vec<String>> {
+    let url = osoite()?;
+    if !y().tila.read().unwrap().haku || y().indeksi.read().unwrap().is_empty() {
+        return None;
+    }
+    let mut v = upota(&url, &[teksti.to_string()]).await.ok()?.remove(0);
+    normalisoi(&mut v);
+    let q = kvantisoi(&v);
+    let mut p: Vec<(f32, String)> = y().indeksi.read().unwrap().iter().filter(|k| k.v.len() == q.len()).map(|k| (pistetulo(&k.v, &q), k.id.clone())).collect();
+    p.sort_by(|a, b| b.0.total_cmp(&a.0));
+    Some(p.into_iter().take(montako).map(|(_, i)| i).collect())
+}
+
+
 #[derive(Deserialize)]
 pub struct Hakukysely {
     q: String,

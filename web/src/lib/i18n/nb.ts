@@ -1751,6 +1751,32 @@ export const nb: Dict = {
 		expired: 'Koden har utløpt. Be TV-en om en ny kode.',
 		back: 'Tilbake til forsiden'
 	},
+	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
+	kielimalli: {
+		infoTitle: 'KI forteller',
+		infoButton: 'Fortell bakgrunnen',
+		askPlaceholder: 'Spør om denne tittelen…',
+		ask: 'Spør',
+		thinking: 'KI-en tenker…',
+		answerNote: 'KI-svar kan inneholde feil. Handlingen avsløres ikke.',
+		tipsTitle: 'Hva skal jeg se?',
+		tipsLead: 'Fortell hva du har lyst på, så foreslår KI-en noe fra biblioteket ditt.',
+		tipsPlaceholder: 'F.eks. «noe lett og morsomt for hele familien»',
+		tipsButton: 'Foreslå',
+		tipsEmpty: 'KI-en fant ingen forslag. Prøv med andre ord.',
+		localTo: 'Modellen kjører i ditt eget nettverk.',
+		consentTitle: 'Meldinger sendes til en skytjeneste',
+		consentOk: 'Jeg godtar',
+		cancel: 'Avbryt',
+		error: 'KI-en svarte ikke',
+		settingsInfo: 'Mer om titler fra KI-en',
+		settingsTips: 'KI-tips (Hva skal jeg se?)',
+		settingsHint: 'Slå dem av hvis du ikke vil bruke disse KI-funksjonene.',
+		revoke: 'Trekk tilbake samtykket',
+		cloudTo: (host: string) => `Meldinger sendes til skytjenesten ${host}.`,
+		consentBody: (host: string) => `KI-en kjører hos ${host}, ikke på denne serveren. Dit sendes spørsmålene dine og opplysningene om tittelen, for tips også navnene på det du nylig har sett og favorittene dine. Tjenesten kan lagre dem etter egne vilkår. Du kan trekke tilbake samtykket i innstillingene (Personvern).`,
+		settingsCloud: (host: string) => `Du har godtatt skytjenesten ${host}.`
+	},
 	format: {
 		minutes: (m: number) => `${m} min`,
 		hours: (h: number) => `${h} t`,

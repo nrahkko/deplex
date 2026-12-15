@@ -34,6 +34,7 @@ mod verkkosiirto;
 mod linkkikortit;
 mod ulkoasut;
 mod tekoaly;
+mod kielimalli;
 mod local;
 mod loki;
 mod live;
@@ -461,6 +462,11 @@ fn router(state: AppState) -> Router {
         .route("/admin/tekoaly/rakenna", post(tekoaly::admin_rakenna))
         .route("/haku/merkitys", get(tekoaly::hae))
         .route("/me/tekoaly", axum::routing::put(tekoaly::aseta_profiili))
+        .route("/me/kielimalli", axum::routing::put(kielimalli::aseta_profiili))
+        .route("/tekoaly/lisatieto", post(kielimalli::lisatieto))
+        .route("/tekoaly/vinkit", post(kielimalli::vinkit))
+        .route("/admin/kielimalli", get(kielimalli::admin_lue).put(kielimalli::admin_aseta).delete(kielimalli::admin_poista))
+        .route("/admin/kielimalli/testi", post(kielimalli::admin_testi))
         .route("/admin/ulkoasut/{id}", axum::routing::delete(ulkoasut::poista))
         .route("/admin/jarjestelma", get(jarjestelma::hae))
         .route("/admin/jarjestelma/uudelleenkaynnistys", post(jarjestelma::uudelleenkaynnistys))

@@ -293,6 +293,10 @@ Optional and never added by itself: `--ai on` in the installer, or `compose.ai.y
 server; without it there is no AI), `DEPLEX_AI_MODEL` (default `bge-m3`) and `DEPLEX_AI_INDEX_S` (index update
 interval, default 900 s). See [ai.md](ai.md).
 
+The optional language model (more about titles, tips; 0.39.0) is set on the settings page, or with
+`DEPLEX_AI_CHAT_URL`, `DEPLEX_AI_CHAT_MODEL` and `DEPLEX_AI_CHAT_KEY` / `DEPLEX_AI_CHAT_KEY_FILE`, which lock the
+address and key. A cloud service also needs the administrator’s confirmation and each profile’s consent.
+
 ## Looks
 
 Each profile chooses a look (colours and layout) under Settings → Profile; the administrator can choose one for

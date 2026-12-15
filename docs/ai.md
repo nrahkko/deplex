@@ -1,4 +1,4 @@
-# AI: search by meaning
+# AI: search by meaning and a language model
 
 Deplex can find films and series from a description — *“the film about a lonely robot”*, *“northern lights in
 Lapland”* — also when no word of the title matches. The results appear under **By meaning** on the search page,
@@ -83,7 +83,55 @@ Any server with an OpenAI-compatible `/v1/embeddings` endpoint works (llama.cpp,
 Use a multilingual embedding model if your library has titles in several languages. A model on another computer
 gets the search texts and title descriptions, so keep it in your own network.
 
+## Language model: more about titles and tips (0.39.0)
+
+With a language model, profiles can ask about a title and get tips on what to watch from their own library:
+
+- **More about titles** (title page): *Tell me the background* gives a short, spoiler-free background (production,
+  reception, what kind of experience it is), and a profile can ask its own question about the title.
+- **What should I watch?** (search page): the profile says how it feels (*“something light for the whole family”*)
+  and gets up to five titles **from its own library** with a reason for each. Deplex only accepts titles it offered
+  the model, fetched as the profile itself, so age limits and library access apply. With search by meaning added,
+  the candidates are the titles closest to the wish; otherwise a random set of unwatched titles.
+
+Deplex does **not** include a language model. The administrator gives the address of a server that speaks the
+OpenAI chat API (`/v1/chat/completions`): [Ollama](https://ollama.com) or LM Studio in your own network, or a cloud
+service. A small local model (for example `llama3.1:8b` or `qwen2.5:7b` in Ollama) is enough; on a small server
+without a GPU an answer can take a minute.
+
+**Optional at every level:**
+
+| Level | How |
+|---|---|
+| **Server** | Nothing until the administrator sets an address (Administration → Server settings → AI → Language model). *Remove language model* deletes the address, the key and every profile’s choices and consents. |
+| **Capabilities** | The administrator allows *more about titles* and *tips* separately. |
+| **Children** | Off for child profiles unless the administrator allows them. Answers are not filtered for children; tips only offer titles the child profile may see. |
+| **Profile** | Settings → Privacy: each profile turns *more about titles* and *tips* off for itself. |
+
+**Your own network or the cloud.** Deplex classifies the address: `localhost`, a container name, `*.local`,
+`*.lan`, `*.home.arpa`, private addresses (10/8, 172.16/12, 192.168/16, 100.64/10 and the IPv6 equivalents) are
+your own network; everything else is a **cloud service**. For a cloud service:
+
+1. The address must use `https://`, and the administrator sees a warning naming the service and must confirm it.
+2. Each profile sees where messages go and must accept the service before its first message. A profile can withdraw
+   its consent under Settings → Privacy. A different service needs new confirmation and consent.
+
+**What is sent:** the title’s name, year, genres, studios, people, age rating and description, and the question;
+for tips also the wish, the names of the profile’s recently watched titles and favourites, and the candidate titles.
+Never the profile, account or e-mail names, addresses or other profiles. Questions and answers are not written to
+the log. The API key is stored encrypted and never shown again. Each profile can make 30 requests in 10 minutes.
+
+Environment variables instead of the settings page (they lock the address and the key):
+
+| Variable | |
+|---|---|
+| `DEPLEX_AI_CHAT_URL` | Server address, e.g. `http://ollama:11434` or `https://api.openai.com/v1`. |
+| `DEPLEX_AI_CHAT_MODEL` | Model name, e.g. `llama3.1:8b`. |
+| `DEPLEX_AI_CHAT_KEY` / `DEPLEX_AI_CHAT_KEY_FILE` | API key, or a file (Docker secret) holding it. |
+
+A cloud service set with these still needs the administrator’s confirmation on the settings page.
+
 ## Coming next
 
-Answers and conversations about a film with a language model (local, or a cloud service you choose, with clear
-warnings) will build on this, with the same on/off choices.
+Conversations about a film or series — while and after watching, also on a second screen — with the same on/off
+choices and local memory of the conversation.

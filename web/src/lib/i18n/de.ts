@@ -1751,6 +1751,32 @@ export const de: Dict = {
 		expired: 'Der Code ist abgelaufen. Lass dir auf dem Fernseher einen neuen Code anzeigen.',
 		back: 'Zurück zur Startseite'
 	},
+	// 0.39.0: tekoäly, osa B (kielimalli): lisätieto nimikkeestä ja vinkit.
+	kielimalli: {
+		infoTitle: 'KI erzählt',
+		infoButton: 'Hintergründe erzählen',
+		askPlaceholder: 'Frage zu diesem Titel…',
+		ask: 'Fragen',
+		thinking: 'Die KI denkt nach…',
+		answerNote: 'KI-Antworten können Fehler enthalten. Die Handlung wird nicht verraten.',
+		tipsTitle: 'Was soll ich schauen?',
+		tipsLead: 'Sag, worauf du Lust hast, und die KI schlägt etwas aus deiner Bibliothek vor.',
+		tipsPlaceholder: 'Z. B. „etwas Leichtes und Lustiges für die ganze Familie“',
+		tipsButton: 'Vorschlagen',
+		tipsEmpty: 'Die KI hat nichts gefunden. Versuche es mit anderen Worten.',
+		localTo: 'Das Modell läuft in deinem eigenen Netz.',
+		consentTitle: 'Nachrichten gehen an einen Cloud-Dienst',
+		consentOk: 'Ich stimme zu',
+		cancel: 'Abbrechen',
+		error: 'Die KI hat nicht geantwortet',
+		settingsInfo: 'Mehr zu Titeln von der KI',
+		settingsTips: 'KI-Tipps (Was soll ich schauen?)',
+		settingsHint: 'Schalte sie aus, wenn du diese KI-Funktionen nicht nutzen möchtest.',
+		revoke: 'Zustimmung widerrufen',
+		cloudTo: (host: string) => `Nachrichten gehen an den Cloud-Dienst ${host}.`,
+		consentBody: (host: string) => `Die KI läuft bei ${host}, nicht auf diesem Server. Dorthin gehen deine Fragen und die Angaben zum Titel, bei Tipps auch die Namen zuletzt gesehener Titel und deiner Favoriten. Der Dienst kann sie nach seinen Bedingungen speichern. Du kannst die Zustimmung in den Einstellungen (Privatsphäre) widerrufen.`,
+		settingsCloud: (host: string) => `Du hast dem Cloud-Dienst ${host} zugestimmt.`
+	},
 	format: {
 		minutes: (m: number) => `${m} min`,
 		hours: (h: number) => `${h} h`,

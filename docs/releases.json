@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.39.0",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "Optional language model: spoiler-free background and answers about titles, and What should I watch? tips from your own library. Your own network or a cloud service with the administrator’s confirmation and each profile’s consent.",
+        "fi": "Valinnainen kielimalli: juonta paljastamattomat taustat ja vastaukset nimikkeistä sekä Mitä katsoisin? -vinkit omasta kirjastosta. Oma verkko tai pilvipalvelu ylläpitäjän vahvistuksella ja jokaisen profiilin hyväksynnällä."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database is updated on the first start (new columns for the language model choices). Take a backup before updating, as always.",
+          "fi": "Tietokanta päivitetään ensimmäisellä käynnistyksellä (uudet sarakkeet kielimallin valinnoille). Ota varmuuskopio ennen päivitystä, kuten aina."
+        }
+      ]
+    },
+    {
       "version": "0.38.2",
       "date": "2026-12-15",
       "summary": {

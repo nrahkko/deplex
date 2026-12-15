@@ -12,6 +12,7 @@
 	import PersonCard from '$lib/components/PersonCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Poster from '$lib/components/Poster.svelte';
+	import TekoalyVinkit from '$lib/components/TekoalyVinkit.svelte';
 	import Thumb from '$lib/components/Thumb.svelte';
 	import TrackList from '$lib/components/TrackList.svelte';
 
@@ -280,6 +281,7 @@
 	<div aria-live="polite">
 		{#if status === 'idle'}
 			<p class="hint">{t.search.hint}</p>
+			{#if session.me?.aiChat?.tips}<TekoalyVinkit />{/if}
 			{#if session.wishes && own.length}
 				<section class="own" aria-labelledby="omat-toiveet" data-own-wishes>
 					<h2 id="omat-toiveet"><Icon name="wish" />{t.wishes.ownTitle}</h2>

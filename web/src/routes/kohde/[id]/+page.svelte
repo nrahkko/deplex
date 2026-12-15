@@ -18,6 +18,7 @@
 	import Arviointi from '$lib/components/Arviointi.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
 	import Kuvaus from '$lib/components/Kuvaus.svelte';
+	import TekoalyLisatieto from '$lib/components/TekoalyLisatieto.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import Poster from '$lib/components/Poster.svelte';
 	import RatingBadge from '$lib/components/RatingBadge.svelte';
@@ -324,8 +325,10 @@
 		}
 	}
 
+	// Vain profiilin vaihto lataa sivun uudelleen (0.39.0: ei muut istunnon päivitykset, esim. tekoälyn hyväksyntä).
+	const profiiliId = $derived(session.me?.profile?.id);
 	$effect(() => {
-		void session.me?.profile?.id;
+		void profiiliId;
 		load(id);
 	});
 
@@ -510,6 +513,7 @@
 			{/if}
 			{#if item.tagline}<p class="tagline title-font">{item.tagline}</p>{/if}
 			{#if item.overview}<Kuvaus text={item.overview} />{/if}
+			{#if session.me?.aiChat?.info && (item.type === 'movie' || item.type === 'series' || item.type === 'episode' || item.type === 'season')}<TekoalyLisatieto itemId={item.id} />{/if}
 
 			{#if item.versions && item.versions.length > 1}
 				<nav class="versions" aria-label={t.item.versions}>

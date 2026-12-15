@@ -66,6 +66,19 @@ export interface Me {
 	ownerHasPin: boolean;
 	/** 0.38.0: tekoäly (merkityshaku): asennettu palvelimelle, profiilin oma valinta, käytössä tälle profiilille. */
 	ai?: { installed: boolean; profileOn?: boolean; search?: boolean };
+	/** 0.39.0: kielimalli (lisätieto, vinkit). `info`/`tips` = käytettävissä tälle profiilille; `consent` = pilvipalvelu hyväksytty (tai paikallinen). */
+	aiChat?: {
+		available: boolean;
+		cloud?: boolean;
+		host?: string;
+		consent?: boolean;
+		info?: boolean;
+		tips?: boolean;
+		serverInfo?: boolean;
+		serverTips?: boolean;
+		ownInfo?: boolean;
+		ownTips?: boolean;
+	};
 	/** 0.37.0: ylläpidon pakottama ulkoasu ja asennetut ulkoasupaketit. */
 	skins?: { forced: string | null; custom: import('./ulkoasu.svelte').UlkoasuManifest[] };
 	ownerId: string | null;

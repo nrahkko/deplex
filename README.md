@@ -56,6 +56,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **AI search by meaning (optional).** Find a film from a description (“the film about a lonely robot”) with a
   multilingual model that runs on your own server without internet access. Never added by itself; the administrator
   and each profile can turn it off, and `--ai off` removes it with its data ([docs/ai.md](docs/ai.md)).
+- **Language model (optional).** Spoiler-free background and answers about a title, and *What should I watch?*
+  tips from your own library, with a model in your own network (Ollama, LM Studio) or a cloud service you choose:
+  the cloud needs the administrator’s confirmation and each profile’s consent ([docs/ai.md](docs/ai.md)).
 - **Looks.** Each profile picks a look: the default Deplex look with its themes, or one of four other layouts
   (a sidebar, wide cards, library tiles and their own colours). The administrator can set one look for everyone and
   add looks of their own: a folder with colours, layout choices and CSS, no scripts ([docs/skins.md](docs/skins.md)).
@@ -125,7 +128,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Installation](docs/install.md) | Portainer, Docker Compose, the setup wizard, HTTPS, GPUs, updates, backups |
 | [Away from home](docs/remote-access.md) | Three levels (at home, VPN, your own domain) with diagrams; why never to forward port 8080 |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
-| [AI search](docs/ai.md) | Adding, removing and turning off search by meaning; privacy; your own model server |
+| [AI](docs/ai.md) | Search by meaning and the optional language model: adding, removing, turning off; privacy; your own model server |
 | [Looks](docs/skins.md) | Choosing a look, one look for everyone, making and adding your own |
 | [Libraries](docs/libraries.md) | Adding and sharing libraries, extra disks, home videos, private libraries |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |
