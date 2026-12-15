@@ -707,11 +707,12 @@ dependencies = [
 
 [[package]]
 name = "deplex-desktop"
-version = "0.35.0"
+version = "0.35.1"
 dependencies = [
  "adb_client",
  "glib",
  "gtk",
+ "libc",
  "libloading",
  "pkcs8",
  "rand",

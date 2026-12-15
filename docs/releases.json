@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.35.1",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "Linux desktop app: smooth, responsive wheel scrolling and no crash report after closing. Server: less memory and compressed API responses.",
+        "fi": "Linux-työpöytäsovellus: hiiren rulla vierittää heti ja suoraan, eikä sulkemisen jälkeen tule kaatumisraporttia. Palvelin: vähemmän muistia ja pakatut vastaukset."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.35.0",
       "date": "2026-12-15",
       "summary": {

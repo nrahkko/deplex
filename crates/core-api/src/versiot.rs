@@ -527,8 +527,12 @@ async fn build(state: &AppState, generation: u64) -> Result<Index, String> {
         ("enableImages", "false".to_string()),
         ("enableUserData", "false".to_string()),
     ];
-    let all = state.jf.admin(Method::GET, "/Items", &q, None).await.map_err(|e| e.to_string())?;
-    let items = all.get("Items").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut all = state.jf.admin(Method::GET, "/Items", &q, None).await.map_err(|e| e.to_string())?;
+    // 0.35.1: koko kirjaston lista otetaan vastauksesta (ei kopiota; suurella kirjastolla kymmeniä megatavuja).
+    let items = match all.get_mut("Items").map(Value::take) {
+        Some(Value::Array(a)) => a,
+        _ => Vec::new(),
+    };
     let groups = group_by_tmdb(&items);
     let ids: Vec<String> = groups.iter().flatten().cloned().collect();
     let mut members: HashMap<String, Member> = HashMap::new();
@@ -614,8 +618,12 @@ async fn sarjaryhmat(state: &AppState) -> Result<Vec<Vec<String>>, String> {
         ("enableImages", "false".to_string()),
         ("enableUserData", "false".to_string()),
     ];
-    let all = state.jf.admin(Method::GET, "/Items", &q, None).await.map_err(|e| e.to_string())?;
-    let items = all.get("Items").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut all = state.jf.admin(Method::GET, "/Items", &q, None).await.map_err(|e| e.to_string())?;
+    // 0.35.1: koko kirjaston lista otetaan vastauksesta (ei kopiota; suurella kirjastolla kymmeniä megatavuja).
+    let items = match all.get_mut("Items").map(Value::take) {
+        Some(Value::Array(a)) => a,
+        _ => Vec::new(),
+    };
     let mut ryhmat = ryhmittele_sarjat(&items);
     // Jaksomäärä kopioittain (ryhmissä on vain kymmeniä sarjoja).
     let mut jaksoja = HashMap::new();

@@ -302,8 +302,9 @@ impl Jellyfin {
         Err(JfError::Unauthorized)
     }
 
-    /// 0.35.0: ylläpitäjän pyyntö, jonka vastaus on tekstiä (Jellyfinin lokitiedostot). Vanhentunut tunniste uusitaan kerran.
-    pub async fn admin_text(&self, path: &str, query: &[(&str, String)]) -> JfResult<String> {
+    /// 0.35.0: ylläpitäjän GET, jonka vastaus luetaan virtana (Jellyfinin lokitiedostot voivat olla kymmeniä megatavuja;
+    /// 0.35.1 ei lue niitä kokonaan muistiin). Vanhentunut tunniste uusitaan kerran.
+    pub async fn admin_response(&self, path: &str, query: &[(&str, String)]) -> JfResult<reqwest::Response> {
         for attempt in 0..2 {
             let token = self.admin_token().await?;
             let auth = auth_header("media-ydin", ADMIN_DEVICE_ID, Some(&token));
@@ -311,8 +312,7 @@ impl Jellyfin {
                 Err(JfError::Unauthorized) if attempt == 0 => {
                     *self.admin_token.write().await = None;
                 }
-                Ok(resp) => return Ok(resp.text().await?),
-                Err(e) => return Err(e),
+                r => return r,
             }
         }
         Err(JfError::Unauthorized)

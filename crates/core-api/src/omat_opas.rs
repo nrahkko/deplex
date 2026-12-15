@@ -57,29 +57,41 @@ const HAKUVALI: Duration = Duration::from_secs(30 * 60);
 
 // ------------------------------------------------------------ hakemisto
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rivi {
-    pub site: String,
-    pub site_id: String,
-    pub xmltv_id: String,
-    pub lang: String,
-    pub nimi: String,
+/// Yksi hakemiston rivi (lainaa hakemiston tekstiä).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rivi<'a> {
+    pub site: &'a str,
+    pub site_id: &'a str,
+    pub xmltv_id: &'a str,
+    pub lang: &'a str,
+    pub nimi: &'a str,
 }
 
 /// iptv-org:n kanavaluettelo muistissa (noin 180 000 riviä, 10 Mt).
+///
+/// 0.35.1: tiivis muoto. Aiemmin jokainen rivi oli viisi erillistä `String`iä ja oma pienaakkoshakumerkkijono
+/// (~1 miljoona varausta, ~60 Mt muistia koko ajan). Nyt kelvolliset rivit ovat yhdessä tekstissä, hakumerkkijonot
+/// toisessa, ja kummastakin pidetään vain rivien alkukohdat (~20 Mt).
 pub struct Hakemisto {
-    rivit: Vec<Rivi>,
-    /// Pienaakkosin: nimi, xmltv_id ja site yhdessä (haku).
-    haku: Vec<String>,
+    /// Kelvolliset rivit `site\tsite_id\txmltv_id\tlang\tnimi\n`.
+    teksti: String,
+    alut: Vec<u32>,
+    /// Pienaakkosin `nimi xmltv_id site\n` samassa järjestyksessä (haku).
+    haku: String,
+    haku_alut: Vec<u32>,
     sivustot: HashSet<String>,
     pub versio: String,
 }
 
 impl Hakemisto {
-    pub fn lue(teksti: &str) -> Self {
-        let mut rivit = Vec::new();
+    pub fn lue(lahde: &str) -> Self {
+        let mut teksti = String::with_capacity(lahde.len());
+        let mut alut = Vec::new();
+        let mut haku = String::with_capacity(lahde.len());
+        let mut haku_alut = Vec::new();
+        let mut sivustot = HashSet::new();
         let mut versio = String::new();
-        for (i, rivi) in teksti.lines().enumerate() {
+        for (i, rivi) in lahde.lines().enumerate() {
             if i == 0 && rivi.starts_with('#') {
                 versio = rivi.trim_start_matches('#').trim().to_string();
                 continue;
@@ -88,24 +100,54 @@ impl Hakemisto {
             let (Some(site), Some(site_id), Some(xmltv_id), Some(lang), Some(nimi)) = (k.next(), k.next(), k.next(), k.next(), k.next()) else {
                 continue;
             };
-            if !sivusto_kelpaa(site) || !tunniste_kelpaa(site_id) || nimi.is_empty() {
+            // Kentissä ei saa olla erottimia (tunniste_kelpaa hylkää ohjausmerkit, nimestä ne poistetaan).
+            if !sivusto_kelpaa(site) || !tunniste_kelpaa(site_id) || nimi.is_empty() || xmltv_id.contains(['\t', '\n']) || lang.contains(['\t', '\n']) {
                 continue;
             }
-            rivit.push(Rivi {
-                site: site.into(),
-                site_id: site_id.into(),
-                xmltv_id: xmltv_id.into(),
-                lang: lang.into(),
-                nimi: nimi.chars().take(120).collect(),
-            });
+            let nimi: String = nimi.chars().filter(|c| !c.is_control()).take(120).collect();
+            if nimi.is_empty() {
+                continue;
+            }
+            alut.push(teksti.len() as u32);
+            for (j, osa) in [site, site_id, xmltv_id, lang, nimi.as_str()].into_iter().enumerate() {
+                if j > 0 {
+                    teksti.push('\t');
+                }
+                teksti.push_str(osa);
+            }
+            teksti.push('\n');
+            haku_alut.push(haku.len() as u32);
+            haku.push_str(&format!("{nimi} {xmltv_id} {site}").to_lowercase());
+            haku.push('\n');
+            if !sivustot.contains(site) {
+                sivustot.insert(site.to_string());
+            }
         }
-        let haku = rivit.iter().map(|r| format!("{} {} {}", r.nimi, r.xmltv_id, r.site).to_lowercase()).collect();
-        let sivustot = rivit.iter().map(|r| r.site.clone()).collect();
-        Self { rivit, haku, sivustot, versio }
+        teksti.shrink_to_fit();
+        haku.shrink_to_fit();
+        alut.shrink_to_fit();
+        haku_alut.shrink_to_fit();
+        Self { teksti, alut, haku, haku_alut, sivustot, versio }
     }
 
     pub fn len(&self) -> usize {
-        self.rivit.len()
+        self.alut.len()
+    }
+
+    fn osa<'a>(teksti: &'a str, alut: &[u32], i: usize) -> &'a str {
+        let alku = alut[i] as usize;
+        let loppu = alut.get(i + 1).map_or(teksti.len(), |&l| l as usize);
+        &teksti[alku..loppu - 1]
+    }
+
+    fn rivi(&self, i: usize) -> Rivi<'_> {
+        let mut k = Self::osa(&self.teksti, &self.alut, i).splitn(5, '\t');
+        let mut seur = || k.next().unwrap_or("");
+        Rivi { site: seur(), site_id: seur(), xmltv_id: seur(), lang: seur(), nimi: seur() }
+    }
+
+    fn rivit(&self) -> impl Iterator<Item = Rivi<'_>> {
+        (0..self.len()).map(|i| self.rivi(i))
     }
 
     pub fn sivusto(&self, site: &str) -> bool {
@@ -116,43 +158,44 @@ impl Hakemisto {
         self.sivustot.len()
     }
 
-    pub fn etsi_tarkka(&self, site: &str, site_id: &str) -> Option<&Rivi> {
-        self.rivit.iter().find(|r| r.site == site && r.site_id == site_id)
+    pub fn etsi_tarkka(&self, site: &str, site_id: &str) -> Option<Rivi<'_>> {
+        self.rivit().find(|r| r.site == site && r.site_id == site_id)
     }
 
     /// Haku: jokaisen sanan on esiinnyttävä nimessä, xmltv-tunnisteessa tai sivustossa. Tarkat
     /// nimiosumat ensin, sitten nimen alusta alkavat, sitten muut; samannimiset sivuston mukaan.
-    pub fn hae(&self, kysely: &str) -> Vec<&Rivi> {
+    pub fn hae(&self, kysely: &str) -> Vec<Rivi<'_>> {
         let sanat: Vec<String> = kysely.split_whitespace().map(|s| s.to_lowercase()).filter(|s| !s.is_empty()).take(6).collect();
         if sanat.is_empty() {
             return Vec::new();
         }
         let koko = sanat.join(" ");
-        let mut osumat: Vec<(u8, &Rivi)> = self
-            .haku
-            .iter()
-            .zip(&self.rivit)
-            .filter(|(h, _)| sanat.iter().all(|s| h.contains(s.as_str())))
-            .map(|(_, r)| {
+        let mut osumat: Vec<(u8, Rivi<'_>)> = (0..self.len())
+            .filter(|&i| {
+                let h = Self::osa(&self.haku, &self.haku_alut, i);
+                sanat.iter().all(|s| h.contains(s.as_str()))
+            })
+            .map(|i| {
+                let r = self.rivi(i);
                 let nimi = r.nimi.to_lowercase();
                 let arvo = if nimi == koko { 0 } else if nimi.starts_with(&koko) { 1 } else { 2 };
                 (arvo, r)
             })
             .collect();
-        osumat.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.nimi.len().cmp(&b.1.nimi.len())).then_with(|| a.1.site.cmp(&b.1.site)));
+        osumat.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.nimi.len().cmp(&b.1.nimi.len())).then_with(|| a.1.site.cmp(b.1.site)));
         osumat.into_iter().map(|(_, r)| r).take(HAKU_MAX).collect()
     }
 
     /// Ehdotukset kanavalle: listan `tvg-id` = iptv-org:n xmltv-tunniste, muuten sama nimi.
-    pub fn ehdota(&self, tvg_id: Option<&str>, nimi: &str) -> Vec<&Rivi> {
-        let mut out: Vec<&Rivi> = Vec::new();
+    pub fn ehdota(&self, tvg_id: Option<&str>, nimi: &str) -> Vec<Rivi<'_>> {
+        let mut out: Vec<Rivi<'_>> = Vec::new();
         if let Some(t) = tvg_id.filter(|t| !t.is_empty()) {
-            out.extend(self.rivit.iter().filter(|r| r.xmltv_id == t));
+            out.extend(self.rivit().filter(|r| r.xmltv_id == t));
         }
         if out.is_empty() {
             let n = nimi.trim().to_lowercase();
             if n.len() >= 3 {
-                out.extend(self.rivit.iter().filter(|r| r.nimi.to_lowercase() == n));
+                out.extend(self.rivit().filter(|r| r.nimi.to_lowercase() == n));
             }
         }
         out.truncate(HAKU_MAX);
@@ -795,7 +838,7 @@ fn hakemisto_tai_503(state: &AppState) -> AppResult<Arc<Hakemisto>> {
     opas(state)?.hakemisto().ok_or_else(|| AppError::Upstream("opashakemisto ei ole vielä luettu".into()))
 }
 
-fn rivi_json(r: &Rivi) -> Value {
+fn rivi_json(r: Rivi<'_>) -> Value {
     json!({ "site": r.site, "siteId": r.site_id, "xmltvId": r.xmltv_id, "lang": r.lang, "nimi": r.nimi })
 }
 
@@ -895,7 +938,7 @@ pub async fn aseta(State(state): State<AppState>, v: Viewer, Path(id): Path<Uuid
     }
     let (kanavan_nimi, _) = kanava_tilille(&state, &v, id).await?;
     let (lang, nimi) = match h.etsi_tarkka(&site, &site_id) {
-        Some(r) => (r.lang.clone(), r.nimi.clone()),
+        Some(r) => (r.lang.to_string(), r.nimi.to_string()),
         None => {
             let l = b.lang.unwrap_or_else(|| "en".into()).trim().to_lowercase();
             if !(2..=3).contains(&l.len()) || !l.bytes().all(|c| c.is_ascii_lowercase()) {

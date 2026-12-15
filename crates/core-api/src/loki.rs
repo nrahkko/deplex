@@ -232,14 +232,20 @@ async fn jellyfin(state: &AppState, pyydetty: Option<&str>) -> AppResult<Json<Va
     let Some(valittu) = valittu else {
         return Ok(Json(json!({ "lahde": "jellyfin", "tiedostot": tiedostot, "rivit": [] })));
     };
-    let teksti = match state.jf.admin_text("/System/Logs/Log", &[("name", valittu.clone())]).await {
-        Ok(t) => t,
+    let resp = match state.jf.admin_response("/System/Logs/Log", &[("name", valittu.clone())]).await {
+        Ok(r) => r,
         Err(e) => {
             tracing::warn!(tapahtuma = "loki_jellyfin", virhe = %e, tiedosto = %valittu, "Jellyfinin lokitiedostoa ei saatu");
             return Ok(Json(json!({ "lahde": "jellyfin", "virhe": "unreachable", "tiedostot": tiedostot, "tiedosto": valittu, "rivit": [] })));
         }
     };
-    let (rivit, katkaistu) = hanta(&teksti, JF_RIVEJA);
+    let (rivit, katkaistu) = match hanta_virrasta(resp, JF_RIVEJA).await {
+        Ok(x) => x,
+        Err(e) => {
+            tracing::warn!(tapahtuma = "loki_jellyfin", virhe = %e, tiedosto = %valittu, "Jellyfinin lokitiedoston luku katkesi");
+            return Ok(Json(json!({ "lahde": "jellyfin", "virhe": "unreachable", "tiedostot": tiedostot, "tiedosto": valittu, "rivit": [] })));
+        }
+    };
     Ok(Json(json!({
         "lahde": "jellyfin",
         "tiedostot": tiedostot,
@@ -249,7 +255,51 @@ async fn jellyfin(state: &AppState, pyydetty: Option<&str>) -> AppResult<Json<Va
     })))
 }
 
+/// 0.35.1: vastauksen viimeiset `n` riviä luettuna paloittain; muistissa on kerrallaan enintään `n` riviä ja yksi
+/// keskeneräinen rivi, vaikka tiedosto olisi satoja megatavuja.
+async fn hanta_virrasta(resp: reqwest::Response, n: usize) -> Result<(Vec<String>, bool), reqwest::Error> {
+    use futures_util::StreamExt;
+    let mut virta = resp.bytes_stream();
+    let mut rivit: VecDeque<String> = VecDeque::with_capacity(n.min(4096));
+    let mut kesken: Vec<u8> = Vec::new();
+    let mut pudotettu = false;
+    let mut lisaa_rivi = |raaka: &[u8], rivit: &mut VecDeque<String>| {
+        let r = String::from_utf8_lossy(raaka);
+        let r = r.strip_suffix('\r').unwrap_or(&r);
+        if rivit.len() == n {
+            rivit.pop_front();
+            pudotettu = true;
+        }
+        rivit.push_back(katkaise(&peita(r)));
+    };
+    while let Some(pala) = virta.next().await {
+        let pala = pala?;
+        let mut alku = 0;
+        for (i, &b) in pala.iter().enumerate() {
+            if b == b'\n' {
+                if kesken.is_empty() {
+                    lisaa_rivi(&pala[alku..i], &mut rivit);
+                } else {
+                    kesken.extend_from_slice(&pala[alku..i]);
+                    lisaa_rivi(&kesken, &mut rivit);
+                    kesken.clear();
+                }
+                alku = i + 1;
+            }
+        }
+        // Pitkä rivi ilman rivinvaihtoa ei kasva rajatta.
+        if kesken.len() < RIVI_MAX * 4 {
+            kesken.extend_from_slice(&pala[alku..pala.len().min(alku + RIVI_MAX * 4 - kesken.len())]);
+        }
+    }
+    if !kesken.is_empty() {
+        lisaa_rivi(&kesken, &mut rivit);
+    }
+    Ok((rivit.into_iter().collect(), pudotettu))
+}
+
 /// Tekstin viimeiset `n` riviä peitettyinä. Palauttaa myös tiedon, jäikö alusta rivejä pois.
+#[cfg(test)]
 fn hanta(teksti: &str, n: usize) -> (Vec<String>, bool) {
     let kaikki: Vec<&str> = teksti.lines().collect();
     let alku = kaikki.len().saturating_sub(n);
@@ -284,6 +334,20 @@ mod tests {
         assert_eq!(r.len(), 10);
         assert!(!k);
         assert!(katkaise(&"x".repeat(RIVI_MAX + 10)).ends_with(" …"));
+    }
+
+    #[tokio::test]
+    async fn hanta_virrasta_rajattu() {
+        let teksti: String = (1..=5000).map(|i| format!("rivi {i} api_key=salainen{i}\r\n")).collect::<String>() + "viimeinen ilman rivinvaihtoa";
+        let resp = reqwest::Response::from(axum::http::Response::new(teksti));
+        let (r, k) = hanta_virrasta(resp, 3000).await.unwrap();
+        assert_eq!(r.len(), 3000);
+        assert!(k);
+        assert_eq!(r[0], "rivi 2002 api_key=***");
+        assert_eq!(r.last().unwrap(), "viimeinen ilman rivinvaihtoa");
+        let (r, k) = hanta_virrasta(reqwest::Response::from(axum::http::Response::new("a\nb\n".to_string())), 10).await.unwrap();
+        assert_eq!(r, vec!["a", "b"]);
+        assert!(!k);
     }
 
     #[test]

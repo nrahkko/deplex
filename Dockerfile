@@ -56,10 +56,13 @@ COPY --from=core --chown=10001:10001 --chmod=2775 /out/livetv-epg /livetv-epg
 # 0.28.0: travel versions, shared with deplex-matka (same uid).
 COPY --from=core --chown=10001:10001 --chmod=0750 /out/matka /matka
 
+# 0.35.1 MALLOC_ARENA_MAX: glibc keeps a malloc arena per worker thread; with two the core holds ~12 MB less
+# after load at the same CPU use (measured with tools/testi/kuorma.py).
 ENV DEPLEX_STATIC_DIR=/app/web \
     DEPLEX_LISTEN=0.0.0.0:8080 \
     DEPLEX_DATA_DIR=/data \
-    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    MALLOC_ARENA_MAX=2
 
 USER 10001:10001
 EXPOSE 8080

@@ -167,6 +167,34 @@ def build_items():
                  OfficialRating="K-7", RunTimeTicks=24 * TICKS, Container="mkv", Overview=f"Jakso {n} kuvaus.",
                  DateCreated=f"2026-10-0{4 + n}T10:00:00Z", Media="mkv")
     build_music()
+    # Suorituskykytesti (15.12.2026): JF_SKAALA="elokuvia,sarjoja,jaksoja_per_sarja" lisää synteettisen kirjaston.
+    skaala = os.environ.get("JF_SKAALA")
+    if skaala:
+        n_el, n_sa, n_ja = (int(x) for x in skaala.split(","))
+        lajit = ["Draama", "Komedia", "Jännitys", "Dokumentti", "Seikkailu", "Kauhu", "Romantiikka", "Animaatio"]
+        for k in range(n_el):
+            add_item(Id=gid(f"sk-m{k}"), Name=f"Skaalaelokuva {k:05d}", Type="Movie", Library="Elokuvat",
+                     ProductionYear=1950 + k % 75, OfficialRating=["K-7", "K-12", "K-16", "S"][k % 4],
+                     CommunityRating=round(4 + (k * 37 % 60) / 10, 1), RunTimeTicks=(80 + k % 60) * 60 * TICKS,
+                     Container="mkv", Media="mkv", Overview=f"Synteettinen elokuva {k} suorituskykytestiin. " * 4,
+                     Genres=[lajit[k % 8], lajit[(k * 3) % 8]], DateCreated=f"2025-{1 + k % 12:02d}-{1 + k % 28:02d}T10:00:00Z",
+                     ProviderIds={"Tmdb": str(100000 + k)})
+        for k in range(n_sa):
+            sid = gid(f"sk-s{k}")
+            add_item(Id=sid, Name=f"Skaalasarja {k:04d}", Type="Series", Library="Sarjat", ProductionYear=2000 + k % 25,
+                     OfficialRating="K-12", Overview=f"Synteettinen sarja {k}.", Genres=[lajit[k % 8]],
+                     DateCreated=f"2025-{1 + k % 12:02d}-{1 + k % 28:02d}T11:00:00Z", IsFolder=True, ChildCount=1)
+            kaudet = max(1, n_ja // 10)
+            for ka in range(kaudet):
+                seid = gid(f"sk-s{k}-k{ka}")
+                add_item(Id=seid, Name=f"Kausi {ka + 1}", Type="Season", Library="Sarjat", SeriesId=sid,
+                         SeriesName=f"Skaalasarja {k:04d}", IndexNumber=ka + 1, IsFolder=True, ChildCount=10,
+                         OfficialRating="K-12", DateCreated="2025-06-01T10:00:00Z")
+                for j in range(min(10, n_ja - ka * 10)):
+                    add_item(Id=gid(f"sk-s{k}-k{ka}-j{j}"), Name=f"Jakso {j + 1}", Type="Episode", Library="Sarjat",
+                             SeriesId=sid, SeriesName=f"Skaalasarja {k:04d}", SeasonId=seid, ParentIndexNumber=ka + 1,
+                             IndexNumber=j + 1, OfficialRating="K-12", RunTimeTicks=45 * 60 * TICKS, Container="mkv",
+                             Media="mkv", Overview=f"Jakso {j + 1}.", DateCreated=f"2025-07-{1 + j % 28:02d}T10:00:00Z")
 
 
 def stream_set(width, lang, rng="SDR"):
@@ -786,6 +814,9 @@ def media_source(item, token, profile=None, req=None):
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    # 15.12.2026: ilman tätä otsakkeet ja runko lähtevät eri paketeissa ja Naglen algoritmi + viivästetty kuittaus
+    # lisäävät joka toiseen vastaukseen ~40 ms (näkyi kuormitustestissä ytimen viiveenä, vaikka oli testipalvelimen).
+    disable_nagle_algorithm = True
 
     def log_message(self, fmt, *args):
         pass
@@ -805,9 +836,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         for k, v in (headers or {}).items():
             self.send_header(k, v)
-        self.end_headers()
+        # 15.12.2026: otsakkeet ja runko yhdellä kirjoituksella (ks. disable_nagle_algorithm).
+        self._headers_buffer.append(b"\r\n")
         if self.command != "HEAD":
-            self.wfile.write(body)
+            self._headers_buffer.append(body)
+        self.flush_headers()
 
     def who(self):
         a = parse_auth(self.headers.get("Authorization", ""))
@@ -1154,6 +1187,14 @@ class H(BaseHTTPRequestHandler):
         path = u.path
         q = dict(urllib.parse.parse_qsl(u.query))
         lowq = {k.lower(): v for k, v in q.items()}
+        if not path.startswith("/_test"):
+            with LOCK:
+                k = f"{self.command} {re.sub(r'[0-9a-f]{32}', '{id}', path.lower())}"
+                S.setdefault("kutsut", {})[k] = S.setdefault("kutsut", {}).get(k, 0) + 1
+        if path == "/_test/kutsut":
+            with LOCK:
+                k = S.pop("kutsut", {})
+            return self.send(200, k)
         # B15 (beta.43.6): hidastettu polku — tunniste tarkistetaan vasta viiveen jälkeen, jolloin profiilin vaihto ehtii
         # mitätöidä sen kesken pyynnön (toistaa kilpatilanteen joka kerta samalla tavalla).
         hid = S.get("hidas")

@@ -4,7 +4,7 @@
 
 [package]
 name = "deplex-desktop"
-version = "0.35.0"
+version = "0.35.1"
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
@@ -31,6 +31,7 @@ gtk = "0.19"
 glib = "0.22"
 webkit2gtk = "3.1"
 libloading = "0.9"
+libc = "0.2"
 
 [profile.release]
 codegen-units = 1

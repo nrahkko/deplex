@@ -5,6 +5,27 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.35.1] — 2026-12-15
+
+### Fixed
+
+- **Desktop app on Linux: mouse-wheel scrolling lagged.** WebKitGTK animated every wheel step; when drawing took
+  time the animations piled up, so faster scrolling moved the page slower and it kept moving after the wheel stopped.
+  Smooth scrolling is now off (touchpad scrolling is unchanged). Measured: 1200–1500 px instead of 260–600 px during
+  a fast flick, and the page stops ~100 ms after the wheel instead of ~400 ms. `DEPLEX_PEHMEA_VIERITYS=1` brings the
+  old behaviour back.
+- **Desktop app on Linux: a crash report minutes after closing the app** (WebKitGTK 2.52 with Mesa: the page process
+  crashed in its own exit handlers). The app now ends its page processes itself when it closes.
+
+### Changed
+
+- **Server: less memory.** The EPG channel directory (own channel lists with a guide) used ~60 MB all the time; it is
+  now stored compactly (~20 MB). The server image sets `MALLOC_ARENA_MAX=2`: after load the server keeps ~12 MB less
+  at the same CPU use. The administrator log view reads the media engine's log files as a stream instead of whole.
+- **Server: large API responses are gzip-compressed** when the client accepts it (library pages, home, search, guide):
+  a 60-item library page went from ~65 kB to a few kB, which shows on remote connections and phones. Responses that
+  carry secrets (session, invites, keys, download links) are never compressed.
+
 ## [0.35.0] — 2026-12-15
 
 ### Added

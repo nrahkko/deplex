@@ -9,6 +9,8 @@ mod mpv;
 mod paivitys;
 mod tv;
 mod upotus;
+#[cfg(target_os = "linux")]
+mod webkit_linux;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -550,6 +552,8 @@ fn main() {
             }
             let _ikkuna = ikkuna.build()?;
             #[cfg(target_os = "linux")]
+            webkit_linux::aseta_vieritys(&_ikkuna);
+            #[cfg(target_os = "linux")]
             if let Some(u) = upotus {
                 if let Err(e) = upotus::asenna(&_ikkuna, u) {
                     eprintln!("upotus: {e}");
@@ -603,6 +607,8 @@ fn main() {
                         u.lopeta();
                     }
                 }
+                #[cfg(target_os = "linux")]
+                webkit_linux::lopeta_web_prosessit();
             }
         });
 }

@@ -81,6 +81,7 @@ mod varmuuskopio;
 mod versiot;
 mod web;
 mod paivitykset;
+mod pakkaus;
 mod yksityinen;
 mod yksityisyys;
 
@@ -506,7 +507,8 @@ fn router(state: AppState) -> Router {
         .route("/sisainen/tallennus/kanavat.m3u", get(omat_tallennus::kanavat_m3u))
         .route("/sisainen/tallennus/{id}/index.m3u8", get(omat_tallennus::kanava))
         .route("/stream/{token}/{*rest}", get(stream::proxy).head(stream::proxy).options(stream::preflight))
-        .nest("/api", api)
+        // 0.35.1: isot JSON-vastaukset gzip-pakattuina (pakkaus.rs: vain sallitut sisältöreitit).
+        .nest("/api", api.layer(middleware::from_fn(pakkaus::merkitse)).layer(pakkaus::kerros()))
         .fallback(web::spa)
         .layer(DefaultBodyLimit::max(256 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), web::security_headers))
