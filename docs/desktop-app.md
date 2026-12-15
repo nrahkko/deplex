@@ -208,7 +208,7 @@ flatpak update                      # later updates; software centres do this on
 ```
 
 Commits and the repository summary are signed. The public key is `desktop/flatpak/deplex-flatpak.gpg`, fingerprint
-`81D8 7E7B F750 7D26 CACB  6F51 15DA 2F83 A2EC 0CFB`; Flatpak refuses anything else.
+`4F8C F2AE 9F81 2F67 E21A  9940 9E5E 1958 DAA2 9012`; Flatpak refuses anything else.
 
 The `.flatpak` files of 0.40.1 and later carry the repository's address and key, so an install from a file updates
 from the repository too (the remote is called `desktop-origin`). A 0.40.0 install from a file has no remote; move it
