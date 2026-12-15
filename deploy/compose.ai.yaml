@@ -53,6 +53,8 @@ services:
     user: "10003:10003"
     mem_limit: 1536m
     cpus: 2.0
+    # 0.38.1: lower priority than Jellyfin and the core when the CPU is busy (the first index takes a while).
+    cpu_shares: 256
     pids_limit: 64
     logging:
       driver: json-file

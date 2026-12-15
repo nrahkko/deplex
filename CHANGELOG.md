@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.38.1] — 2026-12-15
+
+### Changed
+
+- **AI search: faster first index on small servers.** Each title is described to the model in about 800 characters
+  (title, year, genres, the start of the description and a few people) instead of up to 1,500, and search works for
+  the titles already indexed while the first index runs. Measured on a two-core test server with 2,700 titles: about
+  one title per second before. The titles are indexed again once after the update.
+- The model server (`compose.ai.yaml`) gives way to Jellyfin and the core when the processor is busy (`cpu_shares`).
+
 ## [0.38.0] — 2026-12-15
 
 ### Added

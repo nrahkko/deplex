@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.38.1",
+      "date": "2026-12-15",
+      "summary": {
+        "en": "AI search: a faster first index on small servers, and search works while it runs.",
+        "fi": "Tekoälyhaku: nopeampi ensimmäinen hakemisto pienillä palvelimilla, ja haku toimii jo sen aikana."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.38.0",
       "date": "2026-12-15",
       "summary": {

@@ -37,8 +37,9 @@ use crate::state::AppState;
 
 /// Erä upotuksia yhdellä kutsulla.
 const ERA: usize = 16;
-/// Kohteen teksti mallille enintään näin monta merkkiä.
-const MAX_TEKSTI: usize = 1500;
+/// Kohteen teksti mallille enintään näin monta merkkiä, juoni siitä enintään `JUONI`.
+const MAX_TEKSTI: usize = 800;
+const JUONI: usize = 600;
 /// Hausta palautetaan enintään näin monta osumaa.
 const OSUMIA: usize = 20;
 
@@ -130,7 +131,9 @@ async fn upota(url: &str, tekstit: &[String]) -> anyhow::Result<Vec<Vec<f32>>> {
     Ok(ulos)
 }
 
-/// Kohteen kuvaus mallille: nimi, vuosi, lajityypit, tekijät ja juoni.
+/// Kohteen kuvaus mallille: nimi, vuosi, alkuperäinen nimi, lajityypit, juonen alku ja muutama tekijä.
+/// 0.38.1: lyhyempi (enintään noin 800 merkkiä) ja juoni ennen tekijöitä: mallin työ kasvaa tekstin pituuden mukana,
+/// ja pienellä palvelimella pitkät tekstit hidastivat ensimmäistä hakemistoa (noin yksi nimike sekunnissa).
 pub fn teksti(i: &Value) -> String {
     let mut s = String::new();
     s.push_str(i["Name"].as_str().unwrap_or_default());
@@ -148,19 +151,30 @@ pub fn teksti(i: &Value) -> String {
     if !lajit.is_empty() {
         s.push_str(&format!(" {}.", lajit.join(", ")));
     }
-    let tekijat: Vec<String> = lista("People").into_iter().take(6).collect();
+    if let Some(o) = i["Overview"].as_str().map(str::trim).filter(|o| !o.is_empty()) {
+        s.push(' ');
+        s.push_str(&lyhenna(o, JUONI));
+    }
+    let tekijat: Vec<String> = lista("People").into_iter().take(4).collect();
     if !tekijat.is_empty() {
         s.push_str(&format!(" {}.", tekijat.join(", ")));
     }
-    let tagit: Vec<String> = lista("Tags").into_iter().take(8).collect();
-    if !tagit.is_empty() {
-        s.push_str(&format!(" {}.", tagit.join(", ")));
-    }
-    if let Some(o) = i["Overview"].as_str() {
-        s.push(' ');
-        s.push_str(o.trim());
-    }
     s.chars().take(MAX_TEKSTI).collect()
+}
+
+/// Enintään `max` merkkiä, katkaistuna virkkeen tai sanan rajalta.
+fn lyhenna(t: &str, max: usize) -> String {
+    if t.chars().count() <= max {
+        return t.to_string();
+    }
+    let alku: String = t.chars().take(max).collect();
+    if let Some(i) = alku.rfind(['.', '!', '?']).filter(|i| *i > max / 2) {
+        return alku[..=i].to_string();
+    }
+    match alku.rfind(' ') {
+        Some(i) => format!("{}…", &alku[..i]),
+        None => alku,
+    }
 }
 
 // ------------------------------------------------------------ asetukset
@@ -336,9 +350,12 @@ async fn rakenna_sisalto(state: &AppState, url: &str) -> anyhow::Result<()> {
         }
         let tekstit: Vec<String> = era.iter().map(|(_, t, _)| t.clone()).collect();
         let vektorit = upota(url, &tekstit).await?;
+        let mut valmiit: Vec<Kohde> = Vec::with_capacity(era.len());
         for ((id, _, tiiviste), mut v) in era.iter().zip(vektorit) {
             normalisoi(&mut v);
-            let q: Vec<u8> = kvantisoi(&v).iter().map(|b| *b as u8).collect();
+            let k = kvantisoi(&v);
+            let q: Vec<u8> = k.iter().map(|b| *b as u8).collect();
+            valmiit.push(Kohde { id: id.clone(), v: k });
             sqlx::query(
                 "insert into ai_upotus (item_id, malli, tiiviste, vektori) values ($1, $2, $3, $4)
                  on conflict (item_id) do update set malli = excluded.malli, tiiviste = excluded.tiiviste,
@@ -350,6 +367,16 @@ async fn rakenna_sisalto(state: &AppState, url: &str) -> anyhow::Result<()> {
             .bind(q)
             .execute(&state.db)
             .await?;
+        }
+        // 0.38.1: valmiit kohteet hakuun heti, ei vasta koko hakemiston jälkeen (ensimmäinen kerta voi kestää kauan).
+        {
+            let mut ind = y().indeksi.write().unwrap();
+            for k in valmiit {
+                match ind.iter_mut().find(|x| x.id == k.id) {
+                    Some(x) => x.v = k.v,
+                    None => ind.push(k),
+                }
+            }
         }
         y().tila.write().unwrap().valmiina += era.len();
     }
@@ -550,8 +577,10 @@ mod tests {
             "Name": "Revontulten yö", "ProductionYear": 2024, "OriginalTitle": "Northern Night",
             "Genres": ["Draama", "Luonto"], "People": [{"Name": "A"}, {"Name": "B"}], "Overview": " Juoni. "
         });
-        assert_eq!(teksti(&i), "Revontulten yö (2024). Northern Night. Draama, Luonto. A, B. Juoni.");
+        assert_eq!(teksti(&i), "Revontulten yö (2024). Northern Night. Draama, Luonto. Juoni. A, B.");
         let pitka = json!({ "Name": "x", "Overview": "a".repeat(5000) });
-        assert_eq!(teksti(&pitka).chars().count(), MAX_TEKSTI);
+        assert_eq!(teksti(&pitka).chars().count(), 3 + JUONI);
+        let virkkeet = json!({ "Name": "x", "Overview": format!("{}. {}", "a".repeat(400), "b ".repeat(300)) });
+        assert!(teksti(&virkkeet).ends_with(&format!("{}.", "a".repeat(10))), "{}", teksti(&virkkeet));
     }
 }

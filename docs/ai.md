@@ -22,10 +22,11 @@ When AI is off at any level, Deplex shows nothing about it (except the add instr
 - **The search model** [bge-m3](https://huggingface.co/BAAI/bge-m3) (MIT licence, multilingual, about 0.6 GB), downloaded
   once from Hugging Face at a fixed revision and checked against its SHA-256 by the small `deplex-ai-malli` step.
 - Memory use is about 200–700 MB; the server uses at most 2 CPU cores.
-- The core builds a search index of the films and series in your shared libraries (title, year, genres, people and
-  description). Private libraries are not indexed. Unchanged titles are not sent to the model again. On a small server
-  the first index takes a few minutes per thousand titles; new titles are added every 15 minutes or
-  when the administrator presses *Update now*.
+- The core builds a search index of the films and series in your shared libraries (title, year, genres, the start of
+  the description and a few people). Private libraries are not indexed. Unchanged titles are not sent to the model
+  again. The first index takes time: on a small server (two cores) about 15–30 minutes per thousand titles. Search
+  works for the titles already indexed while it runs, and the model server gives way to Jellyfin and the core when
+  the processor is busy. New titles are added every 15 minutes or when the administrator presses *Update now*.
 
 ## Privacy
 
