@@ -9,7 +9,14 @@
         "en": "Link cards can be added and edited in the administration: icon, colour, description and who may use each card.",
         "fi": "Linkkikortit lisätään ja muokataan ylläpidossa: kuvake, väri, kuvaus ja kuka korttia saa käyttää."
       },
-      "warnings": []
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database gets a table for link cards (migration 1004). The installer backs up the database before the update.",
+          "fi": "Tietokantaan tulee taulu linkkikorteille (migraatio 1004). Asennusohjelma varmuuskopioi tietokannan ennen päivitystä."
+        }
+      ]
     },
     {
       "version": "0.35.1",
