@@ -269,6 +269,11 @@ fn arr_spec(ryhma: &str, arvo: &Value, sal: &Salaisuudet) -> Option<ModuleSpec> 
         kind: ryhma.to_string(),
         key_file: None,
         key: sal.get("apiKey").cloned().filter(|k| !k.is_empty()).map(ApiKey),
+        icon: None,
+        color: None,
+        description: None,
+        profiles: Vec::new(),
+        editable: false,
     })
 }
 
@@ -282,7 +287,14 @@ async fn paivita_liitannaiset(state: &AppState) {
             extra.push(spec);
         }
     }
+    // 0.36.0: ylläpidon linkkikortit.
+    extra.extend(crate::linkkikortit::specit(state).await);
     state.modules.set_extra(extra).await;
+}
+
+/// 0.36.0: linkkikorttien muutoksen jälkeen (linkkikortit.rs).
+pub async fn paivita_kortit(state: &AppState) {
+    paivita_liitannaiset(state).await;
 }
 
 fn oidc_from(state: &AppState, arvo: &Value, sal: &Salaisuudet) -> AppResult<Oidc> {

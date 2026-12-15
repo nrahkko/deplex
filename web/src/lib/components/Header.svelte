@@ -285,10 +285,10 @@
 						{#each catalog.modules as m (m.id)}
 							{#if m.reachable === false}
 								<span class="away" role="menuitem" aria-disabled="true" title={m.awayMessage || t.services.homeOnly}>
-									<Icon name={APP_ICONS[m.id] ?? 'grid'} />{m.label}<small>{t.services.homeOnlyShort}</small>
+									<Icon name={m.icon ?? APP_ICONS[m.id] ?? 'grid'} />{m.label}<small>{t.services.homeOnlyShort}</small>
 								</span>
 							{:else}
-								<a role="menuitem" href={m.url} rel="noopener"><Icon name={APP_ICONS[m.id] ?? 'grid'} />{m.label}</a>
+								<a role="menuitem" href={m.url} rel="noopener" style={m.color ? `--kortti-vari: ${m.color}` : undefined}><Icon name={m.icon ?? APP_ICONS[m.id] ?? 'grid'} />{m.label}</a>
 							{/if}
 						{/each}
 					</div>
@@ -606,6 +606,11 @@
 	.menu a:hover,
 	.menu button:hover {
 		background: var(--night-3);
+	}
+
+	/* 0.36.0: linkkikortin oma väri kuvakkeelle. */
+	.menu a[style] :global(svg) {
+		color: var(--kortti-vari);
 	}
 
 	/* Kotiverkon palvelu kodin ulkopuolella: ei linkkiä (26.10.2026). */

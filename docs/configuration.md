@@ -140,7 +140,7 @@ id|Label|https://public-url|http://health-url|visibility[|koti[:message]][|tyypp
 | `id` | Lower-case letters, digits and dashes. Also names the key variable (below). |
 | `public-url` | Where the card takes the browser. |
 | `health-url` | What the core checks (an internal address is fine, e.g. `http://sonarr:8989/api/v3/system/status`). 2xx = up. |
-| visibility | `kaikki` (every profile, also kids) or `paaprofiili` (only main profiles). |
+| visibility | `kaikki` (every profile, also kids), `aikuiset` (every profile except kids' profiles) or `paaprofiili` (only main profiles). |
 | `koti` | Optional: the link works only from `DEPLEX_HOME_NETWORKS`; elsewhere the card shows the message. |
 | `tyyppi=` | Optional kind: sets the icon and how the API key is sent (table below). Default `linkki`. |
 | `avain_file=` | Optional: the API key from a file inside the container. |
@@ -159,6 +159,14 @@ underscores: `sonarr` → `DEPLEX_MODULE_KEY_SONARR`), its `_FILE` form, or `ava
 `DEPLEX_MODULE_KEY_SONARR`, `…_RADARR` and `…_ROMM` from the stack; add others to the `deplex` service's
 `environment:` the same way. Keys are never shown in the interface, the API or the log. A rejected key (401/403)
 shows as *API key rejected*.
+
+**Link cards from the interface (0.36.0).** Simple links don't need the stack at all: add them under
+**Administration → Server settings → Link cards**. Each card has a name, address, optional description, icon,
+colour and who may use it — all profiles, adults (not kids' profiles), main profiles only, or chosen profiles.
+A card can be home-network-only with its own away message, and can have a health address; without one it is
+always shown. Cards are stored in the database and appear on the home page under *Services* and in the apps
+menu at the top. Only a main profile of an administrator account can change them. Cards from `DEPLEX_MODULES` and
+from Download services are listed there as locked; change those where they are set.
 
 Example with Sonarr, Radarr and RomM as plugins:
 

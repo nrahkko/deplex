@@ -36,6 +36,7 @@
 	import KutsutAdmin from '$lib/components/KutsutAdmin.svelte';
 	import VarmuuskopioAdmin from '$lib/components/VarmuuskopioAdmin.svelte';
 	import LokiAdmin from '$lib/components/LokiAdmin.svelte';
+	import LinkkikortitAdmin from '$lib/components/LinkkikortitAdmin.svelte';
 	import KirjastotAdmin from '$lib/components/KirjastotAdmin.svelte';
 	import { ts } from '$lib/i18n/setup';
 	import JellyfinTehtavat from '$lib/components/JellyfinTehtavat.svelte';
@@ -152,7 +153,7 @@
 	/** 0.19.0: Tila on jaettu osiin (alivalikko Tilan alla, palaute 7.12.2026). Ensimmäinen on oletus. */
 	const TILA_KOHDAT = ['palvelin', 'liitannaiset', 'jftehtavat', 'loki', 'varmuuskopio', 'paivitykset'] as const;
 	/** 0.33.0: palvelimen säädöt omana osionaan (ennen Tilan osia; vanhat osoitteet ohjataan tänne). */
-	const PA_KOHDAT = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
+	const PA_KOHDAT = ['osoite', 'palvelut', 'linkkikortit', 'tekstitykset', 'suoratv', 'matka', 'gpu', 'kirjautuminen', 'ominaisuudet'] as const;
 	/** JarjestelmaAdmin näyttää nämä (muut ovat omia komponenttejaan). */
 	const JA_KOHDAT: string[] = ['osoite', 'palvelut', 'tekstitykset', 'suoratv', 'gpu', 'kirjautuminen', 'ominaisuudet'];
 	/** Osiot, jotka avautuvat aina yhteen osaansa (ei Kaikki-kohtaa: sivu olisi liian pitkä). */
@@ -380,6 +381,7 @@
 		{ osio: 'tila', kohta: 'palvelin', nimi: t.settings.server, sanat: 'jellyfin mediamoottori engine palvelin server skannaa scan kirjasto library versio' },
 		{ osio: 'palvelinasetukset', kohta: 'osoite', nimi: ts.adm.address, sanat: 'osoite address url verkkotunnus domain https varmenne certificate reuna edge etäkäyttö remote' },
 		{ osio: 'palvelinasetukset', kohta: 'palvelut', nimi: ts.adm.services, sanat: 'sonarr radarr seerr overseerr jellyseerr romm pelit games immich kuvat photos valokuvat api-avain api key avain lataus download toive request' },
+		{ osio: 'palvelinasetukset', kohta: 'linkkikortit', nimi: ts.kortit.title, sanat: 'linkki link kortti card palvelu service kuvake icon väri color sovellusvalikko apps menu home assistant' },
 		{ osio: 'palvelinasetukset', kohta: 'tekstitykset', nimi: ts.adm.subs, sanat: 'opensubtitles tekstitys subtitles haku search käyttäjätunnus username salasana password' },
 		{ osio: 'palvelinasetukset', kohta: 'matka', nimi: t.matkaAdmin.otsikko, sanat: 'offline matka travel lataus download iphone sailfish mp4 matkaversio' },
 		{ osio: 'palvelinasetukset', kohta: 'suoratv', nimi: ts.adm.dvr, sanat: 'suora tv live tv kanava channel m3u xmltv opas guide viritin tuner hdhomerun tallennus recording dvr esimerkkikanava ebs' },
@@ -1174,6 +1176,7 @@
 
 			{#if yksiOsa(osio)}
 			{#if kohta && (JA_KOHDAT as string[]).includes(kohta)}<JarjestelmaAdmin {kohta} />{/if}
+			{#if kohta === 'linkkikortit'}<LinkkikortitAdmin />{/if}
 			{#if kohta === 'palvelin'}
 			<section aria-labelledby="palvelin">
 				<h2 id="palvelin">{t.settings.server}</h2>

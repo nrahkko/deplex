@@ -35,6 +35,15 @@ class Catalog {
 
 	private virheita = 0;
 
+	/** 0.36.0: linkkikorttien muutoksen jälkeen (ylläpito) palvelut heti uudelleen. */
+	async reloadModules(): Promise<void> {
+		try {
+			this.modules = (await get<{ modules: ModuleStatus[] }>('/api/modules')).modules.filter((m) => m.available);
+		} catch {
+			/* seuraava lataus korjaa */
+		}
+	}
+
 	reset(): void {
 		this.virheita = 0;
 		this.ready = false;

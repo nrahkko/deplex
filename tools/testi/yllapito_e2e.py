@@ -15,6 +15,8 @@ ylläpitonäkymät vasta kun se onnistuu.
   Y4. ei JavaScript-virheitä (paitsi jäljitellyn 403:n latausvirhe)
   Y6. Loki (0.35.0): Deplexin rivit, tasosuodatin, haku, Jellyfinin tiedostot (uusin palvelinloki oletuksena,
       3000 viimeistä riviä, salaisuudet peitetty, pinot kuuluvat merkintään), lataus tiedostona
+  Y7. Linkkikortit (0.36.0): lisäys kuvakkeella ja värillä, näkyy Palvelut-osiossa, virheellinen osoite, näkyvyys,
+      järjestys ja poisto
   Y5. välilehdet (beta.30, päätös 2.11.2026, vikailmoitus b6fbb738; beta.33 uusi jako): Yleiset | Mediasoitin |
       Profiilit ja laitteet | Suora TV ja tallenteet | Liitännäiset | Jellyfin | Tilastot | Ylläpito; välilehti
       osoitteessa (?osio=, vanha ?osio=palvelin → Jellyfin), #kanavalahteet avaa Suora TV:n, Yleiset ei sisällä ylläpitoa
@@ -150,7 +152,10 @@ def main():
         expect(page.locator("section[aria-labelledby=palvelin]")).to_be_visible(timeout=8000)
         check("vanha ?osio=palvelin avaa Palvelimen tila -osion", "/yllapito?osio=tila" in page.url, page.url)
         check("puhelimessa takaisin-linkki näkyy", page.locator("a.takaisin").is_visible())
-        wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
+        page.wait_for_timeout(400)
+        wide = page.evaluate("""() => { const w = window.innerWidth; const l = [...document.querySelectorAll('[data-testid=linkkikortit] *')]
+            .filter(e => e.getBoundingClientRect().right > w + 1).map(e => e.tagName + '.' + e.className).slice(0, 6);
+            return document.documentElement.scrollWidth > w + 1 ? (l.length ? l : ['sivu ' + document.documentElement.scrollWidth]) : null }""")
         check("puhelimen leveydellä ei vaakavieritystä", not wide)
         page.screenshot(path=os.path.join(OUT, "Y5-puhelin-palvelin.png"))
 
@@ -196,9 +201,79 @@ def main():
         check("Jellyfin: muunnosloki valittavissa", True)
         page.screenshot(path=os.path.join(OUT, "Y6-loki-jellyfin.png"))
         page.set_viewport_size({"width": 390, "height": 844})
-        wide = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 1")
+        page.wait_for_timeout(400)
+        wide = page.evaluate("""() => { const w = window.innerWidth; const l = [...document.querySelectorAll('[data-testid=linkkikortit] *')]
+            .filter(e => e.getBoundingClientRect().right > w + 1).map(e => e.tagName + '.' + e.className).slice(0, 6);
+            return document.documentElement.scrollWidth > w + 1 ? (l.length ? l : ['sivu ' + document.documentElement.scrollWidth]) : null }""")
         check("Loki: puhelimella ei vaakavieritystä", not wide)
         page.screenshot(path=os.path.join(OUT, "Y6-loki-puhelin.png"))
+
+        print("Y7. Linkkikortit (0.36.0)")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=linkkikortit")
+        expect(page.locator("[data-testid=linkkikortit]")).to_be_visible(timeout=8000)
+        lukittuja = page.locator(".lukitut li").count()
+        page.click("[data-kortti-uusi]")
+        page.fill("[data-kortti-nimi]", "Kotiautomaatio")
+        page.fill("[data-kortti-osoite]", "javascript:alert(1)")
+        page.fill("[data-kortti-kuvaus]", "Valot ja lämmitys")
+        page.click("[data-kuvake=home]")
+        page.click("[data-vari='#82c99a']")
+        page.click("[data-kortti-tallenna]")
+        page.wait_for_timeout(700)
+        check("virheellinen osoite: lomake ei mene läpi", page.locator("[data-testid=kortti-lomake]").count() == 1)
+        page.fill("[data-kortti-osoite]", "http://192.168.1.50:8123/")
+        page.click("[data-kortti-tallenna]")
+        expect(page.locator("[data-kortti]")).to_have_count(1, timeout=8000)
+        rivi = page.locator("[data-kortti]").first.inner_text()
+        check("kortti listassa", "Kotiautomaatio" in rivi and "Valot ja lämmitys" in rivi and "Kaikki profiilit" in rivi, rivi)
+        mods = page.evaluate("fetch('/api/modules').then(r => r.json())")["modules"]
+        m = next((x for x in mods if x["label"] == "Kotiautomaatio"), None)
+        check("näkyy /api/modules: kuvake, väri, kuvaus, aina saatavilla", m is not None and m["icon"] == "home" and m["color"] == "#82c99a"
+              and m["description"] == "Valot ja lämmitys" and m["available"] is True and m["editable"] is True, m)
+        page.screenshot(path=os.path.join(OUT, "Y7-linkkikortit.png"), full_page=True)
+        # Toinen kortti, järjestys ja näkyvyys
+        page.click("[data-kortti-uusi]")
+        page.fill("[data-kortti-nimi]", "Toinen")
+        page.fill("[data-kortti-osoite]", "https://toinen.example/")
+        page.click("[data-kortti-tallenna]")
+        expect(page.locator("[data-kortti]")).to_have_count(2, timeout=8000)
+        page.locator("[data-kortti]").nth(1).get_by_role("button", name="Siirrä ylös").click()
+        page.wait_for_timeout(800)
+        check("järjestys vaihtui", "Toinen" in page.locator("[data-kortti]").first.inner_text())
+        page.locator("[data-kortti]").first.locator("[data-kortti-muokkaa]").click()
+        page.click("[data-nakyvyys=valitut]")
+        page.click("[data-kortti-tallenna]")
+        page.wait_for_timeout(600)
+        check("valitut ilman profiilia: virhe", page.locator("[data-kortti-virhe]").count() == 1)
+        # Odotetut 400-vastaukset (virheellinen osoite, valitut ilman profiilia) eivät ole konsolivirheitä.
+        console_errors[:] = [e for e in console_errors if "400 (Bad Request)" not in str(e)]
+        page.click("[data-nakyvyys=aikuiset]")
+        page.click("[data-kortti-tallenna]")
+        page.wait_for_timeout(800)
+        check("näkyvyys aikuiset tallentui", "Aikuiset" in page.locator("[data-kortti]").first.inner_text())
+        page.goto(BASE + "/")
+        expect(page.locator("section.services")).to_be_visible(timeout=8000)
+        palvelut = page.locator("section.services").inner_text()
+        check("etusivun Palvelut: molemmat kortit", "Kotiautomaatio" in palvelut and "Toinen" in palvelut, palvelut[:200])
+        vari = page.locator("section.services a.card", has_text="Kotiautomaatio").get_attribute("style") or ""
+        check("kortin väri etusivulla", "#82c99a" in vari, vari)
+        page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=linkkikortit")
+        for _ in range(2):
+            expect(page.locator("[data-kortti-poista]").first).to_be_visible(timeout=8000)
+            page.locator("[data-kortti-poista]").first.click()
+            page.locator("[data-kortti-vahvista]").first.click()
+            page.wait_for_timeout(700)
+        check("kortit poistettu", page.locator("[data-kortti]").count() == 0 and page.locator(".lukitut li").count() == lukittuja)
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.click("[data-kortti-uusi]")
+        page.wait_for_timeout(400)
+        wide = page.evaluate("""() => { const w = window.innerWidth; const l = [...document.querySelectorAll('[data-testid=linkkikortit] *')]
+            .filter(e => e.getBoundingClientRect().right > w + 1).map(e => e.tagName + '.' + e.className).slice(0, 6);
+            return document.documentElement.scrollWidth > w + 1 ? (l.length ? l : ['sivu ' + document.documentElement.scrollWidth]) : null }""")
+        check("linkkikorttilomake puhelimella ilman vaakavieritystä", not wide, wide)
+        page.screenshot(path=os.path.join(OUT, "Y7-linkkikortit-puhelin.png"), full_page=True)
+        page.set_viewport_size({"width": 1280, "height": 900})
 
         print("Y4. Konsoli")
         unexpected = [e for e in console_errors if "403" not in e]

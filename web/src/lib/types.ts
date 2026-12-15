@@ -428,8 +428,8 @@ export interface ModuleStatus {
 	id: string;
 	label: string;
 	url: string;
-	/** kaikki = kaikki profiilit; paaprofiili = vain tilin omistaja */
-	visibility: 'kaikki' | 'paaprofiili';
+	/** kaikki = kaikki profiilit; paaprofiili = vain tilin omistaja; 0.36.0: aikuiset, valitut */
+	visibility: 'kaikki' | 'paaprofiili' | 'aikuiset' | 'valitut';
 	available: boolean;
 	/** Toimii vain kotiverkossa ja meshissä (26.10.2026: pelit). */
 	homeOnly?: boolean;
@@ -439,6 +439,11 @@ export interface ModuleStatus {
 	reachable?: boolean;
 	/** Liitännäisen tyyppi (`tyyppi=`), määrää kuvakkeen. */
 	kind?: string;
+	/** 0.36.0: ylläpidon linkkikortin kuvake, korostusväri (#rrggbb) ja alarivi. */
+	icon?: string | null;
+	color?: string | null;
+	description?: string | null;
+	editable?: boolean;
 }
 
 // ------------------------------------------------------------------ suora TV

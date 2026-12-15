@@ -854,6 +854,8 @@ def main():
     check("lapsi ei voi luoda profiileja", st == 403, st)
     st, js, _ = b.api("GET", "/api/admin/status")
     check("ylläpidon tila vaatii vain roolin (sama tili)", st == 200, st)
+    st, _, _ = b.api("POST", "/api/admin/linkkikortit", {"nimi": "Lapsen kortti", "osoite": "https://x.example/", "nakyvyys": "kaikki"}, csrf=csrf)
+    check("lapsiprofiili ei voi lisätä linkkikorttia (0.36.0)", st == 403, st)
 
     print("6b. Lapsi: suora TV oletuksena pois, telkkari käytössä (sama tili), cast jatkuu")
     st, ls6, _ = b.api("GET", "/api/livetv/status")

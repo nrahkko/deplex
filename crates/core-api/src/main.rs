@@ -31,6 +31,7 @@ mod kirjastot;
 mod kuvat;
 mod laite;
 mod verkkosiirto;
+mod linkkikortit;
 mod local;
 mod loki;
 mod live;
@@ -449,6 +450,9 @@ fn router(state: AppState) -> Router {
         .route("/admin/esikatselukuvat/kaynnista", post(trickplay::admin_kaynnista))
         .route("/admin/esikatselukuvat/pysayta", post(trickplay::admin_pysayta))
         .route("/admin/liitannaiset", get(asetukset::admin_liitannaiset))
+        .route("/admin/linkkikortit", get(linkkikortit::lista).post(linkkikortit::lisaa))
+        .route("/admin/linkkikortit/jarjestys", axum::routing::put(linkkikortit::jarjesta))
+        .route("/admin/linkkikortit/{id}", axum::routing::put(linkkikortit::muuta).delete(linkkikortit::poista))
         .route("/admin/jarjestelma", get(jarjestelma::hae))
         .route("/admin/jarjestelma/uudelleenkaynnistys", post(jarjestelma::uudelleenkaynnistys))
         .route("/admin/jarjestelma/{ryhma}", axum::routing::put(jarjestelma::tallenna).delete(jarjestelma::poista_kasittelija))

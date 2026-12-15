@@ -26,7 +26,9 @@
 		sonarr: 'series',
 		radarr: 'film'
 	};
-	const icon = (m: { id: string; kind?: string }) => ICONS[m.id] ?? KIND_ICONS[m.kind ?? ''] ?? 'grid';
+	const icon = (m: { id: string; kind?: string; icon?: string | null }) => m.icon ?? ICONS[m.id] ?? KIND_ICONS[m.kind ?? ''] ?? 'grid';
+	// 0.36.0: kortin oma korostusväri (ylläpidon linkkikortit).
+	const vari = (m: { color?: string | null }) => (m.color ? `--kortti-vari: ${m.color}` : undefined);
 
 	// Kodin ulkopuolella kotiverkon palvelu näytetään korttina ilman linkkiä (26.10.2026):
 	// linkki veisi varmennevirheeseen, koska nimeä ei julkaista internetiin.
@@ -48,7 +50,7 @@
 			{#each catalog.modules as m (m.id)}
 				<li>
 					{#if away(m)}
-						<div class="card away" aria-disabled="true">
+						<div class="card away" aria-disabled="true" style={vari(m)}>
 							<span class="icon"><Icon name={icon(m)} size="1.45em" /></span>
 							<span class="text">
 								<span class="label">{m.label}</span>
@@ -56,11 +58,11 @@
 							</span>
 						</div>
 					{:else}
-						<a class="card" href={m.url} rel="noopener" aria-label={`${m.label}, ${t.services.leaves}`}>
+						<a class="card" href={m.url} rel="noopener" aria-label={`${m.label}, ${t.services.leaves}`} style={vari(m)}>
 							<span class="icon"><Icon name={icon(m)} size="1.45em" /></span>
 							<span class="text">
 								<span class="label">{m.label}</span>
-								<span class="desc">{t.services.descriptions[m.id] ?? host(m.url)}</span>
+								<span class="desc">{m.description || t.services.descriptions[m.id] || host(m.url)}</span>
 							</span>
 							<span class="out"><Icon name="ulos" size="1em" /></span>
 						</a>
@@ -123,8 +125,8 @@
 		width: 2.7rem;
 		height: 2.7rem;
 		border-radius: 50%;
-		color: var(--sun);
-		background: var(--sun-soft);
+		color: var(--kortti-vari, var(--sun));
+		background: color-mix(in oklab, var(--kortti-vari, var(--sun)) 16%, transparent);
 	}
 
 	.text {

@@ -5,6 +5,19 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.36.0] — 2026-12-15
+
+### Added
+
+- **Link cards from the administration.** Administration → Server settings → Link cards: add, edit, reorder and remove
+  the cards for your other services (home page *Services* and the apps menu at the top) without editing the stack.
+  Each card has a name, address, optional description, icon (25 to choose from), colour and who may use it: all
+  profiles, adults (not kids' profiles), main profiles only, or chosen profiles. A card can be home-network-only with
+  its own away message and can have a health address that hides it while the service does not answer. A preview shows
+  the card while you edit. Cards from `DEPLEX_MODULES` and Download services are listed as locked. Only a main profile
+  of an administrator account can change cards.
+- `DEPLEX_MODULES` accepts the visibility `aikuiset` (every profile except kids' profiles).
+
 ## [0.35.1] — 2026-12-15
 
 ### Fixed

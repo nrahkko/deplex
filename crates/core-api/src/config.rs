@@ -34,6 +34,10 @@ pub enum Visibility {
     /// Vain pääprofiili eli tilin omistaja: hänen omat palvelunsa (kuvat, tiedostot,
     /// tekoäly). Palvelut kirjaavat sisään samalla Authentik-tunnuksella.
     Paaprofiili,
+    /// 0.36.0: kaikki paitsi lapsiprofiilit.
+    Aikuiset,
+    /// 0.36.0: vain `ModuleSpec::profiles`-listan profiilit (ylläpidon linkkikortit).
+    Valitut,
 }
 
 #[derive(Clone, Debug)]
@@ -61,6 +65,15 @@ pub struct ModuleSpec {
     /// (`…_FILE`-tiedostona tai arvona; tunniste isoin kirjaimin, viiva = alaviiva). Terveystarkistus lähetetään
     /// avaimella, jolloin tila kertoo myös, kelpaako avain. Ei koskaan lokiin eikä rajapintaan.
     pub key: Option<ApiKey>,
+    /// 0.36.0: kortin kuvake (Iconin nimi) ja korostusväri (`#rrggbb`); tyhjä = tyypin oletus.
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    /// 0.36.0: kortin alarivi; tyhjä = osoitteen palvelinnimi.
+    pub description: Option<String>,
+    /// `Visibility::Valitut`: profiilit, joille kortti näkyy.
+    pub profiles: Vec<uuid::Uuid>,
+    /// 0.36.0: ylläpidon linkkikortti (muokattavissa); ympäristön ja Sonarr/Radarr-asetusten kortit eivät ole.
+    pub editable: bool,
 }
 
 /// API-avain, jonka `Debug` ei paljasta arvoa.
@@ -1055,7 +1068,8 @@ fn parse_modules(spec: &str) -> Result<Vec<ModuleSpec>> {
         let visibility = match fields.get(4).copied().unwrap_or("kaikki") {
             "kaikki" => Visibility::Kaikki,
             "paaprofiili" => Visibility::Paaprofiili,
-            other => bail!("DEPLEX_MODULES: näkyvyys {other:?}, odotettiin kaikki tai paaprofiili"),
+            "aikuiset" => Visibility::Aikuiset,
+            other => bail!("DEPLEX_MODULES: näkyvyys {other:?}, odotettiin kaikki, aikuiset tai paaprofiili"),
         };
         let (home_only, away_message) = match fields.get(5).copied().unwrap_or("") {
             "" => (false, None),
@@ -1080,6 +1094,11 @@ fn parse_modules(spec: &str) -> Result<Vec<ModuleSpec>> {
             kind,
             key_file,
             key: None,
+            icon: None,
+            color: None,
+            description: None,
+            profiles: Vec::new(),
+            editable: false,
         });
     }
     Ok(out)

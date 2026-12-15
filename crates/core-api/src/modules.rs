@@ -45,8 +45,16 @@ pub struct ModuleStatus {
     pub key_rejected: bool,
     #[serde(with = "time::serde::rfc3339::option")]
     pub checked_at: Option<OffsetDateTime>,
+    /// 0.36.0: kuvake, korostusväri ja alarivi (ylläpidon linkkikortit).
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub description: Option<String>,
+    /// Muokattavissa ylläpidossa (Palvelinasetukset → Linkkikortit).
+    pub editable: bool,
     #[serde(skip)]
     failures: u32,
+    #[serde(skip)]
+    profiles: Vec<uuid::Uuid>,
 }
 
 pub struct Modules {
@@ -63,15 +71,21 @@ fn initial_status(s: &ModuleSpec) -> ModuleStatus {
         label: s.label.clone(),
         url: s.public_url.clone(),
         visibility: s.visibility,
-        available: false,
+        // 0.36.0: kortti ilman terveysosoitetta on heti käytössä (ei odoteta 2 s tarkistuskierrosta).
+        available: s.health_url.is_empty(),
         home_only: s.home_only,
         away_message: s.away_message.clone(),
         kind: s.kind.clone(),
         reachable: true,
         has_key: s.key.is_some(),
         key_rejected: false,
-        checked_at: None,
+        checked_at: s.health_url.is_empty().then(OffsetDateTime::now_utc),
+        icon: s.icon.clone(),
+        color: s.color.clone(),
+        description: s.description.clone(),
+        editable: s.editable,
         failures: 0,
+        profiles: s.profiles.clone(),
     }
 }
 
@@ -102,6 +116,16 @@ impl Modules {
             let st = status.entry(s.id.clone()).or_insert_with(|| fresh.clone());
             if st.url != fresh.url || st.has_key != fresh.has_key || st.label != fresh.label {
                 *st = fresh;
+            } else {
+                // Ulkoasu ja näkyvyys vaihtuvat heti ilman uutta terveystarkistusta.
+                st.visibility = fresh.visibility;
+                st.home_only = fresh.home_only;
+                st.away_message = fresh.away_message;
+                st.icon = fresh.icon;
+                st.color = fresh.color;
+                st.description = fresh.description;
+                st.profiles = fresh.profiles;
+                st.kind = fresh.kind;
             }
         }
         *self.specs.write().await = all;
@@ -125,13 +149,18 @@ impl Modules {
                 if next_check.get(&spec.id).is_some_and(|(t, s)| *t > now && *s == sig) {
                     continue;
                 }
-                let mut req = self.http.get(&spec.health_url);
-                if let Some(key) = &spec.key {
-                    req = with_key(req, &spec.kind, &key.0);
-                }
-                let (ok, rejected) = match req.send().await {
-                    Ok(r) => (r.status().is_success(), matches!(r.status().as_u16(), 401 | 403)),
-                    Err(_) => (false, false),
+                // 0.36.0: linkkikortti ilman terveysosoitetta näkyy aina.
+                let (ok, rejected) = if spec.health_url.is_empty() {
+                    (true, false)
+                } else {
+                    let mut req = self.http.get(&spec.health_url);
+                    if let Some(key) = &spec.key {
+                        req = with_key(req, &spec.kind, &key.0);
+                    }
+                    match req.send().await {
+                        Ok(r) => (r.status().is_success(), matches!(r.status().as_u16(), 401 | 403)),
+                        Err(_) => (false, false),
+                    }
                 };
                 let mut map = self.status.write().await;
                 if let Some(st) = map.get_mut(&spec.id) {
@@ -165,10 +194,13 @@ pub(crate) fn with_key(req: reqwest::RequestBuilder, kind: &str, key: &str) -> r
 }
 
 /// Saako profiili nähdä moduulin. Ilman aktiivista profiilia näytetään vain kaikille tarkoitetut.
-pub fn visible_for(visibility: Visibility, owner: bool) -> bool {
-    match visibility {
-        Visibility::Kaikki => true,
-        Visibility::Paaprofiili => owner,
+pub fn visible_for(visibility: Visibility, profiili: Option<(&uuid::Uuid, &str)>, valitut: &[uuid::Uuid]) -> bool {
+    match (visibility, profiili) {
+        (Visibility::Kaikki, _) => true,
+        (_, None) => false,
+        (Visibility::Paaprofiili, Some((_, laji))) => laji == "owner",
+        (Visibility::Aikuiset, Some((_, laji))) => laji != "child",
+        (Visibility::Valitut, Some((id, _))) => valitut.contains(id),
     }
 }
 
@@ -184,10 +216,10 @@ pub fn at_home(headers: &HeaderMap, home: &[IpNet]) -> bool {
 }
 
 pub async fn list(State(state): State<AppState>, auth: Auth, headers: HeaderMap) -> AppResult<Json<Value>> {
-    let owner = auth.profile.as_ref().is_some_and(|p| p.is_owner());
     let home = at_home(&headers, &state.cfg.home_networks);
     let mut modules = state.modules.snapshot().await;
-    modules.retain(|m| visible_for(m.visibility, owner));
+    let profiili = auth.profile.as_ref().map(|p| (&p.id, p.kind.as_str()));
+    modules.retain(|m| visible_for(m.visibility, profiili, &m.profiles));
     for m in &mut modules {
         m.reachable = !m.home_only || home;
     }
@@ -200,10 +232,19 @@ mod tests {
 
     #[test]
     fn nakyvyys() {
-        assert!(visible_for(Visibility::Kaikki, false));
-        assert!(visible_for(Visibility::Kaikki, true));
-        assert!(!visible_for(Visibility::Paaprofiili, false));
-        assert!(visible_for(Visibility::Paaprofiili, true));
+        let (a, b) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        let omistaja = Some((&a, "owner"));
+        let aikuinen = Some((&b, "adult"));
+        let lapsi = Some((&b, "child"));
+        assert!(visible_for(Visibility::Kaikki, None, &[]));
+        assert!(visible_for(Visibility::Kaikki, lapsi, &[]));
+        assert!(!visible_for(Visibility::Paaprofiili, aikuinen, &[]));
+        assert!(visible_for(Visibility::Paaprofiili, omistaja, &[]));
+        assert!(visible_for(Visibility::Aikuiset, aikuinen, &[]));
+        assert!(!visible_for(Visibility::Aikuiset, lapsi, &[]));
+        assert!(!visible_for(Visibility::Aikuiset, None, &[]));
+        assert!(visible_for(Visibility::Valitut, lapsi, &[b]));
+        assert!(!visible_for(Visibility::Valitut, omistaja, &[b]));
     }
 
     #[test]
