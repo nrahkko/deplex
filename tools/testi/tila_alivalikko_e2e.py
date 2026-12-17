@@ -29,8 +29,9 @@ from api_testi import JF, request  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/media-kuvat"
 os.makedirs(OUT, exist_ok=True)
-KOHDAT = ["palvelin", "liitannaiset", "jftehtavat", "varmuuskopio", "paivitykset"]
-PA_KOHDAT = ["osoite", "palvelut", "tekstitykset", "suoratv", "matka", "gpu", "kirjautuminen", "ominaisuudet"]
+KOHDAT = ["palvelin", "liitannaiset", "jftehtavat", "loki", "varmuuskopio", "paivitykset"]  # 0.35.0: loki
+# 0.36.0–0.38.0: linkkikortit, ulkoasut ja tekoäly
+PA_KOHDAT = ["osoite", "palvelut", "linkkikortit", "ulkoasut", "tekoaly", "tekstitykset", "suoratv", "matka", "gpu", "kirjautuminen", "ominaisuudet"]
 
 
 def yli_reunan(page):

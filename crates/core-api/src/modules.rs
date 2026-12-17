@@ -152,6 +152,10 @@ impl Modules {
                 // 0.36.0: linkkikortti ilman terveysosoitetta näkyy aina.
                 let (ok, rejected) = if spec.health_url.is_empty() {
                     (true, false)
+                } else if spec.key.as_ref().is_some_and(|k| !kelpo_avain(&k.0)) {
+                    // 0.40.2: avain, jota ei voi lähettää otsakkeessa (esim. ä tai rivinvaihto liitetyssä avaimessa).
+                    // Ennen pyyntö epäonnistui jo ennen lähtöä, ja liitännäinen näkyi vain "ei käytettävissä" ilman syytä.
+                    (false, true)
                 } else {
                     let mut req = self.http.get(&spec.health_url);
                     if let Some(key) = &spec.key {
@@ -181,6 +185,11 @@ impl Modules {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     }
+}
+
+/// Kelpaako avain HTTP-otsakkeeseen: näkyvät ASCII-merkit (välilyönti–~).
+pub(crate) fn kelpo_avain(avain: &str) -> bool {
+    !avain.is_empty() && avain.bytes().all(|b| (0x20..0x7f).contains(&b))
 }
 
 /// API-avain liitännäisen omassa muodossaan. Sonarr, Radarr ja muut *arr-sovellukset sekä Immich lukevat

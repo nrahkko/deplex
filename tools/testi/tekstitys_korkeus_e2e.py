@@ -28,8 +28,8 @@ def gid(key):
 
 def valitse_nosto(page, arvo):
     with page.expect_response(lambda r: r.url.endswith("/api/me/soitin") and r.request.method == "PUT") as r:
-        page.locator(f"[data-nosto] [data-arvo='{arvo}']").click()
-    expect(page.locator(f"[data-nosto] [data-arvo='{arvo}']")).to_have_attribute("aria-checked", "true")
+        page.locator(f"[data-tekstinosto] [data-arvo='{arvo}']").click()
+    expect(page.locator(f"[data-tekstinosto] [data-arvo='{arvo}']")).to_have_attribute("aria-checked", "true")
     return r.value
 
 
@@ -92,11 +92,11 @@ def main():
 
         print("K1. Asetukset")
         a.goto(BASE + "/asetukset?osio=soitin")
-        expect(a.locator("[data-nosto]")).to_be_visible(timeout=10000)
-        chips = a.locator("[data-nosto] [role=radio]")
+        expect(a.locator("[data-tekstinosto]")).to_be_visible(timeout=10000)
+        chips = a.locator("[data-tekstinosto] [role=radio]")
         nimet = chips.all_inner_texts()
         check("neljä valintaa suomeksi", nimet == ["Normaali", "Hieman ylemmäs", "Ylemmäs", "Paljon ylemmäs"], nimet)
-        check("oletus Normaali", a.locator("[data-nosto] [data-arvo='0']").get_attribute("aria-checked") == "true")
+        check("oletus Normaali", a.locator("[data-tekstinosto] [data-arvo='0']").get_attribute("aria-checked") == "true")
         o0 = esikatselun_nosto(a)
         check("esikatselu: teksti alhaalla (noin 4 %)", 0.02 < o0 < 0.08, o0)
         r = valitse_nosto(a, 16)
@@ -106,9 +106,9 @@ def main():
         check("esikatselu: teksti nousi noin 16 prosenttiyksikköä", 0.12 < o16 - o0 < 0.20, (o0, o16))
         shot(a, "korkeus-1-asetukset")
         a.reload()
-        expect(a.locator("[data-nosto]")).to_be_visible(timeout=10000)
+        expect(a.locator("[data-tekstinosto]")).to_be_visible(timeout=10000)
         a.wait_for_timeout(500)
-        check("säilyy uudelleenlatauksessa", a.locator("[data-nosto] [data-arvo='16']").get_attribute("aria-checked") == "true")
+        check("säilyy uudelleenlatauksessa", a.locator("[data-tekstinosto] [data-arvo='16']").get_attribute("aria-checked") == "true")
         js = a.evaluate("fetch('/api/me/soitin').then(r => r.json())")
         check("rajapinta: subtitleLift 16, muut kentät ennallaan", js["subtitleLift"] == 16 and js["subtitleColor"] == "white" and js["subtitleBackground"] == "box", js)
 
@@ -120,7 +120,7 @@ def main():
         y0 = teksti_alin(kuva0, ilman0)
         check("nosto 0: teksti näkyy kuvassa", y0 is not None, y0)
         a.goto(BASE + "/asetukset?osio=soitin")
-        expect(a.locator("[data-nosto]")).to_be_visible(timeout=10000)
+        expect(a.locator("[data-tekstinosto]")).to_be_visible(timeout=10000)
         valitse_nosto(a, 16)
         props16, kuva16, ilman16 = soittimen_tekstitys(a, m1)
         check("nosto 16: rivit asetettu (snapToLines false, line 79, lineAlign end)",
@@ -130,7 +130,7 @@ def main():
         check("nosto 16: teksti näkyy kuvassa", y16 is not None, y16)
         shot(a, "korkeus-2-soitin-16")
         a.goto(BASE + "/asetukset?osio=soitin")
-        expect(a.locator("[data-nosto]")).to_be_visible(timeout=10000)
+        expect(a.locator("[data-tekstinosto]")).to_be_visible(timeout=10000)
         valitse_nosto(a, 24)
         props24, kuva24, ilman24 = soittimen_tekstitys(a, m1)
         check("nosto 24: rivit asetettu (line 71)", props24 and all(x["snap"] is False and x["line"] == 71 for x in props24), props24[:2])

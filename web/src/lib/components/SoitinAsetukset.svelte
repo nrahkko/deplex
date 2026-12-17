@@ -177,7 +177,7 @@
 				{/each}
 			</div>
 			<p class="label">{t.soitin.lift}</p>
-			<div class="chips" role="radiogroup" aria-label={t.soitin.lift} data-nosto>
+			<div class="chips" role="radiogroup" aria-label={t.soitin.lift} data-tekstinosto>
 				{#each LIFTS as n, i (n)}
 					<button type="button" role="radio" class="chip" aria-checked={lift === n} disabled={busy}
 						onclick={() => change({ subtitleLift: n })} data-arvo={n}>{t.soitin.lifts[i]}</button>

@@ -14,6 +14,13 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   empty and the administrator's *Test* showed an error although the model worked. The limits are higher (they are
   only an upper bound; models that do not think answer as briefly as before), a `<think>` block at the start of an
   answer is removed, and if a model still runs out while thinking, the message says so instead of "no answer".
+- **OpenAI's thinking models work** (o-series, gpt-5): they refuse `max_tokens` and a custom temperature, so Deplex
+  now asks again with `max_completion_tokens` when the service says so.
+- **A plugin key that cannot be sent is reported as rejected.** A key with characters an HTTP header cannot carry
+  (for example ä, or a line break from pasting) made the request fail before it left, and the plugin showed only as
+  unavailable. It now shows *key rejected* like a wrong key.
+- **Subtitle height setting:** its element no longer shares the `data-nosto` attribute that looks (0.37.0) use on the
+  page root.
 - **No error flood in Jellyfin's log on servers without a graphics card.** Deplex looked for `/dev/dri` on every
   check, and Jellyfin logged an error each time the folder did not exist. Deplex now looks in `/dev` first.
 
@@ -23,7 +30,14 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
   interface was not affected), Svelte 5.61, hls.js 1.7.5. Server and desktop app: dependencies updated within their
   versions (tokio, hyper, rustls, reqwest and others). Android TV and phone apps: Media3 1.11.1 (player fixes),
   Jetpack Compose 1.11, AndroidX WebKit 1.18, Lifecycle 2.10, Android Gradle plugin 8.13 and Kotlin 2.3. Bundled reverse proxy:
-  Traefik 3.7.23, CrowdSec 1.8.3 and the CrowdSec bouncer plugin 1.8.5.
+  Traefik 3.7.23, CrowdSec 1.8.3 and the CrowdSec bouncer plugin 1.8.5. Build actions updated to versions that run
+  on Node.js 24.
+
+### Tests
+
+- `tools/testi/aja_testit.sh` now also runs the library management, looks, AI search and language model tests, and
+  four tests that no longer matched the interface (looks in the profile appearance, new administration sections, a
+  timing race in the wish arrival test, the subtitle height element) were brought up to date.
 
 ## [0.40.1] — 2026-12-15
 

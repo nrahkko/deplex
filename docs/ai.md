@@ -99,6 +99,12 @@ OpenAI chat API (`/v1/chat/completions`): [Ollama](https://ollama.com) or LM Stu
 service. A small local model (for example `llama3.1:8b` or `qwen2.5:7b` in Ollama) is enough; on a small server
 without a GPU an answer can take a minute.
 
+The address can be the server's base (`http://ollama:11434`), its `/v1` path or the full chat address; Open WebUI,
+for example, takes `https://your-open-webui/api/chat/completions` with an API key from its account settings.
+Models that think before answering (DeepSeek R1 and V4 Pro, Qwen3, gpt-oss, OpenAI's o-series and gpt-5) work from
+0.40.2: the thinking is left out of the answer, and they take longer. A model that does not think is faster and
+cheaper for these short answers.
+
 **Optional at every level:**
 
 | Level | How |

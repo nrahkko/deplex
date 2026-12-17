@@ -77,6 +77,9 @@ def main():
         wish(j, jme, tmdb)
         check(f"toive {tmdb} hyväksytty", approve(a, me, tmdb) == 200)
 
+    # 0.40.2: taustakierroksen ensimmäinen synkronointi (DEPLEX_WISH_FIRST_SYNC_S=1) ehdittävä ohi ennen K1:tä. Muuten
+    # se osui joskus samaan hetkeen ylläpitolistan skannauksen kanssa ja lähetti viestin ennen K2:ta (testin ajoitus).
+    time.sleep(2)
     print("K1. Saatavilla Seerrissä, ei vielä Jellyfinissä")
     jf_ctl("/_test/on-refresh", {"lib": "Elokuvat", "id": m2, "fields": {"ProviderIds": {"Tmdb": "1001"}}})
     seerr_ctl("/_test/media", {"key": "movie:1001", "status": 5})

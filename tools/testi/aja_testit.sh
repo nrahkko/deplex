@@ -477,6 +477,31 @@ uusi_kanta
 python3 tools/testi/sailfish_lataus_testi.py
 
 # 0.22.0: työpöytäsovellus (oikea WebKitGTK-ikkuna Xvfb:ssä, mpv-jäljitelmä). Vain jos työkalut ja sovellus löytyvät.
+# 0.40.2: testit, jotka puuttuivat ajajasta (kirjastojen hallinta 0.9–0.30, ulkoasut 0.37, tekoäly 0.38–0.39).
+echo "== Kirjastojen hallinta (0.30.0)"
+uusi_kanta
+python3 tools/testi/kirjastohallinta_testi.py
+
+echo "== Kirjastot ja yksityinen näkymä selaimessa (0.9.0)"
+uusi_kanta
+python3 tools/testi/kirjastot_e2e.py "$KUVAT"
+
+echo "== Ulkoasut selaimessa (0.37.0)"
+uusi_kanta
+python3 tools/testi/ulkoasut_e2e.py "$KUVAT"
+
+echo "== Tekoäly A: merkityshaku (0.38.0)"
+(export TESTI_AI=1; uusi_kanta)
+python3 tools/testi/tekoaly_testi.py
+(export TESTI_AI=1; uusi_kanta)
+python3 tools/testi/tekoaly_e2e.py "$KUVAT"
+
+echo "== Tekoäly B: kielimalli (0.39.0, 0.40.2)"
+uusi_kanta
+python3 tools/testi/kielimalli_testi.py
+uusi_kanta
+python3 tools/testi/kielimalli_e2e.py "$KUVAT"
+
 if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && command -v tauri-driver >/dev/null \
   && [ -x "${DESKTOP_BIN:-desktop/target/debug/deplex-desktop}" ]; then
   echo "== Työpöytäsovellus (0.22.0)"
