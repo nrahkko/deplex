@@ -22,7 +22,7 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 - **Updated components.** Web interface: Vite 7.3.8 (a security fix for the development server; the built
   interface was not affected), Svelte 5.61, hls.js 1.7.5. Server and desktop app: dependencies updated within their
   versions (tokio, hyper, rustls, reqwest and others). Android TV and phone apps: Media3 1.11.1 (player fixes),
-  Jetpack Compose 1.11, AndroidX WebKit 1.18, Android Gradle plugin 8.13 and Kotlin 2.3. Bundled reverse proxy:
+  Jetpack Compose 1.11, AndroidX WebKit 1.18, Lifecycle 2.10, Android Gradle plugin 8.13 and Kotlin 2.3. Bundled reverse proxy:
   Traefik 3.7.23, CrowdSec 1.8.3 and the CrowdSec bouncer plugin 1.8.5.
 
 ## [0.40.1] — 2026-12-15
