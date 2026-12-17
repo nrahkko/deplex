@@ -13,6 +13,7 @@
       tarvitsee oman hyväksynnän (409), hyväksyntä ja peruminen; osoitteen vaihto vaatii uuden vahvistuksen
   K10. Tavallinen tili ja lapsi eivät voi muuttaa asetuksia; poisto poistaa asetukset, avaimen ja hyväksynnät
   K11. Rajoitin: 31. pyyntö kymmenessä minuutissa 429
+  K12. Ajattelevat mallit: <think>-lohko pois, OpenAI:n o-mallit (max_completion_tokens) (0.40.2)
 Ajetaan puhtaaseen tietokantaan: sh tools/testi/kaynnista.sh && python3 tools/testi/kielimalli_testi.py
 """
 import json
@@ -207,6 +208,18 @@ def main():
     check("poiston jälkeen ei käytettävissä", me["aiChat"] == {"available": False}, me["aiChat"])
     st, t, _ = a.api("GET", "/api/admin/kielimalli")
     check("ylläpito: ei asetettu", t["configured"] is False and t["hasKey"] is False, t)
+
+    print("K12. Ajattelevat mallit (0.40.2)")
+    a.api("PUT", "/api/admin/kielimalli", {"url": AI, "model": "ajattelija"}, csrf=csrf)
+    st, r, _ = a.api("POST", "/api/admin/kielimalli/testi", {}, csrf=csrf)
+    check("kokeilu: ajattelu poistettu vastauksesta", st == 200 and r["ok"] and r["reply"] == "ok", r)
+    st, r, _ = a.api("POST", "/api/tekoaly/lisatieto", {"itemId": item["id"], "kieli": "fi"}, csrf=csrf)
+    check("lisätieto ilman <think>-lohkoa", st == 200 and r.get("answer", "").startswith("Testivastaus:") and "think" not in r.get("answer", ""), (st, r))
+    a.api("PUT", "/api/admin/kielimalli", {"url": AI, "model": "o-malli"}, csrf=csrf)
+    st, r, _ = a.api("POST", "/api/admin/kielimalli/testi", {}, csrf=csrf)
+    kentat = ai("/_test/chat")["kentat"]
+    check("o-malli: uusi yritys max_completion_tokensilla ilman lämpötilaa", st == 200 and r["ok"] and "max_completion_tokens" in kentat and "temperature" not in kentat and "max_tokens" not in kentat, (r, kentat))
+    a.api("PUT", "/api/admin/kielimalli", {"url": AI, "model": "testimalli"}, csrf=csrf)
 
     print("K11. Rajoitin")
     a.api("PUT", "/api/admin/kielimalli", {"url": AI}, csrf=csrf)

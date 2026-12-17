@@ -294,14 +294,38 @@ const TESTI_TOKENIT: u32 = 600;
 
 /// Yksi kysymys mallille.
 async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<String, MalliVirhe> {
-    let v = |koodi, tila| MalliVirhe { koodi, tila };
-    let mut req = http().post(chat_osoite(&a.url)).json(&json!({
+    match kysy_kerran(a, &viestit, max_tokens, false).await {
+        // 0.40.2: OpenAI:n ajattelevat mallit (o-sarja, gpt-5) hylkäävät `max_tokens`-kentän ja muun kuin oletuslämpötilan
+        // (400). Silloin kysytään kerran uudelleen `max_completion_tokens`-kentällä ilman lämpötilaa.
+        Err(Uudelleen) => kysy_kerran(a, &viestit, max_tokens, true).await.map_err(|e| match e {
+            Uudelleen => MalliVirhe { koodi: "status", tila: Some(400) },
+            Virhe(v) => v,
+        }),
+        Err(Virhe(v)) => Err(v),
+        Ok(t) => Ok(t),
+    }
+}
+
+enum Yritys {
+    Uudelleen,
+    Virhe(MalliVirhe),
+}
+use Yritys::{Uudelleen, Virhe};
+
+async fn kysy_kerran(a: &Asetukset, viestit: &[Value], max_tokens: u32, uudet_kentat: bool) -> Result<String, Yritys> {
+    let v = |koodi, tila| Virhe(MalliVirhe { koodi, tila });
+    let mut runko = json!({
         "model": if a.malli.is_empty() { "default" } else { a.malli.as_str() },
         "messages": viestit,
-        "temperature": 0.4,
-        "max_tokens": max_tokens,
         "stream": false,
-    }));
+    });
+    if uudet_kentat {
+        runko["max_completion_tokens"] = json!(max_tokens);
+    } else {
+        runko["temperature"] = json!(0.4);
+        runko["max_tokens"] = json!(max_tokens);
+    }
+    let mut req = http().post(chat_osoite(&a.url)).json(&runko);
     if let Some(k) = &a.avain {
         req = req.bearer_auth(k);
     }
@@ -309,6 +333,13 @@ async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<Str
     let tila = r.status();
     if !tila.is_success() {
         let t = Some(tila.as_u16());
+        if tila.as_u16() == 400 && !uudet_kentat {
+            let teksti = r.text().await.unwrap_or_default();
+            if teksti.contains("max_completion_tokens") || teksti.contains("temperature") {
+                return Err(Uudelleen);
+            }
+            return Err(v("status", t));
+        }
         return Err(match tila.as_u16() {
             401 | 403 => v("key", t),
             404 => v("notFound", t),

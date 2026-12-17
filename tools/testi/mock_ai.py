@@ -70,9 +70,14 @@ class H(BaseHTTPRequestHandler):
 
     def chat(self, d):
         S["chatKutsuja"] += 1
-        S["chat"] = {"messages": d.get("messages"), "model": d.get("model"), "auth": bool(self.headers.get("Authorization"))}
+        S["chat"] = {"messages": d.get("messages"), "model": d.get("model"), "auth": bool(self.headers.get("Authorization")),
+                     "kentat": sorted(k for k in d if k not in ("messages", "model"))}
         if S["chatVirhe"]:
             return self.laheta(S["chatVirhe"], {"error": "testi"})
+        # 0.40.2: OpenAI:n ajatteleva malli hylkää max_tokensin ja lämpötilan kuten api.openai.com.
+        if d.get("model") == "o-malli" and ("max_tokens" in d or "temperature" in d):
+            return self.laheta(400, {"error": {"message": "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+                                               "type": "invalid_request_error", "param": "max_tokens", "code": "unsupported_parameter"}})
         viestit = d.get("messages") or []
         jarj = next((m["content"] for m in viestit if m.get("role") == "system"), "")
         kayt = next((m["content"] for m in reversed(viestit) if m.get("role") == "user"), "")
@@ -82,8 +87,13 @@ class H(BaseHTTPRequestHandler):
             vastaus = "ok"
         else:
             vastaus = "Testivastaus: " + kayt.split("\n", 1)[0]
+        loppu = "stop"
+        # 0.40.2: ajatteleva malli (Qwen3/R1 Ollamassa): ajattelu <think>-lohkona; liian pieni raja loppuu kesken ajattelun.
+        if d.get("model") == "ajattelija":
+            raja = d.get("max_tokens") or d.get("max_completion_tokens") or 0
+            vastaus, loppu = (f"<think>Pohdin tätä pitkään.</think>\n\n{vastaus}", "stop") if raja >= 300 else ("<think>Pohdin tätä", "length")
         self.laheta(200, {"object": "chat.completion", "model": d.get("model"),
-                          "choices": [{"index": 0, "message": {"role": "assistant", "content": vastaus}, "finish_reason": "stop"}]})
+                          "choices": [{"index": 0, "message": {"role": "assistant", "content": vastaus}, "finish_reason": loppu}]})
 
     def do_POST(self):
         if self.path == "/v1/chat/completions":

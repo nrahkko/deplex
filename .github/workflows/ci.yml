@@ -31,7 +31,7 @@ jobs:
       SQLX_OFFLINE: "true"
       CARGO_TERM_COLOR: always
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 0.18.0: the release impact check compares with the previous release tag.
           fetch-depth: 0
@@ -43,7 +43,7 @@ jobs:
         run: cargo test --locked -p core-api -p deplex-teksti -p deplex-matka
       - name: TypeScript types match the core (web/src/lib/gen)
         run: sh tools/kehitys/tyypit.sh --check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -54,7 +54,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run check
           npm run build
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -70,7 +70,7 @@ jobs:
     # J6: tunnetut haavoittuvuudet riippuvuuksissa. Ohitukset perusteluineen: .cargo/audit.toml.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-audit
@@ -79,7 +79,7 @@ jobs:
       - name: cargo audit (desktop app, own Cargo.lock; exceptions in desktop/.cargo/audit.toml)
         working-directory: desktop
         run: cargo audit --deny warnings
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: npm audit (ajonaikaiset riippuvuudet)
@@ -91,8 +91,8 @@ jobs:
     # -PdeplexConfig=<file> with their own application id and signing key; see docs/tv-app.md.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -135,8 +135,8 @@ jobs:
     # -PdeplexConfig=<file> with their own application id, App Links host and signing key; see docs/mobile-app.md.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -178,7 +178,7 @@ jobs:
     # Lightweight UI for older Samsung TVs: ES5 syntax check only (packaging needs Tizen Studio and a Samsung certificate).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
       # 0.25.0: generic unsigned package for the release (the TV asks for the server address; Apps2Samsung signs it
@@ -203,7 +203,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -215,7 +215,7 @@ jobs:
         run: |
           cargo test --locked
           DEPLEX_TESTI_MPV="$PWD/mpv/windows/mpv.exe" cargo test --locked -- --ignored oikea_mpv_vastaa
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Build installer
@@ -241,7 +241,7 @@ jobs:
             mpv: macos-intel
             name: x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -257,7 +257,7 @@ jobs:
         run: |
           cargo test --locked
           DEPLEX_TESTI_MPV="$PWD/mpv/macos/mpv.app/Contents/MacOS/mpv" cargo test --locked -- --ignored oikea_mpv_vastaa
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Build app and dmg
@@ -285,7 +285,7 @@ jobs:
     env:
       SFOS: 5.0.0.43
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build RPM
         run: |
           mkdir -p RPMS && chmod a+w RPMS
@@ -318,7 +318,7 @@ jobs:
           - { arch: amd64, runner: ubuntu-22.04 }
           - { arch: arm64, runner: ubuntu-22.04-arm }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System libraries
         run: |
           sudo apt-get update -qq
@@ -335,7 +335,7 @@ jobs:
       - name: Tests
         working-directory: desktop
         run: cargo test --locked
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Build .deb and AppImage
@@ -372,7 +372,7 @@ jobs:
           - { arch: x86_64, deb: amd64, runner: ubuntu-24.04 }
           - { arch: aarch64, deb: arm64, runner: ubuntu-24.04-arm }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: deplex-desktop-linux-${{ matrix.deb }}
@@ -458,7 +458,7 @@ jobs:
           - { name: deplex-edge, context: deploy/edge, file: deploy/edge/Dockerfile }
           - { name: deplex-radio, context: radio, file: radio/Dockerfile }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -561,7 +561,7 @@ jobs:
   installer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: shellcheck install.sh
         run: shellcheck -s sh deploy/install.sh
       - name: install.sh (Docker shim)
@@ -577,7 +577,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -619,7 +619,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -638,7 +638,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           pattern: deplex-*-signed

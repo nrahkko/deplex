@@ -17,7 +17,8 @@ from api_testi import FAILS, check  # noqa: E402
 from omat_testi import login  # noqa: E402
 from ydin import psql  # noqa: E402
 
-OLETUS = {"accent": "#e0bc68", "base": "dark", "textSize": "normal", "density": "comfortable"}
+# 0.37.0: ulkoasu (skin) kuuluu ilmeeseen; oletus "deplex".
+OLETUS = {"accent": "#e0bc68", "base": "dark", "textSize": "normal", "density": "comfortable", "skin": "deplex"}
 
 
 def ilme(b):
@@ -39,7 +40,7 @@ def main():
           and js["profile"]["appearance"] == {**OLETUS, "accent": "#2c6fb5", "base": "system"}, (st, js.get("profile") if isinstance(js, dict) else js))
     st, js, _ = b.api("PATCH", "/api/me/prefs", {"appearance": {"textSize": "larger"}}, csrf=csrf)
     th, a = ilme(b)
-    check("vain annettu kenttä muuttui", th == "oma" and a == {"accent": "#2c6fb5", "base": "system", "textSize": "larger", "density": "comfortable"}, (th, a))
+    check("vain annettu kenttä muuttui", th == "oma" and a == {"accent": "#2c6fb5", "base": "system", "textSize": "larger", "density": "comfortable", "skin": "deplex"}, (th, a))
     c, _ = login("testi-sub-ilme", "Ilme Testi", ["role-admin"])
     check("säilyy uudessa istunnossa", ilme(c) == (th, a), ilme(c))
     check("kannassa yksi rivi", psql("select korostus || '|' || pohja || '|' || koko || '|' || tiheys from profile_ilme")[1] == "#2c6fb5|jarjestelma|suurin|valja",
@@ -72,7 +73,7 @@ def main():
     st, _, _ = k.api("POST", "/api/session/profile", {"profileId": child["id"]}, csrf=kme["csrf"])
     check("lapsella oletus", ilme(k) == ("yo", OLETUS), ilme(k))
     st, js, _ = k.api("PATCH", "/api/me/prefs", {"theme": "oma", "appearance": {"accent": "#3fc7a0", "base": "light", "density": "compact"}}, csrf=kme["csrf"])
-    check("lapsi muuttaa omansa ilman PIN-koodia", st == 200 and ilme(k) == ("oma", {"accent": "#3fc7a0", "base": "light", "textSize": "normal", "density": "compact"}), (st, ilme(k)))
+    check("lapsi muuttaa omansa ilman PIN-koodia", st == 200 and ilme(k) == ("oma", {"accent": "#3fc7a0", "base": "light", "textSize": "normal", "density": "compact", "skin": "deplex"}), (st, ilme(k)))
     check("pääprofiilin ulkoasu ennallaan", ilme(b) == ennen, ilme(b))
 
     print("U5. Muut teemat")
