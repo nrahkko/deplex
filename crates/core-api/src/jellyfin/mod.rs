@@ -565,20 +565,20 @@ impl Jellyfin {
     /// Mitä laitteita Jellyfin-kontti näkee (`/dev/dri/renderD*`, `/dev/nvidia*`). Jellyfinin oma hakemistorajapinta
     /// (ylläpitäjä) kertoo tämän ilman pääsyä Dockeriin. Virhe = tyhjä lista.
     pub async fn gpu_devices(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for (dir, prefix) in [("/dev/dri", "renderD"), ("/dev", "nvidia")] {
-            let q = [("path", dir.to_string()), ("includeFiles", "true".to_string()), ("includeDirectories", "false".to_string())];
-            if let Ok(v) = self.admin(Method::GET, "/Environment/DirectoryContents", &q, None).await {
-                for e in v.as_array().cloned().unwrap_or_default() {
-                    let path = e["Path"].as_str().unwrap_or_default().to_string();
-                    let name = path.rsplit('/').next().unwrap_or_default();
-                    if name.starts_with(prefix) && !out.contains(&path) {
-                        out.push(path);
-                    }
-                }
-            }
+        // 0.40.2: ensin /dev (tiedostot ja kansiot) ja /dev/dri vain, jos se on olemassa. Ennen /dev/dri kysyttiin
+        // aina, ja koneella ilman näytönohjainta Jellyfin kirjasi jokaisesta kyselystä virheen lokiinsa.
+        let hae = |dir: &'static str, kansiot: bool| {
+            let q = [("path", dir.to_string()), ("includeFiles", "true".to_string()), ("includeDirectories", kansiot.to_string())];
+            async move { self.admin(Method::GET, "/Environment/DirectoryContents", &q, None).await.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default() }
+        };
+        let polku = |e: &Value| e["Path"].as_str().unwrap_or_default().to_string();
+        let dev = hae("/dev", true).await;
+        let mut out: Vec<String> = dev.iter().map(polku).filter(|p| p.rsplit('/').next().unwrap_or_default().starts_with("nvidia")).collect();
+        if dev.iter().any(|e| polku(e).trim_end_matches('/') == "/dev/dri") {
+            out.extend(hae("/dev/dri", false).await.iter().map(polku).filter(|p| p.rsplit('/').next().unwrap_or_default().starts_with("renderD")));
         }
         out.sort();
+        out.dedup();
         out
     }
 

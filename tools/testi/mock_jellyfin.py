@@ -1570,8 +1570,15 @@ class H(BaseHTTPRequestHandler):
                 if hakemisto in ("/media2", "/media3", "/media4"):
                     return self.send(200, [])  # lisälevyn paikka ilman levyä: tyhjä volyymi
                 return self.send(200, [{"Name": "a.mkv", "Path": f"{hakemisto}/a.mkv", "Type": "File"}])
-            laitteet = [d for d in S.get("gpu", []) if d.rsplit("/", 1)[0] == hakemisto]
-            return self.send(200, [{"Name": d.rsplit("/", 1)[1], "Path": d, "Type": "File"} for d in laitteet])
+            gpu = S.get("gpu", [])
+            # 0.40.2: kuten oikea Jellyfin, puuttuva kansio on virhe (500), ja se lasketaan.
+            if hakemisto == "/dev/dri" and not any(d.startswith("/dev/dri/") for d in gpu):
+                S["puuttuva_kansio"] = S.get("puuttuva_kansio", 0) + 1
+                return self.send(500, {"error": "Could not find a part of the path '/dev/dri'."})
+            laitteet = [{"Name": d.rsplit("/", 1)[1], "Path": d, "Type": "File"} for d in gpu if d.rsplit("/", 1)[0] == hakemisto]
+            if hakemisto == "/dev" and q.get("includeDirectories") == "true" and any(d.startswith("/dev/dri/") for d in gpu):
+                laitteet.append({"Name": "dri", "Path": "/dev/dri", "Type": "Directory"})
+            return self.send(200, laitteet)
         # Deplex 0.3: API-avaimet (Sonarr/Radarr-silta). Avaimen arvo vain tässä testipalvelimessa.
         if p == "/auth/keys":
             if not need_admin():
@@ -2175,6 +2182,8 @@ class H(BaseHTTPRequestHandler):
         if path == "/_test/gpu":
             S["gpu"] = list((body or {}).get("devices", []))
             return self.send(200, {"ok": True})
+        if path == "/_test/puuttuva-kansio":
+            return self.send(200, {"n": S.get("puuttuva_kansio", 0)})
         if path == "/_test/encoding":
             return self.send(200, S["encoding"])
         if path == "/_test/api-keys":

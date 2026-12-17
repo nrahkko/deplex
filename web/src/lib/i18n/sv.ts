@@ -1785,6 +1785,7 @@ export const sv: Dict = {
 			quota: 'Modelltjänstens användningsgräns är nådd.',
 			status: 'Modellservern returnerade ett fel.',
 			unreadable: 'Modellserverns svar kunde inte läsas.',
+			length: 'Modellen använde svarsutrymmet till att tänka och hann inte svara. Försök igen eller välj en modell som inte tänker.',
 			empty: 'Modellen gav inget svar.',
 			noPicks: 'Modellen gav inga användbara tips. Prova med andra ord.'
 		} as Record<string, string>,

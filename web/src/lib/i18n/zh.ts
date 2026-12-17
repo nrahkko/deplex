@@ -1782,6 +1782,7 @@ export const zh: Dict = {
 			quota: '模型服务的使用额度已用完。',
 			status: '模型服务器返回了错误。',
 			unreadable: '无法读取模型服务器的回答。',
+			length: '模型把回答空间用于思考，未能作答。请重试，或选择不进行思考的模型。',
 			empty: '模型没有给出回答。',
 			noPicks: '模型没有给出可用的推荐。换个说法试试。'
 		} as Record<string, string>,

@@ -1785,6 +1785,7 @@ export const nb: Dict = {
 			quota: 'Bruksgrensen for modelltjenesten er nådd.',
 			status: 'Modellserveren returnerte en feil.',
 			unreadable: 'Svaret fra modellserveren kunne ikke leses.',
+			length: 'Modellen brukte svarplassen på å tenke og rakk ikke å svare. Prøv igjen eller velg en modell som ikke tenker.',
 			empty: 'Modellen ga ikke noe svar.',
 			noPicks: 'Modellen ga ingen brukbare tips. Prøv med andre ord.'
 		} as Record<string, string>,

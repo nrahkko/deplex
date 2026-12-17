@@ -1805,6 +1805,7 @@ const fi = {
 			quota: 'Mallipalvelun käyttöraja on täynnä.',
 			status: 'Mallipalvelin palautti virheen.',
 			unreadable: 'Mallipalvelimen vastausta ei voitu lukea.',
+			length: 'Malli käytti vastaustilan ajatteluun eikä ehtinyt vastata. Kokeile uudelleen tai valitse malli, joka ei ajattele.',
 			empty: 'Malli ei antanut vastausta.',
 			noPicks: 'Malli ei antanut kelvollisia vinkkejä. Kokeile toisin sanoin.'
 		} as Record<string, string>,
@@ -3653,6 +3654,7 @@ const en: Dict = {
 			quota: 'The model service’s usage limit is reached.',
 			status: 'The model server returned an error.',
 			unreadable: 'The model server’s answer could not be read.',
+			length: 'The model spent its answer on thinking and did not reply. Try again, or choose a model that does not think.',
 			empty: 'The model gave no answer.',
 			noPicks: 'The model gave no usable tips. Try other words.'
 		} as Record<string, string>,

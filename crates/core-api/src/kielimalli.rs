@@ -285,6 +285,13 @@ impl MalliVirhe {
     }
 }
 
+/// Vastausten tokenirajat. 0.40.2: ennen 400 / 500 / 10, jolloin ajatteleva malli käytti koko rajan ajatteluun
+/// ja vastaus jäi tyhjäksi (ja *Testaa* näytti virhettä, vaikka malli toimi). Raja on vain yläraja: ajattelematon
+/// malli vastaa yhtä lyhyesti kuin ennenkin, koska kehote pyytää lyhyttä vastausta.
+const VASTAUS_TOKENIT: u32 = 2000;
+const VINKKI_TOKENIT: u32 = 2400;
+const TESTI_TOKENIT: u32 = 600;
+
 /// Yksi kysymys mallille.
 async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<String, MalliVirhe> {
     let v = |koodi, tila| MalliVirhe { koodi, tila };
@@ -310,7 +317,38 @@ async fn kysy(a: &Asetukset, viestit: Vec<Value>, max_tokens: u32) -> Result<Str
         });
     }
     let d: Value = r.json().await.map_err(|_| v("unreadable", None))?;
-    d["choices"][0]["message"]["content"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).ok_or(v("empty", None))
+    vastaus(&d).map_err(|koodi| v(koodi, None))
+}
+
+/// 0.40.2: vastauksen teksti ilman mallin ajattelua. Ajattelevat mallit (DeepSeek R1/V4 Pro, Qwen3, gpt-oss…)
+/// antavat päättelyn joko omassa kentässään (`reasoning_content`, `reasoning`) tai tekstin alussa
+/// `<think>…</think>`-lohkona; lohko poistetaan. Jos teksti jäi tyhjäksi, koska tokenit loppuivat kesken ajattelun,
+/// virhe on `length` (eikä `empty`), jotta ylläpitäjä näkee syyn.
+fn vastaus(d: &Value) -> Result<String, &'static str> {
+    let valinta = &d["choices"][0];
+    let raaka = valinta["message"]["content"].as_str().unwrap_or_default();
+    let teksti = ilman_ajattelua(raaka);
+    if !teksti.is_empty() {
+        return Ok(teksti);
+    }
+    if valinta["finish_reason"].as_str() == Some("length") {
+        return Err("length");
+    }
+    Err("empty")
+}
+
+fn ilman_ajattelua(s: &str) -> String {
+    let mut t = s.trim();
+    // Avoin lohko ilman loppua = koko teksti oli ajattelua.
+    for (alku, loppu) in [("<think>", "</think>"), ("<thinking>", "</thinking>")] {
+        if let Some(rest) = t.strip_prefix(alku) {
+            t = match rest.find(loppu) {
+                Some(i) => rest[i + loppu.len()..].trim(),
+                None => "",
+            };
+        }
+    }
+    t.to_string()
 }
 
 fn kielen_nimi(kieli: &str) -> &'static str {
@@ -413,7 +451,7 @@ pub async fn lisatieto(State(state): State<AppState>, v: Viewer, Json(b): Json<L
         kysymys.unwrap_or("Tell me about the background of this title and what makes it worth watching.")
     );
     tracing::info!(tapahtuma = "kielimalli_lisatieto", pilvi = o.a.pilvi(), "kielimallin lisätieto");
-    match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], 400).await {
+    match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], VASTAUS_TOKENIT).await {
         Ok(vastaus) => Ok(Json(json!({ "answer": vastaus, "model": malli_json(&o.a) }))),
         Err(e) => {
             tracing::warn!(tapahtuma = "kielimalli_virhe", koodi = e.koodi, tila = e.tila, "kielimalli ei vastannut");
@@ -520,7 +558,7 @@ pub async fn vinkit(State(state): State<AppState>, v: Viewer, Json(b): Json<Vink
         rivit.join("\n")
     );
     tracing::info!(tapahtuma = "kielimalli_vinkit", pilvi = o.a.pilvi(), ehdokkaita = ehdokkaat.len(), "kielimallin vinkit");
-    let vastaus = match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], 500).await {
+    let vastaus = match kysy(&o.a, vec![json!({ "role": "system", "content": jarjestelma }), json!({ "role": "user", "content": kayttaja })], VINKKI_TOKENIT).await {
         Ok(v) => v,
         Err(e) => {
             tracing::warn!(tapahtuma = "kielimalli_virhe", koodi = e.koodi, tila = e.tila, "kielimalli ei vastannut");
@@ -709,7 +747,7 @@ pub async fn admin_testi(State(state): State<AppState>, AdminAuth(a): AdminAuth)
         return Err(AppError::BadRequest("anna ensin mallipalvelimen osoite".into()));
     }
     let alku = Instant::now();
-    let r = kysy(&asetukset, vec![json!({ "role": "user", "content": "Reply with the single word: ok" })], 10).await;
+    let r = kysy(&asetukset, vec![json!({ "role": "user", "content": "Reply with the single word: ok" })], TESTI_TOKENIT).await;
     Ok(Json(match r {
         Ok(v) => json!({ "ok": true, "reply": v.chars().take(80).collect::<String>(), "ms": alku.elapsed().as_millis() as u64 }),
         Err(e) => {
@@ -734,6 +772,19 @@ pub async fn admin_poista(State(state): State<AppState>, AdminAuth(a): AdminAuth
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ajattelu_pois_vastauksesta() {
+        let d = |c: Value, f: &str| json!({ "choices": [{ "message": { "content": c }, "finish_reason": f }] });
+        assert_eq!(vastaus(&d(json!("Hei"), "stop")).unwrap(), "Hei");
+        assert_eq!(vastaus(&d(json!("<think>pohdin\npitkään</think>\n\nVastaus"), "stop")).unwrap(), "Vastaus");
+        assert_eq!(vastaus(&d(json!("<think>kesken"), "length")), Err("length"));
+        assert_eq!(vastaus(&d(Value::Null, "length")), Err("length"));
+        assert_eq!(vastaus(&d(json!(""), "stop")), Err("empty"));
+        // DeepSeek-tyyli: päättely omassa kentässään, sisältö tyhjä, koska raja loppui.
+        let r = json!({ "choices": [{ "message": { "content": "", "reasoning_content": "..." }, "finish_reason": "length" }] });
+        assert_eq!(vastaus(&r), Err("length"));
+    }
+
     use super::*;
 
     #[test]
@@ -750,6 +801,7 @@ mod tests {
     #[test]
     fn osoitteet() {
         assert_eq!(chat_osoite("http://ollama:11434"), "http://ollama:11434/v1/chat/completions");
+        assert_eq!(chat_osoite("https://ai.example/api/chat/completions"), "https://ai.example/api/chat/completions");
         assert_eq!(chat_osoite("https://api.openai.com/v1/"), "https://api.openai.com/v1/chat/completions");
         assert_eq!(chat_osoite("https://x/v1/chat/completions"), "https://x/v1/chat/completions");
         assert!(tarkista_url("http://api.openai.com/v1").is_err());

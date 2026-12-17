@@ -1785,6 +1785,7 @@ export const de: Dict = {
 			quota: 'Das Nutzungslimit des Modelldienstes ist erreicht.',
 			status: 'Der Modellserver hat einen Fehler gemeldet.',
 			unreadable: 'Die Antwort des Modellservers konnte nicht gelesen werden.',
+			length: 'Das Modell hat den Antwortplatz zum Nachdenken verbraucht und nicht geantwortet. Versuche es erneut oder wähle ein Modell, das nicht nachdenkt.',
 			empty: 'Das Modell hat keine Antwort gegeben.',
 			noPicks: 'Das Modell hat keine brauchbaren Tipps gegeben. Versuche es mit anderen Worten.'
 		} as Record<string, string>,
