@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.40.2",
+      "date": "2026-12-18",
+      "summary": {
+        "en": "Fixes and updates: thinking language models answer, no GPU error flood in Jellyfin's log, and updated components (web, Android apps, reverse proxy).",
+        "fi": "Korjauksia ja päivityksiä: ajattelevat kielimallit vastaavat, Jellyfinin loki ei täyty näytönohjainvirheistä, ja osat päivitetty (selain, Android-sovellukset, reunapalvelin)."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.40.1",
       "date": "2026-12-15",
       "summary": {
