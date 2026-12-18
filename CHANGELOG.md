@@ -5,6 +5,10 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Changed
+
+- North Sámi: the language model's "thinking" error message is checked by a native speaker (moved from the drafts).
+
 ## [0.40.2] — 2026-12-18
 
 ### Fixed

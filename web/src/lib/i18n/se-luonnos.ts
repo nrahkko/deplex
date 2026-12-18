@@ -1753,7 +1753,6 @@ export const seLuonnos: Osittainen<Dict> = {
 			quota: "Mállebálvalusa geavahanráddji lea dievva.",
 			status: "Mállebálvá máhcahii meattáhusa.",
 			unreadable: "Mállebálvvá vástádusa ii sáhttán lohkat.",
-			length: "Málle geavahii vástádussaji jurddašeapmái iige vástidan. Geahččal ođđasit dahje vállje málle mii ii jurddaš.",
 			empty: "Málle ii addán vástádusa.",
 			noPicks: "Málle ii addán geavahahtti rávvagiid. Geahččal eará sániiguin."
 		} as Record<string, string>,

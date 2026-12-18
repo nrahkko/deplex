@@ -312,6 +312,12 @@ export const se: Osittainen<Dict> = {
 		signedInAs: (name: string) => `Sisačállon: ${name}`,
 		about: (v: string) => `Veršuvdna ${v}`
 	},
+	// Tarkistettu 18.12.2026 (0.40.2).
+	kielimalli: {
+		errors: {
+			length: 'Málle geavahii vástádussaji jurddašeapmái iige vástidan. Geahččal ođđasit dahje vállje málle mii ii jurddaš.'
+		}
+	},
 	format: {
 		minutesLeft: (m: number) => (m <= 1 ? 'unnit go minuhtta báhcá' : `${m} min báhcá`)
 	}
