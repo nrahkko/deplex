@@ -70,6 +70,13 @@ def main() -> int:
         virhe(f"docs/releases.json has no entry for {nykyinen} (Cargo.toml)")
         return 1
 
+    # 0.40.2: Flatpakin kuvaustiedoston uusin julkaisu = nykyinen versio (ohjelmistokeskukset ja `flatpak info`
+    # näyttävät sen; 0.40.2 julkaistiin vielä numerolla 0.40.1).
+    meta = (JUURI / "desktop/flatpak/io.github.nrahkko.deplex.desktop.metainfo.xml").read_text()
+    m = re.search(r'<release version="([^"]+)"', meta)
+    if not m or m.group(1) != nykyinen:
+        virhe(f"desktop/flatpak/...metainfo.xml: newest <release> is {m.group(1) if m else None}, expected {nykyinen}")
+
     if "--edellinen" in sys.argv:
         edellinen = sys.argv[sys.argv.index("--edellinen") + 1]
     else:
