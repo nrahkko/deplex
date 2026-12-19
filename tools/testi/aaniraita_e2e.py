@@ -69,6 +69,14 @@ def main():
         check("kohdesivu: englanti – kuvailutulkkaus", "kuvailutulkkaus" in page.locator('.track[data-laji="descriptive"]').text_content())
 
         print("E3. Ei suomea eikä englantia (beta.43.4): ilmoitus ja tekstityshaku")
+        # 0.41.0: oletus on tiedoston oma raita; ilmoitus tulee, kun profiili toivoo kieliä (suomi → englanti).
+        page.evaluate("""async () => {
+            const me = await (await fetch('/api/me')).json();
+            const s = await (await fetch('/api/me/soitin')).json();
+            const r = await fetch('/api/me/soitin', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf },
+                body: JSON.stringify({ ...s, audioLanguage: 'fin', audioLanguage2: 'eng' }) });
+            if (!r.ok) throw new Error('soitin ' + r.status);
+        }""")
         patch(mid, [{"Codec": "eac3", "Language": "por", "DisplayTitle": "Portuguese - EAC3 - 5.1", "IsDefault": True, "Channels": 6},
                     {"Codec": "aac", "Language": "spa", "DisplayTitle": "Spanish - AAC", "IsDefault": False, "Channels": 2}])
         page.goto(BASE + f"/katso/{mid}")
@@ -129,7 +137,7 @@ def main():
         print("E4. Asetukset: kaksi kieltä")
         page.goto(BASE + "/asetukset?osio=soitin")
         expect(page.locator("[data-aani2]")).to_be_visible(timeout=10000)
-        check("oletus tiedoston ääni → englanti", page.locator("[data-aani]").input_value() == "orig" and page.locator("[data-aani2]").input_value() == "eng",
+        check("asetettu suomi → englanti", page.locator("[data-aani]").input_value() == "fin" and page.locator("[data-aani2]").input_value() == "eng",
               (page.locator("[data-aani]").input_value(), page.locator("[data-aani2]").input_value()))
         shot(page, "aaniraita_asetukset")
 

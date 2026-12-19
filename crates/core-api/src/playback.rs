@@ -585,8 +585,12 @@ pub struct AaniValinta {
 /// erikseen. Muistetaan kuten soittimen valikosta valittu raita (sarjalle tai elokuvalle).
 pub async fn muista_aanivalinta(State(state): State<AppState>, v: Viewer, Path(id): Path<String>, Json(b): Json<AaniValinta>) -> AppResult<axum::http::StatusCode> {
     check_id(&id)?;
-    let q = [("userId", v.jf.user_id.clone()), ("fields", "MediaStreams".to_string())];
-    let item = call(&state, &v, Method::GET, &format!("/Items/{id}"), &q, None).await?;
+    // Lista `ids`-rajauksella: tuo raidat `fields`-kentällä samalla tavalla Jellyfinin eri versioissa.
+    let q = [("userId", v.jf.user_id.clone()), ("ids", id.clone()), ("fields", "MediaStreams".to_string())];
+    let lista = call(&state, &v, Method::GET, "/Items", &q, None).await?;
+    let Some(item) = lista["Items"].as_array().and_then(|a| a.first()).cloned() else {
+        return Err(AppError::NotFound);
+    };
     let virrat = item["MediaStreams"].as_array().map(Vec::as_slice).unwrap_or(&[]);
     let Some(s) = virrat.iter().find(|s| s["Type"] == "Audio" && s["Index"].as_i64() == Some(i64::from(b.audio_index))) else {
         return Err(AppError::BadRequest("kohteella ei ole tätä ääniraitaa".into()));

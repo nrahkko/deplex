@@ -158,7 +158,7 @@ def main():
         a.wait_for_timeout(300)
         aika = a.evaluate("document.querySelector('.player > video').currentTime")
         check("seuraava luku", 14.5 <= aika <= 16.5, aika)
-        a.evaluate("document.querySelector('.player > video').currentTime = 16.5")
+        a.evaluate("document.querySelector('.player > video').currentTime = 19")
         a.wait_for_timeout(300)
         a.locator(".player").hover()
         a.locator("[data-edellinen-luku]").click()

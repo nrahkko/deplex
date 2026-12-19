@@ -198,7 +198,9 @@ def main():
                                                       "playMethod": "Transcode"}, csrf=vc)
     jf_ctl("/_test/sessions", {"other_transcode": True})
     # 0.41.0: Live-näkymän toistotavat — tapa, syyt ja tekniikka, ei katsojaa eikä kohdetta.
-    st, tv, _ = v.api("GET", "/api/admin/live/toistotavat")
+    st, _, _ = v.api("GET", "/api/admin/live/toistotavat")
+    check("toistotavat: tavallinen käyttäjä ei näe", st == 403, st)
+    st, tv, _ = a.api("GET", "/api/admin/live/toistotavat")
     rivit = (tv or {}).get("toistot") or []
     oma_rivi = next((r for r in rivit if r.get("tapa") == "Transcode" and r.get("laite") == "Deplex"), None) or {}
     check("toistotavat: muunnos, syy ja kiihdytys", st == 200 and (oma_rivi.get("muunnos") or {}).get("syyt") == ["VideoCodecNotSupported"]
