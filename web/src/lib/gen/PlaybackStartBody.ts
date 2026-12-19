@@ -10,4 +10,9 @@ quality?: string,
  * beta.33: laitteen oletuslaatu kotona ja kodin ulkopuolella (Asetukset → Mediasoitin); ydin
  * valitsee sijainnin mukaan. Soittimessa juuri valittu `quality` menee näiden edelle.
  */
-qualityHome?: string, qualityAway?: string, };
+qualityHome?: string, qualityAway?: string, 
+/**
+ * 0.41.0: profiili valitsi ääniraidan itse (soittimen valikko tai kohteen sivu). Valinta muistetaan sarjalle
+ * tai elokuvalle; laadun tai tekstityksen vaihdon uusi pyyntö ei merkitse sitä.
+ */
+audioChosen?: boolean, };

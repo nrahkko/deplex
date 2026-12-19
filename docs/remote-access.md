@@ -49,8 +49,11 @@ This is what a fresh install gives you. Devices at home open `http://<this compu
 
 - **Check your router:** no port forwarding to this computer, and UPnP off (UPnP lets programs open ports
   themselves).
-- **Full quality at home:** add your home network to `DEPLEX_HOME_NETWORKS`, for example `192.168.1.0/24`. Devices
-  in it count as *home*: no quality limit for away from home, and home-only link cards work.
+- **Full quality at home:** since 0.41.0, devices with a private address (`192.168.x.x`, `10.x.x.x`, `172.16–31.x.x`
+  and IPv6 local addresses) get full quality even when `DEPLEX_HOME_NETWORKS` is empty. Addresses of Deplex's own
+  container networks (for example a reverse proxy in the same Docker network) do not count. Home-only link cards and
+  Chromecast still need `DEPLEX_HOME_NETWORKS`, for example `192.168.1.0/24`; once it is set, only those networks
+  count as home for quality too.
 - **On a Mac or Windows PC,** allow Docker through the firewall when the system asks; see
   [mac-windows.md](mac-windows.md).
 

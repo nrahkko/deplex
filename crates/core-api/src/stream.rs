@@ -476,7 +476,7 @@ pub async fn proxy(
         return out.body(Body::empty()).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY));
     }
     // beta.69: Live-tilanne laskee tavut (kotiverkko / internet) ja pitää toiston elossa striimin liikenteestä.
-    let koti = crate::modules::at_home(&headers, &state.cfg.home_networks);
+    let koti = crate::modules::kotona_laatuun(&headers, &state.cfg.home_networks);
     let runko = crate::live::laske(&state, claims.s, &claims.i, koti, !on_lataus, resp.bytes_stream());
     out.body(Body::from_stream(runko)).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
 }
@@ -667,7 +667,7 @@ async fn passthrough(
         return out.body(Body::from_stream(resp.bytes_stream())).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY));
     }
     // beta.69: suoran lähetyksen palat datavirtaan; striimin liikenne pitää kanavan toistona (ei raportteja).
-    let koti = crate::modules::at_home(headers, &state.cfg.home_networks);
+    let koti = crate::modules::kotona_laatuun(headers, &state.cfg.home_networks);
     let runko = crate::live::laske(state, claims.s, &claims.i, koti, true, resp.bytes_stream());
     out.body(Body::from_stream(runko)).unwrap_or_else(|_| deny(StatusCode::BAD_GATEWAY))
 }

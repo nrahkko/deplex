@@ -28,7 +28,7 @@ from omat_testi import login  # noqa: E402
 
 HOME_IP = "10.20.1.12"
 NET_IP = "203.0.113.9"
-OLETUS = {"audioLanguage": "fin", "audioLanguage2": "eng", "subtitleLanguage": "fin", "subtitleMode": "smart", "autoplayNext": True,
+OLETUS = {"audioLanguage": "orig", "audioLanguage2": "eng", "subtitleLanguage": "fin", "subtitleMode": "smart", "autoplayNext": True,
           "nextCountdown": 15, "subtitleBackground": "box", "subtitleColor": "white"}
 
 

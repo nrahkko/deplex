@@ -7,6 +7,8 @@
 	import { language } from '$lib/format';
 	import { t } from '$lib/i18n';
 	import { ikkunaKoko, upotusOhjaa, type UpotusRaita, type UpotusTila } from '$lib/tyopoyta';
+	import Toistotapa from '$lib/components/Toistotapa.svelte';
+	import type { PlaybackStart } from '$lib/types';
 
 	let {
 		tila,
@@ -14,7 +16,12 @@
 		alaotsikko = '',
 		aaniNimet = [],
 		tekstiNimet = [],
-		onlopeta
+		onlopeta,
+		edellinen = null,
+		seuraava = null,
+		luvut = [],
+		toistotapa = null,
+		onaani
 	}: {
 		tila: UpotusTila | null;
 		otsikko: string;
@@ -24,7 +31,43 @@
 		/** Erillisinä tiedostoina annetut tekstitykset samassa järjestyksessä kuin ne lisättiin mpv:lle. */
 		tekstiNimet?: string[];
 		onlopeta: () => void;
+		/** 0.41.0: edellinen ja seuraava jakso (nimi napin selitteeseen), luvut aikajanalle, toistotapa ylläpitäjälle. */
+		edellinen?: { nimi: string; avaa: () => void } | null;
+		seuraava?: { nimi: string; avaa: () => void } | null;
+		luvut?: number[];
+		toistotapa?: Pick<PlaybackStart, 'playMethod' | 'transcodeReasons' | 'quality'> | null;
+		/** Profiili vaihtoi ääniraidan (mpv:n aid): sivu muistaa valinnan sarjalle tai elokuvalle. */
+		onaani?: (aid: number) => void;
 	} = $props();
+
+	const nykyinenLuku = $derived.by(() => {
+		let i = -1;
+		for (let j = 0; j < luvut.length && luvut[j] <= (tila?.aika ?? 0) + 0.5; j++) i = j;
+		return i;
+	});
+	function edellinenLuku(): void {
+		const i = nykyinenLuku;
+		if (i < 0) return;
+		const kohta = (tila?.aika ?? 0) - luvut[i] > 3 || i === 0 ? luvut[i] : luvut[i - 1];
+		upotusOhjaa({ laji: 'siirry', arvo: kohta });
+		nayta();
+	}
+	function seuraavaLuku(): void {
+		const kohta = luvut[nykyinenLuku + 1];
+		if (kohta === undefined) return;
+		upotusOhjaa({ laji: 'siirry', arvo: kohta });
+		nayta();
+	}
+	function voimakkuus(e: Event): void {
+		upotusOhjaa({ laji: 'voimakkuus', arvo: Number((e.currentTarget as HTMLInputElement).value) });
+		if (tila?.mykistetty) upotusOhjaa({ laji: 'mykistys', arvo: false });
+		nayta();
+	}
+	function vaihdaAani(aid: number): void {
+		upotusOhjaa({ laji: 'aani', arvo: aid });
+		onaani?.(aid);
+		nayta();
+	}
 
 	let nakyvissa = $state(true);
 	let ajastin: ReturnType<typeof setTimeout> | undefined;
@@ -156,6 +199,9 @@
 	<div class="ylä">
 		<button type="button" class="ikoni" onclick={lopeta} aria-label={t.player.back} data-upotettu-lopeta><Icon name="back" size="1.4em" /></button>
 		<p class="nimi"><strong>{otsikko}</strong>{#if alaotsikko}<span>{alaotsikko}</span>{/if}</p>
+		{#if toistotapa}
+			<span class="tapa"><Toistotapa tapa={toistotapa.playMethod} syyt={toistotapa.transcodeReasons} laatu={toistotapa.quality} /></span>
+		{/if}
 	</div>
 
 	{#if tila?.puskuroi}<div class="spinner" role="status" aria-label={t.app.loading}></div>{/if}
@@ -163,6 +209,12 @@
 	<div class="ala">
 		<div class="aikajana">
 			<span class="kello" data-upotettu-aika>{kello(aika)}</span>
+			<span class="janan-paikka">
+			{#if kesto > 0 && luvut.length > 1}
+				<span class="luvut" aria-hidden="true" data-upotettu-luvut>
+					{#each luvut.slice(1) as l (l)}<span style:left={`${(l / kesto) * 100}%`}></span>{/each}
+				</span>
+			{/if}
 			<input
 				type="range"
 				min="0"
@@ -174,22 +226,46 @@
 				onchange={vedetty}
 				data-upotettu-aikajana
 			/>
+			</span>
 			<span class="kello">−{kello(Math.max(0, kesto - aika))}</span>
 		</div>
 		<div class="napit">
+			{#if edellinen}
+				<button type="button" class="ikoni" onclick={edellinen.avaa} aria-label={`${t.player.prevEpisode}: ${edellinen.nimi}`} title={t.player.prevEpisode} data-upotettu-edellinen><Icon name="previous" size="1.3em" /></button>
+			{/if}
+			{#if luvut.length > 1}
+				<button type="button" class="ikoni" onclick={edellinenLuku} aria-label={t.player.prevChapter} title={t.player.prevChapter} data-upotettu-edellinen-luku><Icon name="chapterPrev" size="1.3em" /></button>
+			{/if}
 			<button type="button" class="ikoni" onclick={() => siirry(-10)} aria-label={t.player.rewind}><Icon name="rewind" size="1.4em" /></button>
 			<button type="button" class="ikoni iso" onclick={vaihdaTauko} aria-label={tauolla ? t.player.play : t.player.pause} data-upotettu-tauko={tauolla ? '1' : '0'}>
 				<Icon name={tauolla ? 'play' : 'pause'} size="1.8em" />
 			</button>
 			<button type="button" class="ikoni" onclick={() => siirry(30)} aria-label={t.player.forward}><Icon name="forward" size="1.4em" /></button>
+			{#if luvut.length > 1}
+				<button type="button" class="ikoni" onclick={seuraavaLuku} aria-label={t.player.nextChapter} title={t.player.nextChapter} disabled={nykyinenLuku + 1 >= luvut.length} data-upotettu-seuraava-luku><Icon name="chapterNext" size="1.3em" /></button>
+			{/if}
+			{#if seuraava}
+				<button type="button" class="ikoni" onclick={seuraava.avaa} aria-label={`${t.player.nextEpisode}: ${seuraava.nimi}`} title={t.player.nextEpisode} data-upotettu-seuraava><Icon name="next" size="1.3em" /></button>
+			{/if}
 			<button type="button" class="ikoni" onclick={vaihdaMykistys} aria-label={tila?.mykistetty ? t.player.unmute : t.player.mute}>
 				<Icon name={tila?.mykistetty ? 'volumeMute' : 'volume'} size="1.3em" />
 			</button>
+			<input
+				class="voimakkuus"
+				type="range"
+				min="0"
+				max="130"
+				step="5"
+				value={tila?.mykistetty ? 0 : (tila?.voimakkuus ?? 100)}
+				aria-label={t.player.volume}
+				oninput={voimakkuus}
+				data-upotettu-voimakkuus
+			/>
 			<span class="vali"></span>
 			{#if (tila?.aanet.length ?? 0) > 1}
 				<label class="valinta">
 					<Icon name="audio" />
-					<select aria-label={t.player.audio} value={String(valittuAani)} onchange={(e) => upotusOhjaa({ laji: 'aani', arvo: Number(e.currentTarget.value) })} data-upotettu-aani>
+					<select aria-label={t.player.audio} value={String(valittuAani)} onchange={(e) => vaihdaAani(Number(e.currentTarget.value))} data-upotettu-aani>
 						{#each tila?.aanet ?? [] as a (a.id)}<option value={String(a.id)}>{raidanNimi(a, true)}</option>{/each}
 					</select>
 				</label>
@@ -288,6 +364,44 @@
 		gap: 0.8rem;
 	}
 
+	.janan-paikka {
+		position: relative;
+		flex: 1;
+		display: flex;
+		align-items: center;
+	}
+	.janan-paikka input {
+		flex: 1;
+	}
+	.luvut {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.luvut span {
+		position: absolute;
+		top: 50%;
+		width: 3px;
+		height: 10px;
+		margin: -5px 0 0 -1px;
+		border-radius: 1px;
+		background: rgb(255 255 255 / 0.85);
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+		z-index: 2;
+	}
+	.voimakkuus {
+		width: 6.5rem;
+		accent-color: var(--accent, #e0bc68);
+	}
+	.tapa {
+		margin-left: auto;
+		font-size: 0.8rem;
+		color: rgb(255 255 255 / 0.8);
+		border: 1px solid rgb(255 255 255 / 0.25);
+		border-radius: 999px;
+		padding: 0.15rem 0.65rem;
+		white-space: nowrap;
+	}
 	.aikajana input {
 		flex: 1;
 		accent-color: var(--sun, #e8b44a);

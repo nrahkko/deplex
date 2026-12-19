@@ -3,6 +3,28 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.41.0",
+      "date": "2026-12-19",
+      "summary": {
+        "en": "Playback: previous/next episode and chapter buttons, chapters on the timeline, remembered audio track, and the playback method with its reasons for administrators. Fixes audio switching and needless conversion at home.",
+        "fi": "Toisto: edellinen ja seuraava jakso ja luku, luvut aikajanalla, muistettu ääniraita ja ylläpitäjälle toistotapa syineen. Korjaa ääniraidan vaihdon ja turhan muunnoksen kotona."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database is updated on the first start (a new table for remembered audio tracks). Take a backup before updating, as always.",
+          "fi": "Tietokanta päivitetään ensimmäisellä käynnistyksellä (uusi taulu muistetuille ääniraidoille). Ota varmuuskopio ennen päivitystä, kuten aina."
+        },
+        {
+          "kind": "changed",
+          "level": "notice",
+          "en": "The default audio language is now the file's own track (Original), and private addresses count as home for quality when DEPLEX_HOME_NETWORKS is empty.",
+          "fi": "Oletusääni on nyt tiedoston oma raita (Alkuperäinen), ja yksityiset osoitteet lasketaan laadussa kotiverkoksi, kun DEPLEX_HOME_NETWORKS on tyhjä."
+        }
+      ]
+    },
+    {
       "version": "0.40.2",
       "date": "2026-12-18",
       "summary": {

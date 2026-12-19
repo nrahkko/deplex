@@ -88,7 +88,9 @@ impl Default for Soitin {
 }
 
 /// beta.43.4: oletusjärjestys kaikille profiileille (päätös 7.11.2026).
-pub const OLETUS_AANI: &str = "fin";
+/// 0.41.0: oletus tiedoston oma ääni (ennen suomi → englanti). Testaajan palaute 19.12.2026: suomi oletuksena
+/// vaihtoi alkuperäisen äänen toiseen raitaan, vaikka profiili ei ollut sitä valinnut.
+pub const OLETUS_AANI: &str = "orig";
 pub const OLETUS_AANI2: &str = "eng";
 
 impl Soitin {
@@ -664,10 +666,13 @@ mod tests {
         assert!(x.tarkista().is_err());
         let j = d.json("m");
         assert_eq!(j["subtitleMode"], "smart");
-        // beta.43.4: oletus suomi → englanti; orig = tiedoston oletus, none = ei toista kieltä.
-        assert_eq!(j["audioLanguage"], "fin");
+        // 0.41.0: oletus tiedoston oma ääni (orig); toinen kieli englanti, jos ensimmäiseksi valitaan kieli.
+        assert_eq!(j["audioLanguage"], "orig");
         assert_eq!(j["audioLanguage2"], "eng");
-        assert_eq!(d.aanikielet(), vec!["fin".to_string(), "eng".to_string()]);
+        assert!(d.aanikielet().is_empty());
+        let mut y = d.clone();
+        y.audio_lang = Some("fin".into());
+        assert_eq!(y.aanikielet(), vec!["fin".to_string(), "eng".to_string()]);
         let mut x = d.clone();
         x.audio_lang = Some("eng".into());
         assert_eq!(x.aanikielet(), vec!["eng".to_string()], "sama kieli kahdesti → yksi");

@@ -85,7 +85,7 @@ def main():
         a.wait_for_url("**/asetukset?osio=toisto", timeout=5000)
         expect(a.locator("[data-soitin] [data-aani]")).to_be_visible(timeout=10000)
         # beta.43.4: oletus suomi → englanti (ennen: alkuperäinen).
-        check("oletus: ääni suomi, toinen englanti", a.locator("[data-aani]").input_value() == "fin" and a.locator("[data-aani2]").input_value() == "eng")
+        check("oletus: tiedoston ääni, toinen englanti", a.locator("[data-aani]").input_value() == "orig" and a.locator("[data-aani2]").input_value() == "eng")
         with a.expect_response(lambda r: r.url.endswith("/api/me/soitin") and r.request.method == "PUT") as r1:
             a.locator("[data-aani]").select_option("eng")
         check("ääniraidan kieli tallentui", r1.value.status == 200 and r1.value.json()["audioLanguage"] == "eng", r1.value.status)
@@ -179,7 +179,7 @@ def main():
         check("suora ylläpito-osoite: ei ylläpitoa", j.locator("section[aria-labelledby=palvelin]").count() == 0)
         osio(j, "toisto")
         expect(j.locator("[data-aani]")).to_be_visible(timeout=10000)
-        check("toisen tilin asetukset oletuksina", j.locator("[data-aani]").input_value() == "fin"
+        check("toisen tilin asetukset oletuksina", j.locator("[data-aani]").input_value() == "orig"
               and j.locator("[data-tausta] [data-arvo=box]").get_attribute("aria-checked") == "true")
 
         print("S8. Puhelin")

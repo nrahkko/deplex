@@ -194,6 +194,9 @@ pub struct StartBody {
     /// valitsee sijainnin mukaan. Soittimessa juuri valittu `quality` menee näiden edelle.
     quality_home: Option<String>,
     quality_away: Option<String>,
+    /// 0.41.0: profiili valitsi ääniraidan itse (soittimen valikko tai kohteen sivu). Valinta muistetaan sarjalle
+    /// tai elokuvalle; laadun tai tekstityksen vaihdon uusi pyyntö ei merkitse sitä.
+    audio_chosen: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -572,6 +575,75 @@ pub fn sama_kieli(a: &str, b: &str) -> bool {
 
 /// beta.43.4: ensimmäinen tavallinen raita kielijärjestyksessä; ei osumaa → `better_default` (tiedoston oletus,
 /// kuvailutulkkaus ohitetaan saman kielen tavallisen raidan hyväksi).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AaniValinta {
+    audio_index: i32,
+}
+
+/// 0.41.0: `PUT /api/items/{id}/aanivalinta` — sovelluksen ikkunatoisto (mpv) vaihtaa raitaa itse, joten valinta kerrotaan
+/// erikseen. Muistetaan kuten soittimen valikosta valittu raita (sarjalle tai elokuvalle).
+pub async fn muista_aanivalinta(State(state): State<AppState>, v: Viewer, Path(id): Path<String>, Json(b): Json<AaniValinta>) -> AppResult<axum::http::StatusCode> {
+    check_id(&id)?;
+    let q = [("userId", v.jf.user_id.clone()), ("fields", "MediaStreams".to_string())];
+    let item = call(&state, &v, Method::GET, &format!("/Items/{id}"), &q, None).await?;
+    let virrat = item["MediaStreams"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let Some(s) = virrat.iter().find(|s| s["Type"] == "Audio" && s["Index"].as_i64() == Some(i64::from(b.audio_index))) else {
+        return Err(AppError::BadRequest("kohteella ei ole tätä ääniraitaa".into()));
+    };
+    let kohde = item.get("SeriesId").and_then(Value::as_str).map(normalize_id).unwrap_or_else(|| normalize_id(&id));
+    muista_aani(&state, v.profile.id, &kohde, s).await;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// 0.41.0: tallentaa profiilin valitseman ääniraidan sarjalle tai kohteelle (kieli ja laji; kieletön raita numerona).
+async fn muista_aani(state: &AppState, profiili: uuid::Uuid, kohde: &str, s: &Value) {
+    let kieli = s["Language"].as_str().map(str::to_ascii_lowercase).filter(|l| !l.is_empty() && l != "und");
+    let raita = if kieli.is_none() { s["Index"].as_i64().map(|i| i as i32) } else { None };
+    let r = sqlx::query(
+        "insert into aanivalinta (profile_id, kohde, kieli, laji, raita) values ($1, $2, $3, $4, $5)
+         on conflict (profile_id, kohde) do update set kieli = excluded.kieli, laji = excluded.laji, raita = excluded.raita, paivitetty = now()",
+    )
+    .bind(profiili)
+    .bind(kohde)
+    .bind(&kieli)
+    .bind(audio_kind(s))
+    .bind(raita)
+    .execute(&state.db)
+    .await;
+    if let Err(e) = r {
+        tracing::warn!(virhe = %e, "ääniraidan valintaa ei tallennettu");
+    }
+}
+
+/// Muistettu ääniraita tästä tiedostosta: sama kieli ja laji, muuten sama kieli; kieletön valinta raidan numerolla.
+async fn muistettu_aani(state: &AppState, profiili: uuid::Uuid, kohde: &str, audio: &[&Value]) -> Option<i64> {
+    let (kieli, laji, raita): (Option<String>, String, Option<i32>) =
+        sqlx::query_as("select kieli, laji, raita from aanivalinta where profile_id = $1 and kohde = $2")
+            .bind(profiili)
+            .bind(kohde)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten()?;
+    valitse_muistettu(audio, kieli.as_deref(), &laji, raita)
+}
+
+pub fn valitse_muistettu(audio: &[&Value], kieli: Option<&str>, laji: &str, raita: Option<i32>) -> Option<i64> {
+    match kieli {
+        Some(k) => {
+            let kielella = |s: &&&Value| s["Language"].as_str().is_some_and(|l| sama_kieli(k, l));
+            audio
+                .iter()
+                .find(|s| kielella(s) && audio_kind(s) == laji)
+                .or_else(|| audio.iter().find(|s| kielella(s) && audio_kind(s) == "main"))
+                .or_else(|| audio.iter().find(kielella))
+                .and_then(|s| s["Index"].as_i64())
+        }
+        None => raita.map(i64::from).filter(|r| audio.iter().any(|s| s["Index"].as_i64() == Some(*r))),
+    }
+}
+
 pub fn valitse_raita(audio: &[&Value], kielet: &[String], file_default: Option<i64>) -> Option<i64> {
     for k in kielet {
         let osuma = audio.iter().find(|s| audio_kind(s) == "main" && s["Language"].as_str().is_some_and(|l| sama_kieli(k, l)));
@@ -706,7 +778,7 @@ pub async fn start(
     Json(b): Json<StartBody>,
 ) -> AppResult<Json<Value>> {
     check_id(&id)?;
-    let at_home = crate::modules::at_home(&headers, &state.cfg.home_networks);
+    let at_home = crate::modules::kotona_laatuun(&headers, &state.cfg.home_networks);
     // Soittimessa tällä kertaa valittu laatu ensin, sitten laitteen oletus sijainnin mukaan (beta.33).
     let quality = Quality::parse(b.quality.as_deref().or(if at_home { b.quality_home.as_deref() } else { b.quality_away.as_deref() }));
     let lim = limit(quality, at_home, b.max_bitrate);
@@ -743,8 +815,11 @@ pub async fn start(
         call(&state, &v, Method::GET, &item_path, &q, None),
         call(&state, &v, Method::POST, &info_path, &q, Some(&body)),
     );
-    let is_audio = item?.get("MediaType").and_then(Value::as_str) == Some("Audio");
+    let item = item?;
+    let is_audio = item.get("MediaType").and_then(Value::as_str) == Some("Audio");
     let first = first?;
+    // 0.41.0: muistettu ääniraita koskee koko sarjaa (jaksot) tai kohdetta itseään.
+    let muisti_kohde = item.get("SeriesId").and_then(Value::as_str).map(normalize_id).unwrap_or_else(|| normalize_id(&id));
 
     // beta.33: profiilin ääniraidan kieli (Asetukset → Mediasoitin). Jellyfin valitsee oletusraidan
     // asetuksen mukaan, mutta suoraan toistettava tiedosto soi omalla oletusraidallaan: jos ne eroavat,
@@ -758,9 +833,16 @@ pub async fn start(
     let jf_default = src0["DefaultAudioStreamIndex"].as_i64().or(file_default);
     let mut pref_audio: Option<i64> = None;
     let mut audio_notice = Value::Null;
+    if b.audio_chosen == Some(true)
+        && !is_audio
+        && let Some(s) = b.audio_index.and_then(|a| audio0.iter().find(|s| s["Index"].as_i64() == Some(i64::from(a))))
+    {
+        muista_aani(&state, v.profile.id, &muisti_kohde, s).await;
+    }
     if b.audio_index.is_none() && !is_audio && !audio0.is_empty() {
-        let kielet = crate::asetukset::lue(&state.db, v.profile.id).await.aanikielet();
-        let pick = valitse_raita(&audio0, &kielet, file_default);
+        let muistettu = muistettu_aani(&state, v.profile.id, &muisti_kohde, &audio0).await;
+        let kielet = if muistettu.is_some() { Vec::new() } else { crate::asetukset::lue(&state.db, v.profile.id).await.aanikielet() };
+        let pick = muistettu.or_else(|| valitse_raita(&audio0, &kielet, file_default));
         // Raita pyydetään erikseen, jos se eroaa tiedoston tai Jellyfinin oletuksesta.
         pref_audio = pick.filter(|p| Some(*p) != file_default || Some(*p) != jf_default);
         // Ei yhtään toivottua kieltä: soitin kertoo kielen ja tarjoaa tekstityshakua (päätös 7.11.2026, B1).
@@ -775,10 +857,9 @@ pub async fn start(
     }
     // Selain ei osaa vaihtaa suoraan toistetun tiedoston ääniraitaa eikä polttaa
     // kuvatekstitystä: silloin pyydetään uusi päätös ilman suoraa toistoa.
-    let wants_other_audio = pref_audio.is_some_and(|p| Some(p) != file_default)
-        || b.audio_index.is_some_and(|a| {
-            first["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().is_some_and(|d| d != a as i64)
-        });
+    // 0.41.0: verrataan tiedoston omaan oletusraitaan. Ennen verrattiin Jellyfinin DefaultAudioStreamIndexiin, joka on
+    // pyydetty raita itse: vaihto toiseen raitaan toistui suoraan tiedoston oletusraidalla, kunnes sivu ladattiin uudelleen.
+    let wants_other_audio = !is_audio && b.audio_index.map(i64::from).or(pref_audio).is_some_and(|a| Some(a) != file_default);
     let wants_burn = b.subtitle_index.is_some_and(|si| {
         first["MediaSources"][0]["MediaStreams"]
             .as_array()
@@ -965,6 +1046,23 @@ pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn muistettu_aaniraita() {
+        let a = [
+            json!({"Index": 1, "Language": "eng", "Title": "English"}),
+            json!({"Index": 2, "Language": "fin", "Title": "Suomi"}),
+            json!({"Index": 3, "Language": "eng", "Title": "Commentary"}),
+            json!({"Index": 4, "Title": "Stereo"}),
+        ];
+        let r: Vec<&Value> = a.iter().collect();
+        assert_eq!(valitse_muistettu(&r, Some("fin"), "main", None), Some(2));
+        assert_eq!(valitse_muistettu(&r, Some("en"), "commentary", None), Some(3), "ISO 639-1 ja laji");
+        assert_eq!(valitse_muistettu(&r, Some("eng"), "descriptive", None), Some(1), "lajia ei ole: saman kielen tavallinen");
+        assert_eq!(valitse_muistettu(&r, Some("swe"), "main", None), None);
+        assert_eq!(valitse_muistettu(&r, None, "main", Some(4)), Some(4));
+        assert_eq!(valitse_muistettu(&r, None, "main", Some(9)), None);
+    }
+
     use super::*;
 
     #[test]

@@ -129,7 +129,7 @@ def main():
         print("E4. Asetukset: kaksi kieltä")
         page.goto(BASE + "/asetukset?osio=soitin")
         expect(page.locator("[data-aani2]")).to_be_visible(timeout=10000)
-        check("oletus suomi → englanti", page.locator("[data-aani]").input_value() == "fin" and page.locator("[data-aani2]").input_value() == "eng",
+        check("oletus tiedoston ääni → englanti", page.locator("[data-aani]").input_value() == "orig" and page.locator("[data-aani2]").input_value() == "eng",
               (page.locator("[data-aani]").input_value(), page.locator("[data-aani2]").input_value()))
         shot(page, "aaniraita_asetukset")
 

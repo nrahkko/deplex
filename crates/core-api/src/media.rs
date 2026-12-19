@@ -917,27 +917,21 @@ pub async fn next(State(state): State<AppState>, v: Viewer, Path(id): Path<Strin
     check_id(&id)?;
     let item = call(&state, &v, Method::GET, &format!("/Items/{id}"), &[uid(&v)], None).await?;
     let Some(series) = str_of(&item, "SeriesId").map(String::from) else {
-        return Ok(Json(json!({ "next": null })));
+        return Ok(Json(json!({ "next": null, "previous": null })));
     };
     // 1.5.2: kopioiden yhdistetystä jaksolistasta (kausi voi jatkua toisessa kansiossa).
+    // 0.41.0: myös edellinen jakso (soittimen Edellinen jakso -painike), samasta listasta.
     let jasenet = crate::sarjat::jasenet(&state, &v, &series).await;
-    if jasenet.len() > 1 {
-        let q = vec![uid(&v), ("fields", "Overview,PrimaryImageAspectRatio".into()), ("enableUserData", "true".into())];
-        let lista = crate::sarjat::jaksot_raaka(&state, &v, &jasenet, None, &q).await?;
-        let next = crate::sarjat::seuraava(&lista, &item).map(|i| map_item(&i));
-        return Ok(Json(json!({ "next": next })));
-    }
-    let q = vec![
-        uid(&v),
-        ("startItemId", id.clone()),
-        ("limit", "2".into()),
-        ("fields", "Overview,PrimaryImageAspectRatio".into()),
-        ("enableUserData", "true".into()),
-    ];
-    let r = call(&state, &v, Method::GET, &format!("/Shows/{series}/Episodes"), &q, None).await?;
-    let list = items_of(&r);
-    let next = list.into_iter().find(|i| i["id"].as_str().is_some_and(|x| !x.eq_ignore_ascii_case(&id)));
-    Ok(Json(json!({ "next": next })))
+    let q = vec![uid(&v), ("fields", "Overview,PrimaryImageAspectRatio".into()), ("enableUserData", "true".into())];
+    let lista = if jasenet.len() > 1 {
+        crate::sarjat::jaksot_raaka(&state, &v, &jasenet, None, &q).await?
+    } else {
+        let r = call(&state, &v, Method::GET, &format!("/Shows/{series}/Episodes"), &q, None).await?;
+        r["Items"].as_array().cloned().unwrap_or_default()
+    };
+    let next = crate::sarjat::seuraava(&lista, &item).map(|i| map_item(&i));
+    let previous = crate::sarjat::edellinen(&lista, &item).map(|i| map_item(&i));
+    Ok(Json(json!({ "next": next, "previous": previous })))
 }
 
 #[derive(Deserialize)]

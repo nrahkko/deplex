@@ -873,7 +873,7 @@ async fn play_inner(state: AppState, v: &Viewer, channel_id: String, headers: &H
     let mut max_bitrate = b.max_bitrate.unwrap_or(20_000_000).clamp(1_000_000, 60_000_000);
     // Kodin ulkopuolella sama bittinopeusraja kuin tallenteilla (beta.14). Kokorajaa ei
     // tarvita: antennikanavat ovat enintään 1920×1080.
-    if !crate::modules::at_home(headers, &state.cfg.home_networks) {
+    if !crate::modules::kotona_laatuun(headers, &state.cfg.home_networks) {
         max_bitrate = max_bitrate.min(REMOTE_MAX_BITRATE);
     }
     // beta.27: oma kanava läpivientinä (ei varakanavaa, ei Jellyfiniä). Ei kioskissa (beta.52).

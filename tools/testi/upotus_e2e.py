@@ -139,6 +139,14 @@ def main():
         time.sleep(1.2)
         check((kutsu("upotus_tila").get("ok") or {}).get("tauko") is False, "välilyönti jatkaa")
 
+        print("U6b. Äänenvoimakkuus (0.41.0)")
+        w.js("document.querySelector('[data-upotettu]').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}))")
+        check(w.js("return !!document.querySelector('[data-upotettu-voimakkuus]')"), "voimakkuuden liukusäädin näkyy")
+        w.js("const e=document.querySelector('[data-upotettu-voimakkuus]');e.value='40';e.dispatchEvent(new Event('input',{bubbles:true}))")
+        time.sleep(1.2)
+        check(abs(((kutsu("upotus_tila").get("ok") or {}).get("voimakkuus") or 0) - 40) < 1, "liukusäädin muuttaa mpv:n voimakkuutta",
+              (kutsu("upotus_tila").get("ok") or {}).get("voimakkuus"))
+
         print("U7. Lopetus")
         w.js("document.querySelector('[data-upotettu]').dispatchEvent(new MouseEvent('mousemove',{bubbles:true}))")
         time.sleep(0.5)

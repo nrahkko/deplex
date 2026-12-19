@@ -1043,3 +1043,28 @@ export interface KuvatTila {
 	immichUrl?: string;
 	oikeudet?: string[];
 }
+
+/** 0.41.0: `GET /api/admin/live/toistotavat` — käynnissä olevien toistojen tapa ja syyt, ilman katsojaa tai kohdetta. */
+export interface ToistotapaRivi {
+	tapa: string;
+	tauolla: boolean;
+	laji: string | null;
+	laite: string | null;
+	lahde: {
+		sailio: string | null;
+		video: { koodekki: string | null; profiili: string | null; bittisyvyys: number | null; leveys: number | null; korkeus: number | null; alue: string | null } | null;
+		aani: { koodekki: string | null; kanavat: number | null } | null;
+		bittinopeus: number | null;
+	};
+	muunnos: {
+		sailio: string | null;
+		video: string | null;
+		aani: string | null;
+		kuvaSellaisenaan: boolean | null;
+		aaniSellaisenaan: boolean | null;
+		bittinopeus: number | null;
+		laitteisto: string | null;
+		syyt: string[] | null;
+		eteneminen: number | null;
+	} | null;
+}

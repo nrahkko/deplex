@@ -276,6 +276,8 @@ fn router(state: AppState) -> Router {
         .route("/items", get(media::items))
         .route("/items/{id}", get(media::item))
         .route("/items/{id}/next", get(media::next))
+        // 0.41.0: ääniraidan valinta muistiin (sovelluksen ikkunatoisto vaihtaa raidan itse).
+        .route("/items/{id}/aanivalinta", axum::routing::put(playback::muista_aanivalinta))
         .route("/items/{id}/lataus", get(lataus::hae))
         // 0.28.0: matkaversiot (offline-katselu).
         .route("/items/{id}/matka", get(matkaversio::tila).post(matkaversio::pyyda))
@@ -343,6 +345,8 @@ fn router(state: AppState) -> Router {
         // beta.69: Live-tilanne (Ylläpito → Live): määrät nyt ja käyrät, ei kuka eikä mitä.
         .route("/admin/live", get(live::nyt))
         .route("/admin/live/historia", get(live::historia))
+        // 0.41.0: toistotavat ja muunnoksen syyt (ei kuka eikä mitä).
+        .route("/admin/live/toistotavat", get(live::toistotavat))
         .route("/admin/toiveet/{id}/hyvaksy", post(toiveet::admin_approve))
         .route("/admin/toiveet/{id}/hylkaa", post(toiveet::admin_decline))
         // 1.8: kappaletoiveet Radiopajaan (toivojan reitit ja ylläpito: nettihaun lupa tai hylkäys).

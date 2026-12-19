@@ -103,6 +103,11 @@ pub struct IpNet {
 }
 
 impl IpNet {
+    /// 0.41.0: kontin oma verkko reititystaulusta.
+    pub fn uusi(addr: IpAddr, prefix: u8) -> Self {
+        Self { addr, prefix }
+    }
+
     #[cfg(test)]
     pub fn new_for_test(addr: IpAddr, prefix: u8) -> Self {
         Self { addr, prefix }

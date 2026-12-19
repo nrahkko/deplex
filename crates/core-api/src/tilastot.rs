@@ -178,7 +178,7 @@ fn paikka(state: &AppState, v: &Viewer, headers: &HeaderMap, etalaite: Option<&s
     } else {
         Laite::Selain(browser_name(headers.get(header::USER_AGENT).and_then(|h| h.to_str().ok()).unwrap_or("")))
     };
-    let koti = crate::modules::at_home(headers, &state.cfg.home_networks);
+    let koti = crate::modules::kotona_laatuun(headers, &state.cfg.home_networks);
     let ip = crate::modules::real_ip(headers).map(short_ip);
     (laite, koti, ip)
 }

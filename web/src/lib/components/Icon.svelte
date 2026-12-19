@@ -58,6 +58,10 @@
 		edit: 'M5 19h3.5L19 8.5 15.5 5 5 15.5zM13.5 7l3.5 3.5',
 		trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13',
 		next: 'M6 5v14l10-7zM18 5v14',
+		// 0.41.0: edellinen jakso ja luvut (edellinen/seuraava luku).
+		previous: 'M18 5v14L8 12zM6 5v14',
+		chapterPrev: 'M20 12H9M13 8l-4 4 4 4M5 5v14',
+		chapterNext: 'M4 12h11M11 8l4 4-4 4M19 5v14',
 		// Musiikki
 		skipNext: 'M5 5.6v12.8a.8.8 0 0 0 1.24.67l9.6-6.4a.8.8 0 0 0 0-1.34l-9.6-6.4A.8.8 0 0 0 5 5.6ZM17.2 5h2v14h-2z',
 		skipPrev: 'M19 5.6v12.8a.8.8 0 0 1-1.24.67l-9.6-6.4a.8.8 0 0 1 0-1.34l9.6-6.4A.8.8 0 0 1 19 5.6ZM4.8 5h2v14h-2z',
@@ -83,7 +87,7 @@
 		chevronUp: 'M5 15l7-7 7 7',
 		chevronDown: 'M5 9l7 7 7-7'
 	};
-	const filled = new Set(['play', 'pause', 'next', 'skipNext', 'skipPrev', 'record']);
+	const filled = new Set(['play', 'pause', 'next', 'previous', 'skipNext', 'skipPrev', 'record']);
 	// 1.4: kerroksittaiset kuvakkeet (kaksi peukkua: takimmainen ääriviivana, etummainen täytettynä).
 	const kerrokset: Record<string, { d: string; taytetty?: boolean }[]> = {
 		peukkuKaksi: [

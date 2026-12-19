@@ -1398,7 +1398,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(500, {"error": "testivirhe"})
             out = []
             for dev, np in list(S["now_playing"].items()):
-                sess = {"DeviceId": dev, "UserName": "testi", "NowPlayingItem": {"Id": np["item"], "Name": "Testikohde"},
+                # 0.41.0: lähteen tekniset tiedot ja sovelluksen nimi (Live-näkymän toistotavat).
+                sess = {"DeviceId": dev, "UserName": "testi", "Client": "Deplex",
+                        "NowPlayingItem": {"Id": np["item"], "Name": "Testikohde", "MediaType": "Video", "Container": "mkv",
+                                           "MediaStreams": [{"Type": "Video", "Index": 0, "Codec": "h264", "BitDepth": 10, "Width": 1920, "Height": 1080,
+                                                             "VideoRangeType": "SDR"},
+                                                            {"Type": "Audio", "Index": 1, "Codec": "flac", "Channels": 2}]},
                         "PlayState": {"PlayMethod": np["method"], "IsPaused": np["paused"], "PositionTicks": np["pos"]}}
                 if np["method"] == "Transcode":
                     sess["TranscodingInfo"] = dict(S["transcode_info"])

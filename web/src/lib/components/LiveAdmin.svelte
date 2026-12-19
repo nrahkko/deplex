@@ -3,7 +3,8 @@
 	import { ApiError, get } from '$lib/api';
 	import { dateLocale, t } from '$lib/i18n';
 	import { mbit, tavuAsteikko, tavut, type Sarja } from '$lib/kaavio';
-	import type { LiveHistoria, LiveJakso, LiveNyt } from '$lib/types';
+	import type { LiveHistoria, LiveJakso, LiveNyt, ToistotapaRivi } from '$lib/types';
+	import Toistotapa from './Toistotapa.svelte';
 	import LiveKaavio from './LiveKaavio.svelte';
 
 	// beta.69 (päätös 1.12.2026): Live. Montako toistoa on käynnissä, montako käyttäjää on paikalla ja paljonko dataa
@@ -41,8 +42,45 @@
 		if (e instanceof ApiError && (e.status === 401 || e.status === 403)) estetty = true;
 	}
 
+	// 0.41.0: käynnissä olevien toistojen tapa ja syyt (ei katsojaa eikä kohdetta).
+	let tavat = $state<ToistotapaRivi[] | null>(null);
+	async function haeTavat(): Promise<void> {
+		try {
+			tavat = (await get<{ toistot: ToistotapaRivi[] }>('/api/admin/live/toistotavat')).toistot;
+		} catch {
+			tavat = null;
+		}
+	}
+	function tekniikka(r: ToistotapaRivi): string {
+		const l = r.lahde;
+		const v = l.video;
+		const osat = [
+			l.sailio?.toUpperCase(),
+			v && [v.koodekki?.toUpperCase(), v.bittisyvyys ? `${v.bittisyvyys}-bit` : null, v.korkeus ? `${v.korkeus}p` : null, v.alue && v.alue !== 'SDR' ? v.alue : null].filter(Boolean).join(' '),
+			l.aani && [l.aani.koodekki?.toUpperCase(), l.aani.kanavat ? `${l.aani.kanavat} ch` : null].filter(Boolean).join(' '),
+			l.bittinopeus ? `${(l.bittinopeus / 1e6).toFixed(1)} Mbit/s` : null
+		];
+		return osat.filter(Boolean).join(' · ');
+	}
+	function muunnosTeksti(r: ToistotapaRivi): string {
+		const m = r.muunnos;
+		if (!m || r.tapa === 'DirectPlay') return '';
+		const kuva = m.kuvaSellaisenaan ? t.live.sellaisenaan : m.video?.toUpperCase();
+		const aani = m.aaniSellaisenaan ? t.live.sellaisenaan : m.aani?.toUpperCase();
+		return [
+			m.sailio?.toUpperCase(),
+			kuva ? `${t.live.kuva} ${kuva}` : null,
+			aani ? `${t.live.aani} ${aani}` : null,
+			m.bittinopeus ? `${(m.bittinopeus / 1e6).toFixed(1)} Mbit/s` : null,
+			m.laitteisto && m.laitteisto !== 'none' ? m.laitteisto : null
+		]
+			.filter(Boolean)
+			.join(' · ');
+	}
+
 	async function haeLive(): Promise<void> {
 		if (estetty) return;
+		void haeTavat();
 		try {
 			live = await get<LiveNyt>('/api/admin/live');
 			liveVirhe = false;
@@ -268,6 +306,19 @@
 				</dd>
 			</div>
 		</dl>
+		{#if tavat && tavat.length > 0}
+			<h3>{t.live.tavatOtsikko}</h3>
+			<ul class="tavat" data-live-toistotavat>
+				{#each tavat as r, i (i)}
+					<li data-live-toistotapa={r.tapa}>
+						<Toistotapa tapa={r.tapa as 'DirectPlay' | 'DirectStream' | 'Transcode'} syyt={r.muunnos?.syyt ?? null} />
+						<span class="tekniikka">{tekniikka(r)}</span>
+						{#if muunnosTeksti(r)}<span class="muunnos small">→ {muunnosTeksti(r)}</span>{/if}
+						<span class="laite small muted">{[r.laite, r.tauolla ? t.live.tauolla(1) : null].filter(Boolean).join(' · ')}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 		<p class="tila small" class:virhe={liveVirhe} data-live-tila>
 			<span class="pallo" aria-hidden="true"></span>{liveVirhe ? t.live.failed : paivitetty ? t.live.paivitetty(KLO_S.format(paivitetty)) : ''}
 		</p>
@@ -551,5 +602,24 @@
 
 	.small {
 		font-size: var(--fs-s);
+	}
+	.tavat {
+		list-style: none;
+		margin: 0 0 1rem;
+		padding: 0;
+		display: grid;
+		gap: 0.5rem;
+	}
+	.tavat li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 0.8rem;
+		padding: 0.55rem 0.8rem;
+		border: 1px solid var(--line, rgb(127 127 127 / 0.25));
+		border-radius: 0.6rem;
+	}
+	.tekniikka {
+		font-variant-numeric: tabular-nums;
 	}
 </style>

@@ -197,6 +197,17 @@ def main():
                                                       "playSessionId": pb["playSessionId"], "positionTicks": 27_000_000_000,
                                                       "playMethod": "Transcode"}, csrf=vc)
     jf_ctl("/_test/sessions", {"other_transcode": True})
+    # 0.41.0: Live-näkymän toistotavat — tapa, syyt ja tekniikka, ei katsojaa eikä kohdetta.
+    st, tv, _ = v.api("GET", "/api/admin/live/toistotavat")
+    rivit = (tv or {}).get("toistot") or []
+    oma_rivi = next((r for r in rivit if r.get("tapa") == "Transcode" and r.get("laite") == "Deplex"), None) or {}
+    check("toistotavat: muunnos, syy ja kiihdytys", st == 200 and (oma_rivi.get("muunnos") or {}).get("syyt") == ["VideoCodecNotSupported"]
+          and (oma_rivi.get("muunnos") or {}).get("laitteisto") == "nvenc", (st, rivit))
+    check("toistotavat: lähteen tekniikka", (oma_rivi.get("lahde") or {}).get("sailio") == "mkv"
+          and ((oma_rivi.get("lahde") or {}).get("aani") or {}).get("koodekki") == "flac", oma_rivi.get("lahde"))
+    tvd = json.dumps(tv, ensure_ascii=False)
+    check("toistotavat: ei katsojaa eikä kohdetta", "Toisen elokuva" not in tvd and "f00d" not in tvd and old["id"] not in tvd
+          and "Testikohde" not in tvd and "UserName" not in tvd and len(rivit) == 2, (len(rivit), tvd[:300]))
     st, js, _ = v.api("POST", "/api/ilmoitukset", {"category": "patkii", "page": f"/katso/{old['id']}", "itemId": old["id"],
                                                     "context": {"lahde": "elokuva"}}, csrf=vc)
     ctx = json.loads(psql(f"select context::text from bug_report where id = '{js['id']}'"))

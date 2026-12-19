@@ -188,12 +188,22 @@ pub async fn jaksot_raaka(
 
 /// Seuraava jakso yhdistetystä listasta: nykyisen (tunniste tai sama kausi ja jakso) jälkeinen.
 pub fn seuraava(jaksot: &[Value], nykyinen: &Value) -> Option<Value> {
+    let pos = kohta(jaksot, nykyinen)?;
+    jaksot.get(pos + 1).cloned()
+}
+
+/// 0.41.0: edellinen jakso (soittimen Edellinen jakso -painike).
+pub fn edellinen(jaksot: &[Value], nykyinen: &Value) -> Option<Value> {
+    let pos = kohta(jaksot, nykyinen)?;
+    pos.checked_sub(1).and_then(|p| jaksot.get(p)).cloned()
+}
+
+fn kohta(jaksot: &[Value], nykyinen: &Value) -> Option<usize> {
     let id = tunnus(nykyinen);
     let avain = luku(nykyinen, "IndexNumber").map(|e| (luku(nykyinen, "ParentIndexNumber").unwrap_or(-1), e));
-    let pos = jaksot.iter().position(|j| {
+    jaksot.iter().position(|j| {
         tunnus(j) == id || (avain.is_some() && luku(j, "IndexNumber").map(|e| (luku(j, "ParentIndexNumber").unwrap_or(-1), e)) == avain)
-    })?;
-    jaksot.get(pos + 1).cloned()
+    })
 }
 
 /// Seuraavaksi-rivi: saman sarjan kopioista vain ensimmäinen jakso (Jellyfin laskee jokaiselle

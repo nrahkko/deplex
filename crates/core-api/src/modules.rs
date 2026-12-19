@@ -224,6 +224,50 @@ pub fn at_home(headers: &HeaderMap, home: &[IpNet]) -> bool {
     real_ip(headers).is_some_and(|ip| home.iter().any(|n| n.contains(&ip)))
 }
 
+/// 0.41.0: kotona toiston laadun ja datavirran kannalta. Ilman `DEPLEX_HOME_NETWORKS`-asetusta kotiverkoksi lasketaan
+/// yksityiset osoitteet (192.168/16, 10/8, 172.16/12, IPv6:n paikalliset), paitsi kontin omat verkot: niistä tulevat
+/// pyynnöt ovat samalla koneella olevan välityspalvelimen, jolloin oikea osoite on tuntematon. Ennen tätä tavallisessa
+/// asennuksessa jokainen laite oli "kodin ulkopuolella", ja automaattinen laatu rajasi toiston 8 Mbit/s:iin
+/// (testaajan palaute 19.12.2026: ContainerBitrateExceedsLimit kotiverkossa). Kotiverkon liitännäiskortit ja
+/// Chromecast käyttävät yhä vain asetettua verkkoa (`at_home`).
+pub fn kotona_laatuun(headers: &HeaderMap, home: &[IpNet]) -> bool {
+    if !home.is_empty() {
+        return at_home(headers, home);
+    }
+    real_ip(headers).is_some_and(|ip| yksityinen(ip) && !KONTIN_VERKOT.iter().any(|n| n.contains(&ip)))
+}
+
+fn yksityinen(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),
+        IpAddr::V6(a) => {
+            a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80
+                || a.to_ipv4_mapped().is_some_and(|m| m.is_private() || m.is_loopback())
+        }
+    }
+}
+
+/// Kontin suoraan liitetyt IPv4-verkot (`/proc/net/route`: rivit ilman yhdyskäytävää).
+static KONTIN_VERKOT: std::sync::LazyLock<Vec<IpNet>> =
+    std::sync::LazyLock::new(|| suorat_verkot(&std::fs::read_to_string("/proc/net/route").unwrap_or_default()));
+
+pub(crate) fn suorat_verkot(route: &str) -> Vec<IpNet> {
+    route
+        .lines()
+        .skip(1)
+        .filter_map(|l| {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            if c.len() < 8 || c[2] != "00000000" || c[1] == "00000000" {
+                return None;
+            }
+            let kohde = std::net::Ipv4Addr::from(u32::from_str_radix(c[1], 16).ok()?.to_le_bytes());
+            let maski = u32::from_str_radix(c[7], 16).ok()?.to_le_bytes();
+            let pituus = u32::from_be_bytes(maski).count_ones() as u8;
+            Some(IpNet::uusi(IpAddr::V4(kohde), pituus))
+        })
+        .collect()
+}
+
 pub async fn list(State(state): State<AppState>, auth: Auth, headers: HeaderMap) -> AppResult<Json<Value>> {
     let home = at_home(&headers, &state.cfg.home_networks);
     let mut modules = state.modules.snapshot().await;
@@ -237,6 +281,26 @@ pub async fn list(State(state): State<AppState>, auth: Auth, headers: HeaderMap)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn kotona_laatuun_ilman_asetusta() {
+        let mut h = HeaderMap::new();
+        h.insert("x-real-ip", "192.168.68.20".parse().unwrap());
+        assert!(kotona_laatuun(&h, &[]), "kotiverkko ilman asetusta");
+        h.insert("x-real-ip", "203.0.113.9".parse().unwrap());
+        assert!(!kotona_laatuun(&h, &[]), "julkinen osoite");
+        h.insert("x-real-ip", "fd12::5".parse().unwrap());
+        assert!(kotona_laatuun(&h, &[]));
+        let home = vec![IpNet::uusi("10.8.0.0".parse().unwrap(), 24)];
+        h.insert("x-real-ip", "192.168.68.20".parse().unwrap());
+        assert!(!kotona_laatuun(&h, &home), "asetettu verkko ratkaisee");
+        assert!(!kotona_laatuun(&HeaderMap::new(), &[]), "ilman osoitetta ei kotona");
+        // Kontin oma verkko (172.18.0.0/16, eth0) ja oletusreitti.
+        let route = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
+eth0\t00000000\t010012AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n\
+eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
+        assert_eq!(suorat_verkot(route).iter().map(ToString::to_string).collect::<Vec<_>>(), vec!["172.18.0.0/16"]);
+    }
+
     use super::*;
 
     #[test]

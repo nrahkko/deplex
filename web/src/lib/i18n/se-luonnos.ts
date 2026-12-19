@@ -619,6 +619,16 @@ export const seLuonnos: Osittainen<Dict> = {
 		stop: "Loahpat čuojaheami ja guorit vuordinráiddu"
 	},
 	player: {
+		// Luonnos 19.12.2026 (0.41.0, ei tarkistettu): jaksot ja luvut, toistotapa ja muunnoksen syyt.
+		prevEpisode: "Ovddit oassi",
+		nextEpisode: "Boahtte oassi",
+		prevChapter: "Ovddit kapihttal",
+		nextChapter: "Boahtte kapihttal",
+		tapaOtsikko: "Čájehanvuohki",
+		syytOtsikko: "Manne konverterejuvvo",
+		syyt: { sailio: "Ovttadat ii sáhte čájehit fiilla konteainnára", kuva: "Ovttadat ii sáhte čájehit gova nugo dat lea", aani: "Ovttadat ii sáhte čájehit jiena nugo dat lea", tekstitys: "Teaksta boldojuvvo govvii", raja: "Fiila manná kvalitehtaráji badjel", muu: "Eará sivva" },
+		laaturaja: (mbit: number, ulkona: boolean) => (ulkona ? `Kvalitehtaráddji ${mbit} Mbit/s (ruovttu olggobealde)` : `Kvalitehtaráddji ${mbit} Mbit/s`),
+		tapaSelitys: { DirectPlay: "Fiila čájehuvvo nugo dat lea.", DirectStream: "Govva ja jietna nugo leat, dušše konteadnár molsašuvvá.", Transcode: "Bálvá konvertere čájeheami dalán." },
 		scenes: "Scenat",
 		scene: (n) => `Scena ${n}`,
 		sceneRole: {
@@ -1059,6 +1069,10 @@ export const seLuonnos: Osittainen<Dict> = {
 		kotona: "Ruovttus",
 		ulkona: "Ruovttu olggobealde",
 		ulkonaLyhyt: "olgun",
+		tavatOtsikko: "Čuojahanvuogit dál",
+		sellaisenaan: "nugo leat",
+		kuva: "govva",
+		aani: "jietna",
 		tanaan: "Odne",
 		katseluaika: (aika) => `geahččanáigi ${aika}`,
 		kayttajaa: (n) => n === 1 ? "1 geavaheaddji" : `${n} geavaheaddji`,

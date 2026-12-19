@@ -74,7 +74,11 @@ def main():
 
     print("A5. Kielijärjestys suomi → englanti (beta.43.4)")
     st, js, _ = a.api("GET", "/api/me/soitin")
-    check("oletus: suomi, englanti", js["audioLanguage"] == "fin" and js["audioLanguage2"] == "eng", (js.get("audioLanguage"), js.get("audioLanguage2")))
+    # 0.41.0: oletus on tiedoston oma ääniraita (ennen suomi).
+    check("oletus: tiedoston oletus, toinen englanti", js["audioLanguage"] == "orig" and js["audioLanguage2"] == "eng", (js.get("audioLanguage"), js.get("audioLanguage2")))
+    pohja = {k: js[k] for k in ("audioLanguage", "subtitleLanguage", "subtitleMode", "autoplayNext", "nextCountdown", "subtitleBackground", "subtitleColor")}
+    st, js, _ = a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "fin", "audioLanguage2": "eng"}, csrf=csrf)
+    check("asetus: suomi → englanti", st == 200 and js["audioLanguage"] == "fin", (st, js))
     POR = {"Codec": "eac3", "Language": "por", "DisplayTitle": "Portuguese - EAC3 - 5.1", "IsDefault": True, "Channels": 6}
     ENG = {"Codec": "eac3", "Language": "eng", "DisplayTitle": "English - EAC3 - 5.1", "IsDefault": False, "Channels": 6}
     FI = {"Codec": "aac", "Language": "fi", "DisplayTitle": "Suomi - AAC", "IsDefault": False, "Channels": 2}
@@ -92,8 +96,6 @@ def main():
           (pb.get("defaultAudioIndex"), pb.get("audioNotice")))
     st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}, "audioIndex": 2}, csrf=csrf)
     check("käyttäjän oma valinta: ei ilmoitusta", pb.get("audioNotice") is None and pb["defaultAudioIndex"] == 2, pb.get("audioNotice"))
-    st, js, _ = a.api("GET", "/api/me/soitin")
-    pohja = {k: js[k] for k in ("audioLanguage", "subtitleLanguage", "subtitleMode", "autoplayNext", "nextCountdown", "subtitleBackground", "subtitleColor")}
     st, js, _ = a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "spa", "audioLanguage2": "none"}, csrf=csrf)
     check("asetus: espanja, ei toista kieltä", st == 200 and js["audioLanguage"] == "spa" and js["audioLanguage2"] == "none", (st, js))
     st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
@@ -102,7 +104,28 @@ def main():
     check("tiedoston oletus: toinen kieli säilyy, mutta ei käytössä", st == 200 and js["audioLanguage"] == "orig" and js["audioLanguage2"] == "none", js)
     st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
     check("orig: tiedoston oletus, ei ilmoitusta", pb["defaultAudioIndex"] == 1 and pb.get("audioNotice") is None, (pb.get("defaultAudioIndex"), pb.get("audioNotice")))
-    a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "fin", "audioLanguage2": "eng"}, csrf=csrf)
+
+    print("A6. Valittu ääniraita muistetaan (0.41.0)")
+    jf_ctl("/_test/patch", {"id": mid, "fields": {"AudioOverride": [POR, ENG, FI]}})
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
+    check("orig ilman muistia: tiedoston oletus", pb["defaultAudioIndex"] == 1, pb.get("defaultAudioIndex"))
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}, "audioIndex": 2}, csrf=csrf)
+    check("raita pyydetty ilman valintaa: ei muisteta", st == 200 and pb["defaultAudioIndex"] == 2, (st, pb.get("defaultAudioIndex")))
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
+    check("… seuraava aloitus yhä oletuksella", pb["defaultAudioIndex"] == 1, pb.get("defaultAudioIndex"))
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}, "audioIndex": 3, "audioChosen": True}, csrf=csrf)
+    check("valinta: suomi", st == 200 and pb["defaultAudioIndex"] == 3 and "AudioStreamIndex=3" in pb["url"], (st, pb.get("defaultAudioIndex")))
+    check("valittu raita ei soi suoraan tiedoston oletuksella", pb.get("playMethod") != "DirectPlay", pb.get("playMethod"))
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
+    check("muistettu valinta seuraavalla kerralla", pb["defaultAudioIndex"] == 3 and pb.get("audioNotice") is None, (pb.get("defaultAudioIndex"), pb.get("audioNotice")))
+    st, _, _ = a.api("PUT", f"/api/items/{mid}/aanivalinta", {"audioIndex": 2}, csrf=csrf)
+    check("ikkunatoiston valinta talteen", st == 204, st)
+    st, pb, _ = a.api("POST", f"/api/playback/{mid}", {"caps": {}}, csrf=csrf)
+    check("… ja käytössä", pb["defaultAudioIndex"] == 2, pb.get("defaultAudioIndex"))
+    st, _, _ = a.api("PUT", f"/api/items/{mid}/aanivalinta", {"audioIndex": 99}, csrf=csrf)
+    check("olematon raita hylätään", st == 400, st)
+    a.api("PUT", f"/api/items/{mid}/aanivalinta", {"audioIndex": 1}, csrf=csrf)
+    a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "orig", "audioLanguage2": "eng"}, csrf=csrf)
 
     jf_ctl("/_test/patch", {"id": mid, "fields": {"AudioOverride": None}})
     print()

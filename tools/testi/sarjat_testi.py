@@ -109,6 +109,12 @@ def main():
         check(f"seuraava: {selite}", ((js or {}).get("next") or {}).get("id") == odotus, (st, js))
     st, js, _ = a.api("GET", f"/api/items/{a28}/next")
     check("viimeisen jälkeen ei mitään", st == 200 and js.get("next") is None, js)
+    # 0.41.0: edellinen jakso samasta jaksolistasta.
+    for nyt, odotus, selite in ((b21, a13, "kauden 2 alusta kauden 1 loppuun"), (b22, b21, "kopion sisällä"), (a28, b24, "ensisijaiseen palatessa")):
+        st, js, _ = a.api("GET", f"/api/items/{nyt}/next")
+        check(f"edellinen: {selite}", ((js or {}).get("previous") or {}).get("id") == odotus, (st, js))
+    st, js, _ = a.api("GET", f"/api/items/{a11}/next")
+    check("ensimmäisellä ei edellistä", st == 200 and js.get("previous") is None, js)
 
     print("S5. Tavallinen sarja")
     s1 = gid("s1")

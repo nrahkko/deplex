@@ -5,8 +5,37 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-12-19
+
+### Added
+
+- **Previous and next episode buttons** in the player, in the browser and in the desktop app's window playback.
+- **Chapters on the timeline.** When a file has chapters, they show as marks on the timeline, and *previous chapter*
+  and *next chapter* buttons jump between them (more than 3 s into a chapter, *previous* goes to its start first).
+  Media keys for previous track also work.
+- **Desktop app (Linux window playback): volume slider**, episode and chapter buttons, and the audio track choice is
+  remembered like in the browser.
+- **The chosen audio track is remembered.** When a profile picks an audio track, the same choice (language and kind)
+  is used the next time for the whole series, or for the film. Tracks only requested by settings are not remembered.
+- **How it plays, and why.** Administrators see in the player whether a stream plays directly, is repackaged or is
+  converted, with the reasons grouped (container, video, audio, subtitles, quality limit) and Jellyfin's own codes.
+  *Live* lists the playback methods of running streams with source and output codecs, without who watches or what.
+
+### Fixed
+
+- **Switching the audio track works without reloading the page.** A file that played directly kept its default
+  track until the page was reloaded, because the choice was compared with the track Jellyfin reported back.
+- **Files with FLAC or 10-bit video played at home are no longer converted needlessly.** Without
+  `DEPLEX_HOME_NETWORKS` every device counted as away from home, so the 8 Mbit/s limit for away (and FLAC, which the
+  conversion target cannot carry) forced a conversion (*ContainerBitrateExceedsLimit*, *AudioCodecNotSupported*).
+
 ### Changed
 
+- **Default audio language is the file's own track** (*Original*) instead of Finnish. Profiles that saved their
+  settings keep their choice.
+- **Private addresses count as home for quality** when `DEPLEX_HOME_NETWORKS` is empty: full quality at home without
+  setup. Deplex's own container networks (for example a reverse proxy beside it) do not count. Home-only link cards
+  and Chromecast still use `DEPLEX_HOME_NETWORKS` only.
 - North Sámi: the language model's "thinking" error message is checked by a native speaker (moved from the drafts).
 
 ## [0.40.2] — 2026-12-18

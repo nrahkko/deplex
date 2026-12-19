@@ -6,7 +6,7 @@
 	import type HlsType from 'hls.js';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, ApiError, get, post, sized } from '$lib/api';
+	import { api, ApiError, get, post, put, sized } from '$lib/api';
 	import { bugReport } from '$lib/bugreport.svelte';
 	import { detectCaps, merkitseToimimaton, toistoCaps, type Caps } from '$lib/caps';
 	import type { PlaybackStartBody } from '$lib/gen/PlaybackStartBody';
@@ -30,9 +30,11 @@
 	import KohtausKuva from '$lib/components/KohtausKuva.svelte';
 	import CastButton from '$lib/components/CastButton.svelte';
 	import Icon from '$lib/components/Icon.svelte';
+	import Toistotapa from '$lib/components/Toistotapa.svelte';
 
 	type Dir = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
-	type Selection = { audioIndex?: number | null; subtitleIndex?: number | null };
+	/** `valittu`: profiili valitsi ääniraidan itse (0.41.0: muistetaan sarjalle tai elokuvalle). */
+	type Selection = { audioIndex?: number | null; subtitleIndex?: number | null; valittu?: boolean };
 
 	const id = $derived(page.params.id ?? '');
 	const fromStart = $derived(page.url.searchParams.get('alusta') === '1');
@@ -43,7 +45,10 @@
 		const sel: Selection = {};
 		const a = page.url.searchParams.get('aani');
 		const x = page.url.searchParams.get('teksti');
-		if (a !== null && /^\d{1,3}$/.test(a)) sel.audioIndex = Number(a);
+		if (a !== null && /^\d{1,3}$/.test(a)) {
+			sel.audioIndex = Number(a);
+			sel.valittu = true;
+		}
 		if (x !== null && /^(-1|\d{1,3})$/.test(x)) sel.subtitleIndex = Number(x);
 		return sel;
 	}
@@ -94,6 +99,8 @@
 	/** beta.69: kohta, johon aikajanan nosto jo kelasi; perässä tuleva change-tapahtuma ei kelaa uudelleen. */
 	let kelattuNostolla: number | null = null;
 	let next = $state<Item | null>(null);
+	/** 0.41.0: edellinen jakso (Edellinen jakso -painike). */
+	let previous = $state<Item | null>(null);
 	let nextDismissed = $state(false);
 	let ending = $state<null | 'countdown' | 'ask' | 'manual'>(null);
 	let countdown = $state(soitin.countdown);
@@ -186,6 +193,7 @@
 		phase = 'loading';
 		failure = '';
 		next = null;
+		previous = null;
 		suljeArvio();
 		nextDismissed = false;
 		triedFallback = false;
@@ -242,9 +250,11 @@
 			}
 			await start(valinta, at, gen);
 			if (detail.type === 'episode') {
-				get<{ next: Item | null }>(`/api/items/${detail.id}/next`)
+				get<{ next: Item | null; previous?: Item | null }>(`/api/items/${detail.id}/next`)
 					.then((r) => {
-						if (gen === generation) next = r.next;
+						if (gen !== generation) return;
+						next = r.next;
+						previous = r.previous ?? null;
 					})
 					.catch(() => {});
 			}
@@ -268,6 +278,7 @@
 		const body: PlaybackStartBody = { caps, qualityHome: getQuality('koti'), qualityAway: getQuality('ulkona') };
 		if (quality) body.quality = quality;
 		if (sel.audioIndex != null) body.audioIndex = sel.audioIndex;
+		if (sel.valittu && sel.audioIndex != null) body.audioChosen = true;
 		if (sel.subtitleIndex != null) body.subtitleIndex = sel.subtitleIndex;
 		const r = await post<PlaybackStart>(`/api/playback/${item.id}`, body);
 		if (gen !== generation) return;
@@ -1193,7 +1204,7 @@
 	async function chooseAudio(index: number): Promise<void> {
 		closeMenu();
 		if (index === audioIndex) return;
-		await restart({ audioIndex: index, subtitleIndex: subIndex });
+		await restart({ audioIndex: index, subtitleIndex: subIndex, valittu: true });
 	}
 
 	async function chooseQuality(q: Quality): Promise<void> {
@@ -1231,6 +1242,40 @@
 		stopCountdown();
 		reportStop();
 		goto(`/katso/${next.id}${auto ? `?jatko=${chain + 1}` : ''}`, { replaceState: true });
+	}
+
+	/** 0.41.0: ääniraidan vaihto sovelluksen ikkunatoistossa (mpv:n aid = palvelimen raidan järjestys + 1): valinta
+	 *  muistetaan sarjalle tai elokuvalle kuten selaimen soittimessa. */
+	function muistaUpotettuAani(aid: number): void {
+		const raita = pb?.audioTracks[aid - 1];
+		if (!item || !raita) return;
+		audioIndex = raita.index;
+		put(`/api/items/${item.id}/aanivalinta`, { audioIndex: raita.index }).catch(() => {});
+	}
+
+	/** 0.41.0: edellinen jakso alusta. */
+	function goPrevious(): void {
+		if (!previous) return;
+		stopCountdown();
+		reportStop();
+		goto(`/katso/${previous.id}?alusta=1`, { replaceState: true });
+	}
+
+	/** 0.41.0: luvut (vain oikeat luvut, ei viiden minuutin kohtauksia) aikajanalle ja edellinen/seuraava luku. */
+	const luvut = $derived(kohtaukset?.laji === 'luvut' ? kohtaukset.kohtaukset : []);
+	function edellinenLuku(): void {
+		const i = nykyinenKohtaus;
+		if (i < 0) return;
+		// Luvun alussa (alle 3 s) edelliseen lukuun, muuten nykyisen luvun alkuun (kuten levysoittimissa).
+		const k = time - luvut[i].alku > 3 || i === 0 ? luvut[i] : luvut[i - 1];
+		seekTo(k.alku);
+		poke();
+	}
+	function seuraavaLuku(): void {
+		const k = luvut[nykyinenKohtaus + 1];
+		if (!k) return;
+		seekTo(k.alku);
+		poke();
 	}
 
 	/** Televisioon siirrettäessä toisto jatkuu samasta kohdasta, samoilla raidoilla. */
@@ -1535,6 +1580,11 @@
 			goNext();
 			return;
 		}
+		if (k === 'MediaTrackPrevious' && previous) {
+			take();
+			goPrevious();
+			return;
+		}
 		if (k === 'f') {
 			take();
 			toggleFullscreen();
@@ -1769,7 +1819,20 @@
 	{/if}
 
 	{#if phase === 'upotettu'}
-		<UpotettuSoitin bind:this={upotettu} tila={upotus} aaniNimet={upotusAaniNimet} tekstiNimet={upotusTekstiNimet} otsikko={title} alaotsikko={subtitleLine ?? ''} onlopeta={lopetaUpotettu} />
+		<UpotettuSoitin
+			bind:this={upotettu}
+			tila={upotus}
+			aaniNimet={upotusAaniNimet}
+			tekstiNimet={upotusTekstiNimet}
+			otsikko={title}
+			alaotsikko={subtitleLine ?? ''}
+			onlopeta={lopetaUpotettu}
+			edellinen={previous ? { nimi: previous.name, avaa: goPrevious } : null}
+			seuraava={next ? { nimi: next.name, avaa: () => goNext() } : null}
+			luvut={luvut.map((l) => l.alku)}
+			toistotapa={pb && session.me?.account.isAdmin ? pb : null}
+			onaani={muistaUpotettuAani}
+		/>
 	{/if}
 
 	{#if phase === 'valinta'}
@@ -1871,8 +1934,8 @@
 				</p>
 			{/if}
 			{#if pb && session.me?.account.isAdmin}
-				<p class="method" title={pb.transcodeReasons?.join(', ') ?? ''}>
-					{pb.playMethod === 'DirectPlay' ? t.player.direct : pb.playMethod === 'DirectStream' ? t.player.remux : t.player.transcode}
+				<p class="method">
+					<Toistotapa tapa={pb.playMethod} syyt={pb.transcodeReasons} laatu={pb.quality} />
 				</p>
 			{/if}
 			{#if item}
@@ -1891,6 +1954,13 @@
 					<div class="segmentit" aria-hidden="true">
 						{#each segmentit as s (s.start)}
 							<span class={`seg-${s.kind}`} style:left={`${(s.start / duration) * 100}%`} style:width={`${(Math.max(0, Math.min(s.end, duration) - s.start) / duration) * 100}%`}></span>
+						{/each}
+					</div>
+				{/if}
+				{#if duration > 0 && luvut.length > 1}
+					<div class="luvut" aria-hidden="true" data-luvut>
+						{#each luvut.slice(1) as l (l.alku)}
+							<span style:left={`${(l.alku / duration) * 100}%`}></span>
 						{/each}
 					</div>
 				{/if}
@@ -1975,6 +2045,14 @@
 				<button class="icon" type="button" onclick={() => seekBy(30)} aria-label={t.player.forward} disabled={phase !== 'ready'}>
 					<Icon name="forward" size="1.6em" />
 				</button>
+				{#if luvut.length > 1}
+					<button class="icon tipped" type="button" onclick={edellinenLuku} aria-label={t.player.prevChapter} data-tip={t.player.prevChapter} disabled={phase !== 'ready'} data-edellinen-luku>
+						<Icon name="chapterPrev" size="1.4em" />
+					</button>
+					<button class="icon tipped" type="button" onclick={seuraavaLuku} aria-label={t.player.nextChapter} data-tip={t.player.nextChapter} disabled={phase !== 'ready' || nykyinenKohtaus + 1 >= luvut.length} data-seuraava-luku>
+						<Icon name="chapterNext" size="1.4em" />
+					</button>
+				{/if}
 				<div class="volume">
 					<button class="icon" type="button" onclick={toggleMute} aria-label={muted ? t.player.unmute : t.player.mute}>
 						<Icon name={muted || volume === 0 ? 'volumeMute' : 'volume'} size="1.5em" />
@@ -2048,8 +2126,13 @@
 						<span class="quality-mark" aria-hidden="true">{pb.quality.applied === 'original' ? 'HD' : pb.quality.applied.replace('p', '')}</span>
 					</button>
 				{/if}
+				{#if previous}
+					<button class="icon tipped" type="button" onclick={goPrevious} aria-label={`${t.player.prevEpisode}: ${previous.name}`} data-tip={t.player.prevEpisode} data-edellinen-jakso>
+						<Icon name="previous" size="1.4em" />
+					</button>
+				{/if}
 				{#if next}
-					<button class="icon" type="button" onclick={() => goNext()} aria-label={`${t.player.watchNow}: ${next.name}`}>
+					<button class="icon tipped" type="button" onclick={() => goNext()} aria-label={`${t.player.watchNow}: ${next.name}`} data-tip={t.player.nextEpisode} data-seuraava-jakso>
 						<Icon name="next" size="1.4em" />
 					</button>
 				{/if}
@@ -2322,6 +2405,22 @@
 		height: 100%;
 		border-radius: 2px;
 		background: rgb(255 255 255 / 0.45);
+	}
+	.luvut {
+		position: relative;
+		height: 0;
+		pointer-events: none;
+	}
+	.luvut span {
+		position: absolute;
+		top: 0.55rem;
+		width: 3px;
+		height: 8px;
+		margin-left: -1px;
+		border-radius: 1px;
+		background: rgb(255 255 255 / 0.85);
+		box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+		z-index: 2;
 	}
 	.segmentit .seg-mainos {
 		background: color-mix(in oklab, var(--sun) 70%, transparent);

@@ -489,6 +489,51 @@ pub async fn nyt(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> A
     })))
 }
 
+/// 0.41.0: `GET /api/admin/live/toistotavat` — käynnissä olevien toistojen tapa (suora toisto, uudelleenpaketointi,
+/// muunnos), muunnoksen syyt ja tekniset tiedot Jellyfinin istunnoista. Live-näkymän linjan mukaisesti (beta.69) ei kerrota,
+/// kuka katsoo eikä mitä: vain laitteen tyyppi, lähteen ja toiston koodekit, bittinopeus ja syyt.
+pub async fn toistotavat(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> AppResult<Json<Value>> {
+    require_owner(&auth)?;
+    let q = [("activeWithinSeconds", "120".to_string())];
+    let istunnot = state.jf.admin(axum::http::Method::GET, "/Sessions", &q, None).await.map_err(|e| AppError::Upstream(e.to_string()))?;
+    let toistot: Vec<Value> = istunnot.as_array().map(Vec::as_slice).unwrap_or(&[]).iter().filter_map(toistotapa).collect();
+    Ok(Json(json!({ "toistot": toistot })))
+}
+
+fn toistotapa(s: &Value) -> Option<Value> {
+    let item = s.get("NowPlayingItem")?;
+    let tapa = s["PlayState"]["PlayMethod"].as_str().unwrap_or("DirectPlay");
+    let virrat = item["MediaStreams"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let video = virrat.iter().find(|v| v["Type"] == "Video");
+    let aani_i = s["PlayState"]["AudioStreamIndex"].as_i64();
+    let aani = virrat.iter().find(|v| v["Type"] == "Audio" && aani_i.is_none_or(|i| v["Index"].as_i64() == Some(i)));
+    let t = &s["TranscodingInfo"];
+    Some(json!({
+        "tapa": tapa,
+        "tauolla": s["PlayState"]["IsPaused"].as_bool().unwrap_or(false),
+        "laji": item["MediaType"],
+        "laite": s.get("Client"),
+        "lahde": {
+            "sailio": item.get("Container"),
+            "video": video.map(|v| json!({ "koodekki": v["Codec"], "profiili": v["Profile"], "bittisyvyys": v["BitDepth"],
+                                             "leveys": v["Width"], "korkeus": v["Height"], "alue": v["VideoRangeType"] })),
+            "aani": aani.map(|a| json!({ "koodekki": a["Codec"], "kanavat": a["Channels"] })),
+            "bittinopeus": item.pointer("/MediaSources/0/Bitrate").or_else(|| video.and_then(|v| v.get("BitRate"))),
+        },
+        "muunnos": if t.is_object() { json!({
+            "sailio": t["Container"],
+            "video": t["VideoCodec"],
+            "aani": t["AudioCodec"],
+            "kuvaSellaisenaan": t["IsVideoDirect"],
+            "aaniSellaisenaan": t["IsAudioDirect"],
+            "bittinopeus": t["Bitrate"],
+            "laitteisto": t["HardwareAccelerationType"],
+            "syyt": t["TranscodeReasons"],
+            "eteneminen": t["CompletionPercentage"],
+        }) } else { Value::Null },
+    }))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct HistoriaQuery {
     jakso: Option<String>,
