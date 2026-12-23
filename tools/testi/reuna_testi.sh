@@ -6,6 +6,8 @@
 #   R3 the bouncer plugin is loaded from the image (no download) and CrowdSec registers both bouncers
 #   R4 an address banned in CrowdSec gets 403; after the ban is removed, 200 again
 #   R5 Deplex's read-only key can read the ban list but cannot write decisions
+#   R6 behind another proxy (0.42.1): the PROXY protocol is ignored by default and believed only from the address in
+#      DEPLEX_EDGE_PROXY_PROTOCOL; the certificate then comes with the TLS challenge
 # Ports: REUNA_HTTP (default 18080) and REUNA_HTTPS (18443) on 127.0.0.1.
 set -eu
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -90,6 +92,27 @@ lapi() { docker run --rm --network deplexreunatesti_deplex-edge curlimages/curl:
 tarkista "lukuavain lukee estot" '[ "$(lapi -H "X-Api-Key: $READ_KEY" http://deplex-crowdsec:8080/v1/decisions)" = 200 ]'
 tarkista "väärä avain hylätään" '[ "$(lapi -H "X-Api-Key: vaara" http://deplex-crowdsec:8080/v1/decisions)" = 403 ]'
 tarkista "lukuavaimella ei voi lisätä estoja" '[ "$(lapi -X POST -H "X-Api-Key: $READ_KEY" -H "Content-Type: application/json" -d "[]" http://deplex-crowdsec:8080/v1/alerts)" != 200 ] && [ "$(lapi -X POST -H "X-Api-Key: $READ_KEY" -H "Content-Type: application/json" -d "[]" http://deplex-crowdsec:8080/v1/alerts)" != 201 ]'
+
+echo "R6. Toisen välityspalvelimen takana (PROXY-protokolla)"
+sarja() { echo | openssl s_client -connect "127.0.0.1:$HTTPS" -servername "$HOST" 2>/dev/null | openssl x509 -noout -issuer -serial 2>/dev/null | tr "\n" " " || true; }
+kavija() { curl -s -k "$@" --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS/" | tr -d '\r' | sed -n 's/^X-Real-Ip: //p'; }
+tarkista "oletus: väärennettyä osoitetta ei uskota" '[ "$(kavija --haproxy-protocol --haproxy-clientip 203.0.113.9)" != 203.0.113.9 ] && [ -n "$(kavija)" ]'
+{ echo "DEPLEX_EDGE_PROXY_PROTOCOL=$osoite"; echo "DEPLEX_EDGE_CHALLENGE=tlschallenge=true"; } >> "$T/.env"
+vanha=$(sarja)
+$P exec -T deplex-edge rm /data/acme.json
+$P up -d deplex-edge >/dev/null 2>&1
+n=""
+for i in $(seq 1 60); do n=$(kavija --haproxy-protocol --haproxy-clientip 203.0.113.9 || true); [ "$n" = 203.0.113.9 ] && break; sleep 2; done
+tarkista "luotettu osoite: kävijän osoite välittyy ($n)" '[ "$n" = 203.0.113.9 ]'
+tarkista "kävijän osoite myös pääsylokissa (CrowdSec)" '$P exec -T deplex-edge sh -c "tail -n 3 /logs/access.log" | grep -q "^203.0.113.9 "'
+tarkista "ilman PROXY-otsaketta yhteys toimii yhä" '[ -n "$(kavija)" ]'
+uusi=""
+for i in $(seq 1 45); do uusi=$(sarja); case "$uusi" in *Pebble*) [ "$uusi" != "$vanha" ] && break ;; esac; sleep 2; done
+tarkista "uusi varmenne TLS-haasteella (portti 443)" 'case "$uusi" in *Pebble*) [ "$uusi" != "$vanha" ] ;; *) false ;; esac'
+sed -i.x '/^DEPLEX_EDGE_PROXY_PROTOCOL=/d' "$T/.env"; echo "DEPLEX_EDGE_PROXY_PROTOCOL=198.51.100.7" >> "$T/.env"
+$P up -d deplex-edge >/dev/null 2>&1
+n=""; for i in $(seq 1 30); do n=$(kavija || true); [ -n "$n" ] && break; sleep 2; done
+tarkista "muualta tulevaa otsaketta ei uskota" '[ -n "$n" ] && [ "$(kavija --haproxy-protocol --haproxy-clientip 203.0.113.9)" != 203.0.113.9 ]'
 
 echo
 if [ "$VIRHEET" = 0 ]; then echo "Reuna toimii."; else echo "EPÄONNISTUI: $VIRHEET"; $P logs --tail 40 deplex-edge deplex-crowdsec; exit 1; fi

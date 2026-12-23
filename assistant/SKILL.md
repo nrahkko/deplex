@@ -4,7 +4,7 @@ description: Install, extend, update and troubleshoot Deplex, a self-hosted fami
 license: AGPL-3.0-only
 metadata:
   project: https://github.com/nrahkko/deplex
-  deplex-version: "0.42.0"
+  deplex-version: "0.42.1"
 ---
 
 # Deplex assistant

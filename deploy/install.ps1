@@ -26,6 +26,8 @@ or domain; with vpn the default is 100.64.0.0/10),
 -Proxy edge|traefik|other (with -Access domain: install the bundled Traefik + CrowdSec, use your own Traefik, or
 another reverse proxy), -ProxyHost gateway|ADDR (with -Proxy other: gateway = the proxy runs on this computer and
 Deplex listens only on 127.0.0.1; an IPv4 address = the proxy runs on that computer), -Domain NAME, -Email ADDR (Let's Encrypt renewal warnings, with -Proxy edge),
+-EdgeBehind ADDR (with -Proxy edge: another proxy at this IPv4 address already has port 443 and passes your name on without
+decrypting it, with the PROXY protocol; the certificate then comes through 443 only; none turns this off again),
 -TraefikNetwork, -TraefikResolver, -TraefikEntrypoint (with -Proxy traefik; defaults traefik, letsencrypt, websecure),
 -Radio on|off (Radiopaja: song recorder, live radio and podcasts, each chosen separately; asked on a first install),
 -RadioRecording, -RadioLive, -RadioPodcasts on|off (with Radiopaja: the song recorder, default off; live radio and podcasts, default on),
@@ -53,6 +55,7 @@ param(
   [string]$ProxyHost = '',
   [string]$Domain = '',
   [string]$Email = '',
+  [string]$EdgeBehind = '',
   [string]$TraefikNetwork = '',
   [string]$TraefikResolver = '',
   [string]$TraefikEntrypoint = '',
@@ -236,6 +239,13 @@ function Write-Proxy($file) {
       if (-not (Get-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_BOUNCER_KEY' (Random-Key) }
       if (-not (Get-EnvLine $file 'DEPLEX_EDGE_READ_KEY')) { Set-EnvLine $file 'DEPLEX_EDGE_READ_KEY' (Random-Key) }
       Set-EnvLine $file 'DEPLEX_EDGE_EMAIL' $script:Email
+      if ($script:EdgeBehind -eq 'none') {
+        Set-EnvLine $file 'DEPLEX_EDGE_PROXY_PROTOCOL' ''
+        Set-EnvLine $file 'DEPLEX_EDGE_CHALLENGE' ''
+      } elseif ($script:EdgeBehind) {
+        Set-EnvLine $file 'DEPLEX_EDGE_PROXY_PROTOCOL' $script:EdgeBehind
+        Set-EnvLine $file 'DEPLEX_EDGE_CHALLENGE' 'tlschallenge=true'
+      }
     }
     'traefik' {
       Set-EnvLine $file 'DEPLEX_TRAEFIK_NETWORK' $script:TraefikNetwork
@@ -282,6 +292,8 @@ if ($ProxyHost -and $Proxy -and $Proxy -ne 'other') { Fail '-ProxyHost goes with
 if ($ProxyHost) { $Proxy = 'other' }
 if ($Proxy -and $Proxy -notin 'edge', 'traefik', 'other') { Fail '-Proxy is edge, traefik or other' }
 if ($Proxy -and $Access -and $Access -ne 'domain') { Fail '-Proxy goes with -Access domain' }
+if ($EdgeBehind -and $EdgeBehind -notmatch '^(none|\d+\.\d+\.\d+\.\d+)$') { Fail '-EdgeBehind is an IPv4 address (or none)' }
+if ($EdgeBehind -and $Proxy -ne 'edge') { Fail '-EdgeBehind goes with -Proxy edge' }
 if ($Proxy) { $Access = 'domain' }
 if ($Domain -and -not (Test-Domain $Domain)) { Fail '-Domain is a name such as media.example.org' }
 if ($Email -and $Email -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { Fail '-Email is an address such as you@example.org (or - for none)' }
@@ -731,7 +743,11 @@ switch ($Access) {
       Write-Host "Your address: https://$Domain    Bundled reverse proxy: Traefik (deplex-edge) and CrowdSec (deplex-crowdsec)."
       Write-Host 'For the certificate, two things must be ready:'
       Write-Host "  - the domain's DNS (an A record) points to your home connection's public address;"
-      Write-Host "  - your router forwards ports 80 and 443 (only those, never $Port) to this computer."
+      if ((Get-EnvLine $EnvFile 'DEPLEX_EDGE_CHALLENGE') -eq 'tlschallenge=true') {
+        Write-Host "  - the proxy at $(Get-EnvLine $EnvFile 'DEPLEX_EDGE_PROXY_PROTOCOL') passes $Domain on port 443 to this computer, encrypted and with the PROXY protocol."
+      } else {
+        Write-Host "  - your router forwards ports 80 and 443 (only those, never $Port) to this computer."
+      }
       $wait = 120; if ($env:DEPLEX_EDGE_WAIT -match '^[0-9]+$') { $wait = [int]$env:DEPLEX_EDGE_WAIT }
       if ($wait -gt 0) {
         Write-Host "Checking https://$Domain (up to $wait seconds)..."

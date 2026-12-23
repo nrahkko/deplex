@@ -5,6 +5,16 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.42.1] — 2026-12-23
+
+### Added
+
+- **The bundled reverse proxy works behind another one.** If your router or another proxy already has port 443, it can
+  pass Deplex's name on without decrypting it: `--edge-behind ADDR` (Windows: `-EdgeBehind`). The visitor's address
+  comes with the PROXY protocol, believed only from that address, so sign-in limits and CrowdSec see the visitor and
+  not the proxy. The certificate comes through port 443; port 80 is not needed
+  ([docs/remote-access.md](docs/remote-access.md#behind-another-proxy)). Nothing changes in existing installations.
+
 ## [0.42.0] — 2026-12-23
 
 ### Added

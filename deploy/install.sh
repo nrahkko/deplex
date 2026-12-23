@@ -40,6 +40,9 @@
 #                      the network and believes the client address only from that computer
 #   --domain NAME      with --access domain: your address, e.g. media.example.org
 #   --email ADDR       with --proxy edge: Let's Encrypt warns this address about certificates that fail to renew
+#   --edge-behind ADDR with --proxy edge: another proxy at this IPv4 address (a router with HAProxy, for example)
+#                      already has port 443 and passes your name on without decrypting it, with the PROXY protocol;
+#                      the certificate then comes through 443 only. none turns this off again.
 #   --traefik-network NAME, --traefik-resolver NAME, --traefik-entrypoint NAME
 #                      with --proxy traefik (defaults traefik, letsencrypt, websecure)
 #   --radio on|off     Radiopaja: song recorder, live radio and podcasts, each chosen separately (asked on a
@@ -58,7 +61,7 @@ REPO="${DEPLEX_REPO:-nrahkko/deplex}"
 RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
-PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""; AI=""; AI_REMOVED=0; FIRST_INSTALL=0
+PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; EBEHIND=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""; AI=""; AI_REMOVED=0; FIRST_INSTALL=0
 OV_ADD=""; OV_DEL=""; BACKUP=1; CHECK=0
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
@@ -86,6 +89,7 @@ while [ $# -gt 0 ]; do
     --proxy) PROXY=$2; shift 2 ;;
     --domain) DOMAIN=$2; shift 2 ;;
     --email) EMAIL=$2; shift 2 ;;
+    --edge-behind) EBEHIND=$2; shift 2 ;;
     --traefik-network) TNET=$2; shift 2 ;;
     --traefik-resolver) TRES=$2; shift 2 ;;
     --traefik-entrypoint) TEP=$2; shift 2 ;;
@@ -96,7 +100,7 @@ while [ $# -gt 0 ]; do
     --ai) AI=$2; shift 2 ;;
     --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
     --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
-    -h|--help) sed -n '2,54p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,57p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -125,6 +129,8 @@ case "$PHOST" in ""|gateway) ;; *[!0-9.]*|*.*.*.*.*) die "--proxy-host is gatewa
 [ -z "$PHOST" ] || PROXY=other
 case "$PROXY" in ""|edge|traefik|other) ;; *) die "--proxy is edge, traefik or other" ;; esac
 [ -z "$PROXY" ] || [ -z "$ACCESS" ] || [ "$ACCESS" = domain ] || die "--proxy goes with --access domain"
+case "$EBEHIND" in ""|none) ;; *[!0-9.]*|*.*.*.*.*) die "--edge-behind is an IPv4 address (or none)" ;; *.*.*.*) ;; *) die "--edge-behind is an IPv4 address (or none)" ;; esac
+[ -z "$EBEHIND" ] || [ "$PROXY" = edge ] || die "--edge-behind goes with --proxy edge"
 [ -z "$PROXY" ] || ACCESS=domain
 valid_domain() { case "$1" in *.*) ;; *) return 1 ;; esac; case "$1" in *[!a-zA-Z0-9.-]*|.*|*.|-*) return 1 ;; esac; }
 [ -z "$DOMAIN" ] || valid_domain "$DOMAIN" || die "--domain is a name such as media.example.org"
@@ -296,7 +302,12 @@ write_proxy() {
     edge)
       grep -q '^DEPLEX_EDGE_BOUNCER_KEY=.' "$ENV" || set_env DEPLEX_EDGE_BOUNCER_KEY "$(random_key)"
       grep -q '^DEPLEX_EDGE_READ_KEY=.' "$ENV" || set_env DEPLEX_EDGE_READ_KEY "$(random_key)"
-      set_env DEPLEX_EDGE_EMAIL "$EMAIL" ;;
+      set_env DEPLEX_EDGE_EMAIL "$EMAIL"
+      case "$EBEHIND" in
+        "") ;;
+        none) set_env DEPLEX_EDGE_PROXY_PROTOCOL ""; set_env DEPLEX_EDGE_CHALLENGE "" ;;
+        *) set_env DEPLEX_EDGE_PROXY_PROTOCOL "$EBEHIND"; set_env DEPLEX_EDGE_CHALLENGE tlschallenge=true ;;
+      esac ;;
     traefik)
       set_env DEPLEX_TRAEFIK_NETWORK "$TNET"
       set_env DEPLEX_TRAEFIK_RESOLVER "$TRES"
@@ -809,7 +820,11 @@ case "$ACCESS:$PROXY" in
     say "Your address: https://$DOMAIN    Bundled reverse proxy: Traefik (deplex-edge) and CrowdSec (deplex-crowdsec)."
     say "For the certificate, two things must be ready:"
     say "  - the domain's DNS (an A record) points to your home connection's public address;"
-    say "  - your router forwards ports 80 and 443 (only those, never $PORT) to this computer."
+    if grep -q '^DEPLEX_EDGE_CHALLENGE=tls' "$ENV"; then
+      say "  - the proxy at $(sed -n 's/^DEPLEX_EDGE_PROXY_PROTOCOL=//p' "$ENV") passes $DOMAIN on port 443 to this computer, encrypted and with the PROXY protocol."
+    else
+      say "  - your router forwards ports 80 and 443 (only those, never $PORT) to this computer."
+    fi
     WAIT=${DEPLEX_EDGE_WAIT:-120}
     case "$WAIT" in ''|*[!0-9]*) WAIT=120 ;; esac
     if [ "$WAIT" -gt 0 ]; then

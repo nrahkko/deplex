@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.42.1",
+      "date": "2026-12-23",
+      "summary": {
+        "en": "The bundled reverse proxy can now work behind another proxy that already has port 443 (installer option --edge-behind). Nothing changes in other installations.",
+        "fi": "Deplexin oma välityspalvelin toimii nyt myös toisen, porttia 443 jo käyttävän välityspalvelimen takana (asentajan valitsin --edge-behind). Muissa asennuksissa mikään ei muutu."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.42.0",
       "date": "2026-12-23",
       "summary": {

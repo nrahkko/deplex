@@ -52,6 +52,7 @@ curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh
 | `--proxy KIND` / `-Proxy KIND` | With `domain`: `edge` (install the bundled Traefik + CrowdSec), `traefik` (your own Traefik) or `other` ([remote-access.md](remote-access.md#level-3-your-own-domain)) |
 | `--domain NAME` / `-Domain NAME` | With `domain`: your address, e.g. `media.example.org` |
 | `--email ADDR` / `-Email ADDR` | With `edge`: Let's Encrypt's renewal warnings (optional, `-` for none) |
+| `--edge-behind ADDR` / `-EdgeBehind ADDR` | With `edge`: another proxy at this address already has port 443 ([remote-access.md](remote-access.md#behind-another-proxy)); `none` turns it off |
 | `--traefik-network`, `--traefik-resolver`, `--traefik-entrypoint` | With `traefik`: defaults `traefik`, `letsencrypt`, `websecure` (PowerShell `-TraefikNetwork`, …) |
 
 **Updating:** run the same command again. It keeps your `.env` (password, media folder, port), moves

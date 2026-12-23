@@ -98,7 +98,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --ai) echo -AI ;; --no-backup) echo -NoBackup ;; --check) echo -Check ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --edge-behind) echo -EdgeBehind ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --ai) echo -AI ;; --no-backup) echo -NoBackup ;; --check) echo -Check ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -215,6 +215,16 @@ aja --version v9.1.0 --yes
 tarkista "päivitys säilyttää reunan ja avaimet, uusi lisätiedosto" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(env_arvo DEPLEX_PROXY)" = edge ] && [ -f "$T/deplex/compose.edge.yaml" ]'
 aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email -
 tarkista "--proxy päivityksessä vaihtaa verkkotunnuksen, avaimet säilyvät" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_HOST)" = toinen.example.org ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(grep -c "^DEPLEX_HOST=" "$T/deplex/.env")" = 1 ]'
+aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email - --edge-behind 192.168.1.1
+tarkista "toisen välityspalvelimen takana (0.42.1): luotettu osoite, varmenne portista 443, loppuohje" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_PROXY_PROTOCOL)" = 192.168.1.1 ] && [ "$(env_arvo DEPLEX_EDGE_CHALLENGE)" = tlschallenge=true ] && grep -q "the proxy at 192.168.1.1 passes toinen.example.org" "$T/tuloste" && ! grep -q "forwards ports 80 and 443" "$T/tuloste"'
+aja --version v9.1.0 --yes
+tarkista "päivitys säilyttää sen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_PROXY_PROTOCOL)" = 192.168.1.1 ] && [ "$(env_arvo DEPLEX_EDGE_CHALLENGE)" = tlschallenge=true ]'
+aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email - --edge-behind none
+tarkista "--edge-behind none palauttaa oletuksen" '[ "$(koodi)" = 0 ] && [ -z "$(env_arvo DEPLEX_EDGE_PROXY_PROTOCOL)" ] && [ -z "$(env_arvo DEPLEX_EDGE_CHALLENGE)" ]'
+aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --edge-behind reititin
+tarkista "--edge-behind: muu kuin osoite hylätään" '[ "$(koodi)" != 0 ] && grep -qi "IPv4 address" "$T/tuloste"'
+aja --version v9.1.0 --yes --proxy other --domain toinen.example.org --edge-behind 192.168.1.1
+tarkista "--edge-behind vain valmiin reunan kanssa" '[ "$(koodi)" != 0 ]'
 aja --version v9.1.0 --yes --access home
 tarkista "kotitasolle palatessa reunan lisätiedosto pois, orvot kontit poistetaan" '[ "$(koodi)" = 0 ] && [ "$(env_arvo COMPOSE_FILE)" = compose.yaml ] && [ -z "$(env_arvo DEPLEX_PROXY)" ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ] && grep -q "compose up -d --remove-orphans" "$T/kutsut"'
 rm -rf "$T/deplex"

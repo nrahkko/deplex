@@ -7,6 +7,9 @@
 #   DEPLEX_HOST=media.example.org
 #   DEPLEX_EDGE_BOUNCER_KEY=<random>   DEPLEX_EDGE_READ_KEY=<random>   (e.g. openssl rand -hex 24, two different keys)
 #   DEPLEX_EDGE_EMAIL=you@example.org  (optional: Let's Encrypt warns about certificates that fail to renew)
+# Another proxy in front that passes the encrypted connection on by its name (0.42.1, installer --edge-behind ADDR):
+#   DEPLEX_EDGE_PROXY_PROTOCOL=192.168.1.1   its address: only its PROXY protocol header is believed
+#   DEPLEX_EDGE_CHALLENGE=tlschallenge=true  the certificate comes through port 443; port 80 is not needed
 # Traefik has no access to Docker: its routes come from a file in the image.
 services:
   deplex:
@@ -47,8 +50,13 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.to=:443
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:8443
+      # 0.42.1: the visitor's address from a proxy in front (PROXY protocol). The default believes nobody: loopback
+      # inside this container is never a client.
+      - --entrypoints.websecure.proxyprotocol.trustedips=${DEPLEX_EDGE_PROXY_PROTOCOL:-127.0.0.1/32}
       - --certificatesresolvers.le.acme.storage=/data/acme.json
-      - --certificatesresolvers.le.acme.httpchallenge.entrypoint=web
+      # How Let's Encrypt checks the domain: port 80, or with tlschallenge=true port 443 only (0.42.1). One resolver for
+      # both, so a certificate that already exists is renewed the new way after a change.
+      - --certificatesresolvers.le.acme.${DEPLEX_EDGE_CHALLENGE:-httpchallenge.entrypoint=web}
       - --certificatesresolvers.le.acme.email=${DEPLEX_EDGE_EMAIL:-}
       - --certificatesresolvers.le.acme.caserver=${DEPLEX_EDGE_ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
       - --providers.file.directory=/etc/traefik/dynamic

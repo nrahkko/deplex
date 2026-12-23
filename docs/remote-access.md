@@ -181,6 +181,27 @@ CrowdSec community, and receives the community blocklist in return. It does not 
 accounts. Set `DEPLEX_CROWDSEC_OFFLINE=true` in `.env` and run `docker compose up -d` to turn that off; local bans
 still work.
 
+#### Behind another proxy
+
+If something else already answers on port 443 at home (HAProxy on your router, another Traefik), it can keep the port and
+pass only Deplex's name on, **without decrypting it** (0.42.1). Deplex's own proxy still gets the certificate and
+CrowdSec still protects it.
+
+```
+sh install.sh --access domain --proxy edge --domain media.example.org --edge-behind 192.168.1.1
+```
+
+`192.168.1.1` is the address of the proxy in front, as this computer sees it. In that proxy:
+
+- route by the TLS server name (SNI) in TCP mode to `https` port 443 of this computer; HAProxy:
+  `use_backend deplex if { req.ssl_sni -i media.example.org }`
+- send the PROXY protocol, so that Deplex and CrowdSec see the visitor and not the proxy; HAProxy: `send-proxy-v2` on the
+  `server` line, Traefik: `proxyProtocol` on the TCP service.
+
+The installer sets `DEPLEX_EDGE_PROXY_PROTOCOL` (only this address is believed) and `DEPLEX_EDGE_CHALLENGE=tlschallenge=true`:
+the certificate comes through port 443, so port 80 needs no change. **Without the PROXY protocol every visitor looks like
+the proxy in front**, and one ban would shut out the whole family. `--edge-behind none` goes back to the default.
+
 **If the certificate does not arrive**, check that the domain's A record points to your public address, that ports
 80 and 443 reach this computer from outside (test from a phone on mobile data), and that your connection has a public
 address (not CGNAT). Then `docker compose restart deplex-edge`; `docker logs deplex-edge` shows Let's Encrypt's

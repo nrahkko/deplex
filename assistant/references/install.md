@@ -43,6 +43,7 @@ and how to undo it. After a yes, run **one** command:
 |---|---|
 | Home | `sh install.sh --yes --no-browser --media /srv/media --access home` |
 | VPN | `… --access vpn --home-network 192.168.1.0/24,100.64.0.0/10` |
+| Own address, another proxy already has port 443 and passes the name on (SNI, PROXY protocol) | `… --access domain --proxy edge --domain media.example.org --edge-behind 192.168.1.1` |
 | Own address, nothing there yet | `… --access domain --proxy edge --domain media.example.org --email you@example.org` |
 | Own address, Traefik already runs | `… --access domain --proxy traefik --domain media.example.org` |
 | Own address, another proxy on this computer | `… --access domain --proxy other --proxy-host gateway --domain media.example.org` |
