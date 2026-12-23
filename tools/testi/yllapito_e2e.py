@@ -264,6 +264,7 @@ def main():
             page.locator("[data-kortti-poista]").first.click()
             page.locator("[data-kortti-vahvista]").first.click()
             expect(page.locator("[data-kortti]")).to_have_count(jaljella, timeout=8000)
+        expect(page.locator(".lukitut li")).to_have_count(lukittuja, timeout=8000)
         check("kortit poistettu", page.locator("[data-kortti]").count() == 0 and page.locator(".lukitut li").count() == lukittuja)
         page.set_viewport_size({"width": 390, "height": 844})
         page.click("[data-kortti-uusi]")
