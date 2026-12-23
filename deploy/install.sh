@@ -831,7 +831,7 @@ case "$ACCESS:$PROXY" in
       say "Checking https://$DOMAIN (up to $WAIT seconds)…"
       j=0; okhttps=""
       while [ $((j * 5)) -lt "$WAIT" ]; do
-        if curl -fsS -o /dev/null --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" 2>/dev/null; then okhttps=1; break; fi
+        if curl -fsS -o /dev/null --max-time 5 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" 2>/dev/null; then okhttps=1; break; fi
         sleep 5; j=$((j + 1))
       done
       if [ -n "$okhttps" ]; then

@@ -5,6 +5,11 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+### Fixed
+
+- The installer's last check of your own address (`--proxy edge`) asked for a page that does not exist, so it said that
+  there was no trusted certificate even when there was. It now asks for the right one.
+
 ## [0.42.1] — 2026-12-23
 
 ### Added

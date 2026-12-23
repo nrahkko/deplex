@@ -203,6 +203,7 @@ aja --version v9.0.0 --yes --media "$T/media" --access domain --bind 0.0.0.0
 tarkista "--bind ohittaa tason oletuksen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_BIND)" = 0.0.0.0 ]'
 echo "T11. Oma verkkotunnus: valmis reuna, oma Traefik, muu välityspalvelin (0.8.0)"
 export DEPLEX_EDGE_WAIT=0
+tarkista "varmenteen tarkistus kysyy osoitetta, joka on olemassa (0.42.2)" 'for f in install.sh install.ps1; do grep -q "omain/healthz" "$JUURI/deploy/$f" || grep -q "OMAIN/healthz" "$JUURI/deploy/$f" || exit 1; done; grep -q "\"/healthz\"" "$JUURI/crates/core-api/src/main.rs"'
 rm -rf "$T/deplex"
 aja --version v9.0.0 --yes --media "$T/media" --access domain --proxy edge --domain media.example.org --email minä@example.org
 tarkista "valmis reuna: asetukset" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_PROXY)" = edge ] && [ "$(env_arvo DEPLEX_HOST)" = media.example.org ] && [ "$(env_arvo DEPLEX_PUBLIC_URL)" = https://media.example.org ] && [ "$(env_arvo DEPLEX_EDGE_EMAIL)" = minä@example.org ]'

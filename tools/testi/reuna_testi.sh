@@ -55,7 +55,7 @@ for i in $(seq 1 60); do
   sleep 2
 done
 tarkista "varmenne ACME-palvelimelta ($myontaja)" 'case "$myontaja" in *Pebble*) true ;; *) false ;; esac'
-koodi=$(curl -s -o "$T/vastaus" -w '%{http_code}' -k --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS/api/health" || true)
+koodi=$(curl -s -o "$T/vastaus" -w '%{http_code}' -k --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS/healthz" || true)
 tarkista "https välittää palvelulle (koodi $koodi)" '[ "$koodi" = 200 ] && grep -q "Hostname" "$T/vastaus"'
 tarkista "X-Real-Ip välitetään palvelulle" 'grep -qi "^X-Real-Ip:" "$T/vastaus"'
 tarkista "HSTS-otsake" 'curl -s -k -D - -o /dev/null --resolve "$HOST:$HTTPS:127.0.0.1" "https://$HOST:$HTTPS/" | grep -qi "^strict-transport-security: max-age=31536000"'

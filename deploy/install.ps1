@@ -753,7 +753,7 @@ switch ($Access) {
         Write-Host "Checking https://$Domain (up to $wait seconds)..."
         $okHttps = $false
         for ($j = 0; $j * 5 -lt $wait; $j++) {
-          curl.exe -fsS -o NUL --max-time 5 --resolve "${Domain}:443:127.0.0.1" "https://$Domain/api/health" 2>$null
+          curl.exe -fsS -o NUL --max-time 5 --resolve "${Domain}:443:127.0.0.1" "https://$Domain/healthz" 2>$null
           if ($LASTEXITCODE -eq 0) { $okHttps = $true; break }
           Start-Sleep -Seconds 5
         }
