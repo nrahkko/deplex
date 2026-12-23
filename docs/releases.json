@@ -3,6 +3,22 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.42.0",
+      "date": "2026-12-23",
+      "summary": {
+        "en": "AI assistant: a guide and a skill for your own AI tool (installing, optional parts, troubleshooting, reports), an optional read-only connection to your server, an installation check and a troubleshooting report.",
+        "fi": "Tekoälyavustaja: ohje ja taito omaan tekoälytyökaluusi (asennus, lisäosat, vianhaku, ilmoitukset), valinnainen vain luku -kytkentä palvelimeesi, asennuksen tarkistus ja vianhakuraportti."
+      },
+      "warnings": [
+        {
+          "kind": "database",
+          "level": "warning",
+          "en": "The database is updated on the first start (a new table for the assistant connection's tokens). Take a backup before updating, as always.",
+          "fi": "Tietokanta päivitetään ensimmäisellä käynnistyksellä (uusi taulu avustajan kytkennän tunnisteille). Ota varmuuskopio ennen päivitystä, kuten aina."
+        }
+      ]
+    },
+    {
       "version": "0.41.0",
       "date": "2026-12-19",
       "summary": {

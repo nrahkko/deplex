@@ -12,9 +12,14 @@ use crate::{
 };
 
 pub async fn status(State(state): State<AppState>, AdminAuth(_auth): AdminAuth) -> AppResult<Json<Value>> {
+    Ok(Json(tila(&state).await?))
+}
+
+/// Palvelimen tila (ylläpito ja 0.42.0: tekoälyavustajan `get_status`).
+pub async fn tila(state: &AppState) -> AppResult<Value> {
     let engine = state.jf.status().await;
     if !engine.ready {
-        return Ok(Json(json!({ "engine": engine, "libraries": [], "counts": null, "scan": null })));
+        return Ok(json!({ "engine": engine, "libraries": [], "counts": null, "scan": null }));
     }
     let hidden = [("isHidden", "false".to_string())];
     let (folders, counts, tasks, encoding) = tokio::join!(
@@ -75,14 +80,14 @@ pub async fn status(State(state): State<AppState>, AdminAuth(_auth): AdminAuth) 
             "artists": c.get("ArtistCount"),
         })
     });
-    Ok(Json(json!({
+    Ok(json!({
         "engine": engine,
         "libraries": libraries,
         "counts": counts,
         "scan": scan,
         "hwaccel": encoding.ok().and_then(|e| e.get("HardwareAccelerationType").cloned()),
         "ratings": state.jf.ratings().await,
-    })))
+    }))
 }
 
 /// Kappaleet ilman kestoa (moottori ei saanut tiedostoa auki). `None` = ei voitu laskea.

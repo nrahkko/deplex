@@ -26,6 +26,9 @@ COPY Cargo.toml Cargo.lock ./
 # 0.29.0: the changelog and release notes are compiled into the core (update notices in the apps).
 COPY CHANGELOG.md ./
 COPY docs/releases.json ./docs/
+# 0.42.0: the documentation for the assistant connection (search_docs) is compiled in too.
+COPY docs/*.md ./docs/
+COPY assistant/references ./assistant/references
 COPY crates ./crates
 # Queries are checked at compile time against the cached schema in crates/core-api/.sqlx (no database needed).
 ENV SQLX_OFFLINE=true

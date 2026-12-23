@@ -494,10 +494,14 @@ pub async fn nyt(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> A
 /// kuka katsoo eikä mitä: vain laitteen tyyppi, lähteen ja toiston koodekit, bittinopeus ja syyt.
 pub async fn toistotavat(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> AppResult<Json<Value>> {
     require_owner(&auth)?;
+    Ok(Json(json!({ "toistot": toistot(&state).await? })))
+}
+
+/// Käynnissä olevat toistot ilman katsojaa ja nimikettä (Live-näkymä ja tekoälyavustajan `get_playback`).
+pub async fn toistot(state: &AppState) -> AppResult<Vec<Value>> {
     let q = [("activeWithinSeconds", "120".to_string())];
     let istunnot = state.jf.admin(axum::http::Method::GET, "/Sessions", &q, None).await.map_err(|e| AppError::Upstream(e.to_string()))?;
-    let toistot: Vec<Value> = istunnot.as_array().map(Vec::as_slice).unwrap_or(&[]).iter().filter_map(toistotapa).collect();
-    Ok(Json(json!({ "toistot": toistot })))
+    Ok(istunnot.as_array().map(Vec::as_slice).unwrap_or(&[]).iter().filter_map(toistotapa).collect())
 }
 
 fn toistotapa(s: &Value) -> Option<Value> {

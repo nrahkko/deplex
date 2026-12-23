@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Päivitysten tarkistus ylläpidossa (0.18.0, Niilan valinta C 6.12.2026): Deplex ei päivitä itseään.
+"""Päivitysten tarkistus ylläpidossa (0.18.0, päätös C 6.12.2026): Deplex ei päivitä itseään.
 
   P1. Sivun avaus ei hae mitään (ei taustatarkistusta); haku vasta painikkeesta
   P2. Uudempi versio: nykyinen ja uusin, tyyppi ja koko (varoitus välissä → suuri), varoitukset ja muutokset,

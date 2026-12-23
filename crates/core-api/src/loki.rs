@@ -1,4 +1,4 @@
-//! 0.35.0 (Niilan valinta B, 15.12.2026): ylläpitäjän lokinäkymä.
+//! 0.35.0 (päätös B, 15.12.2026): ylläpitäjän lokinäkymä.
 //!
 //! - **Deplex:** ytimen omat lokitapahtumat (sama suodatin kuin `docker logs`, oletuksena info ja vakavammat)
 //!   kerätään muistiin rengaspuskuriin, viimeiset [`KAPASITEETTI`]. Mitään ei kirjoiteta levylle; uudelleenkäynnistys
@@ -138,6 +138,21 @@ fn lisaa(taso: &'static str, kohde: &str, viesti: &str, aika: String, pyynto: bo
         p.rivit.pop_front();
     }
     p.rivit.push_back(Rivi { n, aika, taso, kohde: kohde.to_string(), viesti, pyynto });
+}
+
+/// 0.42.0: tekoälyavustajan `get_log`: viimeiset varoitukset ja virheet, uusin viimeisenä.
+pub fn ongelmat(n: usize) -> Vec<(String, &'static str, String)> {
+    let Ok(p) = PUSKURI.lock() else { return Vec::new() };
+    let mut v: Vec<_> = p
+        .rivit
+        .iter()
+        .rev()
+        .filter(|r| matches!(r.taso, "WARN" | "ERROR"))
+        .take(n)
+        .map(|r| (r.aika.clone(), r.taso, r.viesti.clone()))
+        .collect();
+    v.reverse();
+    v
 }
 
 fn katkaise(s: &str) -> String {

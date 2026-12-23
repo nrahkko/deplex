@@ -237,6 +237,12 @@ pub fn kotona_laatuun(headers: &HeaderMap, home: &[IpNet]) -> bool {
     real_ip(headers).is_some_and(|ip| yksityinen(ip) && !KONTIN_VERKOT.iter().any(|n| n.contains(&ip)))
 }
 
+/// 0.42.0: pyyntö tulee omasta verkosta tai VPN:stä (tekoälyavustajan `/mcp`). Myös konttiverkon osoitteet kelpaavat, koska
+/// avustaja ajetaan usein samalla koneella; varsinainen suoja on tunniste.
+pub fn paikallinen(headers: &HeaderMap, home: &[IpNet]) -> bool {
+    at_home(headers, home) || real_ip(headers).is_some_and(yksityinen)
+}
+
 fn yksityinen(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),

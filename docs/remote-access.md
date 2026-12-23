@@ -130,7 +130,7 @@ The installer asks how your address reaches Deplex:
   sign-in rate limit is shared by the whole family.
 - [ ] **CrowdSec** (or fail2ban) at the proxy: blocks known attackers and repeated failed sign-ins before they
   reach Deplex.
-- [ ] **Two-factor sign-in** (TOTP) on every account, at least the administrators: **Settings → Account**.
+- [ ] **Two-factor sign-in** (TOTP) on every account, at least the administrators: **Settings → Sign-in and security**.
 - [ ] **Administration only from home:** restrict `/api/admin` to your home network or VPN at the proxy if you can.
 - [ ] **Updates:** run the installer again when a new release comes out; the release notes say when an update fixes
   a security issue. See also [SECURITY.md](../SECURITY.md).

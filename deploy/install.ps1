@@ -19,7 +19,7 @@ Guide for each: https://github.com/nrahkko/deplex/blob/main/docs/remote-access.m
 
 Parameters: -Dir (default %USERPROFILE%\deplex), -Media, -MediaExtra PATH[,PATH…] (other folders or disks for media,
 seen as /media2 … /media4; up to three), -Port (8080), -Version vX.Y.Z, -Yes, -NoBrowser,
--NoPull, -NoBackup (update without the database backup saved in backups\ before the version changes),
+-NoPull, -Check (only check that this computer is ready; changes nothing), -NoBackup (update without the database backup saved in backups\ before the version changes),
 -Compose <local compose.yaml> (testing, offline), -Access home|vpn|domain, -Bind ADDR (default 0.0.0.0;
 127.0.0.1 with -Access domain), -HomeNetwork CIDR (also -VpnNetwork; networks that count as home, with -Access vpn
 or domain; with vpn the default is 100.64.0.0/10),
@@ -44,6 +44,7 @@ param(
   [switch]$NoBrowser,
   [switch]$NoPull,
   [switch]$NoBackup,
+  [switch]$Check,
   [string]$Compose = '',
   [string]$Access = '',
   [string]$Bind = '',
@@ -302,6 +303,74 @@ $OvDel = @($RemoveOverlay | ForEach-Object { $_ -split '[,\s]+' } | Where-Object
 # Sonarr's missing episodes go through the arr bridge.
 if ($OvAdd -contains 'compose.sonarr.yaml' -and $OvAdd -notcontains 'compose.arr.yaml') { $OvAdd = @('compose.arr.yaml') + $OvAdd }
 foreach ($v in $TraefikNetwork, $TraefikResolver, $TraefikEntrypoint) { if ($v -and $v -notmatch '^[A-Za-z0-9_.-]+$') { Fail 'Traefik names are letters, digits, . _ -' } }
+
+# 0.42.0: -Check: is this computer ready? Changes nothing and downloads nothing.
+function Invoke-Check {
+  $script:Fails = 0
+  function C-Ok($t) { Write-Host "OK    $t" }
+  function C-Warn($t) { Write-Host "WARN  $t" }
+  function C-Fail($t) { Write-Host "FAIL  $t"; $script:Fails++ }
+  Write-Host 'Deplex check (changes nothing)'
+  Write-Host ''
+  $dockerOk = $false
+  if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { C-Fail 'Docker is not installed: install Docker Desktop with the WSL 2 backend' }
+  else {
+    docker info *> $null
+    if ($LASTEXITCODE -ne 0) { C-Fail 'Docker is not running: start Docker Desktop' }
+    else {
+      $dockerOk = $true; C-Ok 'Docker is running'
+      docker compose version *> $null
+      if ($LASTEXITCODE -eq 0) { C-Ok 'Docker Compose v2' } else { C-Fail "Docker Compose v2 is missing (the 'docker compose' command): update Docker Desktop" }
+    }
+  }
+  $d = $Dir
+  while ($d -and -not (Test-Path -LiteralPath $d)) { $d = Split-Path -Parent $d }
+  if ($d) {
+    try {
+      $gb = [math]::Floor((Get-Item -LiteralPath $d).PSDrive.Free / 1GB)
+      if ($gb -lt 10) { C-Warn "free disk at ${d}: $gb GB (10 GB or more is recommended)" } else { C-Ok "free disk at ${d}: $gb GB" }
+    } catch {}
+  }
+  $envFile = Join-Path $Dir '.env'
+  if (Test-Path -LiteralPath $envFile) {
+    C-Ok "installed already: Deplex $(Get-EnvLine $envFile 'DEPLEX_VERSION') in ${Dir}; running the installer updates it and keeps the settings"
+  } else {
+    if ($dockerOk) {
+      $p = docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' deplex 2>$null
+      if ($LASTEXITCODE -eq 0 -and $p) { C-Fail "Deplex already runs from ${p}: use -Dir `"$p`"" }
+      else {
+        docker volume inspect deplex_deplex-db *> $null
+        if ($LASTEXITCODE -eq 0) { C-Fail 'data of an earlier installation is still here (volume deplex_deplex-db): use its folder with -Dir, or see docs/install.md, Uninstalling' }
+        else { C-Ok 'no earlier Deplex on this computer' }
+      }
+    }
+    $n = if ($Port) { $Port } else { 8080 }
+    if (Port-Busy $n) { C-Fail "port $n is in use: choose another with -Port" } else { C-Ok "port $n is free" }
+    if (-not $Media) { C-Warn 'media folder not given (-Media PATH)' }
+  }
+  foreach ($m in @($Media) + @($MediaExtra | ForEach-Object { $_ -split ',' })) {
+    if ([string]::IsNullOrWhiteSpace($m)) { continue }
+    $m = $m.Trim()
+    if (-not (Test-Path -LiteralPath $m -PathType Container)) { C-Fail "media folder does not exist: $m"; continue }
+    try {
+      $k = @(Get-ChildItem -LiteralPath $m -Directory -ErrorAction Stop | Where-Object { $_.Name -notmatch '^[.@]' }).Count
+      if ($k -eq 0) { C-Warn "media folder has no subfolders: $m (one per library, such as movies\ and shows\)" } else { C-Ok "media folder: $m ($k subfolders)" }
+    } catch { C-Fail "media folder cannot be read: $m" }
+  }
+  if ($Proxy -eq 'edge') {
+    foreach ($n in 80, 443) { if (Port-Busy $n) { C-Fail "port $n is in use: -Proxy edge needs 80 and 443. If another proxy runs here, use -Proxy traefik or other" } else { C-Ok "port $n is free" } }
+    C-Warn '-Proxy edge: the DNS name must point here, and the router must forward 80 and 443 to this computer; this check cannot see that'
+  }
+  if ($Proxy -eq 'traefik' -and $dockerOk) {
+    $n = if ($TraefikNetwork) { $TraefikNetwork } else { 'traefik' }
+    docker network inspect $n *> $null
+    if ($LASTEXITCODE -eq 0) { C-Ok "Traefik's network $n" } else { C-Fail "Docker network '$n' not found: give your Traefik's network with -TraefikNetwork" }
+  }
+  Write-Host ''
+  if ($script:Fails -gt 0) { Fail "$($script:Fails) thing(s) to fix first. Nothing was changed." }
+  Write-Host 'Ready. Nothing was changed.'
+}
+if ($Check) { Invoke-Check; return }
 
 Write-Host 'Deplex installer'
 Write-Host ''

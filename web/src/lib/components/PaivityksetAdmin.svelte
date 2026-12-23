@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 0.18.0 (Niilan valinta C, 6.12.2026): päivitysten tarkistus ylläpidossa. Deplex ei päivitä itseään: painike hakee
+	// 0.18.0 (päätös C, 6.12.2026): päivitysten tarkistus ylläpidossa. Deplex ei päivitä itseään: painike hakee
 	// julkaisutiedot (vain painettaessa) ja näyttää nykyisen ja uusimman version, päivityksen tyypin ja koon,
 	// välissä olevien versioiden vaikutukset, linkit ja valmiin komennon asennustavan mukaan.
 	import { api } from '$lib/api';

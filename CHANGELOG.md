@@ -5,6 +5,27 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-12-23
+
+### Added
+
+- **AI assistant: a guide for your own AI tool.** Every release has `deplex-assistant.md` (one file for any model),
+  `deplex-assistant-full.md` (with the whole documentation) and `deplex-assistant.zip` (a skill for tools that can run
+  commands). With it your AI tool helps to install Deplex, add optional parts, find out what is wrong and tell what
+  Deplex can do, and to set up a project for looking after your server. It shows every change and waits for your yes
+  ([docs/assistant.md](docs/assistant.md)).
+- **Read-only connection for AI tools (MCP), off by default.** *Administration → Server settings → AI assistant*: allow
+  the connection and create a token for each tool. The tool can read the server's state, tasks, how streams play and why,
+  recent problems, updates and the documentation of your version. It cannot change anything, works only from your home
+  network or VPN, and never sees accounts, profiles, watching history or names of titles and libraries. Turning it off
+  removes every token.
+- **`install.sh --check`** (Windows: `-Check`): is this computer ready for Deplex? Docker, port, folders, disk, earlier
+  installations. Changes nothing.
+- **`deplex-doctor.sh`** and **`deplex-doctor.ps1`**: a report of an installation for troubleshooting, with secrets, names,
+  addresses and media paths hidden.
+- **Bug reports and ideas with the assistant:** it writes the report without private details and, after your yes, sends it
+  with your own GitHub account or gives you a filled-in form. Deplex itself still sends nothing.
+
 ## [0.41.0] — 2026-12-19
 
 ### Added

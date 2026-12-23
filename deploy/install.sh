@@ -26,6 +26,7 @@
 #   --yes              no questions (needs --media on a first install)
 #   --no-browser       do not open the browser
 #   --no-pull          use images already on this machine
+#   --check            only check that this computer is ready (Docker, port, folders, disk); changes nothing
 #   --no-backup        update without the database backup (normally saved in backups/ before the version changes)
 #   --compose FILE     use a local compose.yaml instead of downloading (testing, offline)
 #   --access LEVEL     home, vpn or domain (asked on a first install; given on an update, it changes the level)
@@ -58,7 +59,7 @@ RELEASES="${DEPLEX_RELEASES_URL:-https://github.com/$REPO/releases}"
 DIR="${DEPLEX_DIR:-$HOME/deplex}"
 MEDIA=""; PORT=""; VERSION=""; YES=0; BROWSER=1; PULL=1; COMPOSE_SRC=""; ACCESS=""; BIND=""; VPNNET=""
 PROXY=""; PHOST=""; DOMAIN=""; EMAIL=""; TNET=""; TRES=""; TEP=""; EXTRAS=""; EXTRAS_SET=0; RADIO=""; RADIO_REC=""; RADIO_LIVE=""; RADIO_POD=""; AI=""; AI_REMOVED=0; FIRST_INSTALL=0
-OV_ADD=""; OV_DEL=""; BACKUP=1
+OV_ADD=""; OV_DEL=""; BACKUP=1; CHECK=0
 GUIDE="https://github.com/$REPO/blob/main/docs/remote-access.md"
 
 say() { printf '%s\n' "$*"; }
@@ -74,6 +75,7 @@ while [ $# -gt 0 ]; do
     --yes|-y) YES=1; shift ;;
     --no-browser) BROWSER=0; shift ;;
     --no-pull) PULL=0; shift ;;
+    --check) CHECK=1; shift ;;
     --no-backup) BACKUP=0; shift ;;
     --compose) COMPOSE_SRC=$2; shift 2 ;;
     --access) ACCESS=$2; shift 2 ;;
@@ -94,7 +96,7 @@ while [ $# -gt 0 ]; do
     --ai) AI=$2; shift 2 ;;
     --add-overlay) OV_ADD="$OV_ADD $2"; shift 2 ;;
     --remove-overlay) OV_DEL="$OV_DEL $2"; shift 2 ;;
-    -h|--help) sed -n '2,53p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,54p' "$0" 2>/dev/null || true; exit 0 ;;
     *) die "unknown option $1 (see --help)" ;;
   esac
 done
@@ -437,6 +439,86 @@ choose_ai() {
     say "AI search: not added (add later: --ai on — see Administration → Server settings → AI)"
   fi
 }
+
+# 0.42.0: --check: is this computer ready? Changes nothing and downloads nothing. Exit code 1 if something must be fixed.
+run_check() {
+  FAILS=0
+  c_ok() { printf 'OK    %s\n' "$1"; }
+  c_warn() { printf 'WARN  %s\n' "$1"; }
+  c_fail() { printf 'FAIL  %s\n' "$1"; FAILS=$((FAILS + 1)); }
+  say "Deplex check (changes nothing)"
+  say ""
+  case "$(uname -m)" in x86_64|amd64|aarch64|arm64) c_ok "system: $OS $(uname -m)" ;; *) c_fail "system: $(uname -m) is not supported (amd64 or arm64 only)" ;; esac
+  DOCKER_OK=0
+  if ! command -v docker >/dev/null 2>&1; then c_fail "Docker is not installed. $DOCKER_HINT"
+  elif ! out=$(docker info 2>&1); then
+    case "$out" in
+      *ermission*) c_fail "Docker refuses this user: sudo usermod -aG docker \$USER, then sign in again" ;;
+      *) c_fail "Docker is not running" ;;
+    esac
+  else
+    DOCKER_OK=1; c_ok "Docker is running"
+    if docker compose version >/dev/null 2>&1; then c_ok "Docker Compose v2"; else c_fail "Docker Compose v2 is missing (the 'docker compose' command)"; fi
+  fi
+  if command -v curl >/dev/null 2>&1; then c_ok "curl"; else c_fail "curl is missing"; fi
+  mb=""
+  if [ -r /proc/meminfo ]; then mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
+  elif [ "$OS" = Darwin ]; then mb=$(($(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1048576)); fi
+  if [ -n "$mb" ] && [ "$mb" -gt 0 ]; then
+    if [ "$mb" -lt 1900 ]; then c_warn "memory: $mb MB (2 GB or more is recommended)"; else c_ok "memory: $mb MB"; fi
+  fi
+  d=$DIR; while [ ! -d "$d" ] && [ "$d" != / ] && [ "$d" != . ]; do d=$(dirname "$d"); done
+  free=$(df -Pk "$d" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}')
+  if [ -n "$free" ]; then if [ "$free" -lt 10 ]; then c_warn "free disk at $d: $free GB (10 GB or more is recommended)"; else c_ok "free disk at $d: $free GB"; fi; fi
+
+  FIRST=1
+  if [ -f "$DIR/.env" ]; then
+    FIRST=0
+    c_ok "installed already: Deplex $(sed -n 's/^DEPLEX_VERSION=//p' "$DIR/.env") in $DIR; running the installer updates it and keeps the settings"
+  elif [ "$DOCKER_OK" = 1 ]; then
+    p=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' deplex 2>/dev/null || true)
+    if [ -n "$p" ]; then c_fail "Deplex already runs from $p: use --dir \"$p\""
+    elif docker volume inspect deplex_deplex-db >/dev/null 2>&1; then c_fail "data of an earlier installation is still here (volume deplex_deplex-db): use its folder with --dir, or see docs/install.md, Uninstalling"
+    else c_ok "no earlier Deplex on this computer"; fi
+  fi
+  if [ "$FIRST" = 1 ]; then
+    n=${PORT:-8080}
+    if port_busy "$n"; then c_fail "port $n is in use: choose another with --port"; else c_ok "port $n is free"; fi
+    if [ -z "$MEDIA" ]; then c_warn "media folder not given (--media PATH)"; fi
+  fi
+  old_ifs=$IFS; IFS=,; set -f
+  # shellcheck disable=SC2086 # comma-separated list on purpose
+  set -- "$MEDIA" $EXTRAS
+  IFS=$old_ifs; set +f
+  for m in "$@"; do
+    m=$(printf '%s' "$m" | sed 's/^ *//; s/ *$//')
+    [ -n "$m" ] || continue
+    case "$m" in "~"*) m="$HOME${m#\~}" ;; esac
+    if [ ! -d "$m" ]; then c_fail "media folder does not exist: $m"
+    elif ! ls "$m" >/dev/null 2>&1; then c_fail "media folder cannot be read: $m"
+    else
+      k=$(find "$m" -mindepth 1 -maxdepth 1 -type d ! -name '.*' ! -name '@*' 2>/dev/null | wc -l | tr -d ' ')
+      if [ "$k" = 0 ]; then c_warn "media folder has no subfolders: $m (one per library, such as movies/ and shows/)"; else c_ok "media folder: $m ($k subfolders)"; fi
+    fi
+  done
+  PUB=$(public_ip)
+  [ -z "$PUB" ] || [ "$ACCESS" = domain ] || c_warn "this computer has a public address: any open port is open to the internet. Use --access domain, or vpn with a firewall"
+  if [ "$PROXY" = edge ] && ! docker inspect deplex-edge >/dev/null 2>&1; then
+    for n in 80 443; do if port_busy "$n"; then c_fail "port $n is in use: --proxy edge needs 80 and 443. If another proxy runs here, use --proxy traefik or other"; else c_ok "port $n is free"; fi; done
+    c_warn "--proxy edge: the DNS name must point here, and the router must forward 80 and 443 to this computer; this check cannot see that"
+  fi
+  if [ "$PROXY" = traefik ] && [ "$DOCKER_OK" = 1 ]; then
+    if docker network inspect "${TNET:-traefik}" >/dev/null 2>&1; then c_ok "Traefik's network ${TNET:-traefik}"; else c_fail "Docker network '${TNET:-traefik}' not found: give your Traefik's network with --traefik-network"; fi
+  fi
+  if command -v nvidia-smi >/dev/null 2>&1; then c_ok "NVIDIA GPU found: --add-overlay nvidia can be added"
+  elif [ -e /dev/dri/renderD128 ]; then c_ok "GPU found (/dev/dri/renderD128): --add-overlay intel can be added"; fi
+  say ""
+  if [ "$FAILS" = 0 ]; then say "Ready. Nothing was changed."; exit 0; fi
+  say "$FAILS thing(s) to fix first. Nothing was changed."
+  exit 1
+}
+
+[ "$CHECK" = 0 ] || run_check
 
 say "Deplex installer"
 say ""

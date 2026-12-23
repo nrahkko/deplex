@@ -9,6 +9,7 @@ mod asetukset;
 mod auth;
 mod alkuteema;
 mod avatar;
+mod avustaja;
 mod cast;
 mod config;
 mod crypto;
@@ -471,6 +472,10 @@ fn router(state: AppState) -> Router {
         .route("/tekoaly/vinkit", post(kielimalli::vinkit))
         .route("/admin/kielimalli", get(kielimalli::admin_lue).put(kielimalli::admin_aseta).delete(kielimalli::admin_poista))
         .route("/admin/kielimalli/testi", post(kielimalli::admin_testi))
+        // 0.42.0: tekoälyavustajan kytkentä (MCP).
+        .route("/admin/avustaja", get(avustaja::admin_lue).put(avustaja::admin_aseta))
+        .route("/admin/avustaja/tunnisteet", post(avustaja::admin_luo))
+        .route("/admin/avustaja/tunnisteet/{id}", axum::routing::delete(avustaja::admin_mitatoi))
         .route("/admin/ulkoasut/{id}", axum::routing::delete(ulkoasut::poista))
         .route("/admin/jarjestelma", get(jarjestelma::hae))
         .route("/admin/jarjestelma/uudelleenkaynnistys", post(jarjestelma::uudelleenkaynnistys))
@@ -519,6 +524,8 @@ fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/.well-known/assetlinks.json", get(assetlinks))
         .route("/readyz", get(readyz))
+        // 0.42.0: tekoälyavustaja (MCP): oletuksena pois, oma tunniste, vain luku.
+        .route("/mcp", post(avustaja::mcp))
         .route("/auth/login", get(auth::login))
         .route("/auth/laite-siirto", get(verkkosiirto::avaa))
         .route("/auth/callback", get(auth::callback))

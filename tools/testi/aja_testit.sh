@@ -502,6 +502,13 @@ python3 tools/testi/kielimalli_testi.py
 uusi_kanta
 python3 tools/testi/kielimalli_e2e.py "$KUVAT"
 
+echo "== Tekoälyavustaja: ohje, tunnisteet ja MCP (0.42.0)"
+python3 tools/julkaisu/avustaja.py
+uusi_kanta
+python3 tools/testi/avustaja_testi.py
+uusi_kanta
+python3 tools/testi/avustaja_e2e.py "$KUVAT"
+
 if command -v Xvfb >/dev/null && command -v WebKitWebDriver >/dev/null && command -v tauri-driver >/dev/null \
   && [ -x "${DESKTOP_BIN:-desktop/target/debug/deplex-desktop}" ]; then
   echo "== Työpöytäsovellus (0.22.0)"

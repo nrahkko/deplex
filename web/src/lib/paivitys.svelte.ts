@@ -1,4 +1,4 @@
-// 0.31.0 (Niila 12.12.2026): päivitysilmoitus. Sovellus vertaa omaa versiotaan palvelimen versioon. Uudemmasta
+// 0.31.0 (12.12.2026): päivitysilmoitus. Sovellus vertaa omaa versiotaan palvelimen versioon. Uudemmasta
 // palvelimesta tulee ilmoitus, jossa näkyy, mitä välissä on lisätty, muutettu, korjattu ja poistettu. Päivitys on aina
 // käyttäjän valinta ("Myöhemmin" piilottaa ilmoituksen kunnes tulee taas uudempi versio).
 //

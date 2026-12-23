@@ -26,6 +26,8 @@
 #   T21 tekoäly (0.38.0): ei koskaan itsestään (ensiasennus kysyy, oletus ei; päivitys ei kysy eikä lisää), --ai on
 #       lisää compose.ai.yaml:n, päivitys säilyttää, --ai off poistaa lisätiedoston ja mallin taltion
 #   T18 putki (0.18.1): `curl … | sh` -päivitys menee loppuun, vaikka docker compose exec lukisi vakiosyötteen
+#   T22 tarkistus (0.42.0): --check ei muuta eikä lataa mitään, puutteet FAIL-riveinä ja koodi 1
+#   T23 deplex-doctor (0.42.0): raportti ilman salaisuuksia, nimiä, osoitteita ja polkuja
 # KIELI=ps ajaa samat testit Windowsin install.ps1:lle (pwsh; CI:ssä Linuxilla).
 set -u
 JUURI=$(cd "$(dirname "$0")/../.." && pwd)
@@ -96,7 +98,7 @@ KIELI=${KIELI:-sh}
 EROTIN=:
 aja() {
   if [ "$KIELI" = ps ]; then
-    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --ai) echo -AI ;; --no-backup) echo -NoBackup ;; *) echo "$a" ;; esac; done)
+    set -- $(for a in "$@"; do case "$a" in --version) echo -Version ;; --media) echo -Media ;; --yes) echo -Yes ;; --access) echo -Access ;; --bind) echo -Bind ;; --vpn-network) echo -VpnNetwork ;; --home-network) echo -HomeNetwork ;; --proxy-host) echo -ProxyHost ;; --proxy) echo -Proxy ;; --domain) echo -Domain ;; --email) echo -Email ;; --traefik-network) echo -TraefikNetwork ;; --media-extra) echo -MediaExtra ;; --radio) echo -Radio ;; --radio-recording) echo -RadioRecording ;; --radio-live) echo -RadioLive ;; --radio-podcasts) echo -RadioPodcasts ;; --add-overlay) echo -AddOverlay ;; --remove-overlay) echo -RemoveOverlay ;; --ai) echo -AI ;; --no-backup) echo -NoBackup ;; --check) echo -Check ;; *) echo "$a" ;; esac; done)
     DEPLEX_RELEASES_URL="file://$T/julkaisu" pwsh -NoProfile -NonInteractive -File "$JUURI/deploy/install.ps1" -Dir "$T/deplex" -Port $PORTTI -NoBrowser "$@" > "$T/tuloste" 2>&1
   else
     DEPLEX_RELEASES_URL="file://$T/julkaisu" sh "$ASENNA" --dir "$T/deplex" --port $PORTTI --no-browser "$@" > "$T/tuloste" 2>&1
@@ -422,6 +424,49 @@ tarkista "vaihto: verkkotunnus, vain 127.0.0.1, luotettu välityspalvelin" '[ "$
 tarkista "vaihto: osoite ja kotiverkot" '[ "$(env_arvo DEPLEX_PUBLIC_URL)" = https://deplex.koti.example ] && [ "$(env_arvo DEPLEX_HOME_NETWORKS)" = 192.168.1.0/24,100.64.0.0/10 ] && [ -z "$(env_arvo DEPLEX_LAN_URL)" ]'
 tarkista "vaihto: tietokannan salasana ja mediakansio ennallaan" '[ "$(env_arvo POSTGRES_PASSWORD)" = "$PW1" ] && [ "$(env_arvo DEPLEX_MEDIA_PATH)" = "$T/media" ]'
 tarkista "vaihto: Caddy-esimerkki" 'grep -q "deplex.koti.example {" "$T/tuloste" && grep -q "reverse_proxy 127.0.0.1:$PORTTI" "$T/tuloste"'
+
+echo "T22. Tarkistus ilman muutoksia (0.42.0)"
+rm -rf "$T/deplex"; : > "$T/kutsut"
+aja --check --media "$T/media"
+tarkista "valmis: koodi 0, media ja Docker OK" '[ "$(koodi)" = 0 ] && grep -q "^OK    Docker is running" "$T/tuloste" && grep -q "^OK    media folder: .* (1 subfolders)" "$T/tuloste" && grep -q "Ready. Nothing was changed" "$T/tuloste"'
+tarkista "mitään ei muutettu eikä ladattu" '[ ! -e "$T/deplex" ] && ! grep -qE "compose (up|pull)|pull|run" "$T/kutsut"'
+aja --check --media "$T/ei-ole"
+tarkista "puuttuva mediakansio: FAIL ja virhekoodi" '[ "$(koodi)" != 0 ] && grep -q "^FAIL  media folder does not exist" "$T/tuloste" && [ ! -e "$T/deplex" ]'
+VANHA_LEVY=1 aja --check --media "$T/media"
+tarkista "aiemman asennuksen tiedot: FAIL" '[ "$(koodi)" != 0 ] && grep -q "^FAIL  data of an earlier installation" "$T/tuloste"'
+EI_AJOSSA=1 aja --check --media "$T/media"
+tarkista "Docker ei käynnissä: FAIL" '[ "$(koodi)" != 0 ] && grep -q "^FAIL  Docker is not running" "$T/tuloste"'
+EI_VERKKOA=1 aja --check --media "$T/media" --access domain --proxy traefik --domain media.example.org
+tarkista "Traefikin verkko puuttuu: FAIL" '[ "$(koodi)" != 0 ] && grep -q "^FAIL  Docker network" "$T/tuloste"'
+aja --version v9.0.0 --yes --media "$T/media"
+ENNEN=$(cksum < "$T/deplex/.env")
+aja --check
+tarkista "asennettuna: kertoo version, .env ennallaan" '[ "$(koodi)" = 0 ] && grep -q "installed already: Deplex 9.0.0" "$T/tuloste" && [ "$(cksum < "$T/deplex/.env")" = "$ENNEN" ]'
+
+echo "T23. deplex-doctor (0.42.0)"
+printf 'DEPLEX_HOST=salainen.example.org\nDEPLEX_ROMM_TOKEN=romm-avain-9\n' >> "$T/deplex/.env"
+mkdir -p "$T/tohtori"
+cat > "$T/tohtori/docker" <<'EOF3'
+#!/bin/sh
+case "$*" in
+  "logs --tail 3000 deplex") cat <<'L'
+{"level":"INFO","fields":{"message":"ASENNUS KESKEN: Setup token: Tunniste_123-abc"}}
+{"level":"WARN","fields":{"message":"ei auki","virhe":"/media/Elokuvat/Salainen Filmi (2020).mkv: Permission denied","profiili":"Aino Testi","api_key":"abc123xyz"}}
+{"level":"ERROR","fields":{"message":"yhteys 192.168.1.77 https://koti.example.net/x?token=t0k3n aino@example.test Bearer abcdefgh12345678"}}
+{"level":"WARN","fields":{"message":"Setup token: Tunniste_123-abc"}}
+L
+  ;;
+  *label=com.docker.compose.project*) echo c1 ;;
+  "inspect -f"*c1) echo "/deplex | ghcr.io/nrahkko/deplex:9.0.0 | running (healthy) | restarts 0 | exit 0" ;;
+  *) echo ok ;;
+esac
+exit 0
+EOF3
+chmod +x "$T/tohtori/docker"
+if [ "$KIELI" = ps ]; then PATH="$T/tohtori:$PATH" pwsh -NoProfile -NonInteractive -File "$JUURI/assistant/scripts/deplex-doctor.ps1" -Dir "$T/deplex" > "$T/tuloste" 2>&1; echo $? > "$T/koodi"
+else PATH="$T/tohtori:$PATH" sh "$JUURI/assistant/scripts/deplex-doctor.sh" --dir "$T/deplex" > "$T/tuloste" 2>&1; echo $? > "$T/koodi"; fi
+tarkista "raportti: versio, kontti, media ja virheet" '[ "$(koodi)" = 0 ] && grep -q "DEPLEX_VERSION: 9.0.0" "$T/tuloste" && grep -q "^deplex | ghcr.io" "$T/tuloste" && grep -q "media folder 1: ok, 1 subfolders" "$T/tuloste" && grep -q "Permission denied" "$T/tuloste"'
+tarkista "ei salaisuuksia, nimiä, osoitteita eikä polkuja" '! grep -qE "$(env_arvo POSTGRES_PASSWORD)|romm-avain|salainen|Salainen|Aino|abc123xyz|t0k3n|192\.168|example|abcdefgh12345678|Tunniste_123" "$T/tuloste"'
 
 if [ "$KIELI" = sh ]; then
 echo "T18. Päivitys putken kautta (0.18.1)"

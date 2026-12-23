@@ -1,4 +1,4 @@
-//! 0.36.0 (Niila 15.12.2026): linkkikorttien lisääminen ja muokkaaminen ylläpidossa — kuka saa käyttää, kuvake,
+//! 0.36.0 (15.12.2026): linkkikorttien lisääminen ja muokkaaminen ylläpidossa — kuka saa käyttää, kuvake,
 //! väri, kuvaus, vain kotiverkossa. Kortit näkyvät etusivun Palvelut-osiossa ja yläpalkin sovellusvalikossa samoin
 //! kuin ympäristön `DEPLEX_MODULES`-kortit (jotka pysyvät ympäristössä ja näkyvät ylläpidossa lukittuina).
 //!

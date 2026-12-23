@@ -625,7 +625,7 @@ const POISTETTAVAT: [&str; 18] = [
 const VALITYS_TEKSTI_MAX: usize = 1500;
 const VALITYS_TIEDOT_MAX: usize = 2500;
 
-fn peita_merkkijono(s: &str) -> String {
+pub fn peita_merkkijono(s: &str) -> String {
     use std::sync::LazyLock;
     static URL: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\b(?:https?|wss?)://[^\s\x22]+").expect("regex"));
     static UUID: LazyLock<regex::Regex> =
@@ -718,19 +718,25 @@ pub async fn kehittajille(State(state): State<AppState>, AdminAuth(auth): AdminA
     let client: String = r.try_get("client_kind")?;
     let context: Value = r.try_get("context")?;
     let (title, template, fields) = valitys(&kind, category.as_deref(), &message, &version, &client, &context);
+    let url = lomake(&repo, &template, &title, &fields)?;
+    let fields: Vec<Value> = fields.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| json!({ "id": k, "value": v })).collect();
+    Ok(Json(json!({ "url": url, "title": title, "fields": fields, "repo": repo })))
+}
+
+/// Valmiiksi täytetyn GitHub-lomakkeen osoite (`.github/ISSUE_TEMPLATE/`).
+pub fn lomake(repo: &str, template: &str, title: &str, fields: &[(&'static str, String)]) -> AppResult<String> {
     let mut url = reqwest::Url::parse(&format!("{repo}/issues/new")).map_err(|e| AppError::Internal(e.into()))?;
     {
         let mut q = url.query_pairs_mut();
-        q.append_pair("template", &template);
-        q.append_pair("title", &title);
-        for (k, v) in &fields {
+        q.append_pair("template", template);
+        q.append_pair("title", title);
+        for (k, v) in fields {
             if !v.is_empty() {
                 q.append_pair(k, v);
             }
         }
     }
-    let fields: Vec<Value> = fields.into_iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| json!({ "id": k, "value": v })).collect();
-    Ok(Json(json!({ "url": url.as_str(), "title": title, "fields": fields, "repo": repo })))
+    Ok(url.into())
 }
 
 /// `POST /api/admin/ilmoitukset/{id}/kehittajille`: merkintä, että lomake avattiin.

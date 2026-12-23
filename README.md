@@ -59,6 +59,9 @@ The name says what it is for: *de-Plex* your home. Deplex is not affiliated with
 - **Language model (optional).** Spoiler-free background and answers about a title, and *What should I watch?*
   tips from your own library, with a model in your own network (Ollama, LM Studio) or a cloud service you choose:
   the cloud needs the administrator’s confirmation and each profile’s consent ([docs/ai.md](docs/ai.md)).
+- **AI assistant (optional).** Give your own AI tool the Deplex guide, and it helps you install, add parts, troubleshoot
+  and report bugs, asking before every change. A read-only connection to your server is off by default
+  ([docs/assistant.md](docs/assistant.md)).
 - **Looks.** Each profile picks a look: the default Deplex look with its themes, or one of four other layouts
   (a sidebar, wide cards, library tiles and their own colours). The administrator can set one look for everyone and
   add looks of their own: a folder with colours, layout choices and CSS, no scripts ([docs/skins.md](docs/skins.md)).
@@ -92,6 +95,9 @@ On Windows (Docker Desktop), in PowerShell:
 ```powershell
 & ([scriptblock]::Create((irm https://github.com/nrahkko/deplex/releases/latest/download/install.ps1)))
 ```
+
+Prefer to be guided? Attach [deplex-assistant.md](https://github.com/nrahkko/deplex/releases/latest/download/deplex-assistant.md)
+to a conversation with your own AI tool and ask it to help ([docs/assistant.md](docs/assistant.md)).
 
 Run the same command again later to update. You can also download the script, read it, and run it with
 `sh install.sh --media /path/to/media`.
@@ -129,6 +135,7 @@ including HTTPS, hardware transcoding and backups, is in [docs/install.md](docs/
 | [Away from home](docs/remote-access.md) | Three levels (at home, VPN, your own domain) with diagrams; why never to forward port 8080 |
 | [Configuration](docs/configuration.md) | Every environment variable, single sign-on, integrations |
 | [AI](docs/ai.md) | Search by meaning and the optional language model: adding, removing, turning off; privacy; your own model server |
+| [AI assistant](docs/assistant.md) | Installing and looking after Deplex with your own AI tool: the guide, the skill, the troubleshooting script, the read-only connection |
 | [Looks](docs/skins.md) | Choosing a look, one look for everyone, making and adding your own |
 | [Libraries](docs/libraries.md) | Adding and sharing libraries, extra disks, home videos, private libraries |
 | [Mac and Windows](docs/mac-windows.md) | Running the server on a Mac or a Windows PC, installing Deplex as an app (also on Linux) |

@@ -1,4 +1,4 @@
-//! 0.31.0: työpöytäsovelluksen päivitys käyttäjän pyynnöstä (Niila 12.12.2026: A, sovellus asentaa itse).
+//! 0.31.0: työpöytäsovelluksen päivitys käyttäjän pyynnöstä (12.12.2026: A, sovellus asentaa itse).
 //!
 //! Palvelimen sivu kertoo, että palvelin on uudempi kuin sovellus, ja näyttää välissä tulleet muutokset. Vasta kun
 //! käyttäjä painaa Päivitä, sovellus lataa saman version asennustiedoston projektin julkaisusta, tarkistaa sen

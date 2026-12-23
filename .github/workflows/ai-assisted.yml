@@ -1,0 +1,20 @@
+# 0.42.0: labels issues that were written with an AI assistant (the assistant adds the line; see assistant/references/feedback.md).
+# The issue's text is only compared, never run or passed to a shell. No checkout, no other permission.
+name: ai-assisted
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  label:
+    if: contains(github.event.issue.body, 'Written with an AI assistant')
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          gh label create ai-assisted --repo "$REPO" --color c5def5 --description "Written with an AI assistant" 2>/dev/null || true
+          gh issue edit "$NUMBER" --repo "$REPO" --add-label ai-assisted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}

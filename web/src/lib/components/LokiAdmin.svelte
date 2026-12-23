@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 0.35.0 (Niilan valinta B, 15.12.2026): ylläpitäjän lokinäkymä. Deplexin omat tapahtumat (muistista,
+	// 0.35.0 (päätös B, 15.12.2026): ylläpitäjän lokinäkymä. Deplexin omat tapahtumat (muistista,
 	// viimeiset 3000) ja mediamoottorin lokitiedostot Jellyfinin rajapinnasta. Salaisuudet peitetään palvelimella.
 	import { onDestroy, untrack } from 'svelte';
 	import { api } from '$lib/api';

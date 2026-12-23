@@ -44,6 +44,7 @@ curl -fsSL https://github.com/nrahkko/deplex/releases/latest/download/install.sh
 | `--dir DIR` / `-Dir DIR` | Install folder, default `~/deplex` (`%USERPROFILE%\deplex`) |
 | `--port N` / `-Port N` | Web port, default 8080 |
 | `--version vX.Y.Z` / `-Version vX.Y.Z` | A specific release instead of the latest |
+| `--check` / `-Check` | Only check that this computer is ready (Docker, port, folders, disk); changes nothing (0.42.0) |
 | `--yes` / `-Yes` | No questions (a first install then needs the media folder option) |
 | `--access LEVEL` / `-Access LEVEL` | `home`, `vpn` or `domain` ([remote-access.md](remote-access.md)); asked on a first install, default `home`. On an update, changes the level |
 | `--bind ADDR` / `-Bind ADDR` | The address Deplex listens on: `0.0.0.0` (default), `127.0.0.1` with `domain` |
@@ -129,8 +130,8 @@ Next steps in **Settings**:
   the page offers. Anything you set as a stack variable instead is shown locked and wins.
 
 - **Profiles and devices:** add family profiles (kids' profiles get an age limit), set a PIN for the main profile,
-  and under **Account** turn on two-factor sign-in.
-- **Administration → Family:** create invite links. Each invited person gets their own account and main profile.
+  and under **Sign-in and security** turn on two-factor sign-in.
+- **Settings → Family → Invites and accounts:** create invite links. Each invited person gets their own account and main profile.
   A link works once and for 7 days; send it privately.
 - **A forgotten password (0.33.0):** in the same list of accounts, *Password reset link* gives a link for that
   account. The person opens it and chooses a new password; two-factor sign-in is switched off for the account and
@@ -348,6 +349,10 @@ transcoding logs. Keys, passwords and stream signatures are hidden, and the log 
 
 Server log messages, configuration errors included, are mostly in Finnish for now; an error always names the
 variable it is about. The setup token line is in English. Translating the logs is planned.
+
+**A report for troubleshooting (0.42.0):** `deplex-doctor.sh` (Windows: `deplex-doctor.ps1`) from the release page prints the
+state of the installation without secrets, names or addresses. Your own AI tool can read it and help:
+[assistant.md](assistant.md).
 
 ## Bug reports and ideas
 

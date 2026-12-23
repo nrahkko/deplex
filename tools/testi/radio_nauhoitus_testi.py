@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deplex 0.14–0.15: Radiopajan osat kytkiminä ja kirjaston luonti (Niila 6.12.2026).
+"""Deplex 0.14–0.15: Radiopajan osat kytkiminä ja kirjaston luonti (6.12.2026).
 
   N1. Kirjasto Radiopaja luodaan Jellyfiniin itse (musiikki, /radiopaja), kun sitä ei ole
   N2. DEPLEX_RADIO_RECORDING=0: asetus kertoo Radiopajan olevan käytössä mutta kappaletoiveet pois

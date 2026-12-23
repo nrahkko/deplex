@@ -466,9 +466,14 @@ pub async fn admin_opas(State(state): State<AppState>, AdminAuth(auth): AdminAut
 /// `GET /api/admin/tehtavat`: Jellyfinin ajastetut tehtävät (Asetukset → Jellyfin, vain luku).
 pub async fn admin_tehtavat(State(state): State<AppState>, AdminAuth(auth): AdminAuth) -> AppResult<Json<Value>> {
     require_owner(&auth)?;
+    Ok(Json(tehtavat(&state).await?))
+}
+
+/// Ajastetut tehtävät (ylläpito ja tekoälyavustajan `get_tasks`).
+pub async fn tehtavat(state: &AppState) -> AppResult<Value> {
     // beta.49.2: kun moottori ei ole valmis, kerrotaan se (`engineReady: false`) tyhjän listan sijaan.
     if !state.jf.status().await.ready {
-        return Ok(Json(json!({ "tasks": [], "engineReady": false })));
+        return Ok(json!({ "tasks": [], "engineReady": false }));
     }
     let tasks = state.jf.admin(Method::GET, "/ScheduledTasks", &[("isHidden", "false".to_string())], None).await?;
     let mut out: Vec<Value> = tasks.as_array().map(|a| a.iter().map(task_json).collect()).unwrap_or_default();
@@ -477,7 +482,7 @@ pub async fn admin_tehtavat(State(state): State<AppState>, AdminAuth(auth): Admi
         t["controls"] = json!(state.cfg.trickplay && t["key"].as_str() == Some(crate::jellyfin::TRICKPLAY_TASK));
     }
     out.sort_by(|a, b| a["category"].as_str().cmp(&b["category"].as_str()).then(a["name"].as_str().cmp(&b["name"].as_str())));
-    Ok(Json(json!({ "tasks": out, "engineReady": true })))
+    Ok(json!({ "tasks": out, "engineReady": true }))
 }
 
 /// Deplexin luomien Jellyfin-avainten sovellusnimen alku (Jellyfinin Keys-listassa näkyvä nimi).

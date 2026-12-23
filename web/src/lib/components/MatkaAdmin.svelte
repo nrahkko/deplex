@@ -3,7 +3,7 @@
 	import { del, get } from '$lib/api';
 	import { dateLocale, t } from '$lib/i18n';
 
-	// 1.14.0 (Niila 8.12.2026, A ja ok): matkaversiot offline-katseluun. Ylläpitäjä näkee jonon, käytön ja rajan
+	// 1.14.0 (8.12.2026, A ja ok): matkaversiot offline-katseluun. Ylläpitäjä näkee jonon, käytön ja rajan
 	// sekä voi poistaa version (kesken oleva perutaan). Lataaminen puhelimeen tulee sovellukseen 1.15:ssä.
 
 	type Versio = {

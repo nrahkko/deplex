@@ -1,5 +1,5 @@
 <script lang="ts">
-	// 0.36.0 (Niila 15.12.2026): linkkikorttien lisääminen ja muokkaaminen. Kortit näkyvät etusivun Palvelut-osiossa
+	// 0.36.0 (15.12.2026): linkkikorttien lisääminen ja muokkaaminen. Kortit näkyvät etusivun Palvelut-osiossa
 	// ja yläpalkin sovellusvalikossa. Ympäristön (DEPLEX_MODULES) ja palveluasetusten kortit näkyvät lukittuina.
 	import { onMount } from 'svelte';
 	import { del, get, post, put } from '$lib/api';

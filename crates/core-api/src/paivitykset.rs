@@ -1,4 +1,4 @@
-//! 0.18.0: päivitysten tarkistus ylläpidossa (Niilan valinta C, 6.12.2026).
+//! 0.18.0: päivitysten tarkistus ylläpidossa (päätös C, 6.12.2026).
 //!
 //! Deplex ei päivitä itseään: ydin ei saa Dockerin ohjausliitäntää. Ylläpitäjä painaa *Tarkista päivitykset*, ydin
 //! hakee julkaisun `releases.json`-tiedoston (vain silloin, ei taustalla) ja kertoo nykyisen ja uusimman version,
@@ -239,17 +239,21 @@ pub async fn admin_paivitykset(
     AdminAuth(auth): AdminAuth,
     Query(q): Query<Kysely>,
 ) -> AppResult<Json<Value>> {
-    let _ = auth;
+    let _ = (auth, q);
+    Ok(Json(tarkista().await))
+}
+
+/// Päivitysten tarkistus (ylläpidon painike ja tekoälyavustajan `check_update`): tuore haku, enintään 5 s välein.
+pub async fn tarkista() -> Value {
     if !kaytossa() {
-        return Ok(Json(json!({ "enabled": false, "current": env!("CARGO_PKG_VERSION") })));
+        return json!({ "enabled": false, "current": env!("CARGO_PKG_VERSION") });
     }
-    let _ = q;
     if let Some(m) = muisti().lock().unwrap().as_ref() {
         let ika = m.haettu.elapsed();
         if ika < UUSI_HAKU_VALI {
             let mut t = m.tulos.clone();
             t["checkedSecondsAgo"] = json!(ika.as_secs());
-            return Ok(Json(t));
+            return t;
         }
     }
     let repo = repo();
@@ -258,20 +262,20 @@ pub async fn admin_paivitykset(
         Ok(d) => d,
         Err(syy) => {
             tracing::warn!(tapahtuma = "paivitys_tarkistus", syy, "päivitysten tarkistus ei onnistunut");
-            return Ok(Json(json!({ "enabled": true, "current": nyt.to_string(), "error": syy })));
+            return json!({ "enabled": true, "current": nyt.to_string(), "error": syy });
         }
     };
     let tapa = env("DEPLEX_INSTALL_METHOD").filter(|t| matches!(t.as_str(), "sh" | "ps1" | "compose"));
     let kansio = env("DEPLEX_INSTALL_DIR");
     let t = match tulos(&d, nyt, &repo, tapa.as_deref(), kansio.as_deref()) {
         Ok(t) => t,
-        Err(_) => return Ok(Json(json!({ "enabled": true, "current": nyt.to_string(), "error": "bad_response" }))),
+        Err(_) => return json!({ "enabled": true, "current": nyt.to_string(), "error": "bad_response" }),
     };
     tracing::info!(tapahtuma = "paivitys_tarkistus", nykyinen = %nyt, uusin = %t["latest"], "päivitykset tarkistettu");
     *muisti().lock().unwrap() = Some(Muisti { haettu: Instant::now(), tulos: t.clone() });
     let mut t = t;
     t["checkedSecondsAgo"] = json!(0);
-    Ok(Json(t))
+    t
 }
 
 #[cfg(test)]
