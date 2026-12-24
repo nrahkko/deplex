@@ -723,6 +723,7 @@ if ($token) {
   Write-Host "Deplex $Tag is running. Finish the setup in your browser:"
   Write-Host ''
   Write-Host "  $Url/setup"
+  if ($Domain) { Write-Host "  https://$Domain/setup   (from other computers, once your address works)" }
   Write-Host ''
   Write-Host "Setup token (asked on the first screen): $token"
   if ($copied) { Write-Host 'The token is on your clipboard.' }

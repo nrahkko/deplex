@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.42.2",
+      "date": "2026-12-24",
+      "summary": {
+        "en": "Fixes the installer: it no longer says that the certificate is missing when your own address works, and it shows your own address for the setup.",
+        "fi": "Korjaa asentajan: se ei enää väitä varmenteen puuttuvan, kun oma osoitteesi toimii, ja näyttää käyttöönottoon myös oman osoitteesi."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.42.1",
       "date": "2026-12-23",
       "summary": {

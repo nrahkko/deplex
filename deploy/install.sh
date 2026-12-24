@@ -801,6 +801,7 @@ if [ -n "$T" ]; then
   say "Deplex $TAG is running. Finish the setup in your browser:"
   say ""
   say "  $URL/setup"
+  [ -z "$DOMAIN" ] || say "  https://$DOMAIN/setup   (from other computers, once your address works)"
   say ""
   say "Setup token (asked on the first screen): $T"
   [ -z "$copied" ] || say "The token is on your clipboard."

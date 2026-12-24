@@ -5,10 +5,14 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.42.2] — 2026-12-24
+
 ### Fixed
 
 - The installer's last check of your own address (`--proxy edge`) asked for a page that does not exist, so it said that
   there was no trusted certificate even when there was. It now asks for the right one.
+- With your own address the installer also shows `https://your-address/setup`, not only `localhost`, which does not help
+  on a server without a browser.
 
 ## [0.42.1] — 2026-12-23
 

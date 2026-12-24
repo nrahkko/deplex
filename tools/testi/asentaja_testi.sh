@@ -218,6 +218,7 @@ aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email -
 tarkista "--proxy päivityksessä vaihtaa verkkotunnuksen, avaimet säilyvät" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_HOST)" = toinen.example.org ] && [ "$(env_arvo DEPLEX_EDGE_BOUNCER_KEY)" = "$a1" ] && [ "$(grep -c "^DEPLEX_HOST=" "$T/deplex/.env")" = 1 ]'
 aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email - --edge-behind 192.168.1.1
 tarkista "toisen välityspalvelimen takana (0.42.1): luotettu osoite, varmenne portista 443, loppuohje" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_PROXY_PROTOCOL)" = 192.168.1.1 ] && [ "$(env_arvo DEPLEX_EDGE_CHALLENGE)" = tlschallenge=true ] && grep -q "the proxy at 192.168.1.1 passes toinen.example.org" "$T/tuloste" && ! grep -q "forwards ports 80 and 443" "$T/tuloste"'
+tarkista "oma osoite näkyy käyttöönoton ohjeessa (0.42.2)" 'grep -q "Finish the setup" "$T/tuloste" && grep -q "https://toinen.example.org/setup" "$T/tuloste"'
 aja --version v9.1.0 --yes
 tarkista "päivitys säilyttää sen" '[ "$(koodi)" = 0 ] && [ "$(env_arvo DEPLEX_EDGE_PROXY_PROTOCOL)" = 192.168.1.1 ] && [ "$(env_arvo DEPLEX_EDGE_CHALLENGE)" = tlschallenge=true ]'
 aja --version v9.1.0 --yes --proxy edge --domain toinen.example.org --email - --edge-behind none
