@@ -59,6 +59,8 @@ S = {
     "trickplay": {}, "trickplay_reqs": [], "trickplay_ehdot": [], "task_stops": [],
     "log": [],
     # beta.39: ytimen lataamat tekstitykset (Jellyfinin metatietokansio), median vieressä olevat ulkoiset tekstitykset ja viive.
+    # 0.42.3: elokuvatiedosto, jossa on omia tekstitysraitoja (upotus_e2e.py tekee sen; None = media/elokuva.webm).
+    "elokuvatiedosto": None,
     "uploads": {}, "sidecars": {}, "upload_delay": 0.0, "upload_fail": False, "hash_reads": [], "hash_mode": "ok",
     # beta.14: toistopäätösten pyynnöt (laiteprofiili ja kysely), uudelleenpaketoitavat
     # kohteet ja kohdekohtaiset päivitykset ("Etsi puuttuvat metatiedot").
@@ -2133,7 +2135,7 @@ class H(BaseHTTPRequestHandler):
                 # beta.40: ytimen tiivisteluku (kaksi 64 kt:n palaa Range-pyynnöillä). Tiedoston sisältö on tekoaineistoa.
                 return self.hash_read(iid)
             if rest == "stream" or rest.startswith("stream."):
-                return self.file(os.path.join(MEDIA, "elokuva.webm"), "video/webm")
+                return self.file(S["elokuvatiedosto"] or os.path.join(MEDIA, "elokuva.webm"), "video/webm")
             qs = urllib.parse.urlencode(q)
             if rest == "master.m3u8":
                 txt = f'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=900000,CODECS="vp09.00.10.08,opus",RESOLUTION=640x360\nmain.m3u8?{qs}\n'
@@ -2160,6 +2162,10 @@ class H(BaseHTTPRequestHandler):
                 if up:
                     txt = up["data"].decode("utf-8", "replace")
                     return self.send(200, raw=("WEBVTT\n\n" + re.sub(r"(\d\d:\d\d:\d\d),(\d{3})", r"\1.\2", txt)).encode(), ctype="text/vtt")
+                # 0.42.3: median vieressä oleva tiedosto; nimi "…puuttuu…" ei avaudu (upotus_e2e.py).
+                if any(x["Index"] == int(mu.group(1)) and "Ulkoinen" in x.get("DisplayTitle", "") and x.get("Path")
+                       and not x["Path"].startswith("/config/metadata/") and "puuttuu" not in x["Path"] for x in ms["MediaStreams"]):
+                    return self.file(os.path.join(MEDIA, "tekstitys.vtt"), "text/vtt")
             ma = re.fullmatch(r"[0-9a-f]+/subtitles/(\d+)/0/stream\.(ass|vtt)", rest)
             if ma and iid in S["ass_items"]:
                 st = next((x for x in media_source(ITEMS[iid], tok)["MediaStreams"] if x["Index"] == int(ma.group(1))), None)
@@ -2336,6 +2342,9 @@ class H(BaseHTTPRequestHandler):
                 item = ITEMS[iid]
                 item["ProviderIds"] = {**(item.get("ProviderIds") or {}), "TmdbCollection": b.get("collection", "")}
             return self.send(200, {"ok": True})
+        if path == "/_test/elokuvatiedosto":
+            S["elokuvatiedosto"] = (body or {}).get("polku")
+            return self.send(200, {"polku": S["elokuvatiedosto"]})
         if path == "/_test/microdvd":
             b = body or {}
             if b.get("on"):

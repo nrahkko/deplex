@@ -159,6 +159,8 @@ struct Sisainen {
     tekstit: Vec<String>,
     valittu_teksti: Option<usize>,
     ei_tekstia: bool,
+    /// 0.42.3: tekstitysraita latauksen jälkeen (numero tai "no"), menee edellisten edelle.
+    sid: Option<String>,
 }
 
 pub struct Upotus {
@@ -343,10 +345,23 @@ impl Upotus {
     }
 
     fn tiedosto_ladattu(&self) {
-        let (tekstit, valittu, ei) = match self.sis.lock() {
-            Ok(mut s) => (std::mem::take(&mut s.tekstit), s.valittu_teksti, s.ei_tekstia),
+        let (tekstit, valittu, ei, sid) = match self.sis.lock() {
+            Ok(mut s) => (std::mem::take(&mut s.tekstit), s.valittu_teksti, s.ei_tekstia, s.sid.take()),
             Err(_) => return,
         };
+        // 0.42.3: ytimen laskema raitanumero (`mpvTekstitys`): ensin tiedoston omat raidat, sitten erilliset tiedostot.
+        // Erillinen valitaan lisättäessä eikä numerolla, jotta avautumaton tiedosto listan alussa ei siirrä valintaa.
+        if let Some(sid) = sid {
+            let omia = self.tekstiraitoja();
+            let erillinen = sid.parse::<usize>().ok().and_then(|n| n.checked_sub(omia + 1));
+            for (i, t) in tekstit.iter().enumerate() {
+                let _ = self.komento(&["sub-add", t, if erillinen == Some(i) { "select" } else { "auto" }]);
+            }
+            if erillinen.is_none() {
+                let _ = self.aseta("sid", &sid);
+            }
+            return;
+        }
         for (i, t) in tekstit.iter().enumerate() {
             let lippu = if Some(i) == valittu { "select" } else { "auto" };
             let _ = self.komento(&["sub-add", t, lippu]);
@@ -354,6 +369,12 @@ impl Upotus {
         if ei {
             let _ = self.aseta("sid", "no");
         }
+    }
+
+    /// Avatun tiedoston tekstitysraitojen määrä.
+    fn tekstiraitoja(&self) -> usize {
+        let n = self.luku("track-list/count").unwrap_or(0.0) as usize;
+        (0..n.min(200)).filter(|i| self.hae(&format!("track-list/{i}/type")).as_deref() == Some("sub")).count()
     }
 
     pub fn toista(&self, palvelin: &Url, t: &crate::mpv::Toisto) -> Result<(), String> {
@@ -365,7 +386,7 @@ impl Upotus {
         let valittu = t.teksti().filter(|&i| i < tekstit.len());
         {
             let mut s = self.sis.lock().map_err(|_| "lukko")?;
-            *s = Sisainen { kaynnissa: true, tekstit, valittu_teksti: valittu, ei_tekstia: t.ei_tekstia(), ..Default::default() };
+            *s = Sisainen { kaynnissa: true, tekstit, valittu_teksti: valittu, ei_tekstia: t.ei_tekstia(), sid: t.sid_valinta(), ..Default::default() };
         }
         let alku = t.alku();
         self.aseta("start", &if alku.is_finite() && alku > 0.0 { format!("{alku:.3}") } else { "none".into() })?;

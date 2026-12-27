@@ -76,7 +76,9 @@ export interface MpvToisto {
 	aid?: number;
 	/** Erilliset tekstitystiedostot (saman palvelimen osoitteet). */
 	tekstitykset: string[];
-	/** 0.34.0 (sisäinen toisto): valittava tekstitys `tekstitykset`-listasta; `eiTekstia` = ei tekstitystä. */
+	/** 0.42.3: mpv:n tekstitysraita: numero tai "no". Puuttuu = mpv valitsee itse. Vanhempi sovellus ohittaa. */
+	sid?: number | 'no';
+	/** 0.34.0 (sisäinen toisto, sovellus ennen 0.42.3:a): valittava tekstitys `tekstitykset`-listasta; `eiTekstia` = ei tekstitystä. */
 	teksti?: number;
 	eiTekstia?: boolean;
 	/** 0.40.0: soitinpaneeliin (MPRIS): toinen rivi, kansikuva (saman palvelimen osoite), seuraava jakso. */

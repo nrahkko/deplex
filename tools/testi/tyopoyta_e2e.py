@@ -14,6 +14,7 @@ sovelluksen: DESKTOP_BIN (oletus desktop/target/debug/deplex-desktop).
   T6 Lopeta toisto sulkee mpv:n ja raportoi lopetuksen
   T7 mpv_toista kieltäytyy toisen palvelimen osoitteesta
   T8 (0.34.0) ensimmäinen toisto kysyy soittimen kerran; valinta muistetaan
+  T9 (0.42.3) kohdesivulla valittu tekstitys menee mpv:lle (`--sid`)
 
 Upotettu mpv (libmpv ikkunassa) on pois päältä (DEPLEX_EI_UPOTUSTA): se testataan erikseen (upotus_e2e.py).
 """
@@ -215,6 +216,22 @@ def main():
         check(os.path.exists(mpv_loki), "mpv käynnistyi")
         w.klikkaa("[data-mpv] .btn.primary")
         check(w.odota("return !document.querySelector('[data-mpv]')", 10), "soitinnäkymä suljettiin taas")
+
+        print("T9. Kohdesivun tekstitysvalinta mpv:lle")
+        for teksti, odotus in (("-1", "--sid=no"), ("3", "--sid=1"), ("4", "--sid=2")):
+            if os.path.exists(mpv_loki):
+                os.remove(mpv_loki)
+            w.mene(BASE + f"/katso/{mid}?teksti={teksti}")
+            for _ in range(100):
+                if os.path.exists(mpv_loki):
+                    break
+                time.sleep(0.2)
+            time.sleep(0.3)
+            a = json.load(open(mpv_loki))["args"] if os.path.exists(mpv_loki) else []
+            check([x for x in a if x.startswith("--sid=")] == [odotus], f"teksti={teksti} → {odotus}", a)
+            if os.path.exists(mpv_loki):
+                w.klikkaa("[data-mpv] .btn.primary")
+                w.odota("return !document.querySelector('[data-mpv]')", 10)
 
         print("T7. Vieras osoite hylätään")
         r = w.js_async("const d=arguments[arguments.length-1];window.__TAURI_INTERNALS__.invoke('mpv_toista',{toisto:{url:'https://evil.example.com/x.mkv',otsikko:'x',alku:0,tekstitykset:[]}}).then(()=>d('ok'),e=>d('virhe:'+e))")

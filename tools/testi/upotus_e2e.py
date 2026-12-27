@@ -13,6 +13,7 @@ puretaan ja piirretään sovellusikkunaan, ja sivun omat ohjaimet ovat sen pää
   U6 tauko painikkeesta ja välilyönnistä
   U7 lopetus palaa sivulle, pysäyttää mpv:n ja raportoi lopetuksen
   U8 upotus_toista kieltäytyy toisen palvelimen osoitteesta
+  U9 kohdesivulla valittu tekstitys on valittuna mpv:ssä: ei tekstitystä, tiedoston oma raita, erillinen tiedosto (0.42.3)
 """
 import ctypes.util
 import json
@@ -24,7 +25,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from api_testi import oidc_ctl  # noqa: E402
+from api_testi import jf_ctl, oidc_ctl  # noqa: E402
 from tyopoyta_e2e import BASE, FAILS, Ikkuna, check, jf_tila  # noqa: E402
 
 
@@ -38,11 +39,23 @@ def keskikohdan_kirkkaus(polku):
         return None
 
 
+def elokuva_tekstityksilla(tmp):
+    """Testielokuva, jossa on tiedoston omat suomen- ja englanninkieliset tekstitykset (testi-Jellyfinin raidat 3 ja 4)."""
+    media = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media")
+    kohde = os.path.join(tmp, "elokuva_tekstit.webm")
+    vtt = os.path.join(media, "tekstitys.vtt")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", os.path.join(media, "elokuva.webm"), "-i", vtt, "-i", vtt,
+                    "-map", "0", "-map", "1", "-map", "2", "-c", "copy", "-metadata:s:s:0", "language=fin", "-metadata:s:s:1", "language=eng", kohde],
+                   check=True, timeout=60)
+    return kohde
+
+
 def main():
     if not ctypes.util.find_library("mpv"):
         print("libmpv puuttuu: upotetun toiston testi ohitetaan.")
         return
     tmp = tempfile.mkdtemp(prefix="deplex-upotus-")
+    jf_ctl("/_test/elokuvatiedosto", {"polku": elokuva_tekstityksilla(tmp)})
     asetukset = os.path.join(tmp, "config", "io.github.nrahkko.deplex.desktop")
     os.makedirs(asetukset)
     with open(os.path.join(asetukset, "asetukset.json"), "w") as f:
@@ -161,7 +174,30 @@ def main():
         print("U8. Vieras osoite hylätään")
         r = kutsu("upotus_toista", {"toisto": {"url": "https://evil.example.com/x.mkv", "otsikko": "x", "alku": 0, "tekstitykset": []}})
         check("virhe" in r and "palvelimen" in r["virhe"], "upotus_toista hylkää toisen palvelimen osoitteen", r)
+
+        print("U9. Kohdesivun tekstitysvalinta (0.42.3)")
+        # Kaksi erillistä tiedostoa, joista ensimmäinen ei avaudu: valinta osuu silti oikeaan.
+        for tiedosto in ("puuttuu", "en"):
+            jf_ctl("/_test/subtitles", {"sidecar": {"id": mid, "name": f"{nimi}.{tiedosto}.srt"}})
+        for teksti, odotus in (("-1", []), ("3", [(1, False)]), ("4", [(2, False)]), ("6", [(3, True)])):
+            w.mene(BASE + f"/katso/{mid}?alusta=1&teksti={teksti}")
+            tila = {}
+            for _ in range(40):
+                tila = kutsu("upotus_tila").get("ok") or {}
+                if tila.get("kaynnissa") and tila.get("aika", 0) > 1 and len(tila.get("tekstit") or []) == 3:
+                    break
+                time.sleep(0.5)
+            valitut = [(r["id"], r["ulkoinen"]) for r in tila.get("tekstit") or [] if r["valittu"]]
+            check(len(tila.get("tekstit") or []) == 3 and valitut == odotus, f"teksti={teksti} → {odotus or 'ei tekstitystä'}", tila)
+            w.js("document.querySelector('[data-upotettu]')?.dispatchEvent(new MouseEvent('mousemove',{bubbles:true}))")
+            time.sleep(0.5)
+            w.klikkaa("[data-upotettu-lopeta]")
+            w.odota("return !document.querySelector('[data-upotettu]')", 10)
+            time.sleep(1)
+            check((kutsu("upotus_tila").get("ok") or {}).get("kaynnissa") is False, "mpv pysähtyi", kutsu("upotus_tila"))
     finally:
+        jf_ctl("/_test/elokuvatiedosto", {"polku": None})
+        jf_ctl("/_test/subtitles", {"reset": True})
         if w:
             w.sulje()
         ajuri.terminate()

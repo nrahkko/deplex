@@ -755,6 +755,27 @@ pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<
     (audio, subtitles)
 }
 
+/// 0.42.3 (Median 1.16.3:sta): valittu tekstitys mpv:n raitanumeroksi. mpv numeroi tiedoston omat tekstitykset
+/// järjestyksessä 1, 2, … ja erikseen annetut tiedostot (`--sub-file`) niiden perään (työpöytäsovellus antaa ne
+/// `subtitles`-listan järjestyksessä). Muunnetussa striimissä (`suora` = false) tiedoston omia tekstityksiä ei ole.
+/// -1 ja kuvaan poltettu → "no". Ei valintaa tai tuntematon raita → null (mpv:n oma valinta).
+fn mpv_tekstitys(src: &Value, subtitles: &[Value], valittu: Option<i64>, suora: bool) -> Value {
+    let Some(v) = valittu else { return Value::Null };
+    if v < 0 || subtitles.iter().any(|s| s["kind"] == "burn" && s["index"].as_i64() == Some(v)) {
+        return json!("no");
+    }
+    let ulkoiset: Vec<i64> = subtitles.iter().filter(|s| s["kind"] == "text" && s["url"].is_string()).filter_map(|s| s["index"].as_i64()).collect();
+    let mut omat: Vec<i64> = src["MediaStreams"]
+        .as_array()
+        .map(|a| a.iter().filter(|s| suora && s["Type"] == "Subtitle" && s["IsExternal"] != true).filter_map(|s| s["Index"].as_i64()).collect())
+        .unwrap_or_default();
+    omat.sort_unstable();
+    if let Some(p) = ulkoiset.iter().position(|&i| i == v) {
+        return json!(omat.len() + p + 1);
+    }
+    omat.iter().position(|&i| i == v).map_or(Value::Null, |p| json!(p + 1))
+}
+
 /// 0.17.0: ASS/SSA-raidan WebVTT-muunnoksen polku (`…/Stream.ass` → `…/Stream.vtt`); muille `None`.
 pub fn ass_vtt_rest(rest: &str, codec: &str) -> Option<String> {
     if !matches!(codec, "ass" | "ssa") {
@@ -1024,6 +1045,14 @@ pub async fn start(
         "audioNotice": audio_notice,
         // 0.42.3: pyydetty tekstitys (-1 = ei) palautetaan sellaisenaan, kuten ääniraita; muuten Jellyfinin oletus.
         "defaultSubtitleIndex": b.subtitle_index.map(Value::from).or_else(|| src.get("DefaultSubtitleStreamIndex").cloned()),
+        // 0.42.3: työpöytäsovelluksen mpv:n tekstitysraita (`--sid`) valitulle tekstitykselle, muuten profiilin asetuksen
+        // mukaiselle. Ilman kumpaakaan mpv valitsee itse, kuten ennen.
+        "mpvTekstitys": if b.caps.natiivi {
+            let oletus = src["DefaultSubtitleStreamIndex"].as_i64().filter(|i| *i >= 0);
+            mpv_tekstitys(src, &subtitles, toivottu_teksti.or(oletus), play_method == "DirectPlay")
+        } else {
+            Value::Null
+        },
         "transcodeReasons": reasons,
         "quality": {
             "setting": quality.as_str(),
@@ -1124,6 +1153,34 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn mpv_tekstitysraita() {
+        let src = json!({ "MediaStreams": [
+            { "Type": "Video", "Index": 0 },
+            { "Type": "Audio", "Index": 1 },
+            { "Type": "Subtitle", "Index": 8, "IsExternal": false },
+            { "Type": "Subtitle", "Index": 9, "IsExternal": false },
+            { "Type": "Subtitle", "Index": 16, "IsExternal": false },
+            { "Type": "Subtitle", "Index": 17, "IsExternal": true }
+        ]});
+        let subs = vec![json!({ "index": 17, "kind": "text", "url": "/s/17.vtt" })];
+        assert_eq!(mpv_tekstitys(&src, &subs, None, true), Value::Null);
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(-1), true), json!("no"));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(8), true), json!(1));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(16), true), json!(3));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(17), true), json!(4));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(5), true), Value::Null);
+        // Muunnettu striimi (kodin ulkopuolella): vain erikseen annetut tekstitykset, poltettu on jo kuvassa.
+        let subs = vec![
+            json!({ "index": 8, "kind": "text", "url": "/s/8.vtt" }),
+            json!({ "index": 9, "kind": "burn", "url": null }),
+            json!({ "index": 17, "kind": "text", "url": "/s/17.vtt" }),
+        ];
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(8), false), json!(1));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(17), false), json!(2));
+        assert_eq!(mpv_tekstitys(&src, &subs, Some(9), false), json!("no"));
+    }
 
     #[test]
     fn raidat_muunnoksen_osoitteessa() {

@@ -12,4 +12,9 @@ fallback: boolean,
  * puhelinsovellus, kioski ja etätoisto eivät lähetä omaa valintaa): tekstitys on päällä, ellei
  * profiilin asetus "Milloin tekstitys näytetään" ole "ei koskaan" tai "vain pakotetut".
  */
-subtitles?: boolean, };
+subtitles?: boolean, 
+/**
+ * 0.42.3: selaimen välilehden tunniste (sama istunto voi katsoa kahta kanavaa eri välilehdillä).
+ * Televisiot ja puhelin eivät lähetä: istunto = yksi soitin.
+ */
+soitin?: string, };

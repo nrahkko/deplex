@@ -434,6 +434,8 @@ export interface PlaybackStart {
 	fonts?: string[];
 	defaultAudioIndex: number | null;
 	defaultSubtitleIndex: number | null;
+	/** 0.42.3: valittu (tai profiilin asetuksen mukainen) tekstitys mpv:n raitanumerona työpöytäsovellukselle. */
+	mpvTekstitys?: number | 'no' | null;
 	/** beta.43.3: tiedoston kaikki ääniraidat ovat kuvailutulkattuja (tai kommenttiraitoja). */
 	onlyDescriptive?: boolean;
 	/** beta.43.4: ääni ei ole millään profiilin kielistä (oletus suomi, englanti). */

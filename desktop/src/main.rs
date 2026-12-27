@@ -545,6 +545,31 @@ fn paivitys_tila(tila: State<'_, Sovellus>) -> String {
 }
 
 /// Palvelimen sivulle lisättävä tunniste (`window.deplexTyopoyta`), vain palvelimen omalla osoitteella.
+/// 0.42.3 (Macin siirtymäkorjaus, Media 12.12.2026): Macin WebKit jättää kesken siirtymät, joissa toisen sivuston sivu
+/// vie lähiverkon palvelimelle, myös paluun kirjautumispalvelusta (OIDC). Sama osoite sovelluksen omana latauksena
+/// toimii, ja kirjautumiseväste kulkee mukana. Siksi tällainen siirtymä perutaan ja tehdään uudelleen sovelluksesta.
+/// Uudelleenlataus päästetään läpi kerran (`ohita`), joten silmukkaa ei synny.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn uudelleen_sovelluksesta(u: &Url, palvelin: &Url, nykyinen: &Mutex<Option<Url>>, ohita: &Mutex<Option<String>>) -> bool {
+    if !sama_palvelin(u, palvelin) {
+        return false;
+    }
+    let mut o = ohita.lock().unwrap_or_else(|e| e.into_inner());
+    if o.as_deref() == Some(u.as_str()) {
+        *o = None;
+        return false;
+    }
+    let toiselta = nykyinen
+        .lock()
+        .ok()
+        .and_then(|n| n.clone())
+        .is_some_and(|n| matches!(n.scheme(), "http" | "https") && !sama_palvelin(&n, palvelin));
+    if toiselta {
+        *o = Some(u.as_str().to_string());
+    }
+    toiselta
+}
+
 fn tunnistekoodi(palvelin: &Url, mpv: bool, upotus: bool) -> String {
     let alkupera = serde_json::to_string(&alkuperä(palvelin)).unwrap_or_else(|_| "\"\"".into());
     // 0.40.0: `jarjestelma` = soitinpaneeli, näytön esto, ilmoitukset ja ilmoitusalue (Linux).
@@ -812,6 +837,30 @@ fn main() {
             if let Some(p) = &palvelin {
                 ikkuna = ikkuna.initialization_script(tunnistekoodi(p, mpv_on, upotus_on));
             }
+            #[cfg(target_os = "macos")]
+            if let Some(p) = palvelin.clone() {
+                let nykyinen: Arc<Mutex<Option<Url>>> = Default::default();
+                let ohita: Mutex<Option<String>> = Default::default();
+                let (nykyinen2, kahva) = (nykyinen.clone(), handle.clone());
+                ikkuna = ikkuna
+                    .on_navigation(move |u| {
+                        if !uudelleen_sovelluksesta(u, &p, &nykyinen2, &ohita) {
+                            return true;
+                        }
+                        let (k, kohde) = (kahva.clone(), u.clone());
+                        std::thread::spawn(move || {
+                            if let Some(w) = k.get_webview_window("main") {
+                                let _ = w.navigate(kohde);
+                            }
+                        });
+                        false
+                    })
+                    .on_page_load(move |_w, ev| {
+                        if let Ok(mut n) = nykyinen.lock() {
+                            *n = Some(ev.url().clone());
+                        }
+                    });
+            }
             let _ikkuna = ikkuna.build()?;
             #[cfg(target_os = "linux")]
             webkit_linux::aseta_vieritys(&_ikkuna);
@@ -895,6 +944,25 @@ mod tests {
         assert!(normalisoi("file:///etc/passwd").is_err());
         assert!(normalisoi("javascript:alert(1)").is_err());
         assert!(normalisoi("https://user:pw@x.org").is_err());
+    }
+
+    /// 0.42.3: Macin siirtymäkorjaus: toiselta sivustolta palvelimelle ladataan uudelleen, ja vain kerran.
+    #[test]
+    fn siirtyma_toiselta_sivustolta_uudelleen_kerran() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let p = u("https://media.example.org/");
+        let paluu = u("https://media.example.org/auth/callback?code=a&state=b");
+        let kirjautuminen = Mutex::new(Some(u("https://login.example.com/flow/x/")));
+        let ohita = Mutex::new(None);
+        assert!(uudelleen_sovelluksesta(&paluu, &p, &kirjautuminen, &ohita), "kirjautumispalvelusta: perutaan ja ladataan uudelleen");
+        assert!(!uudelleen_sovelluksesta(&paluu, &p, &kirjautuminen, &ohita), "sovelluksen oma uudelleenlataus päästetään läpi");
+        assert!(uudelleen_sovelluksesta(&paluu, &p, &kirjautuminen, &ohita), "uusi siirtymä taas uudelleen");
+        let ulos = u("https://login.example.com/authorize");
+        assert!(!uudelleen_sovelluksesta(&ulos, &p, &kirjautuminen, &Mutex::new(None)), "muut kohteet ennallaan");
+        for ennallaan in [Some(u("https://media.example.org/")), None, Some(u("about:blank")), Some(u("tauri://localhost/index.html"))] {
+            let nykyinen = Mutex::new(ennallaan.clone());
+            assert!(!uudelleen_sovelluksesta(&paluu, &p, &nykyinen, &Mutex::new(None)), "{ennallaan:?}");
+        }
     }
 
     #[test]

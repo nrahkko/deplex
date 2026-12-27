@@ -313,7 +313,7 @@
 	async function kaynnistaMpv(r: PlaybackStart, at: number, gen: number): Promise<void> {
 		const audio = r.audioTracks.findIndex((a) => a.index === (audioIndex ?? r.defaultAudioIndex));
 		const tekstitykset = r.subtitles.filter((s) => s.kind === 'text' && s.url).map((s) => absoluuttinen(s.assUrl ?? s.url!));
-		await toistaMpv({ url: absoluuttinen(r.url), otsikko: subtitleLine ? `${title} – ${subtitleLine}` : title, alku: at, aid: audio >= 0 ? audio + 1 : undefined, tekstitykset });
+		await toistaMpv({ url: absoluuttinen(r.url), otsikko: subtitleLine ? `${title} – ${subtitleLine}` : title, alku: at, aid: audio >= 0 ? audio + 1 : undefined, tekstitykset, sid: r.mpvTekstitys ?? undefined });
 		if (gen !== generation) return;
 		mpvAika = at;
 		mpvTauko = false;
@@ -374,6 +374,7 @@
 			alku: at,
 			aid: audio >= 0 ? audio + 1 : undefined,
 			tekstitykset,
+			sid: r.mpvTekstitys ?? undefined,
 			teksti: valittu >= 0 ? valittu : undefined,
 			eiTekstia: subIndex < 0,
 			// 0.40.0: soitinpaneeli (MPRIS)

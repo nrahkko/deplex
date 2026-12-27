@@ -24,7 +24,10 @@ pub struct Toisto {
     aid: Option<u32>,
     #[serde(default)]
     tekstitykset: Vec<String>,
-    /// 0.34.0: sovelluksen sisäinen toisto valitsee `tekstitykset`-listasta tämän (erillinen mpv valitsee itse).
+    /// 0.42.3: tekstitysraita (`--sid`): 1–99 tai "no"; muu arvo ohitetaan (mpv valitsee itse).
+    #[serde(default)]
+    sid: Option<serde_json::Value>,
+    /// 0.34.0: sovelluksen sisäinen toisto valitsee `tekstitykset`-listasta tämän (palvelin ennen 0.42.3:a).
     #[serde(default)]
     teksti: Option<usize>,
     /// 0.34.0: käyttäjä valitsi "ei tekstitystä".
@@ -57,6 +60,10 @@ impl Toisto {
     pub fn tekstitykset(&self) -> &[String] {
         &self.tekstitykset
     }
+    /// 0.42.3: tekstitysraita sisäiselle toistolle samoin säännöin kuin `--sid`.
+    pub fn sid_valinta(&self) -> Option<String> {
+        self.sid.as_ref().and_then(sid_arvo)
+    }
     pub fn teksti(&self) -> Option<usize> {
         self.teksti
     }
@@ -71,6 +78,15 @@ impl Toisto {
     }
     pub fn seuraava(&self) -> bool {
         self.seuraava
+    }
+}
+
+/// 0.42.3: `--sid`-arvo vain sallituista muodoista, jottei sivu voi välittää mpv:lle muita valitsimia.
+fn sid_arvo(v: &serde_json::Value) -> Option<String> {
+    match v {
+        serde_json::Value::String(s) if s == "no" => Some("no".into()),
+        serde_json::Value::Number(n) => n.as_u64().filter(|n| (1..=99).contains(n)).map(|n| n.to_string()),
+        _ => None,
     }
 }
 
@@ -176,6 +192,9 @@ impl Mpv {
         }
         if let Some(a) = t.aid.filter(|a| (1..=99).contains(a)) {
             c.arg(format!("--aid={a}"));
+        }
+        if let Some(sid) = t.sid.as_ref().and_then(sid_arvo) {
+            c.arg(format!("--sid={sid}"));
         }
         for s in t.tekstitykset.iter().take(50) {
             c.arg(format!("--sub-file={}", sallittu(s, palvelin)?));
@@ -345,7 +364,7 @@ mod tests {
     }
 
     fn toisto(url: &str) -> Toisto {
-        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![], teksti: None, ei_tekstia: false, alaotsikko: None, kuva: None, seuraava: false }
+        Toisto { url: url.into(), otsikko: "Elokuva\n--vo=null".into(), alku: 12.5, aid: Some(2), tekstitykset: vec![], sid: None, teksti: None, ei_tekstia: false, alaotsikko: None, kuva: None, seuraava: false }
     }
 
     #[test]
@@ -377,6 +396,29 @@ mod tests {
         t.aid = Some(1000);
         let c = Mpv::komento(Path::new("/usr/bin/mpv"), Path::new("/tmp/s.sock"), &palvelin(), &t).unwrap();
         assert!(!c.get_args().any(|a| a.to_string_lossy().starts_with("--aid")));
+    }
+
+    /// 0.42.3: valittu tekstitysraita vain sallituissa muodoissa; vanha palvelin ei lähetä kenttää.
+    #[test]
+    fn tekstitysraita() {
+        let args = |sid: serde_json::Value| -> Vec<String> {
+            let mut t = toisto("https://media.example.org/a");
+            t.sid = Some(sid);
+            Mpv::komento(Path::new("/usr/bin/mpv"), Path::new("/tmp/s.sock"), &palvelin(), &t)
+                .unwrap()
+                .get_args()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert!(args(serde_json::json!(3)).contains(&"--sid=3".to_string()));
+        assert!(args(serde_json::json!("no")).contains(&"--sid=no".to_string()));
+        for huono in [serde_json::json!(0), serde_json::json!(100), serde_json::json!(-1), serde_json::json!("auto --script=/tmp/x"), serde_json::json!([1]), serde_json::json!(1.5)] {
+            assert!(!args(huono.clone()).iter().any(|a| a.starts_with("--sid")), "{huono}");
+        }
+        let t: Toisto = serde_json::from_str(r#"{"url":"https://media.example.org/a","otsikko":"x","alku":0}"#).unwrap();
+        assert!(t.sid.is_none() && t.sid_valinta().is_none());
+        let t: Toisto = serde_json::from_str(r#"{"url":"https://media.example.org/a","otsikko":"x","alku":0,"sid":2}"#).unwrap();
+        assert_eq!(t.sid_valinta().as_deref(), Some("2"));
     }
 
     #[test]
