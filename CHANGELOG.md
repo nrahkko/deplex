@@ -5,6 +5,29 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.42.3] — 2026-12-28
+
+### Fixed
+
+- **The audio track you choose is the one you hear.** When a film or an episode was converted for the device, you heard
+  the file's default track although the player showed your choice, and the same happened to a remembered choice. 0.41.0
+  was meant to fix this, but it was tested only against a stand-in for Jellyfin; the real one needs one more piece of
+  information. The fix is in the server, so it covers the browser, the TV and phone apps and Chromecast.
+- **Picture-based subtitles (PGS, DVD) show when you choose them**, for the same reason. One that is on by default
+  because of the profile's settings can now also be turned off.
+- **Live TV: forgotten channels no longer fill the tuner.** After quick channel changes, or when a television was switched
+  off in the middle, a broadcast could stay open until no channel opened any more. Now the previous channel is closed
+  before the next one opens, and a channel without a viewer is closed after three minutes.
+- **Desktop app: the subtitle chosen on the title's page opens in mpv**, also a track inside the file. Without a choice,
+  the profile's setting decides.
+- **Desktop app for Mac: returning from an external sign-in service** (OIDC) to a server in the home network could stop
+  halfway. The app now loads the page again by itself.
+
+### Changed
+
+- Every release is now also tested with the real Jellyfin before it is published: a film with four audio tracks and two
+  subtitles goes through the setup and the player, and the test checks what is heard and seen in the stream.
+
 ## [0.42.2] — 2026-12-24
 
 ### Fixed

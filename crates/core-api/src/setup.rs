@@ -441,7 +441,7 @@ pub async fn libraries(State(state): State<AppState>, headers: HeaderMap, auth: 
                 true
             }
             Err(e) => {
-                tracing::warn!(virhe = %e, "velho: kirjastojen luonti Jellyfiniin epäonnistui, yritetään käynnistyksessä uudelleen");
+                tracing::warn!(virhe = %format!("{e:#}"), "velho: kirjastojen luonti Jellyfiniin epäonnistui, yritetään käynnistyksessä uudelleen");
                 false
             }
         }

@@ -65,6 +65,8 @@ On Linux, mpv plays **inside the Deplex window** (like Jellyfin Desktop): the ap
 **←/→** 10 s back / 30 s forward, **↑/↓** volume, **f** full screen, **m** mute, **Esc** back. The file is still played
 as it is, without conversion.
 
+- The subtitle chosen on the title's page opens in the player, also a track inside the file; without a choice, the
+  profile's setting decides (0.42.3).
 - **Settings → This device → Video player** chooses between *In this window (mpv)*, *Separate mpv window* and
   *Browser player*.
 - If libmpv is missing, the first play asks once whether to use a separate mpv window or the browser player, and
@@ -79,7 +81,8 @@ macOS and Windows still open mpv in its own window; in-window playback there is 
 
 With *Separate mpv window*, pressing play opens mpv in its own window. Useful mpv keys: **Space** pause, **←/→** 5 s, **↑/↓** 1 min, **f** full
 screen, **#** audio track, **j** subtitles, **q** close (the position is saved). The Deplex window shows *Playing in
-the mpv window* with **Stop playback** and **Play in this window**.
+the mpv window* with **Stop playback** and **Play in this window**. The subtitle chosen on the title's page is on when
+the window opens (0.42.3).
 
 - **At home** the file is played directly: nothing is converted on the server.
 - **Away from home** the quality settings apply as in the browser (1080p at 8 Mbit/s by default), so the server

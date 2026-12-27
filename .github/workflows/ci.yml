@@ -611,6 +611,13 @@ jobs:
           TAG="sha-$(echo "$GITHUB_SHA" | cut -c1-7)"
           sh deploy/install.sh --compose deploy/compose.yaml --version "$TAG" --dir "$RUNNER_TEMP/deplex" --yes --no-browser --no-pull | tee out2.txt
           grep -q 'already installed' out2.txt
+      # 0.42.3: the other playback tests use a stand-in for Jellyfin, and 0.41.0 passed them although the chosen audio
+      # track was never heard with the real one. This makes a film, goes through the setup and decodes what is streamed.
+      - name: Playback with the real Jellyfin
+        run: |
+          ASETUSTUNNUS=$(sed -nE 's/^.*Setup token \(asked on the first screen\): ([A-Za-z0-9_-]{20,}).*$/\1/p' out.txt | head -1)
+          export ASETUSTUNNUS
+          python3 tools/testi/oikea_jellyfin_testi.py --media "$RUNNER_TEMP/media"
       - name: Logs on failure
         if: failure()
         run: cd "$RUNNER_TEMP/deplex" && docker compose ps && docker compose logs --tail 80

@@ -118,7 +118,10 @@ def main():
         expect(page.locator(".alkuteema")).to_have_count(0, timeout=2000)
         odota_paa_kaynnissa(page, 8000)
         check("Enter ohitti kortin: pääkohde alkoi", True)
-        page.wait_for_timeout(2500)
+        # Jatkokohta talteen toiston aikana (raportti 10 s välein). Pelkkä sivunvaihto hukkasi Chromiumissa joskus
+        # lopetusraportin (keepalive), ja E5 epäonnistui satunnaisesti (28.12.2026).
+        page.wait_for_event("request", predicate=lambda r: "/api/playback/report" in r.url and '"progress"' in (r.post_data or ""), timeout=15000)
+        page.wait_for_timeout(500)
 
         print("E5. Ei alkuteemaa jatkettaessa")
         page.goto(BASE + "/")

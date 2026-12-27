@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.42.3",
+      "date": "2026-12-28",
+      "summary": {
+        "en": "Fixes playback: the audio track and the picture-based subtitle you choose are now really used when a video is converted. Forgotten live TV channels no longer fill the tuner, and the desktop app opens the subtitle you chose.",
+        "fi": "Korjaa toiston: valitsemasi ääniraita ja kuvatekstitys ovat nyt oikeasti käytössä, kun video muunnetaan. Unohtuneet TV-kanavat eivät enää täytä viritintä, ja työpöytäsovellus avaa valitsemasi tekstityksen."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.42.2",
       "date": "2026-12-24",
       "summary": {

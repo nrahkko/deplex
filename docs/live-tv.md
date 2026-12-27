@@ -73,6 +73,9 @@ Name|type|source|streams[|guide]
 
 Example: `Antenna|hdhomerun|http://192.168.1.60|4;Web|m3u|/livetv/web.m3u|2`
 
+A place is freed when the viewer changes channel or stops. If the player disappears in the middle (the television is
+switched off, the connection breaks), Deplex closes the channel after three minutes without a viewer (0.42.3).
+
 An M3U line can carry `tvg-id` (matches the guide), `tvg-chno` (channel number) and `tvg-logo`
 (`/livetv/logos/<file>.png` or an https URL).
 

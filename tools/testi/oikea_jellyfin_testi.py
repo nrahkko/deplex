@@ -1,0 +1,289 @@
+"""0.42.3: toisto oikeaa Jellyfiniä vasten: asennettu Deplex, oikea video ja se, mitä striimistä todella kuuluu ja näkyy.
+
+Muut toistotestit käyttävät Jellyfinin jäljitelmää. Versiossa 0.41.0 jäljitelmä otti valitun ääniraidan huomioon, oikea
+Jellyfin ei, ja vika meni julkaisuun. Siksi tämä testi ajetaan jokaisesta julkaisusta (CI: installer-e2e): se tekee
+elokuvan, jonka ääniraidat ovat eri taajuuksia ja kuvatekstitys valkoinen palkki, ja purkaa ytimen antaman striimin
+ffmpegillä.
+
+  python3 tools/testi/oikea_jellyfin_testi.py --media <isännän mediakansio> [--osoite http://localhost:8080]
+          [--jellyfin deplex-jellyfin] [--ydin http://deplex:8080]
+
+Asennustunniste ympäristömuuttujassa ASETUSTUNNUS. Mediakansiossa on oltava kansio movies; asennuksen on oltava uusi.
+
+  J1 käyttöönotto rajapinnasta: pääkäyttäjä, kirjasto ja valmis
+  J2 Jellyfin löytää elokuvan raitoineen
+  J3 ääniraidat: profiilin kieli, valittu raita kuuluu, valinta muistetaan, takaisin oletukseen
+  J4 kuvatekstitys poltetaan kuvaan, myös toisen ääniraidan kanssa, ja sen saa pois, vaikka se on profiilin oletus
+  J5 tekstimuotoinen tekstitys (ASS) avautuu
+  J6 työpöytäsovelluksen mpv: suora toisto ja tekstitysraidan numero
+"""
+import argparse
+import array
+import json
+import os
+import secrets
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+FFMPEG = "/usr/lib/jellyfin-ffmpeg/ffmpeg"
+AANET = {1: 440, 2: 660, 3: 880, 4: 1100}
+FAILS = []
+
+
+def check(cond, name, info=""):
+    print(("  OK  " if cond else "  VIRHE ") + name + ("" if cond else f" — {info}"), flush=True)
+    if not cond:
+        FAILS.append(name)
+
+
+def pgs(polku):
+    """Pieni PGS-kuvatekstitys: valkoinen palkki kuvan alareunassa 1–55 s."""
+    w, h, bw, bh, bx, by = 640, 360, 400, 60, 120, 280
+
+    def osa(t, laji, d):
+        return b"PG" + struct.pack(">IIBH", int(t * 90000), 0, laji, len(d)) + d
+
+    def naytto(t, paalla, n):
+        pcs = struct.pack(">HHBHBBBB", w, h, 0x10, n, 0x80 if paalla else 0, 0, 0, 1 if paalla else 0)
+        if paalla:
+            pcs += struct.pack(">HBBHH", 0, 0, 0, bx, by)
+        o = osa(t, 0x16, pcs) + osa(t, 0x17, bytes([1]) + struct.pack(">BHHHH", 0, bx, by, bw, bh))
+        if paalla:
+            o += osa(t, 0x14, bytes([0, 0, 0, 16, 128, 128, 0, 1, 235, 128, 128, 255]))
+            r = b"".join(bytes([0, 0xC0 | (bw >> 8), bw & 255, 1, 0, 0]) for _ in range(bh))
+            o += osa(t, 0x15, struct.pack(">HBB", 0, 0, 0xC0) + (len(r) + 4).to_bytes(3, "big") + struct.pack(">HH", bw, bh) + r)
+        return o + osa(t, 0x80, b"")
+
+    with open(polku, "wb") as f:
+        f.write(naytto(1, True, 0) + naytto(55, False, 1))
+
+
+ASS = """[Script Info]
+ScriptType: v4.00+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,40,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:01.00,0:00:50.00,Default,,0,0,0,,Testirepliikki
+"""
+
+
+def tee_elokuva(media, kontti):
+    """60 s: H.264, kolme AAC-raitaa (440, 660, 880 Hz), E-AC-3 (1100 Hz), ASS ja PGS. Ffmpeg Jellyfinin omasta kuvasta."""
+    kansio = os.path.join(media, "movies", "Raitatesti (2020)")
+    os.makedirs(kansio, exist_ok=True)
+    with open(os.path.join(kansio, "t.ass"), "w") as f:
+        f.write(ASS)
+    pgs(os.path.join(kansio, "t.sup"))
+    kuva = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", kontti], capture_output=True, text=True, check=True).stdout.strip()
+    args = ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=60"]
+    for hz in AANET.values():
+        args += ["-f", "lavfi", "-i", f"sine={hz}:d=60"]
+    args += ["-i", "/m/t.ass", "-i", "/m/t.sup"]
+    for i in range(7):
+        args += ["-map", str(i)]
+    args += ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-c:a:3", "eac3", "-c:s", "copy",
+             "-disposition:a", "0", "-disposition:a:0", "default", "-disposition:s", "0"]
+    for i, kieli in enumerate(("eng", "fin", "sme", "swe")):
+        args += [f"-metadata:s:a:{i}", f"language={kieli}"]
+    args += ["-metadata:s:s:0", "language=fin", "-metadata:s:s:1", "language=eng", "/m/Raitatesti (2020).mkv"]
+    r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kansio}:/m", "--entrypoint", FFMPEG, kuva] + args,
+                       capture_output=True, text=True)
+    for t in ("t.ass", "t.sup"):
+        os.remove(os.path.join(kansio, t))
+    if r.returncode != 0:
+        sys.exit(f"testielokuvaa ei voitu tehdä: {r.stderr[-600:]}")
+    subprocess.run(["chmod", "-R", "a+rX", os.path.join(media, "movies")], check=False)
+
+
+class Deplex:
+    def __init__(self, osoite, jellyfin, ydin):
+        self.osoite, self.jellyfin, self.ydin = osoite.rstrip("/"), jellyfin, ydin.rstrip("/")
+        self.evasteet, self.csrf = {}, None
+
+    def kutsu(self, m, polku, runko=None, otsakkeet=None):
+        h = {"Accept": "application/json", "Origin": self.osoite}
+        if runko is not None:
+            h["Content-Type"] = "application/json"
+        if self.evasteet:
+            h["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.evasteet.items())
+        if self.csrf:
+            h["X-CSRF-Token"] = self.csrf
+        h.update(otsakkeet or {})
+        data = json.dumps(runko).encode() if runko is not None else (None if m == "GET" else b"")
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(self.osoite + polku, method=m, data=data, headers=h), timeout=60)
+            st = r.status
+        except urllib.error.HTTPError as e:
+            r, st = e, e.code
+        for v in r.headers.get_all("Set-Cookie") or []:
+            nimi, _, arvo = v.split(";")[0].partition("=")
+            if arvo:
+                self.evasteet[nimi] = arvo
+        d = r.read()
+        try:
+            return st, json.loads(d) if d else None
+        except ValueError:
+            return st, d[:300]
+
+    def odota(self, tekija, kertoja=60, vali=2):
+        for _ in range(kertoja):
+            v = tekija()
+            if v:
+                return v
+            time.sleep(vali)
+        return None
+
+    def ffmpeg(self, url, *args):
+        """Purkaa ytimen antaman osoitteen Jellyfinin kontissa (sama sisäverkko; koneella ei tarvita ffmpegiä)."""
+        kohde = url if url.startswith("http") else self.ydin + url
+        r = subprocess.run(["docker", "exec", self.jellyfin, FFMPEG, "-loglevel", "error", "-t", "5", "-i", kohde, *args, "-"], capture_output=True)
+        return r.stdout, r.stderr.decode("utf-8", "replace")[-300:]
+
+    def taajuus(self, url):
+        raaka, virhe = self.ffmpeg(url, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le")
+        a = array.array("h")
+        a.frombytes(raaka[:len(raaka) // 2 * 2])
+        a = a[8000:40000]
+        if len(a) < 8000:
+            return f"ei ääntä: {virhe}"
+        return round(sum(1 for i in range(1, len(a)) if (a[i - 1] < 0) != (a[i] < 0)) / 2 / (len(a) / 16000))
+
+    def palkki(self, url):
+        """Montako prosenttia kuvatekstityksen paikasta on valkoista 3 s kohdalla (testikuva yksin: noin kolmannes)."""
+        raaka, virhe = self.ffmpeg(url, "-map", "0:v:0", "-vf", r"select=gte(t\,3),scale=640:360,crop=300:30:170:295,format=gray",
+                                   "-frames:v", "1", "-f", "rawvideo")
+        return round(100 * sum(1 for x in raaka if x > 200) / len(raaka)) if raaka else f"ei kuvaa: {virhe}"
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--media", required=True)
+    p.add_argument("--osoite", default="http://localhost:8080")
+    p.add_argument("--jellyfin", default="deplex-jellyfin")
+    p.add_argument("--ydin", default="http://deplex:8080")
+    a = p.parse_args()
+    d = Deplex(a.osoite, a.jellyfin, a.ydin)
+    tee_elokuva(os.path.abspath(a.media), a.jellyfin)
+
+    print("J1. Käyttöönotto")
+    tunnus = {"X-Setup-Token": os.environ["ASETUSTUNNUS"]}
+    d.odota(lambda: (d.kutsu("GET", "/api/setup/status")[1] or {}).get("jellyfin", {}).get("ready"), 90)
+    st, r = d.kutsu("POST", "/api/setup/admin", {"name": "Testi", "username": "testi", "password": secrets.token_urlsafe(18)}, tunnus)
+    check(st == 200, "pääkäyttäjä luotu", (st, r))
+    d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
+    # "homevideos" = elokuvakirjasto ilman verkkohakuja: nimi ja kuvat eivät riipu verkosta.
+    st, r = d.kutsu("POST", "/api/setup/libraries", [{"name": "Testit", "type": "homevideos", "paths": ["/media/movies"]}], tunnus)
+    check(st == 200 and r.get("applied") is True, "kirjasto luotu Jellyfiniin", (st, r))
+    st, r = d.kutsu("POST", "/api/setup/finish", None, tunnus)
+    check(st == 200 and (r.get("checks") or {}).get("jellyfin") == "ok", "käyttöönotto valmis", (st, r))
+    pid = d.kutsu("GET", "/api/profiles")[1]["profiles"][0]["id"]
+    st = d.odota(lambda: d.kutsu("POST", "/api/session/profile", {"profileId": pid})[0] in (200, 204), 20)
+    check(st, "profiili avattu")
+    d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
+
+    print("J2. Kirjasto")
+
+    def elokuva():
+        for i in (d.kutsu("GET", "/api/items?type=movie&limit=10")[1] or {}).get("items") or []:
+            k = d.kutsu("GET", f"/api/items/{i['id']}")[1]
+            if len(((k or {}).get("media") or {}).get("audio") or []) == 4:
+                return k
+        return None
+
+    k = d.odota(elokuva, 90)
+    check(k, "elokuva ja neljä ääniraitaa näkyvät")
+    if not k:
+        return
+    check([x["index"] for x in k["media"]["audio"]] == [1, 2, 3, 4] and [x["index"] for x in k["media"]["subtitles"]] == [5, 6],
+          "raitojen numerot", k["media"])
+    caps = {"hevc": False, "av1": False, "vp9": False, "mkv": True, "webm": True, "ac3": False, "eac3": False, "opus": True, "flac": True,
+            "hlsNative": False, "natiivi": False}
+
+    def toisto(**valinnat):
+        st, r = d.kutsu("POST", f"/api/playback/{k['id']}", {"caps": caps, "startTicks": 0, **valinnat})
+        if st != 200:
+            check(False, f"toiston aloitus {valinnat}", (st, r))
+            return None
+        return r
+
+    def aani(nimi, raita, **valinnat):
+        r = toisto(**valinnat)
+        if r:
+            hz = d.taajuus(r["url"])
+            check(isinstance(hz, int) and abs(hz - AANET[raita]) < 30 and r["defaultAudioIndex"] == raita, f"{nimi} ({r['playMethod']})",
+                  f"kuuluu {hz} Hz, sivu näyttää raidan {r['defaultAudioIndex']}, odotettu {AANET[raita]} Hz = raita {raita}")
+        return r
+
+    pohja = d.kutsu("GET", "/api/me/soitin")[1]
+
+    def asetukset(**muutos):
+        st, r = d.kutsu("PUT", "/api/me/soitin", {**pohja, **muutos})
+        check(st == 200, f"profiilin asetus {muutos}", (st, r))
+
+    print("J3. Ääniraidat")
+    r = aani("ilman valintaa oletusraita", 1)
+    check(r and r["playMethod"] == "DirectPlay", "oletusraita suoraan ilman muunnosta", r and r["playMethod"])
+    asetukset(audioLanguage="fin", audioLanguage2="eng")
+    aani("profiilin kieli (suomi) ilman valintaa", 2)
+    asetukset()
+    aani("valittu kolmas raita kuuluu", 3, audioIndex=3, audioChosen=True)
+    aani("valinta muistetaan seuraavalla kerralla", 3)
+    aani("valittu toinen raita kuuluu", 2, audioIndex=2, audioChosen=True)
+    aani("raita, jota selain ei osaa (E-AC-3), kuuluu muunnettuna", 4, audioIndex=4, audioChosen=True)
+    aani("takaisin oletusraitaan", 1, audioIndex=1, audioChosen=True)
+
+    print("J4. Kuvatekstitys (PGS)")
+
+    def kuvateksti(nimi, nakyy, **valinnat):
+        r = toisto(**valinnat)
+        if r:
+            pros = d.palkki(r["url"])
+            check(isinstance(pros, int) and (pros > 90) == nakyy, f"{nimi} ({r['playMethod']})", f"valkoista {pros} %")
+        return r
+
+    kuvateksti("ilman valintaa ei tekstitystä", False)
+    kuvateksti("valittu kuvatekstitys näkyy", True, subtitleIndex=6)
+    r = kuvateksti("kuvatekstitys ja kolmas ääniraita yhtä aikaa: kuva", True, subtitleIndex=6, audioIndex=3)
+    if r:
+        hz = d.taajuus(r["url"])
+        check(isinstance(hz, int) and abs(hz - 880) < 30, "kuvatekstitys ja kolmas ääniraita yhtä aikaa: ääni", hz)
+    asetukset(subtitleLanguage="eng", subtitleMode="always")
+    kuvateksti("profiilin oletustekstitys näkyy ilman valintaa", True)
+    kuvateksti("oletustekstityksen saa pois", False, subtitleIndex=-1)
+    r = kuvateksti("oletustekstityksen saa pois myös toisen ääniraidan kanssa: kuva", False, subtitleIndex=-1, audioIndex=3)
+    if r:
+        hz = d.taajuus(r["url"])
+        check(isinstance(hz, int) and abs(hz - 880) < 30, "oletustekstityksen saa pois myös toisen ääniraidan kanssa: ääni", hz)
+    asetukset()
+
+    print("J5. Tekstimuotoinen tekstitys (ASS)")
+    r = toisto(subtitleIndex=5)
+    if r:
+        t = next((x for x in r["subtitles"] if x["index"] == 5), {})
+        check(r["playMethod"] == "DirectPlay" and t.get("kind") == "text", "ei muunnosta tekstityksen takia", (r["playMethod"], t.get("kind")))
+        for kentta in ("url", "assUrl"):
+            u = t.get(kentta)
+            with urllib.request.urlopen(u if u.startswith("http") else d.osoite + u, timeout=60) as x:
+                check("Testirepliikki" in x.read().decode("utf-8", "replace"), f"tekstitys avautuu ({kentta})")
+
+    print("J6. Työpöytäsovelluksen mpv")
+    caps["natiivi"] = True
+    for teksti, odotus in ((5, 1), (6, 2), (-1, "no")):
+        r = toisto(subtitleIndex=teksti)
+        check(r and r["playMethod"] == "DirectPlay" and r["mpvTekstitys"] == odotus, f"tekstitys {teksti} → mpv:n raita {odotus}",
+              r and (r["playMethod"], r["mpvTekstitys"]))
+    r = toisto(audioIndex=3)
+    check(r and r["playMethod"] == "DirectPlay", "toinen ääniraita ilman muunnosta (mpv valitsee sen tiedostosta)", r and r["playMethod"])
+
+
+if __name__ == "__main__":
+    main()
+    print(f"\n{'Toisto toimii oikealla Jellyfinillä.' if not FAILS else 'VIRHEITÄ: ' + str(len(FAILS))}")
+    sys.exit(1 if FAILS else 0)
