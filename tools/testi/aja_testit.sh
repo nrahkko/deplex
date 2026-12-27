@@ -246,6 +246,10 @@ echo "== Kirjastoon tulo ennen Jellyfinin skannausta (beta.22.1)"
 (export DEPLEX_WISH_FIRST_SYNC_S=1 DEPLEX_WISH_RECHECK_S=2; uusi_kanta)
 python3 tools/testi/saapuminen_testi.py
 
+echo "== Unohtuneet antennilähetykset suljetaan (0.42.3)"
+(export DEPLEX_VIRITIN_HILJAA_S=4; uusi_kanta)
+python3 tools/testi/virittimet_testi.py
+
 echo "== Etätoisto Media TV -sovellukseen (beta.23, cast vaihe 1)"
 (export DEPLEX_TV_PRESENT_S=3; uusi_kanta)
 python3 tools/testi/etatoisto_testi.py

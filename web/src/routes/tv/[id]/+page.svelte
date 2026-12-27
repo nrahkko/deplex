@@ -1,3 +1,9 @@
+<script lang="ts" module>
+	// 0.42.3: välilehden tunniste suoran TV:n avaukseen. Ydin sulkee saman soittimen edellisen lähetyksen,
+	// kun uusi kanava avataan; eri välilehdet ovat eri soittimia.
+	const soitinTunniste = Math.random().toString(36).slice(2, 14) + Date.now().toString(36);
+</script>
+
 <script lang="ts">
 	import { takaisin } from '$lib/nav';
 	import { androidille, palaaSivulta } from '$lib/android';
@@ -232,7 +238,7 @@
 		failCode = '';
 		showOsd();
 		try {
-			const r = await post<LivePlay>(`/api/livetv/play/${channelId}`, { caps: toistoCaps(), subtitles: !ilmanTekstitysta && haluaaTekstityksen(session.me?.profile?.id) });
+			const r = await post<LivePlay>(`/api/livetv/play/${channelId}`, { caps: toistoCaps(), subtitles: !ilmanTekstitysta && haluaaTekstityksen(session.me?.profile?.id), soitin: soitinTunniste });
 			if (gen !== generation) {
 				release(r);
 				return;

@@ -670,16 +670,24 @@ async fn resolve_vod(state: &AppState, v: &Viewer, jf: &UserCtx, cast_id: Uuid, 
         "AllowAudioStreamCopy": true,
         "AutoOpenLiveStream": false,
     });
-    if let Some(a) = b.audio_index {
-        body["AudioStreamIndex"] = json!(a);
-        // Muu kuin oletusääniraita: televisio ei osaa vaihtaa raitaa itse.
-        body["EnableDirectPlay"] = json!(false);
-    }
-    if let Some(si) = b.subtitle_index {
-        body["SubtitleStreamIndex"] = json!(si);
-    }
     let q = [("userId", jf.user_id.clone())];
-    let info = state.jf.user(jf, Method::POST, &format!("/Items/{item_id}/PlaybackInfo"), &q, Some(&body)).await?;
+    let polku = format!("/Items/{item_id}/PlaybackInfo");
+    let mut info = state.jf.user(jf, Method::POST, &polku, &q, Some(&body)).await?;
+    if (b.audio_index.is_some() || b.subtitle_index.is_some())
+        && let Some(lahde) = info["MediaSources"][0]["Id"].as_str()
+    {
+        // 0.42.3: Jellyfin ottaa valitun ääniraidan ja tekstityksen huomioon vain, kun lähde on nimetty.
+        body["MediaSourceId"] = json!(lahde);
+        if let Some(a) = b.audio_index {
+            body["AudioStreamIndex"] = json!(a);
+            // Muu kuin oletusääniraita: televisio ei osaa vaihtaa raitaa itse.
+            body["EnableDirectPlay"] = json!(false);
+        }
+        if let Some(si) = b.subtitle_index {
+            body["SubtitleStreamIndex"] = json!(si);
+        }
+        info = state.jf.user(jf, Method::POST, &polku, &q, Some(&body)).await?;
+    }
     if let Some(code) = info.get("ErrorCode").and_then(Value::as_str) {
         return Err(AppError::BadRequest(format!("toisto ei onnistu: {code}")));
     }

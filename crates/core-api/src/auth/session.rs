@@ -255,6 +255,7 @@ impl FromRequestParts<AppState> for Auth {
 }
 
 /// Kirjautunut pyyntö, jolla on aktiivinen profiili ja Jellyfin-tunniste.
+#[derive(Clone)]
 pub struct Viewer {
     pub auth: Auth,
     pub profile: Profile,

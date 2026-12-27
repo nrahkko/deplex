@@ -114,6 +114,42 @@ pub fn video_must_transcode(reasons: &[&str]) -> bool {
     })
 }
 
+/// 0.42.3: asettaa muunnososoitteen kyselyparametrin (kirjainkoosta riippumatta), korvaten aiemman arvon.
+pub fn aseta_parametri(rest: &str, nimi: &str, arvo: &str) -> String {
+    let (polku, kysely) = rest.split_once('?').unwrap_or((rest, ""));
+    let mut osat: Vec<String> = kysely
+        .split('&')
+        .filter(|o| !o.is_empty() && !o.split('=').next().unwrap_or("").eq_ignore_ascii_case(nimi))
+        .map(String::from)
+        .collect();
+    osat.push(format!("{nimi}={arvo}"));
+    format!("{polku}?{}", osat.join("&"))
+}
+
+/// Muunnososoitteen kyselyparametrin arvo (kirjainkoosta riippumatta).
+pub fn parametri(rest: &str, nimi: &str) -> Option<String> {
+    let kysely = rest.split_once('?')?.1;
+    url::form_urlencoded::parse(kysely.as_bytes()).find(|(k, _)| k.eq_ignore_ascii_case(nimi)).map(|(_, v)| v.into_owned())
+}
+
+/// 0.42.3: varmistaa, että muunnoksen osoite pyytää valitun ääniraidan ja kuvaan poltettavan tekstityksen. Jellyfin
+/// rakentaa osoitteen itse, kun pyynnössä on lähde (`MediaSourceId`); tämä on varmistus, ettei soi väärä raita.
+pub fn varmista_raidat(rest: &str, aani: Option<i64>, poltettava: Option<i64>) -> String {
+    let mut out = rest.to_string();
+    for (nimi, toivottu) in [("AudioStreamIndex", aani), ("SubtitleStreamIndex", poltettava)] {
+        let Some(t) = toivottu.map(|t| t.to_string()) else { continue };
+        let nyt = parametri(&out, nimi);
+        if nyt.as_deref() != Some(t.as_str()) {
+            tracing::warn!(raita = nimi, pyydetty = %t, osoitteessa = ?nyt, "toisto: Jellyfinin muunnososoitteessa eri raita, korjattu");
+            out = aseta_parametri(&out, nimi, &t);
+            if nimi == "SubtitleStreamIndex" {
+                out = aseta_parametri(&out, "SubtitleMethod", "Encode");
+            }
+        }
+    }
+    out
+}
+
 /// Lisää muunnososoitteeseen kuvan enimmäiskoon, ellei se ole jo mukana.
 /// Jellyfin skaalaa kuvan vain, jos osoite sitä pyytää (28.10.2026: 4K-lähde
 /// muunnettiin 4K-kokoisena puhelimelle).
@@ -861,42 +897,56 @@ pub async fn start(
     }
     // Selain ei osaa vaihtaa suoraan toistetun tiedoston ääniraitaa eikä polttaa
     // kuvatekstitystä: silloin pyydetään uusi päätös ilman suoraa toistoa.
-    // 0.41.0: verrataan tiedoston omaan oletusraitaan. Ennen verrattiin Jellyfinin DefaultAudioStreamIndexiin, joka on
-    // pyydetty raita itse: vaihto toiseen raitaan toistui suoraan tiedoston oletusraidalla, kunnes sivu ladattiin uudelleen.
-    let wants_other_audio = !is_audio && b.audio_index.map(i64::from).or(pref_audio).is_some_and(|a| Some(a) != file_default);
-    let wants_burn = b.subtitle_index.is_some_and(|si| {
-        first["MediaSources"][0]["MediaStreams"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|s| s["Index"].as_i64() == Some(si as i64) && s["DeliveryMethod"] == "Encode"))
-    });
-    let direct = first["MediaSources"][0]["SupportsDirectPlay"] == true;
+    // 0.41.0: verrataan tiedoston omaan oletusraitaan, jota suoraan toistettu tiedosto soittaa.
+    let toivottu_aani = if is_audio { None } else { b.audio_index.map(i64::from).or(pref_audio) };
+    let wants_other_audio = toivottu_aani.is_some_and(|a| Some(a) != file_default);
+    let poltetaan = |i: i64| streams0.iter().any(|s| s["Type"] == "Subtitle" && s["Index"].as_i64() == Some(i) && s["DeliveryMethod"] == "Encode");
+    let toivottu_teksti = b.subtitle_index.map(i64::from);
+    let wants_burn = toivottu_teksti.is_some_and(poltetaan);
+    let direct = src0["SupportsDirectPlay"] == true;
     // beta.69 (vikailmoitus 93a14056, Siilo K3J5 30.11.2026): Jellyfin 12.4 lupaa suoran toiston ja
     // uudelleenpaketoinnin tiedostolle, jota käyttäjä ei ole vielä katsonut, vaikka soivan raidan koodekki
     // (E-AC-3) ei ole laiteprofiilissa: kuva näkyi, ääntä ei kuulunut, ja seuraava jakso alkoi aina äänettömänä.
     // Mitattu 1.12.2026 Jellyfinistä: katsomattomat jaksot SupportsDirectPlay true (myös raita nimettynä), katsotut
     // AudioCodecNotSupported. Ydin tarkistaa soivan raidan itse; jos laite ei osaa sitä, suora toisto ja
     // uudelleenpaketointi kielletään, jolloin Jellyfin muuntaa äänen ja kopioi kuvan.
-    let soiva = if is_audio { None } else { b.audio_index.map(i64::from).or(pref_audio).or(file_default) };
+    let soiva = if is_audio { None } else { toivottu_aani.or(file_default) };
     let aani_ok = soiva.is_none_or(|i| aani_tuettu(&b.caps, streams0, i));
-    let suora_lupa = direct || first["MediaSources"][0]["SupportsDirectStream"] == true;
+    let aani_muunnettava = !aani_ok && (direct || src0["SupportsDirectStream"] == true);
+    if aani_muunnettava {
+        tracing::info!(kohde = %id, raita = ?soiva, "toisto: Jellyfin lupasi suoran toiston äänelle, jota laite ei osaa; pyydetään muunnos");
+    }
+    // Muunnoksen osoite rakennettiin ensimmäisessä pyynnössä Jellyfinin omilla raidoilla (beta.43.3: esim.
+    // kuvailutulkkaus). Tekstityksellä on väliä vain, jos jompikumpi poltetaan kuvaan.
+    let jf_teksti = src0["DefaultSubtitleStreamIndex"].as_i64().unwrap_or(-1);
+    let raidat_eri = !direct
+        && (toivottu_aani.is_some_and(|a| Some(a) != src0["DefaultAudioStreamIndex"].as_i64())
+            || toivottu_teksti.is_some_and(|t| t != jf_teksti && (poltetaan(t) || poltetaan(jf_teksti))));
     // 0.22.0: natiivisoitin (mpv) valitsee raidan itse suoraan toistetusta tiedostosta.
-    let info = if (wants_other_audio || wants_burn) && direct && !b.caps.natiivi {
-        body["EnableDirectPlay"] = json!(false);
-        if !aani_ok {
+    let suora_kielto = (wants_other_audio || wants_burn) && direct;
+    let info = if (b.caps.natiivi && direct) || !(suora_kielto || aani_muunnettava || raidat_eri) {
+        first
+    } else {
+        // 0.42.3: Jellyfin ottaa pyydetyn ääniraidan ja tekstityksen huomioon vain, kun lähde on nimetty
+        // (`MediaSourceId`). Ilman sitä muunnos soitti tiedoston oletusraitaa eikä polttanut valittua tekstitystä.
+        if let Some(lahde) = src0["Id"].as_str() {
+            body["MediaSourceId"] = json!(lahde);
+        }
+        if suora_kielto || aani_muunnettava {
+            body["EnableDirectPlay"] = json!(false);
+        }
+        if aani_muunnettava {
             body["EnableDirectStream"] = json!(false);
         }
-        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
-    } else if !aani_ok && suora_lupa {
-        tracing::info!(kohde = %id, raita = ?soiva, "toisto: Jellyfin lupasi suoran toiston äänelle, jota laite ei osaa; pyydetään muunnos");
-        body["EnableDirectPlay"] = json!(false);
-        body["EnableDirectStream"] = json!(false);
-        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
-    } else if pref_audio.is_some() {
-        // beta.43.3: muunnoksen osoite rakennettiin ensimmäisessä pyynnössä Jellyfinin oletusraidalla
-        // (esim. kuvailutulkkaus): pyydetään uudelleen ytimen valitsemalla raidalla.
-        call(&state, &v, Method::POST, &format!("/Items/{id}/PlaybackInfo"), &q, Some(&body)).await?
-    } else {
-        first
+        let uusi = call(&state, &v, Method::POST, &info_path, &q, Some(&body)).await?;
+        // Oletuksena poltettava tekstitys esti suoran toiston, ja se valittiin pois samalla kun ääniraita vaihtui:
+        // nyt tiedosto kelpaisi suoraan, mutta silloin soisi sen oma oletusraita.
+        if wants_other_audio && !b.caps.natiivi && body["EnableDirectPlay"] == true && uusi["MediaSources"][0]["SupportsDirectPlay"] == true {
+            body["EnableDirectPlay"] = json!(false);
+            call(&state, &v, Method::POST, &info_path, &q, Some(&body)).await?
+        } else {
+            uusi
+        }
     };
 
     if let Some(code) = info.get("ErrorCode").and_then(Value::as_str) {
@@ -929,7 +979,12 @@ pub async fn start(
         // vaihtuu. Kokoraja lisätään vain, kun jokin syy pakottaa kuvan muuntamisen.
         let remux = src["SupportsDirectStream"] == true;
         let reason_list: Vec<&str> = reasons.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        if let (false, false, true, Some(size)) = (is_audio, remux, video_must_transcode(&reason_list), lim.max_size) {
+        if !is_audio {
+            rest = varmista_raidat(&rest, toivottu_aani, toivottu_teksti.filter(|_| wants_burn));
+        }
+        // Kuvaan poltettava tekstitys muuntaa kuvan aina, vaikka se ei näy Jellyfinin syissä kuvan syynä.
+        let poltto = parametri(&rest, "SubtitleMethod").is_some_and(|m| m.eq_ignore_ascii_case("Encode"));
+        if let (false, false, true, Some(size)) = (is_audio, remux, poltto || video_must_transcode(&reason_list), lim.max_size) {
             rest = with_max_size(&rest, size);
         }
         let method = if remux { "DirectStream" } else { "Transcode" };
@@ -944,7 +999,7 @@ pub async fn start(
         let raidat = crate::etatoisto::Raidat {
             audio: &audio,
             subtitles: &subtitles,
-            audio_index: b.audio_index.map(i64::from).or(pref_audio).or_else(|| src.get("DefaultAudioStreamIndex").and_then(Value::as_i64)),
+            audio_index: toivottu_aani.or_else(|| src.get("DefaultAudioStreamIndex").and_then(Value::as_i64)),
             // Pyydetty tekstitys (kaukosäätimen valinta, -1 = ei tekstitystä), muuten Jellyfinin valinta.
             subtitle_index: b.subtitle_index.map(i64::from).or_else(|| src.get("DefaultSubtitleStreamIndex").and_then(Value::as_i64)),
         };
@@ -963,11 +1018,12 @@ pub async fn start(
         "subtitles": subtitles,
         "fonts": font_urls(src, &state, &v, &id),
         // beta.43.3: valittu raita (pyydetty tai ytimen valitsema), muuten Jellyfinin oletus.
-        "defaultAudioIndex": b.audio_index.map(i64::from).or(pref_audio).map(Value::from).or_else(|| src.get("DefaultAudioStreamIndex").cloned()),
+        "defaultAudioIndex": toivottu_aani.map(Value::from).or_else(|| src.get("DefaultAudioStreamIndex").cloned()),
         "onlyDescriptive": only_descriptive,
         // beta.43.4: ääni ei ole millään profiilin kielistä → `{ language, wanted }`, muuten null.
         "audioNotice": audio_notice,
-        "defaultSubtitleIndex": src.get("DefaultSubtitleStreamIndex"),
+        // 0.42.3: pyydetty tekstitys (-1 = ei) palautetaan sellaisenaan, kuten ääniraita; muuten Jellyfinin oletus.
+        "defaultSubtitleIndex": b.subtitle_index.map(Value::from).or_else(|| src.get("DefaultSubtitleStreamIndex").cloned()),
         "transcodeReasons": reasons,
         "quality": {
             "setting": quality.as_str(),
@@ -1068,6 +1124,25 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn raidat_muunnoksen_osoitteessa() {
+        let r = "videos/x/master.m3u8?MediaSourceId=a&audioStreamIndex=1&VideoCodec=h264";
+        assert_eq!(parametri(r, "AudioStreamIndex").as_deref(), Some("1"));
+        // Oikea raita jo osoitteessa: ei muutosta.
+        assert_eq!(varmista_raidat(r, Some(1), None), r);
+        assert_eq!(varmista_raidat(r, None, None), r);
+        // Väärä raita korvataan, muut parametrit säilyvät.
+        let u = varmista_raidat(r, Some(7), None);
+        assert_eq!(parametri(&u, "AudioStreamIndex").as_deref(), Some("7"));
+        assert!(!u.contains("audioStreamIndex=1"));
+        assert!(u.starts_with("videos/x/master.m3u8?MediaSourceId=a&VideoCodec=h264"));
+        // Poltettava tekstitys mukaan, jos se puuttuu.
+        let u = varmista_raidat(r, Some(1), Some(5));
+        assert_eq!(parametri(&u, "SubtitleStreamIndex").as_deref(), Some("5"));
+        assert_eq!(parametri(&u, "SubtitleMethod").as_deref(), Some("Encode"));
+        assert_eq!(aseta_parametri("videos/x/main.m3u8", "AudioStreamIndex", "3"), "videos/x/main.m3u8?AudioStreamIndex=3");
+    }
 
     #[test]
     fn aaniraidan_laji_ja_oletus() {

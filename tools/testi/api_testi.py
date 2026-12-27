@@ -892,6 +892,15 @@ def main():
     check("cast-istunnon tunniste mitätöitiin", not any(x.startswith("media-cast-") for x in s["token_devices"]), s["token_devices"])
     st, _, _ = request(CORE, "GET", cast_path)
     check("päättyneen cast-istunnon osoite ei toimi", st == 403, st)
+    # 0.42.3: valittu ääniraita ja kuvaan poltettava tekstitys menevät television muunnokseen (lähde nimetty).
+    st, _, _ = b.api("POST", "/api/cast/olohuone/play", {"itemId": m1["id"], "audioIndex": 2}, csrf=csrf)
+    cu = (cast_state()["media"] or {}).get("contentId", "")
+    check("televisioon valitulla ääniraidalla", st == 200 and "/master.m3u8" in cu and "AudioStreamIndex=2" in cu, (st, cu[-160:]))
+    st, _, _ = b.api("POST", "/api/cast/olohuone/play", {"itemId": m1["id"], "subtitleIndex": 4}, csrf=csrf)
+    cu = (cast_state()["media"] or {}).get("contentId", "")
+    check("televisioon kuvatekstityksellä", st == 200 and "SubtitleStreamIndex=4" in cu and "SubtitleMethod=Encode" in cu, (st, cu[-160:]))
+    b.api("POST", "/api/cast/olohuone/control", {"action": "stop"}, csrf=csrf)
+    time.sleep(0.4)
 
     print("6c. Profiilikuva")
     img = {"Content-Type": "image/png"}

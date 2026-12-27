@@ -834,6 +834,9 @@ pub struct PlayBody {
     /// puhelinsovellus, kioski ja etätoisto eivät lähetä omaa valintaa): tekstitys on päällä, ellei
     /// profiilin asetus "Milloin tekstitys näytetään" ole "ei koskaan" tai "vain pakotetut".
     subtitles: Option<bool>,
+    /// 0.42.3: selaimen välilehden tunniste (sama istunto voi katsoa kahta kanavaa eri välilehdillä).
+    /// Televisiot ja puhelin eivät lähetä: istunto = yksi soitin.
+    soitin: Option<String>,
 }
 
 /// Kanavan lähde ilman lähetyksen avaamista (ei varaa viritintä).
@@ -856,12 +859,52 @@ pub async fn play(
     headers: HeaderMap,
     Json(b): Json<PlayBody>,
 ) -> AppResult<Json<Value>> {
-    let r = play_inner(state.clone(), &v, channel_id.clone(), &headers, b).await;
+    // 0.42.3: soittimen edelliset lähetykset kiinni ennen avausta, jotta viritin vapautuu. Avaus tehdään
+    // omassa tehtävässään: jos soitin katkaisee pyynnön (kanavaa vaihdettiin), avattu lähetys kirjataan
+    // silti ja suljetaan, eikä se jää varaamaan viritintä.
+    let soitin = (v.auth.session.id, crate::virittimet::soittimen_tunniste(b.soitin.as_deref()));
+    let (vuoro, edelliset) = state.virittimet.aloita(&soitin);
+    for l in &edelliset {
+        crate::virittimet::sulje(&state, l).await;
+    }
+    let tehtava = {
+        let (state, v, channel_id, headers) = (state.clone(), v.clone(), channel_id.clone(), headers.clone());
+        tokio::spawn(async move {
+            let r = play_inner(state.clone(), &v, channel_id, &headers, b).await;
+            kirjaa_avaus(&state, &v, &soitin, vuoro, r).await
+        })
+    };
+    let r = tehtava.await.map_err(|e| AppError::Upstream(format!("kanavan avaus keskeytyi: {e}")))?;
     if r.is_ok() && !v.auth.kioski.on() {
         // beta.22: katseluloki (tilastot), pyydetty kanava myös varakanavaa käytettäessä.
         crate::tilastot::kirjaa_suora(&state, &v, &headers, &channel_id);
     }
     r
+}
+
+/// Avattu antennilähetys kirjanpitoon. Jos soitin ehti pyytää toista kanavaa, lähetys suljetaan heti.
+async fn kirjaa_avaus(
+    state: &AppState,
+    v: &Viewer,
+    soitin: &crate::virittimet::Soitin,
+    vuoro: u64,
+    r: AppResult<Json<Value>>,
+) -> AppResult<Json<Value>> {
+    let Ok(Json(out)) = r else { return r };
+    let Some(ls) = out["liveStreamId"].as_str().filter(|_| out["mode"] == "jellyfin") else {
+        return Ok(Json(out));
+    };
+    let l = crate::virittimet::Lahetys {
+        live_stream_id: ls.to_string(),
+        play_session_id: out["playSessionId"].as_str().map(String::from),
+        jf: v.jf.clone(),
+    };
+    if state.virittimet.lisaa(soitin, vuoro, l.clone()) {
+        return Ok(Json(out));
+    }
+    tracing::info!(tapahtuma = "korvattu-avaus-suljettu", "suora TV: kanavaa vaihdettiin ennen kuin avaus valmistui, lähetys suljettu");
+    crate::virittimet::sulje(state, &l).await;
+    Err(AppError::Conflict("kanavaa vaihdettiin ennen kuin tämä avaus valmistui"))
 }
 
 async fn play_inner(state: AppState, v: &Viewer, channel_id: String, headers: &HeaderMap, b: PlayBody) -> AppResult<Json<Value>> {
@@ -899,10 +942,9 @@ async fn play_inner(state: AppState, v: &Viewer, channel_id: String, headers: &H
         return open_antenna(&state, v, &channel_id, max_bitrate, &profile, haluaa).await;
     };
     if v.auth.kioski.on() {
-        // Nettilähetys ei varaa viritintä: televisio vaihtoi antennikanavalta → paikka vapaaksi.
-        if let Some(ls) = state.kioski.vapauta(v.auth.session.id) {
-            close_live_stream(&state, v, &ls).await;
-        }
+        // Nettilähetys ei varaa viritintä: televisio vaihtoi antennikanavalta → paikka vapaaksi
+        // (0.42.3: itse lähetys on jo suljettu, `play`).
+        state.kioski.vapauta(v.auth.session.id);
     }
     let problem = if b.fallback { Some("pakotettu".to_string()) } else { upstream_alive(&state, &upstream).await.err() };
     let Some(why) = problem else {
@@ -1013,8 +1055,8 @@ async fn open_tuner(
             tracing::info!(tapahtuma = "kioski-virittimet-taynna", istunto = %s, enintaan = state.cfg.kioski_virittimet, "kioski: antennikanavan paikat käytössä");
             return Err(AppError::TooMany("kioskitelevisioiden antennikanavat ovat käytössä, kokeile hetken päästä tai valitse Ylen kanava"));
         }
-        Ok(Some(edellinen)) => close_live_stream(state, v, &edellinen).await,
-        Ok(None) => {}
+        // 0.42.3: soittimen edellinen lähetys on jo suljettu (`play`, virittimet.rs); tässä vain paikan varaus.
+        Ok(_) => {}
     }
     match open_jellyfin(state, v, open_id, shown_id, max_bitrate, profile).await {
         Ok(out) => {
@@ -1107,6 +1149,7 @@ pub async fn stop(State(state): State<AppState>, v: Viewer, Json(b): Json<StopBo
         let _ = call(&state, &v, Method::DELETE, "/Videos/ActiveEncodings", &q, None).await;
     }
     if let Some(ls) = b.live_stream_id.as_deref().filter(|s| s.len() <= 200 && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')) {
+        state.virittimet.poista(v.auth.session.id, ls);
         close_live_stream(&state, &v, ls).await;
     }
     Ok(StatusCode::NO_CONTENT)

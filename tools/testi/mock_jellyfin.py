@@ -1965,6 +1965,17 @@ class H(BaseHTTPRequestHandler):
             S["playback_infos"].append({"id": m.group(1), "body": body, "q": q})
             del S["playback_infos"][:-20]
             src = media_source(item, tok)
+            # 0.42.3: kuten Jellyfin 12.4 (MediaInfoHelper, todettu 27.12.2026 oikealla Jellyfinillä): pyydetty ääniraita ja
+            # tekstitys otetaan huomioon VAIN, kun pyynnössä on lähde (MediaSourceId). Tuntematon lähde = ei lähteitä.
+            nimetty = (body or {}).get("MediaSourceId") or lowq.get("mediasourceid") or ""
+            if nimetty and nimetty.lower() != src["Id"].lower():
+                return self.send(200, {"MediaSources": [], "PlaySessionId": secrets.token_hex(8), "ErrorCode": "NoCompatibleStream"})
+            if any(sp.get("Format") == "pgssub" and sp.get("Method") == "Embed" for sp in prof.get("SubtitleProfiles", [])):
+                # Natiivisoitin (mpv): tiedoston omat tekstitykset tulevat tiedoston mukana.
+                for x in src["MediaStreams"]:
+                    if x["Type"] == "Subtitle" and not x.get("IsExternal"):
+                        x["DeliveryMethod"] = "Embed"
+                        x.pop("DeliveryUrl", None)
             S["ass_profiles"] = [sp for sp in prof.get("SubtitleProfiles", []) if sp.get("Format") in ("ass", "ssa")]
             if not any(sp.get("Format") == "ass" and sp.get("Method") == "External" for sp in prof.get("SubtitleProfiles", [])):
                 for x in src["MediaStreams"]:
@@ -1985,6 +1996,16 @@ class H(BaseHTTPRequestHandler):
                                                           and x.get("Language") == cfg.get("SubtitleLanguagePreference")), -1)
             elif mode == "None":
                 src["DefaultSubtitleStreamIndex"] = -1
+            if nimetty:
+                for kentta, oletus in (("AudioStreamIndex", "DefaultAudioStreamIndex"), ("SubtitleStreamIndex", "DefaultSubtitleStreamIndex")):
+                    if (body or {}).get(kentta) is not None:
+                        src[oletus] = body[kentta]
+            # Muunnoksen osoitteessa on aina Jellyfinin valitsema ääniraita ja poltettava tekstitys, jos sellainen on valittu.
+            poltto = any(x["Type"] == "Subtitle" and x["Index"] == src.get("DefaultSubtitleStreamIndex") and x.get("DeliveryMethod") == "Encode"
+                         for x in src["MediaStreams"])
+            raidat = f"&AudioStreamIndex={src['DefaultAudioStreamIndex']}"
+            if poltto:
+                raidat += f"&SubtitleStreamIndex={src['DefaultSubtitleStreamIndex']}&SubtitleMethod=Encode"
             ps = secrets.token_hex(8)
             if item["Type"] == "Audio":
                 direct = (body or {}).get("EnableDirectPlay", True) and any(
@@ -2010,7 +2031,7 @@ class H(BaseHTTPRequestHandler):
             kaikki_kay = (body or {}).get("EnableDirectPlay", True) and any(
                 dp.get("Type") == "Video" and not dp.get("Container") and not dp.get("VideoCodec")
                 for dp in prof.get("DirectPlayProfiles", []))
-            direct_ok = (body or {}).get("EnableDirectPlay", True) and any(
+            direct_ok = not poltto and (body or {}).get("EnableDirectPlay", True) and any(
                 item["Container"] in dp.get("Container", "").split(",") and dp.get("Type") == "Video"
                 and ("vp9" in (dp.get("VideoCodec") or "") or item["Container"] != "webm")
                 for dp in prof.get("DirectPlayProfiles", []))
@@ -2028,13 +2049,13 @@ class H(BaseHTTPRequestHandler):
                     src["SupportsDirectStream"] = True
                     src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
                                              f"&VideoCodec=hevc&AudioCodec=eac3&SegmentContainer=mp4&PlaySessionId={ps}&api_key={tok}"
-                                             f"&TranscodeReasons=ContainerNotSupported")
+                                             f"&TranscodeReasons=ContainerNotSupported{raidat}")
                     src["TranscodingSubProtocol"] = "hls"
                     src["TranscodingContainer"] = "mp4"
                 else:
                     src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
-                                             f"&VideoCodec=h264,hevc&AudioCodec=aac&AudioStreamIndex=1&SegmentContainer=mp4&PlaySessionId={ps}"
-                                             f"&api_key={tok}&TranscodeReasons=AudioCodecNotSupported,DirectPlayError")
+                                             f"&VideoCodec=h264,hevc&AudioCodec=aac&SegmentContainer=mp4&PlaySessionId={ps}"
+                                             f"&api_key={tok}&TranscodeReasons=AudioCodecNotSupported,DirectPlayError{raidat}")
                     src["TranscodingSubProtocol"] = "hls"
                     src["TranscodingContainer"] = "mp4"
                 return self.send(200, {"MediaSources": [src], "PlaySessionId": ps})
@@ -2048,7 +2069,7 @@ class H(BaseHTTPRequestHandler):
                 src["SupportsDirectStream"] = False
                 src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
                                          f"&VideoCodec=h264,hevc&AudioCodec=aac&SegmentContainer=mp4&PlaySessionId={ps}&api_key={tok}"
-                                         f"&TranscodeReasons=ContainerNotSupported,AudioChannelsNotSupported")
+                                         f"&TranscodeReasons=ContainerNotSupported,AudioChannelsNotSupported{raidat}")
                 src["TranscodingSubProtocol"] = "hls"
                 src["TranscodingContainer"] = "mp4"
             elif item["Id"] in S["remux_items"] and first_tp.get("Container") == "mp4" and "hevc" in (first_tp.get("VideoCodec") or ""):
@@ -2057,18 +2078,13 @@ class H(BaseHTTPRequestHandler):
                 src["SupportsDirectStream"] = True
                 src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
                                          f"&VideoCodec=h264,hevc&AudioCodec=aac&SegmentContainer=mp4&PlaySessionId={ps}&api_key={tok}"
-                                         f"&TranscodeReasons=ContainerNotSupported")
+                                         f"&TranscodeReasons=ContainerNotSupported{raidat}")
                 src["TranscodingSubProtocol"] = "hls"
                 src["TranscodingContainer"] = "mp4"
             else:
-                extra = ""
-                if (body or {}).get("SubtitleStreamIndex") == 4:
-                    extra = "&SubtitleStreamIndex=4&SubtitleMethod=Encode"
-                if (body or {}).get("AudioStreamIndex") is not None:
-                    extra += f"&AudioStreamIndex={body['AudioStreamIndex']}"
                 src["TranscodingUrl"] = (f"/videos/{dashed(item['Id'])}/master.m3u8?DeviceId={a.get('DeviceId')}&MediaSourceId={item['Id']}"
                                          f"&VideoCodec=h264&AudioCodec=aac&PlaySessionId={ps}&api_key={tok}"
-                                         f"&TranscodeReasons=ContainerNotSupported,VideoCodecNotSupported{extra}")
+                                         f"&TranscodeReasons=ContainerNotSupported,VideoCodecNotSupported{raidat}")
                 src["TranscodingSubProtocol"] = "hls"
                 src["TranscodingContainer"] = "ts"
             return self.send(200, {"MediaSources": [src], "PlaySessionId": ps})

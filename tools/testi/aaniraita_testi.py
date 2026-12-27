@@ -6,6 +6,8 @@
   A2. Käyttäjä valitsee kuvailutulkkauksen itse → valinta pysyy (ydin ei ohita pyydettyä raitaa)
   A3. Vain kuvailutulkattu raita → `onlyDescriptive: true`, raita pysyy
   A4. Kohteen sivu (`/api/items/{id}`): `media.audio[].kind`
+  A7. 0.42.3: valittu ääniraita ja poltettava tekstitys menevät muunnokseen (lähde nimetty, `MediaSourceId`): suoraan
+      toistuva tiedosto, jo muunnettava tiedosto, kuvatekstitys (PGS), oletuksena poltettavan tekstityksen poisto
 Ajetaan testipinon kanssa (aja_testit.sh).
 """
 import json
@@ -15,7 +17,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from api_testi import FAILS, JF, check, request, ydin_log_count  # noqa: E402
+from api_testi import FAILS, JF, check, jf_state, request, ydin_log_count  # noqa: E402
 from omat_testi import login  # noqa: E402
 
 
@@ -28,6 +30,16 @@ def audio_index_in(url):
     q = parse_qs(urlparse(url).query)
     v = q.get("AudioStreamIndex") or q.get("audioStreamIndex")
     return int(v[0]) if v else None
+
+
+def tekstitys_osoitteessa(url):
+    q = parse_qs(urlparse(url).query)
+    return (int(q["SubtitleStreamIndex"][0]) if "SubtitleStreamIndex" in q else None), (q.get("SubtitleMethod") or [None])[0]
+
+
+def pyynnot(iid):
+    """Ytimen toistopyynnöt Jellyfinille tälle kohteelle (20 viimeisintä kaikista)."""
+    return [i["body"] or {} for i in jf_state()["playback_infos"] if i["id"] == iid]
 
 
 def main():
@@ -128,6 +140,43 @@ def main():
     a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "orig", "audioLanguage2": "eng"}, csrf=csrf)
 
     jf_ctl("/_test/patch", {"id": mid, "fields": {"AudioOverride": None}})
+
+    print("A7. Valinnat menevät muunnokseen (0.42.3)")
+    w = next(i for i in items["items"] if i["name"] == "Revontulten yö")["id"]
+    caps = {"webm": True, "opus": True, "vp9": True}
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps}, csrf=csrf)
+    check("ilman valintaa: suora toisto", st == 200 and pb["kind"] == "direct" and pb["defaultAudioIndex"] == 1, (st, pb.get("kind"), pb.get("defaultAudioIndex")))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "audioIndex": 2}, csrf=csrf)
+    check("raita 2: muunnos soittaa raitaa 2", st == 200 and pb["kind"] == "hls" and audio_index_in(pb["url"]) == 2, (st, pb.get("kind"), pb.get("url", "")[-160:]))
+    viim = pyynnot(w)[-1]
+    check("… lähde nimetty, raita pyynnössä", viim.get("MediaSourceId") == w and viim.get("AudioStreamIndex") == 2 and viim.get("EnableDirectPlay") is False, viim.get("MediaSourceId"))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": {}, "audioIndex": 2}, csrf=csrf)
+    check("jo muunnettava tiedosto: raita 2", st == 200 and pb["kind"] == "hls" and audio_index_in(pb["url"]) == 2, (st, pb.get("url", "")[-160:]))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "subtitleIndex": 4}, csrf=csrf)
+    check("kuvatekstitys (PGS) poltetaan kuvaan", st == 200 and pb["kind"] == "hls" and tekstitys_osoitteessa(pb["url"]) == (4, "Encode") and pb["defaultSubtitleIndex"] == 4,
+          (st, pb.get("kind"), pb.get("url", "")[-200:], pb.get("defaultSubtitleIndex")))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": {}, "subtitleIndex": 4}, csrf=csrf)
+    check("… myös jo muunnettavasta tiedostosta", st == 200 and tekstitys_osoitteessa(pb["url"]) == (4, "Encode"), (st, pb.get("url", "")[-200:]))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "subtitleIndex": 4, "audioIndex": 2}, csrf=csrf)
+    check("… ja ääniraita 2 samalla", tekstitys_osoitteessa(pb["url"]) == (4, "Encode") and audio_index_in(pb["url"]) == 2, pb.get("url", "")[-200:])
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "subtitleIndex": 3}, csrf=csrf)
+    viim = pyynnot(w)
+    check("tekstimuotoinen tekstitys: suora toisto, ei toista pyyntöä", st == 200 and pb["kind"] == "direct" and pb["defaultSubtitleIndex"] == 3
+          and "MediaSourceId" not in viim[-1] and viim[-1].get("SubtitleStreamIndex") == 3, (st, pb.get("kind"), pb.get("defaultSubtitleIndex"), viim[-1].get("MediaSourceId")))
+    # Profiilin oletustekstitys on englanti (PGS) aina päällä: Jellyfin polttaa sen itsestään.
+    st, js, _ = a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "orig", "subtitleLanguage": "eng", "subtitleMode": "always"}, csrf=csrf)
+    check("asetus: englanninkielinen tekstitys aina", st == 200 and js.get("subtitleMode") == "always", (st, js))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps}, csrf=csrf)
+    check("oletus poltetaan", st == 200 and tekstitys_osoitteessa(pb["url"]) == (4, "Encode"), (st, pb.get("kind"), pb.get("url", "")[-160:]))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "subtitleIndex": -1}, csrf=csrf)
+    check("ei tekstitystä: ei polteta, suora toisto", st == 200 and pb["kind"] == "direct" and pb["defaultSubtitleIndex"] == -1, (st, pb.get("kind"), pb.get("defaultSubtitleIndex")))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": caps, "subtitleIndex": -1, "audioIndex": 2}, csrf=csrf)
+    check("ei tekstitystä ja raita 2: ei suoraan tiedoston oletuksella", st == 200 and pb["kind"] == "hls" and audio_index_in(pb["url"]) == 2 and tekstitys_osoitteessa(pb["url"])[0] is None,
+          (st, pb.get("kind"), pb.get("url", "")[-200:]))
+    st, pb, _ = a.api("POST", f"/api/playback/{w}", {"caps": {"natiivi": True}, "audioIndex": 2, "subtitleIndex": 4}, csrf=csrf)
+    check("natiivisoitin: tiedosto suoraan, valinnat soittimelle", st == 200 and pb["kind"] == "direct" and pb["defaultAudioIndex"] == 2 and pb["defaultSubtitleIndex"] == 4,
+          (st, pb.get("kind"), pb.get("defaultAudioIndex"), pb.get("defaultSubtitleIndex")))
+    a.api("PUT", "/api/me/soitin", {**pohja, "audioLanguage": "orig", "audioLanguage2": "eng"}, csrf=csrf)
     print()
     if FAILS:
         print(f"EPÄONNISTUI {len(FAILS)}: " + "; ".join(FAILS))

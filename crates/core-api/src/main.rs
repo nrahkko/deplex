@@ -84,6 +84,7 @@ mod tvpaivitys;
 mod osoite;
 mod varmuuskopio;
 mod versiot;
+mod virittimet;
 mod web;
 mod paivitykset;
 mod pakkaus;
@@ -762,6 +763,7 @@ async fn run() -> anyhow::Result<()> {
         omat_tallennus: omat_tallennus::Tallennus::new(&cfg),
         alkuteema: alkuteema::Muisti::default(),
         kioski: kioski::Virittimet::default(),
+        virittimet: virittimet::Avoimet::default(),
         julkinen: std::sync::RwLock::new(osoite_kannasta),
         ominaisuudet: std::sync::RwLock::new(ominaisuudet),
         restart_needed: std::sync::atomic::AtomicBool::new(false),
@@ -781,6 +783,7 @@ async fn run() -> anyhow::Result<()> {
     }
     tokio::spawn(cast::CastManager::run(state.clone()));
     tokio::spawn(etatoisto::run(state.clone()));
+    tokio::spawn(virittimet::run(state.clone()));
     // 1.10: Kuvat — kerran käynnistyessä: tavoittaako ydin Immichin (lokiin; ei avainta, julkinen ping).
     {
         let s = state.clone();

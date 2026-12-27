@@ -401,6 +401,8 @@ pub async fn proxy(
     };
     // beta.52: kioskitelevision antennilähetys pysyy varattuna niin kauan kuin striimiä haetaan.
     state.kioski.kosketa(claims.s);
+    // 0.42.3: istunnon antennilähetykset ovat katselussa (katsomattomat suljetaan, virittimet.rs).
+    state.virittimet.kosketa(claims.s);
 
     // 1.6: `siirto=<ms>` ei mene Jellyfinille; se siirtää WebVTT-tekstityksen ajoitusta (tekstisiirto.rs).
     let (kysely, siirto) = crate::tekstisiirto::erota(&uri.query().map(strip_secrets).unwrap_or_default());
