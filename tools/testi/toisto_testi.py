@@ -153,7 +153,7 @@ def main():
         check(f"{nimi}: 120 Mbit/s, suoran toiston raja 200 Mbit/s",
               st == 200 and info["body"]["MaxStreamingBitrate"] == 120_000_000 and prof["MaxStaticBitrate"] == 200_000_000, (st, info and info["body"].get("MaxStreamingBitrate")))
         check(f"{nimi}: ei kokorajaa muunnokseen", "MaxWidth" not in stream_query(pb["url"]), pb["url"])
-        check(f"{nimi}: laatu kerrotaan", pb.get("quality") == {"setting": "auto", "applied": "original", "remote": False, "maxBitrate": 120_000_000}, pb.get("quality"))
+        check(f"{nimi}: laatu kerrotaan", pb.get("quality") == {"setting": "auto", "applied": "original", "remote": False, "maxBitrate": 120_000_000, "lower": "1080p"}, pb.get("quality"))
 
     print("T5. Kodin ulkopuolelta 1080p ja 8 Mbit/s")
     for ip, nimi in ((NET_IP, "internet"), (None, "ilman osoitetta")):
@@ -165,7 +165,7 @@ def main():
               and prof["MaxStaticBitrate"] == 8_000_000, info["body"].get("MaxStreamingBitrate"))
         check(f"{nimi}: muunnos enintään 1920×1080", q.get("MaxWidth") == "1920" and q.get("MaxHeight") == "1080", q)
         check(f"{nimi}: tunniste ei näy osoitteessa", "api_key" not in pb["url"].lower(), pb["url"])
-        check(f"{nimi}: laatu 1080p, kodin ulkopuolella", pb.get("quality") == {"setting": "auto", "applied": "1080p", "remote": True, "maxBitrate": 8_000_000}, pb.get("quality"))
+        check(f"{nimi}: laatu 1080p, kodin ulkopuolella", pb.get("quality") == {"setting": "auto", "applied": "1080p", "remote": True, "maxBitrate": 8_000_000, "lower": "720p"}, pb.get("quality"))
         check(f"{nimi}: toistotapa muunnos", pb.get("playMethod") == "Transcode", pb.get("playMethod"))
     st, pb, info = play(webm, NET_IP, {"caps": {"webm": True, "vp9": True, "opus": True}})
     check("internet: suoraan toistettava tiedosto toistuu yhä suoraan (raja välitetty Jellyfinille)",

@@ -75,6 +75,11 @@ top of `demo_core.sh`) and the built core and web UI. The setup token is printed
   `kehitys`), Chromium for Playwright and the binaries built first (`cargo build -p core-api -p deplex-teksti -p deplex-matka`;
   the web UI with `npm run build` in `web/`). The stand-ins reproduce behaviour measured from real Jellyfin, Chromecast
   and provider responses, but they do not replace a first real playback test.
+- **With the real Jellyfin:** `tools/testi/oikea_jellyfin_testi.py` runs against a fresh installation made with
+  `install.sh` (`tools/testi/asennus_ci.sh` in CI). It goes through the setup, plays a film with four audio tracks and
+  several subtitles, and listens to and looks at what the stream contains. With `--televisio app-debug.apk` it runs
+  the Android TV app in an emulator instead (`tools/testi/android_tv_e2e.py`): pairing, library, tracks, a slow
+  connection and search, all with the remote's buttons. CI runs both before every release.
 
 ## Translations
 
