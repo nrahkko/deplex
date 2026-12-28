@@ -821,8 +821,7 @@ impl Jellyfin {
         }
         for _ in 0..24 {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            let Ok(tasks) = self.admin(Method::GET, "/ScheduledTasks", &[("isHidden", "false".into())], None).await else { continue };
-            let Some(t) = tasks.as_array().and_then(|a| a.iter().find(|t| t["Key"].as_str() == Some("RefreshLibrary"))) else { return };
+            let Ok(t) = self.scan_task().await else { continue };
             if t["State"].as_str() != Some("Idle") {
                 continue;
             }
@@ -932,23 +931,17 @@ impl Jellyfin {
                 continue;
             }
             let Some(id) = f["ItemId"].as_str() else { continue };
-            self.scan_folder(id).await?;
+            let q = [
+                ("Recursive", "true".to_string()),
+                ("MetadataRefreshMode", "Default".to_string()),
+                ("ImageRefreshMode", "Default".to_string()),
+                ("ReplaceAllMetadata", "false".to_string()),
+                ("ReplaceAllImages", "false".to_string()),
+            ];
+            self.admin(Method::POST, &format!("/Items/{id}/Refresh"), &q, None).await?;
             started.push(f["Name"].as_str().unwrap_or(id).to_string());
         }
         Ok(started)
-    }
-
-    /// Uusien tiedostojen haku yhdestä kirjastosta.
-    pub async fn scan_folder(&self, id: &str) -> JfResult<()> {
-        let q = [
-            ("Recursive", "true".to_string()),
-            ("MetadataRefreshMode", "Default".to_string()),
-            ("ImageRefreshMode", "Default".to_string()),
-            ("ReplaceAllMetadata", "false".to_string()),
-            ("ReplaceAllImages", "false".to_string()),
-        ];
-        self.admin(Method::POST, &format!("/Items/{id}/Refresh"), &q, None).await?;
-        Ok(())
     }
 
     /// beta.49.1: tuntematon tehtävä on virhe (`NotFound`), ei hiljainen ohitus, jotta ylläpito ei luule käynnistäneensä mitään.
@@ -988,6 +981,12 @@ impl Jellyfin {
     pub async fn revoke_api_key(&self, token: &str) -> JfResult<()> {
         self.admin(Method::DELETE, &format!("/Auth/Keys/{token}"), &[], None).await?;
         Ok(())
+    }
+
+    /// Kirjastojen skannauksen tila (`State`, `LastExecutionResult`).
+    pub async fn scan_task(&self) -> JfResult<Value> {
+        let tasks = self.admin(Method::GET, "/ScheduledTasks", &[("isHidden", "false".into())], None).await?;
+        tasks.as_array().and_then(|a| a.iter().find(|t| t["Key"].as_str() == Some("RefreshLibrary"))).cloned().ok_or(JfError::NotFound)
     }
 
     pub async fn run_task(&self, key: &str) -> JfResult<()> {

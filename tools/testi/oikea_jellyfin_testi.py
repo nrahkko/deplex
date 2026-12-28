@@ -272,6 +272,26 @@ def main():
                 return k
         return None
 
+    def suora_tv():
+        """Kanavalähde ylläpidosta ja palvelimen uudelleenkäynnistys (vaatii tuoreen kirjautumisen); palauttaa kanavan."""
+        lahde = kanavapalvelin(a.jellyfin)
+        st, r = d.kutsu("PUT", "/api/admin/jarjestelma/viritin",
+                        {"arvo": {"tuners": [{"name": "Testi", "kind": "m3u", "url": lahde + "/kanavat.m3u", "count": 2, "guide": lahde + "/opas.xml"}]}, "salaisuudet": {}, "pakota": False})
+        check(st == 200, "kanavalähde tallennettu", (st, r))
+        st, r = d.kutsu("POST", "/api/admin/jarjestelma/uudelleenkaynnistys")
+        check(st in (200, 202, 204), "palvelimen uudelleenkäynnistys", (st, r))
+
+        def kanava():
+            try:
+                kanavat = (d.kutsu("GET", "/api/livetv/channels")[1] or {}).get("channels") or []
+            except (OSError, AttributeError):   # käynnistyy uudelleen
+                return None
+            return next((c for c in kanavat if (c.get("now") or {}).get("name") == "Testiohjelma"), None)
+
+        c = d.odota(kanava, 60)
+        check(c, "kanava ja sen ohjelma näkyvät")
+        return c
+
     k = d.odota(elokuva, 90)
     check(k, "elokuva ja neljä ääniraitaa näkyvät")
     if not k:
@@ -290,6 +310,7 @@ def main():
         check(d.odota(lambda: (d.kutsu("GET", f"/api/items?parentId={kirjasto}&limit=1")[1] or {}).get("total") == 4, 60), "neljä elokuvaa kirjastossa")
         st, r = d.kutsu("POST", f"/api/profiles/{pid}/pin", {"pin": android_tv_e2e.PIN})
         check(st in (200, 204), "profiilin PIN televisiota varten", (st, r))
+        suora_tv()
         android_tv_e2e.testaa(d, a.televisio, check)
         return
 
@@ -435,26 +456,13 @@ def main():
     aani("ääniraita, jota televisio ei osaa, kuuluu muunnettuna", 4, audioIndex=4)
 
     print("J9. Suora TV ja ensimmäinen tallenne")
-    lahde = kanavapalvelin(a.jellyfin)
     d.kutsu("POST", "/api/auth/local/reauth", {"password": salasana})
     d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
-    st, r = d.kutsu("PUT", "/api/admin/jarjestelma/viritin", {"arvo": {"tuners": [{"name": "Testi", "kind": "m3u", "url": lahde + "/kanavat.m3u", "count": 2, "guide": lahde + "/opas.xml"}]}, "salaisuudet": {}, "pakota": False})
-    check(st == 200, "kanavalähde tallennettu", (st, r))
-    st, r = d.kutsu("POST", "/api/admin/jarjestelma/uudelleenkaynnistys")
-    check(st in (200, 202, 204), "palvelimen uudelleenkäynnistys", (st, r))
-
-    def kanava():
-        try:
-            kanavat = (d.kutsu("GET", "/api/livetv/channels")[1] or {}).get("channels") or []
-        except (OSError, AttributeError):   # käynnistyy uudelleen
-            return None
-        return next((c for c in kanavat if (c.get("now") or {}).get("name") == "Testiohjelma"), None)
+    c = suora_tv()
 
     def tallenteet(kesken):
         return [x for x in (d.kutsu("GET", "/api/livetv/recordings")[1] or {}).get("items") or [] if x["name"] == "Testiohjelma" and x["inProgress"] == kesken]
 
-    c = d.odota(kanava, 60)
-    check(c, "kanava ja sen ohjelma näkyvät")
     if not c:
         return
     st, r = d.kutsu("POST", "/api/livetv/timers", {"programId": c["now"]["id"]})

@@ -190,11 +190,6 @@ fn tallenteet(state: &AppState, f: &Value) -> bool {
     tallennekansio(state.cfg.livetv.recording_path.as_deref(), &locations(f))
 }
 
-/// 0.44.0: tallenteiden kirjasto Jellyfinin kirjastolistasta.
-pub fn tallennekirjasto<'a>(state: &AppState, folders: &'a [Value]) -> Option<&'a Value> {
-    folders.iter().find(|f| tallenteet(state, f))
-}
-
 fn tallennekansio(recording_path: Option<&str>, l: &[String]) -> bool {
     let rp = recording_path.map(trim).filter(|r| !r.is_empty()).unwrap_or("/recordings");
     !l.is_empty() && l.iter().all(|x| x == rp || x.starts_with(&format!("{rp}/")))
