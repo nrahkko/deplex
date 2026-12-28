@@ -150,7 +150,7 @@ fun KioskiRuutu() {
             ) { Text(Teksti.kirjaudu) }
         }
         // 0.44.0: kielirivi suoraan näkyvissä; vieraan valinta on tilapäinen.
-        KieliRivi(Modifier.fillMaxWidth().padding(top = 8.dp), tilapainen = true, pieni = true, voiKohdistaa = painikkeissa)
+        KieliRivi(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), tilapainen = true, pieni = true, voiKohdistaa = painikkeissa)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (tila != null) {
                 OpasNakyma(tila, peitto = false, vihje = Teksti.opasVihje)

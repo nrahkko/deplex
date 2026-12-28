@@ -107,6 +107,8 @@ pub struct Jellyfin {
     /// Yhdistetyt kirjastot (vanhan kirjaston tunniste → uuden nimi), joiden profiilien
     /// kirjastovalinnat ydin siirtää alustuksen jälkeen.
     library_moves: RwLock<Vec<LibraryMove>>,
+    /// 0.44.0: uusien kirjastojen skannaus on pyydetty eikä sen läpimenoa ole vielä varmistettu.
+    scan_requested: std::sync::atomic::AtomicBool,
     /// Transkoodauksen kiihdytys (`none`, `nvenc`, `qsv`, `vaapi`). Ympäristöstä tai ylläpidosta (Deplex 0.3),
     /// vaihdettavissa ajon aikana.
     hwaccel: RwLock<String>,
@@ -207,6 +209,7 @@ impl Jellyfin {
             ratings: RwLock::new(Vec::new()),
             rating_names: RwLock::new(std::collections::HashMap::new()),
             library_moves: RwLock::new(Vec::new()),
+            scan_requested: std::sync::atomic::AtomicBool::new(false),
             hwaccel: RwLock::new(cfg.jellyfin_hwaccel.clone()),
         })
     }
@@ -751,7 +754,9 @@ impl Jellyfin {
     /// asti (tuotanto 20.10.2026). Poisto päivityksellä tarkistaa heti ja käynnistää skannauksen,
     /// jonka oma tarkistus lataa näkymät kannasta uudelleen. Välissä sama kansio on hetken kahdessa
     /// kirjastossa ilman skannausta, mikä ei haittaa.
-    pub async fn ensure_libraries(&self, specs: &[LibrarySpec], trickplay: bool) -> JfResult<()> {
+    ///
+    /// Palauttaa, käynnistyikö skannaus.
+    pub async fn ensure_libraries(&self, specs: &[LibrarySpec], trickplay: bool) -> JfResult<bool> {
         let existing = self.virtual_folders().await?;
         let moves = absorbed_libraries(&existing, specs);
         let mut created = false;
@@ -801,9 +806,34 @@ impl Jellyfin {
         }
         if created {
             self.admin(Method::POST, "/Library/Refresh", &[], None).await?;
+            self.scan_requested.store(true, std::sync::atomic::Ordering::Relaxed);
             tracing::info!("kirjastojen skannaus käynnistetty");
         }
-        Ok(())
+        Ok(created)
+    }
+
+    /// 0.44.0: varmistaa, että uusien kirjastojen skannaus menee läpi. Jellyfin keskeyttää käynnissä olevan skannauksen,
+    /// kun toista pyydetään (esim. suoran TV:n tallennuskansion lisäys), ja hukkaa uuden, jos jokin muu tehtävä päättyy
+    /// juuri silloin (12.4). Kirjastot jäivät silloin tyhjiksi seuraavaan yöhön. Kutsutaan taustalla.
+    pub async fn verify_scan(&self) {
+        if !self.scan_requested.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        for _ in 0..24 {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            let Ok(tasks) = self.admin(Method::GET, "/ScheduledTasks", &[("isHidden", "false".into())], None).await else { continue };
+            let Some(t) = tasks.as_array().and_then(|a| a.iter().find(|t| t["Key"].as_str() == Some("RefreshLibrary"))) else { return };
+            if t["State"].as_str() != Some("Idle") {
+                continue;
+            }
+            if t["LastExecutionResult"]["Status"].as_str() != Some("Cancelled") {
+                return;
+            }
+            match self.run_task("RefreshLibrary").await {
+                Ok(()) => tracing::info!("keskeytynyt kirjastojen skannaus aloitettu uudelleen"),
+                Err(e) => tracing::warn!(virhe = %e, "keskeytynyt kirjastojen skannaus ei käynnistynyt uudelleen"),
+            }
+        }
     }
 
     /// Olemassa olevan kirjaston asetusten korjaus. Kaikki korjaukset kirjoitetaan yhdellä kutsulla, koska Jellyfin

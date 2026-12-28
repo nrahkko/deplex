@@ -2,7 +2,8 @@
 
 Deplex TV is a native app for Android TV and Google TV (Android 9 or newer): profiles and PIN codes, home rows,
 libraries, search, playback with subtitles and audio tracks, the next-episode countdown, live TV with a programme
-guide and channel buttons, and bug reports from the remote. It pairs with your server once and then stays signed in.
+guide, recordings and channel buttons, and bug reports from the remote. It pairs with your server once and then stays
+signed in.
 
 The source is in [`tv/`](../tv) (Kotlin, Compose for TV, Media3).
 
@@ -37,6 +38,28 @@ The APK built by CI for every commit is unsigned and cannot be installed as such
 
 Paired TVs are listed in **Settings → Family**, where you can remove them. A TV signs out by itself after
 30 days without use or 180 days in total (`DEPLEX_DEVICE_IDLE_DAYS`, `DEPLEX_DEVICE_MAX_DAYS`).
+
+## Using the app
+
+Since 0.44.0:
+
+- **Side menu:** Home, Search, Live TV, your libraries and Settings. Press left from the content to reach it.
+- **Libraries:** sort by title, year, date added, rating or length, and filter by category and age group. The choice
+  and your place in the list stay until the profile changes or the app is closed.
+- **Audio and subtitles before playback:** on the title's page, for a film or a video. For a series or a season you
+  choose a language; hold **OK** on an episode to choose its tracks. The next episode keeps the choice.
+- **Tracks from the file:** when the file plays as it is, the TV changes the audio track and shows the file's own
+  subtitles, also picture-based ones (PGS, VobSub, DVB). The server does not convert the video for them, so the quality
+  stays original.
+- **Files the TV cannot play:** if the TV's player rejects a file, the server converts it and playback continues.
+- **Slow connection:** the app buffers up to three minutes ahead and survives short network breaks. After two buffering
+  stops within two minutes, or one longer than 8 seconds, playback continues from the same position at the next quality
+  that really needs less data. Away from home the next playback starts at that quality for 6 hours.
+- **Recordings:** Live TV → **Recordings** lists the recordings and the scheduled ones, and you can delete and cancel
+  them there. In the programme guide, press **OK** twice on an upcoming programme to record it, and again to cancel.
+- **Language:** the TV's menu language, or the one chosen with the flags on the pairing, profile and settings screens.
+  Finnish, English, Northern Sámi (partly in Finnish), Swedish, Norwegian, German and Chinese; English for other
+  languages. On a kiosk TV the guest's choice lasts for that visit.
 
 ## Playing from a phone to the TV
 
@@ -140,7 +163,7 @@ Requirements: Java 17+, the Android SDK (platform 35, build-tools 35.0.0) and th
 
 Settings come from a properties file **outside the repository**, passed with `-PdeplexConfig=<file>` or the
 `DEPLEX_TV_CONFIG` environment variable. Without it you get the public build: application id
-`io.github.nrahkko.deplex.tv`, name *Deplex*, English by default, no fixed server address, unsigned.
+`io.github.nrahkko.deplex.tv`, name *Deplex*, the TV's menu language, no fixed server address, unsigned.
 
 ```properties
 # deplex-tv.properties — Java properties: comments on their own lines only.
@@ -149,7 +172,7 @@ appId=org.example.deplex.tv
 # Fixed server address: the TV does not ask for one.
 url=https://media.example.org
 appName=Deplex
-# Default language: en, fi, se, sv, nb, de or zh.
+# Default language: en, fi, se, sv, nb, de or zh. Leave out = the TV's menu language.
 lang=en
 # File with storeFile, storePassword, keyAlias and keyPassword.
 signing=/home/me/keys/deplex-tv-signing.properties

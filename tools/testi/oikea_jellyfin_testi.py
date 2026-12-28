@@ -19,15 +19,20 @@ Asennustunniste ympäristömuuttujassa ASETUSTUNNUS. Mediakansiossa on oltava ka
   J6 työpöytäsovelluksen mpv: suora toisto ja tekstitysraidan numero
   J7 televisio (Samsung-sovelluksen kyvyt): kirjastonäkymän järjestys ja 480p-muunnos
   J8 Android TV: soitin näyttää tiedoston oman kuvatekstityksen itse, joten videota ei muunneta sen takia
+  J9 suora TV: kanavalähde ylläpidosta, ja uuden asennuksen ensimmäinen tallenne näkyy heti (0.44.0)
 """
 import argparse
 import array
+import datetime
+import http.server
 import json
 import os
 import secrets
 import struct
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -120,6 +125,53 @@ def tee_televisiotesti(media, kontti):
     os.makedirs(kansio, exist_ok=True)
     jellyfinin_ffmpeg(kontti)(kansio, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=12", "-f", "lavfi", "-i", "sine=440:d=12",
                               "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "/m/Televisiotesti (2021).mkv")
+
+
+def kanavapalvelin(kontti):
+    """Yhden testikanavan lista, opas ja reaaliaikainen lähetys Jellyfinin kontille (verkon yhdyskäytävä = tämä kone)."""
+    kansio = tempfile.mkdtemp()
+    jellyfinin_ffmpeg(kontti)(kansio, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=20", "-f", "lavfi", "-i", "sine=440:d=20", "-c:v", "libx264", "-preset", "ultrafast",
+                              "-g", "25", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mpegts", "/m/kanava.ts")
+    with open(os.path.join(kansio, "kanava.ts"), "rb") as f:
+        lahetys = f.read()
+    verkot = subprocess.run(["docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{println .Gateway}}{{end}}", kontti], capture_output=True, text=True, check=True).stdout
+    isanta = verkot.split()[0]
+    alku = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0) - datetime.timedelta(minutes=5)
+
+    class Kasittelija(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            osoite = "%s:%s" % self.server.server_address
+            if self.path == "/kanava.ts":
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp2t")
+                self.end_headers()
+                t0, i, pala = time.monotonic(), 0, 188 * 40
+                try:
+                    while True:
+                        self.wfile.write(lahetys[i % len(lahetys):][:pala])
+                        i += len(lahetys[i % len(lahetys):][:pala])
+                        time.sleep(max(0, t0 + i / (len(lahetys) / 20) - time.monotonic()))
+                except OSError:
+                    return
+            if self.path == "/kanavat.m3u":
+                r = f'#EXTM3U\n#EXTINF:-1 tvg-id="testi" tvg-chno="1",Testikanava\nhttp://{osoite}/kanava.ts\n'
+            else:
+                r = '<?xml version="1.0" encoding="UTF-8"?><tv><channel id="testi"><display-name>Testikanava</display-name></channel>'
+                for n, nimi in enumerate(("Testiohjelma", "Seuraava ohjelma")):
+                    a, b = (alku + datetime.timedelta(hours=h) for h in (n, n + 1))
+                    r += f'<programme start="{a:%Y%m%d%H%M%S} +0000" stop="{b:%Y%m%d%H%M%S} +0000" channel="testi"><title>{nimi}</title><desc>Kuvaus.</desc></programme>'
+                r += "</tv>"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(r.encode())))
+            self.end_headers()
+            self.wfile.write(r.encode())
+
+    p = http.server.ThreadingHTTPServer((isanta, 0), Kasittelija)
+    threading.Thread(target=p.serve_forever, daemon=True).start()
+    return "http://%s:%s" % p.server_address
 
 
 class Deplex:
@@ -381,6 +433,40 @@ def main():
     raita("J3:ssa muistettu raita voittaa profiilin kielen", ("DirectPlay", 1))
     asetukset()
     aani("ääniraita, jota televisio ei osaa, kuuluu muunnettuna", 4, audioIndex=4)
+
+    print("J9. Suora TV ja ensimmäinen tallenne")
+    lahde = kanavapalvelin(a.jellyfin)
+    d.kutsu("POST", "/api/auth/local/reauth", {"password": salasana})
+    d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
+    st, r = d.kutsu("PUT", "/api/admin/jarjestelma/viritin", {"arvo": {"tuners": [{"name": "Testi", "kind": "m3u", "url": lahde + "/kanavat.m3u", "count": 2, "guide": lahde + "/opas.xml"}]}, "salaisuudet": {}, "pakota": False})
+    check(st == 200, "kanavalähde tallennettu", (st, r))
+    st, r = d.kutsu("POST", "/api/admin/jarjestelma/uudelleenkaynnistys")
+    check(st in (200, 202, 204), "palvelimen uudelleenkäynnistys", (st, r))
+
+    def kanava():
+        try:
+            kanavat = (d.kutsu("GET", "/api/livetv/channels")[1] or {}).get("channels") or []
+        except (OSError, AttributeError):   # käynnistyy uudelleen
+            return None
+        return next((c for c in kanavat if (c.get("now") or {}).get("name") == "Testiohjelma"), None)
+
+    def tallenteet(kesken):
+        return [x for x in (d.kutsu("GET", "/api/livetv/recordings")[1] or {}).get("items") or [] if x["name"] == "Testiohjelma" and x["inProgress"] == kesken]
+
+    c = d.odota(kanava, 60)
+    check(c, "kanava ja sen ohjelma näkyvät")
+    if not c:
+        return
+    st, r = d.kutsu("POST", "/api/livetv/timers", {"programId": c["now"]["id"]})
+    check(st == 200 and r.get("timerId"), "tallennus alkaa", (st, r))
+    t0 = time.time()
+    check(d.odota(lambda: tallenteet(True), 60), f"ensimmäinen tallenne näkyy jo tallennuksen aikana ({time.time() - t0:.0f} s)", d.kutsu("GET", "/api/livetv/recordings"))
+    st, _ = d.kutsu("DELETE", f"/api/livetv/timers/{r['timerId']}")
+    valmis = d.odota(lambda: tallenteet(False), 30)
+    check(st == 204 and valmis, "lopetettu tallenne on valmis", (st, valmis))
+    r = d.kutsu("POST", f"/api/playback/{valmis[0]['id']}", {"caps": caps, "startTicks": 0})[1] if valmis else None
+    hz = d.taajuus(r["url"]) if r else None
+    check(isinstance(hz, int) and abs(hz - 440) < 30, "tallenne toistuu", hz)
 
 
 if __name__ == "__main__":

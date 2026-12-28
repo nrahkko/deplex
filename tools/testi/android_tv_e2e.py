@@ -29,6 +29,7 @@ import xml.etree.ElementTree as ET
 PAKETTI = "io.github.nrahkko.deplex.tv"
 PORTTI = 8090
 PIN = "2580"
+ELOKUVAT = ("Purkamaton (2022)", "Raitatesti (2020)", "Raskas (2023)", "Televisiotesti (2021)")
 
 
 class Valittaja:
@@ -140,6 +141,27 @@ class Televisio:
         print(f"    kohdistus: {kohdalla!r}, haettiin {kuvio!r}", flush=True)
         return False
 
+    def kirjasto(self):
+        """Kirjaston elokuvat ruudun järjestyksessä ja kohdistettu kortti (None = kohdistus muualla)."""
+        kaikki, kohdalla = self.ruutu()
+        jarjestys = [t for t in dict.fromkeys(kaikki) if t in ELOKUVAT]
+        return jarjestys, next((t for t in jarjestys if t in kohdalla), None), kohdalla
+
+    def kortille(self, alku):
+        """Kohdistus kirjaston korttiin, jonka nimi alkaa näin; kortit ovat yhdellä rivillä."""
+        jarjestys, nyt, kohdalla = [], None, ""
+        for _ in range(8):
+            jarjestys, nyt, kohdalla = self.kirjasto()
+            haettu = next((i for i, t in enumerate(jarjestys) if t.startswith(alku)), None)
+            if nyt and nyt.startswith(alku):
+                return True
+            if nyt is None or haettu is None:
+                self.nappi("DPAD_DOWN" if kohdalla.startswith("Sort") else "DPAD_RIGHT")
+            else:
+                self.nappi("DPAD_RIGHT" if haettu > jarjestys.index(nyt) else "DPAD_LEFT")
+        print(f"    kohdistus: {kohdalla!r}, haettiin {alku!r}, ruudulla {jarjestys}", flush=True)
+        return False
+
     def loki(self):
         return self.aja("logcat", "-d", "-v", "raw", "-s", "Deplex:D").stdout.decode("utf-8", "replace")
 
@@ -238,15 +260,16 @@ def testaa(d, apk, check):
     check(tv.siirry("^Testit$", "DPAD_DOWN", 4), "kirjasto sivupalkissa")
     tv.nappi("DPAD_CENTER")
     check(tv.odota("^4 videos$", 60), "kirjaston koko")
-    check(tv.siirry("Purkamaton", "DPAD_LEFT", 1), "ensimmäinen kortti nimen mukaan")
+    jarjestys, nyt, _ = tv.kirjasto()
+    check(jarjestys == list(ELOKUVAT) and nyt == ELOKUVAT[0], "nimen mukaan, kohdistus ensimmäisessä kortissa", (jarjestys, nyt))
     tv.nappi("DPAD_UP", "DPAD_CENTER")
     check(tv.odota("^Release year$", 20), "järjestyslista")
     tv.siirry("Length", "DPAD_DOWN", 5)
     tv.nappi("DPAD_CENTER", 2)
     check(tv.odota("Sort: Length, longest first", 20), "järjestys pituuden mukaan")
-    tv.nappi("DPAD_DOWN")
-    check(tv.siirry("Raskas", "DPAD_LEFT", 1), "pisin ensin")
-    check(tv.siirry("Raitatesti", "DPAD_RIGHT", 3), "seuraavaksi pisin")
+    jarjestys = [t.split()[0] for t in tv.kirjasto()[0]]
+    check([t for t in jarjestys if t != "Purkamaton"] == ["Raskas", "Raitatesti", "Televisiotesti"], "pisin ensin", jarjestys)
+    check(tv.kortille("Raitatesti"), "kortti nuolilla")
     tv.nappi("DPAD_CENTER")
 
     print("T3. Raidat ennen toistoa")
@@ -259,7 +282,8 @@ def testaa(d, apk, check):
     tv.nappi("DPAD_CENTER")
     check(tv.odota(r"^English \(PGS\)", 20) and tv.siirry(r"English \(PGS\)", "DPAD_DOWN", 5), "kuvatekstitys valikossa")
     tv.nappi("DPAD_CENTER", 1)
-    tv.siirry("^Play$", "DPAD_UP", 2) or tv.siirry("^Play$", "DPAD_LEFT", 2)
+    tv.nappi("DPAD_UP")
+    tv.siirry("^Play$", "DPAD_LEFT", 2)
     tv.tyhjenna_loki()
     tv.nappi("DPAD_CENTER")
     check(tv.odota_loki("avataan DirectPlay, ääni 3, tekstitys 6"), "suora toisto valituilla raidoilla")
@@ -278,10 +302,10 @@ def testaa(d, apk, check):
         tv.nappi("BACK")   # ensimmäinen Takaisin sulki vain ohjaimet
     check(tv.odota("^Subtitles: English", 30), "takaisin elokuvan sivulle, valinnat säilyivät")
     tv.nappi("BACK", 1)
-    check(tv.odota("^4 videos$", 30) and tv.siirry("Raitatesti", "DPAD_LEFT", 0), "takaisin samaan korttiin")
+    check(tv.odota("^4 videos$", 30) and (tv.kirjasto()[1] or "").startswith("Raitatesti"), "takaisin samaan korttiin", tv.kirjasto())
 
     print("T5. Tiedosto, jota soitin ei osaa")
-    check(tv.siirry("Purkamaton", "DPAD_RIGHT", 3), "elokuva löytyy")
+    check(tv.kortille("Purkamaton"), "elokuva löytyy")
     tv.nappi("DPAD_CENTER")
     tv.odota("^Play$", 30)
     tv.tyhjenna_loki()
@@ -297,7 +321,7 @@ def testaa(d, apk, check):
 
     print("T6. Hidas yhteys")
     tv.odota("^4 videos$", 30)
-    check(tv.siirry("Raskas", "DPAD_LEFT", 3), "raskas elokuva")
+    check(tv.kortille("Raskas"), "raskas elokuva")
     tv.nappi("DPAD_CENTER")
     tv.odota("^Play$", 30)
     tv.tyhjenna_loki()

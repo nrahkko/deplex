@@ -609,6 +609,8 @@ async fn jellyfin_supervisor(state: AppState) {
                 // suora TV) myös vanhoille profiileille.
                 profiles::apply_library_moves(&state).await;
                 profiles::sync_policies(&state).await;
+                let s = state.clone();
+                tokio::spawn(async move { s.jf.verify_scan().await });
                 break;
             }
             Err(e) => {

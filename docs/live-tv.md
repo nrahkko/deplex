@@ -87,7 +87,8 @@ An M3U line can carry `tvg-id` (matches the guide), `tvg-chno` (channel number) 
 | `DEPLEX_LIVETV_FALLBACK` | Advanced: backup channels, `channel=backup, …` by channel number, e.g. `1=901, 2=902`. If channel 1 (say, a web stream) does not start, the viewer gets channel 901 (the same channel from the antenna) instead, still labelled as channel 1. Backup channels are hidden from the channel list and the guide. |
 
 Recording: open a programme in the guide → **Record** or **Record series**. The **Recordings** tab lists recordings,
-scheduled recordings and series rules. Adult profiles manage recordings; kids' profiles can only watch them.
+scheduled recordings and series rules. Adult profiles manage recordings; kids' profiles can only watch them. On Android
+TV, press OK twice on an upcoming programme in the guide; recordings are under Live TV → **Recordings** (0.44.0).
 
 ## Finnish guide (`compose.livetv-fi.yaml`)
 
