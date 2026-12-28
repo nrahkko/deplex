@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.44.0",
+      "date": "2026-12-28",
+      "summary": {
+        "en": "A new version of the Android TV app: side menu, sorting and filters in the libraries, audio and subtitles before playback and straight from the file, recordings, and lower quality on a slow connection. The TV offers the update by itself. Also fixes live TV recording, which did not work with the default storage (the deplex-recordings volume).",
+        "fi": "Uusi versio Android TV -sovelluksesta: sivuvalikko, kirjastojen järjestys ja suodattimet, ääni ja tekstitys ennen toistoa ja suoraan tiedostosta, tallenteet sekä laadun lasku hitaalla yhteydellä. Televisio tarjoaa päivityksen itse. Korjaa myös suoran TV:n tallennuksen, joka ei toiminut oletustallennuspaikalla (deplex-recordings-levy)."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.43.0",
       "date": "2026-12-28",
       "summary": {

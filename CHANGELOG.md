@@ -5,6 +5,51 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-12-28
+
+A new version of the Android TV app, with the features that the Samsung app got in 0.43.0 and more. It was tested in an
+Android TV emulator with the real Jellyfin, but not yet on a real TV: please report anything that looks or works wrong.
+It also fixes live TV recording, which did not work with the default storage.
+
+### Added
+
+- **Android TV: side menu** for Home, Search, Live TV, the libraries and Settings. Home video libraries are in it too.
+- **Android TV: sorting and filters in the libraries.** Sort by title, year, date added, rating or length; filter by
+  category and age group.
+- **Android TV: audio and subtitles before playback**, for one film or episode (hold OK on the episode), or for a whole
+  series or season. The next episode keeps the choice.
+- **Android TV: audio tracks and picture-based subtitles straight from the file.** Choosing them no longer makes the
+  server convert the video, so the picture stays original.
+- **Android TV: recordings.** Live TV → Recordings shows the recordings and the scheduled ones. Press OK twice on an
+  upcoming programme in the guide to record it.
+- **Android TV: lower quality on a slow connection.** When playback keeps stopping to load, it continues from the same
+  place at a lower quality. The buffer is also bigger, and short network breaks no longer end the playback.
+- **Android TV: the language follows the TV's menu language**, and flags on the first screens and in the settings change
+  it. A guest's choice on a kiosk TV lasts for that visit.
+
+### Changed
+
+- Lowering the quality on a slow connection skips the steps that would not reduce the data, on Samsung TVs too.
+- Building your own Android TV app: without `lang` the app uses the TV's menu language. It used to be English.
+
+### Fixed
+
+- **Android TV: a file that the TV's player cannot open is converted by the server** instead of ending in an error.
+- **Android TV: search results can be reached with every remote.** With the TV's own remote over the HDMI cable (CEC)
+  the arrow keys stayed in the text field.
+- Android TV: Back returns to the same card, episode or channel, and the search keeps its results.
+- Android TV: *Try again* after a playback error tries again instead of leaving the player, and more than five profiles
+  fit on the profile screen.
+- Android TV: the subtitle timing, chapter and next episode windows keep the remote's focus.
+- **Live TV: recording works with the default storage.** The `deplex-recordings` Docker volume belonged to root, so
+  Jellyfin could not write to it: a recording was scheduled, but no recording appeared. The update corrects an empty
+  volume by itself. If the recordings folder (`DEPLEX_RECORDINGS_PATH`) cannot be written to, scheduling now fails at
+  once with a clear message.
+- **New installation: the first recording appears in Recordings within a minute.** It used to appear only after the
+  library scan of the next night.
+- **New installation: the first library scan is not lost** when live TV is set up at the same time. The libraries could
+  stay empty until the next night.
+
 ## [0.43.0] — 2026-12-28
 
 A new version of the lightweight app for Samsung TVs (2018 and later). The app fetches it from your server by itself, so

@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "deplex-desktop"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "adb_client",
  "gio",
