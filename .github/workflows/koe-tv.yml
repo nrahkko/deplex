@@ -1,0 +1,69 @@
+name: koe-tv
+on:
+  push:
+    branches: [koe-tv]
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: koe-tv
+  cancel-in-progress: true
+jobs:
+  koe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_IMAGE: system-images;android-34;android-tv;x86
+      KUVAT: sha-bde6691
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: APK
+        working-directory: tv
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug -PdeplexUrl=http://10.0.2.2:8090 && mkdir -p ../apk && cp app/build/outputs/apk/debug/app-debug.apk ../apk/
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # avdmanager and the emulator look for the device in different folders on the runner image.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$BIN/sdkmanager" --licenses > /dev/null || true
+          "$BIN/sdkmanager" --install emulator platform-tools "$ANDROID_IMAGE" > /dev/null
+          echo no | "$BIN/avdmanager" create avd -n tv -k "$ANDROID_IMAGE" -d tv_1080p
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 10; pgrep -f 'avd tv' > /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Install with install.sh
+        run: sh tools/testi/asennus_ci.sh
+      - name: Wait for the emulator
+        run: timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Android TV end to end
+        run: |
+          ASETUSTUNNUS=$(cat "$RUNNER_TEMP/tunniste") python3 -u tools/testi/oikea_jellyfin_testi.py \
+            --media "$RUNNER_TEMP/media" --televisio apk/app-debug.apk
+      - name: Logs on failure
+        if: failure()
+        run: |
+          mkdir -p e2e
+          timeout 20 adb exec-out screencap -p > e2e/ruutu.png || true
+          timeout 20 adb logcat -d > e2e/logcat.txt || true
+          grep -E ' (Deplex|AndroidRuntime|ExoPlayer[A-Za-z]*)[ :(]' e2e/logcat.txt | tail -80 || true
+          tail -20 "$RUNNER_TEMP/emulator.log" || true
+          cd "$RUNNER_TEMP/deplex" && docker compose ps && docker compose logs --tail 40
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-tv-loki
+          path: e2e
+          retention-days: 7
