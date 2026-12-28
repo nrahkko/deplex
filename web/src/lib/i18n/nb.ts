@@ -814,6 +814,7 @@ export const nb: Dict = {
 		details: 'Programinformasjon',
 		record: 'Ta opp',
 		recordSeries: 'Ta opp serien',
+		recordFolder: 'Opptak er ikke mulig: serveren kan ikke skrive til opptaksmappen. Si fra til administratoren.',
 		cancelRecording: 'Avbryt opptaket',
 		cancelSeries: 'Avbryt serieopptaket',
 		recordingScheduled: 'Opptak planlagt',

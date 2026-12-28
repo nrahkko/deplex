@@ -66,7 +66,7 @@ names the variable (`docker logs deplex`).
 | `POSTGRES_VERSION` *stack* | `17-alpine` | PostgreSQL image tag. Do not change the major version of an existing database without a dump and restore. |
 | `DEPLEX_JELLYFIN_MEM`, `DEPLEX_JELLYFIN_CPUS` *stack* | `3g`, `4.0` / `2.0` | Limits for Jellyfin. On a machine (or Docker Desktop) with fewer than 4 CPUs, set `DEPLEX_JELLYFIN_CPUS` to at most that number, or Docker refuses to start Jellyfin; the install scripts do this for you. |
 | `DEPLEX_RENDER_GID` *stack* | `video` | Group with access to `/dev/dri` (`compose.intel.yaml`). |
-| `DEPLEX_RECORDINGS_PATH` *stack* | a Docker volume | Host folder for live TV recordings. |
+| `DEPLEX_RECORDINGS_PATH` *stack* | a Docker volume | Host folder for live TV recordings; must be writable by user 10002 (`sudo chown 10002:10002 <folder>`). |
 | `DEPLEX_LIVETV_PATH` *stack* | a Docker volume | Host folder for channel lists and guide files, mounted as `/livetv`. |
 
 ## Accounts and sign-in

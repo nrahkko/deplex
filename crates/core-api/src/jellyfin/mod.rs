@@ -983,6 +983,17 @@ impl Jellyfin {
         Ok(())
     }
 
+    /// 0.44.0: voiko Jellyfin kirjoittaa kansioon. `None` = vastausta ei saatu.
+    pub async fn path_writable(&self, path: &str) -> Option<bool> {
+        let body = json!({ "ValidateWritable": true, "Path": path });
+        match self.admin(Method::POST, "/Environment/ValidatePath", &[], Some(&body)).await {
+            Ok(_) => Some(true),
+            // Jellyfin 12.4 vastaa 500, kun kokeilutiedoston kirjoitus ei onnistu.
+            Err(JfError::Status(s)) if s == StatusCode::INTERNAL_SERVER_ERROR || s == StatusCode::FORBIDDEN => Some(false),
+            Err(_) => None,
+        }
+    }
+
     /// Kirjastojen skannauksen tila (`State`, `LastExecutionResult`).
     pub async fn scan_task(&self) -> JfResult<Value> {
         let tasks = self.admin(Method::GET, "/ScheduledTasks", &[("isHidden", "false".into())], None).await?;

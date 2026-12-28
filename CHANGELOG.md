@@ -9,7 +9,7 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 A new version of the Android TV app, with the features that the Samsung app got in 0.43.0 and more. It was tested in an
 Android TV emulator with the real Jellyfin, but not yet on a real TV: please report anything that looks or works wrong.
-Two problems of new installations are fixed too.
+It also fixes live TV recording, which did not work with the default storage.
 
 ### Added
 
@@ -41,6 +41,10 @@ Two problems of new installations are fixed too.
 - Android TV: *Try again* after a playback error tries again instead of leaving the player, and more than five profiles
   fit on the profile screen.
 - Android TV: the subtitle timing, chapter and next episode windows keep the remote's focus.
+- **Live TV: recording works with the default storage.** The `deplex-recordings` Docker volume belonged to root, so
+  Jellyfin could not write to it: a recording was scheduled, but no recording appeared. The update corrects an empty
+  volume by itself. If the recordings folder (`DEPLEX_RECORDINGS_PATH`) cannot be written to, scheduling now fails at
+  once with a clear message.
 - **New installation: the first recording appears in Recordings within a minute.** It used to appear only after the
   library scan of the next night.
 - **New installation: the first library scan is not lost** when live TV is set up at the same time. The libraries could

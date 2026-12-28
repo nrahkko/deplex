@@ -562,9 +562,21 @@ async fn timer_defaults(state: &AppState, v: &Viewer, program_id: &str) -> AppRe
     call(state, v, Method::GET, "/LiveTv/Timers/Defaults", &[("programId", program_id.to_string())], None).await
 }
 
+/// 0.44.0: ajastus hylätään heti, jos Jellyfin ei voi kirjoittaa tallennuskansioon. Muuten ajastus onnistuisi, mutta
+/// tallennetta ei koskaan syntyisi.
+async fn require_writable_folder(state: &AppState) -> AppResult<()> {
+    let Some(kansio) = state.cfg.livetv.recording_path.as_deref() else { return Ok(()) };
+    if state.jf.path_writable(kansio).await == Some(false) {
+        tracing::error!(kansio, "Jellyfin ei voi kirjoittaa tallennuskansioon: anna kansion omistajaksi käyttäjä 10002 (chown 10002:10002)");
+        return Err(AppError::Conflict("tallennuskansio"));
+    }
+    Ok(())
+}
+
 /// Yksittäisen ohjelman tallennus.
 pub async fn create_timer(State(state): State<AppState>, v: Viewer, Json(b): Json<TimerBody>) -> AppResult<Json<Value>> {
     require_manage(&v, &state)?;
+    require_writable_folder(&state).await?;
     if b.program_id.starts_with("oma-") {
         return create_own_timer(state, v, b).await;
     }
@@ -614,6 +626,7 @@ pub async fn delete_timer(State(state): State<AppState>, v: Viewer, Path(id): Pa
 /// Sarjan tallennus: kaikki tulevat uudet jaksot samalta kanavalta.
 pub async fn create_series_timer(State(state): State<AppState>, v: Viewer, Json(b): Json<TimerBody>) -> AppResult<Json<Value>> {
     require_manage(&v, &state)?;
+    require_writable_folder(&state).await?;
     if b.program_id.starts_with("oma-") {
         // 1.12.0: omien kanavien sarjatallennus = ytimen sääntö (kanava + ohjelman nimi).
         let kanava = b.channel_id.as_deref().ok_or_else(|| AppError::BadRequest("kanava puuttuu".into()))?;

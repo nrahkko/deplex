@@ -82,7 +82,7 @@ An M3U line can carry `tvg-id` (matches the guide), `tvg-chno` (channel number) 
 | Variable | |
 |---|---|
 | `DEPLEX_LIVETV_GUIDE` *stack* | XMLTV guide: `/livetv/guide.xml` or a URL. Channels are matched by `tvg-id`. |
-| `DEPLEX_RECORDINGS_PATH` *stack* | Host folder for recordings. Recording is on whenever tuners are set; default storage is the `deplex-recordings` volume. |
+| `DEPLEX_RECORDINGS_PATH` *stack* | Host folder for recordings. Recording is on whenever tuners are set; default storage is the `deplex-recordings` volume. Jellyfin writes to the folder as user 10002: on Linux run `sudo chown 10002:10002 <folder>` first. |
 | `DEPLEX_LIVETV_PASSTHROUGH` | Advanced: comma-separated host names whose HLS streams the core passes to the browser as they are (all qualities, audio tracks and subtitles), instead of Jellyfin re-encoding them. Only https sources on these hosts. |
 | `DEPLEX_LIVETV_FALLBACK` | Advanced: backup channels, `channel=backup, …` by channel number, e.g. `1=901, 2=902`. If channel 1 (say, a web stream) does not start, the viewer gets channel 901 (the same channel from the antenna) instead, still labelled as channel 1. Backup channels are hidden from the channel list and the guide. |
 
@@ -245,4 +245,5 @@ Remote Playback (Chrome on Android → Google Cast, Safari → AirPlay).
 | A channel does not open | Free tuners (`streams`); does the source play from the server's network? |
 | No programme information | Does the M3U `tvg-id` match the guide's `channel id`? `grep -c '<programme' guide.xml` |
 | Own channel stays off | Approve its server in **Channel sources**. |
+| Recording cannot be scheduled, or no recording appears | Jellyfin (user 10002) must be able to write to the recordings folder. A Docker volume made before 0.44.0 is corrected by the update; for a host folder: `sudo chown 10002:10002 <folder>`. |
 | "The TV does not respond" | Is the TV on and in the same network as the Docker host? Port 8009 open? |

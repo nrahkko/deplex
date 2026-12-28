@@ -26,8 +26,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM ${JELLYFIN_IMAGE}
 COPY --from=build --chmod=0755 /deplex-matka /usr/local/bin/deplex-matka
-# Owner of a new travel volume (Docker copies it from the image), the same as in the core image.
-RUN mkdir -p /matka && chown 10001:10001 /matka && chmod 0750 /matka
+# Owner of a new travel volume (Docker copies it from the image), the same as in the core image. Docker does the same
+# for an empty recordings volume, which this container mounts read-only. The Jellyfin image has no /recordings, so the
+# volume belonged to root, and Jellyfin (user 10002) could not write recordings to it.
+RUN mkdir -p /matka /recordings && chown 10001:10001 /matka && chmod 0750 /matka && chown 10002:10002 /recordings
 # The Jellyfin image's jemalloc preload and health check do not belong to this service.
 ENV LD_PRELOAD= \
     MATKA_FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg \
