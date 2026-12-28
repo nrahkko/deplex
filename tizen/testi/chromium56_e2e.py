@@ -13,6 +13,7 @@ import os
 import struct
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 
@@ -69,8 +70,11 @@ def main():
     b, me = tili("testi-sub-aino", "Aino Testi")
     tunniste, laite = liita(b, me)
     sovellus = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chromium56")
-    sys.exit(subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", ohjelma, "--no-sandbox", "--disable-gpu", sovellus], timeout=240, env={
-        **os.environ, "LD_LIBRARY_PATH": KANSIO, "TV_TOKEN": tunniste, "TV_LAITE": laite, "KUVAT": os.environ.get("KUVAT", "/tmp/kevyt56")}).returncode)
+    with tempfile.TemporaryDirectory(prefix="kevyt56-") as profiili:
+        r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", ohjelma, "--no-sandbox", "--disable-gpu", sovellus], timeout=240, env={
+            **os.environ, "LD_LIBRARY_PATH": KANSIO, "TV_TOKEN": tunniste, "TV_LAITE": laite, "KUVAT": os.environ.get("KUVAT", "/tmp/kevyt56"),
+            "PROFIILI": profiili})
+    sys.exit(r.returncode)
 
 
 if __name__ == "__main__":

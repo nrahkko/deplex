@@ -8,6 +8,7 @@ const TOKEN = process.env.TV_TOKEN, LAITE = process.env.TV_LAITE;
 if (!fs.existsSync(KUVAT)) fs.mkdirSync(KUVAT);
 app.commandLine.appendSwitch('lang', process.env.KIELI || 'fi');
 app.disableHardwareAcceleration();
+if (process.env.PROFIILI) app.setPath('userData', process.env.PROFIILI); // tyhjä televisio joka ajolla
 let w, virheita = 0;
 const odota = ms => new Promise(ok => setTimeout(ok, ms));
 const js = koodi => w.webContents.executeJavaScript(koodi, true);
