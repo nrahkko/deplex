@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
@@ -47,6 +48,7 @@ fun HakuRuutu() {
     val t = nav.haku
     val kentta = remember { FocusRequester() }
     val korttiFokus = remember { FocusRequester() }
+    val nappaimisto = LocalSoftwareKeyboardController.current
     // Kortti, johon kohdistus palaa elokuvan sivulta; null = ensimmäinen.
     var paluu by remember { mutableStateOf(t.kortti) }
     // Näppäimistön hakupainike vie ensimmäiseen tulokseen, kun tulokset ovat tulleet.
@@ -105,7 +107,10 @@ fun HakuRuutu() {
             }
         }
     }
-    LaunchedEffect(Unit) { if (paluu == null || !korttiFokus.kohdista()) kentta.kohdista() }
+    LaunchedEffect(Unit) {
+        // Palatessa kenttä saa kohdistuksen hetkeksi ennen kortteja, ja hitaalla laitteella näppäimistö ehtii aueta.
+        if (paluu != null && korttiFokus.kohdista()) nappaimisto?.hide() else kentta.kohdista()
+    }
     LaunchedEffect(tuloksiin, t.haettu) {
         if (tuloksiin && t.haettu == t.teksti.trim() && korttiFokus.kohdista()) tuloksiin = false
     }

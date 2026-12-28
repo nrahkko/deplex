@@ -214,12 +214,14 @@ def odota(ehto, sekunteja):
 
 
 def tee_elokuvat(media, ffmpeg, pgs):
-    """Purkamaton: Matroskan DVB-tekstitykseltä puuttuu CodecPrivate, ja Media3 hylkää koko tiedoston. Raskas: 6 Mbit/s."""
+    """Purkamaton: Matroskan DVB-tekstitykseltä puuttuu CodecPrivate, ja Media3 hylkää koko tiedoston. Raskas: 6 Mbit/s.
+
+    Pituudet: Raskas 180 s, Purkamaton 108 s (tekstitys on kuvaa pidempi), Raitatesti 60 s ja Televisiotesti 12 s."""
     k = os.path.join(media, "movies", "Purkamaton (2022)")
     os.makedirs(k, exist_ok=True)
     pgs(os.path.join(k, "t.sup"))
-    ffmpeg(k, "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=40", "-f", "lavfi", "-i", "sine=440:d=40", "-i", "/m/t.sup", "-map", "0", "-map", "1", "-map", "2",
-           "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "dvb_subtitle", "-bsf:s", "setts=duration=30000", "-t", "39",
+    ffmpeg(k, "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=40", "-f", "lavfi", "-i", "sine=440:d=40", "-fix_sub_duration", "-i", "/m/t.sup", "-map", "0", "-map", "1", "-map", "2",
+           "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "dvb_subtitle", "-t", "39",
            "/m/Purkamaton (2022).mkv")
     os.remove(os.path.join(k, "t.sup"))
     k = os.path.join(media, "movies", "Raskas (2023)")
@@ -231,6 +233,35 @@ def tee_elokuvat(media, ffmpeg, pgs):
     ffmpeg(k, "-f", "concat", "-i", "/m/l.txt", "-c", "copy", "/m/Raskas (2023).mkv")
     for t in ("osa.mkv", "l.txt"):
         os.remove(os.path.join(k, t))
+
+
+def suora_tv(tv, d, check):
+    """Alkaa kirjastosta. Kanavalla "Testikanava" menee "Testiohjelma" ja sen jälkeen "Seuraava ohjelma"."""
+    print("T8. Suora TV")
+    check(tv.odota("^Live TV$", 20) and tv.siirry("^Testit$", "DPAD_LEFT", 4) and tv.siirry("^Live TV$", "DPAD_UP", 2), "suora TV sivupalkissa")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("^Testikanava$", 30) and tv.odota("^Testiohjelma$", 5), "kanavalista ohjelmineen")
+    tv.nappi("DPAD_CENTER", 3)
+    check(odota(tv.liikkuu, 60), "kanava avautuu")
+    tv.nappi("BACK", 1)
+    check(tv.odota("^Programme guide$", 30) and tv.siirry("Testikanava", "DPAD_DOWN", 0), "takaisin kanavan riville")
+    check(tv.siirry("Programme guide", "DPAD_UP", 3), "ohjelmaopas listan yllä")
+    tv.nappi("DPAD_CENTER")
+    tv.odota("^OK: watch now$", 30)
+    tv.nappi("DPAD_RIGHT", 0.5)
+    check(tv.odota("^Seuraava ohjelma$", 10) and tv.odota("^Starts at", 10), "tuleva ohjelma")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("Record: press OK again", 10), "ensimmäinen OK kysyy")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("^Recording scheduled", 20), "toinen OK ajastaa")
+    tv.nappi("BACK", 1)
+    check(tv.siirry("Recordings", "DPAD_DOWN", 2), "tallenteet oppaan alla")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("^Seuraava ohjelma$", 30) and tv.siirry("^Cancel recording$", "DPAD_RIGHT", 2), "ajastus tallenteissa")
+    tv.nappi("DPAD_CENTER", 0.5)
+    check(tv.odota("^Confirm", 10), "peruutus kysytään")
+    tv.nappi("DPAD_CENTER")
+    check(d.odota(lambda: d.kutsu("GET", "/api/livetv/timers")[1]["timers"] == [], 10), "ajastus peruttu palvelimelta")
 
 
 def testaa(d, apk, check):
@@ -269,7 +300,7 @@ def testaa(d, apk, check):
     tv.nappi("DPAD_CENTER", 2)
     check(tv.odota("Sort: Length, longest first", 20), "järjestys pituuden mukaan")
     jarjestys = [t.split()[0] for t in tv.kirjasto()[0]]
-    check([t for t in jarjestys if t != "Purkamaton"] == ["Raskas", "Raitatesti", "Televisiotesti"], "pisin ensin", jarjestys)
+    check(jarjestys == ["Raskas", "Purkamaton", "Raitatesti", "Televisiotesti"], "pisin ensin", jarjestys)
     check(tv.kortille("Raitatesti"), "kortti nuolilla")
     tv.nappi("DPAD_CENTER")
 
@@ -365,32 +396,10 @@ def testaa(d, apk, check):
     check(tv.odota("^purka$", 20) and tv.siirry("Purkamaton", "DPAD_DOWN", 0), "haku ja kohdistus säilyivät")
 
     tv.nappi("BACK", 1)
+    if not tv.odota("^Live TV$", 8):
+        tv.nappi("BACK", 1)
 
-    print("T8. Suora TV")
-    check(tv.odota("^Live TV$", 20) and tv.siirry("^Search$", "DPAD_LEFT", 3) and tv.siirry("^Live TV$", "DPAD_DOWN", 2), "suora TV sivupalkissa")
-    tv.nappi("DPAD_CENTER")
-    check(tv.odota("^Testikanava$", 30) and tv.odota("^Testiohjelma$", 5), "kanavalista ohjelmineen")
-    tv.nappi("DPAD_CENTER", 3)
-    check(odota(tv.liikkuu, 60), "kanava avautuu")
-    tv.nappi("BACK", 1)
-    check(tv.odota("^Programme guide$", 30) and tv.siirry("Testikanava", "DPAD_DOWN", 0), "takaisin kanavan riville")
-    check(tv.siirry("Programme guide", "DPAD_UP", 3), "ohjelmaopas listan yllä")
-    tv.nappi("DPAD_CENTER")
-    tv.odota("^OK: watch now$", 30)
-    tv.nappi("DPAD_RIGHT", 0.5)
-    check(tv.odota("^Seuraava ohjelma$", 10) and tv.odota("^Starts at", 10), "tuleva ohjelma")
-    tv.nappi("DPAD_CENTER")
-    check(tv.odota("Record: press OK again", 10), "ensimmäinen OK kysyy")
-    tv.nappi("DPAD_CENTER")
-    check(tv.odota("^Recording scheduled", 20), "toinen OK ajastaa")
-    tv.nappi("BACK", 1)
-    check(tv.siirry("Recordings", "DPAD_DOWN", 2), "tallenteet oppaan alla")
-    tv.nappi("DPAD_CENTER")
-    check(tv.odota("^Seuraava ohjelma$", 30) and tv.siirry("^Cancel recording$", "DPAD_RIGHT", 2), "ajastus tallenteissa")
-    tv.nappi("DPAD_CENTER", 0.5)
-    check(tv.odota("^Confirm", 10), "peruutus kysytään")
-    tv.nappi("DPAD_CENTER")
-    check(d.odota(lambda: d.kutsu("GET", "/api/livetv/timers")[1]["timers"] == [], 10), "ajastus peruttu palvelimelta")
+    suora_tv(tv, d, check)
 
     print("T9. Kaatumiset")
     kaatui = tv.aja("logcat", "-d", "-b", "crash").stdout.decode("utf-8", "replace")
