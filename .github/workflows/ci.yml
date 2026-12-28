@@ -651,13 +651,17 @@ jobs:
           "$BIN/sdkmanager" --install emulator platform-tools "$ANDROID_IMAGE" > /dev/null
           echo no | "$BIN/avdmanager" create avd -n tv -k "$ANDROID_IMAGE" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # adb creates its key on first use. The emulator has to start with the same key, or it stays "unauthorized".
+          "$ANDROID_HOME/platform-tools/adb" start-server && test -s "$HOME/.android/adbkey"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           sleep 10; pgrep -f 'avd tv' > /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Install with install.sh
         run: sh tools/testi/asennus_ci.sh
       - name: Wait for the emulator
-        run: timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+        run: |
+          [ "$(adb get-state 2>&1)" = device ] || { adb devices; adb kill-server; adb start-server; }
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       - name: Android TV end to end
         run: |
           ASETUSTUNNUS=$(cat "$RUNNER_TEMP/tunniste") python3 -u tools/testi/oikea_jellyfin_testi.py \
