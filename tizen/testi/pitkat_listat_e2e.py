@@ -4,6 +4,7 @@
   P1. Elokuva, jossa on 40 tekstitystä ja 8 ääniraitaa: valikko mahtuu ruudulle ja vierii, käyttöliittymän kieli ensin
   P2. Sarja, jossa on 18 kautta ja 30 jaksoa: kaudet vierivät sivulle, jaksot alas
   P3. Saksaksi (pisimmät tekstit): sarjan kielivalinnat ja kirjaston suodattimet mahtuvat ruudulle
+  P4. Kotivideokirjasto on valikossa
 Pitkät tiedot lisätään ytimen vastauksiin testissä. Ks. apurit.py."""
 import re
 
@@ -129,6 +130,23 @@ def main():
         t.kuva("p2_jaksot")
         huonot = kay_lapi("ArrowUp", 29)
         check("ylös ensimmäiseen jaksoon", not huonot and (t.kohd() or "").endswith("Namen 1"), (huonot[:3], t.kohd()))
+
+        print("P4. Kotivideot")
+
+        def kotivideoksi(r):
+            v = r.fetch()
+            js = v.json()
+            for l in js["libraries"]:
+                if l["name"] == "Elokuvat":
+                    l.update(name="Kotivideot", type="homevideos")
+            r.fulfill(response=v, json=js)
+
+        s.route(re.compile(r"/api/libraries$"), kotivideoksi)
+        s.reload()
+        t.odota("document.querySelectorAll('.valikko .rivi').length >= 7")
+        t.valikko("Kotivideot")
+        s.wait_for_selector(".ruudukko .kortti")
+        check("kotivideokirjasto valikossa, määrä videoina", re.fullmatch(r"\d+ Videos", t.teksti(".suodatin .maara")), t.teksti(".suodatin .maara"))
         check("ei JavaScript-virheitä", not t.virheet, t.virheet)
     loppu("Pitkät listat")
 

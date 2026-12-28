@@ -16,6 +16,7 @@ Asennustunniste ympäristömuuttujassa ASETUSTUNNUS. Mediakansiossa on oltava ka
   J4 kuvatekstitys poltetaan kuvaan, myös toisen ääniraidan kanssa, ja sen saa pois, vaikka se on profiilin oletus
   J5 tekstimuotoinen tekstitys (ASS) avautuu
   J6 työpöytäsovelluksen mpv: suora toisto ja tekstitysraidan numero
+  J7 televisio (Samsung-sovelluksen kyvyt): kirjastonäkymän järjestys ja 480p-muunnos
 """
 import argparse
 import array
@@ -102,6 +103,19 @@ def tee_elokuva(media, kontti):
     subprocess.run(["chmod", "-R", "a+rX", os.path.join(media, "movies")], check=False)
 
 
+def tee_televisiotesti(media, kontti):
+    """12 s, 1280×720, yksi ääniraita: toinen elokuva järjestykseen ja lähde, jota 480p pienentää."""
+    kansio = os.path.join(media, "movies", "Televisiotesti (2021)")
+    os.makedirs(kansio, exist_ok=True)
+    kuva = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", kontti], capture_output=True, text=True, check=True).stdout.strip()
+    r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kansio}:/m", "--entrypoint", FFMPEG, kuva,
+                        "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=12", "-f", "lavfi", "-i", "sine=440:d=12",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "/m/Televisiotesti (2021).mkv"], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"televisiotestiä ei voitu tehdä: {r.stderr[-600:]}")
+    subprocess.run(["chmod", "-R", "a+rX", os.path.join(media, "movies")], check=False)
+
+
 class Deplex:
     def __init__(self, osoite, jellyfin, ydin):
         self.osoite, self.jellyfin, self.ydin = osoite.rstrip("/"), jellyfin, ydin.rstrip("/")
@@ -171,6 +185,7 @@ def main():
     a = p.parse_args()
     d = Deplex(a.osoite, a.jellyfin, a.ydin)
     tee_elokuva(os.path.abspath(a.media), a.jellyfin)
+    tee_televisiotesti(os.path.abspath(a.media), a.jellyfin)
 
     print("J1. Käyttöönotto")
     tunnus = {"X-Setup-Token": os.environ["ASETUSTUNNUS"]}
@@ -281,6 +296,30 @@ def main():
               r and (r["playMethod"], r["mpvTekstitys"]))
     r = toisto(audioIndex=3)
     check(r and r["playMethod"] == "DirectPlay", "toinen ääniraita ilman muunnosta (mpv valitsee sen tiedostosta)", r and r["playMethod"])
+
+    print("J7. Televisio: kirjastonäkymä ja 480p")
+    kirjasto = d.kutsu("GET", "/api/libraries")[1]["libraries"][0]["id"]
+    lyhyt = d.odota(lambda: next((i for i in (d.kutsu("GET", "/api/items?type=movie&limit=10")[1] or {}).get("items") or [] if i["id"] != k["id"]), None), 30)
+    check(lyhyt, "toinen elokuva löytyi")
+    if not lyhyt:
+        return
+    pitka = k["id"]
+    for kysely, odotus in (("sort=name", [pitka, lyhyt["id"]]), ("sort=name&order=desc", [lyhyt["id"], pitka]), ("sort=length", [pitka, lyhyt["id"]]),
+                           ("sort=length&order=asc", [lyhyt["id"], pitka]), ("sort=year", [lyhyt["id"], pitka])):
+        # Luettelo pysyy muistissa viisi minuuttia; tämä on testin ensimmäinen haku, joten molemmat ovat jo kirjastossa.
+        st, r = d.kutsu("GET", f"/api/nakyma/{kirjasto}?{kysely}")
+        check(st == 200 and [i["id"] for i in r["items"]] == odotus and r["total"] == 2, f"järjestys {kysely}", (st, r if st != 200 else [i["name"] for i in r["items"]]))
+    st, r = d.kutsu("GET", f"/api/nakyma/{kirjasto}/valinnat")
+    check(st == 200 and r["total"] == 2, "suodattimien määrät", (st, r))
+    tv = {"hevc": False, "av1": False, "vp9": False, "mkv": False, "webm": False, "ac3": False, "eac3": False, "opus": False, "flac": False, "hlsNative": True}
+    st, r = d.kutsu("POST", f"/api/playback/{lyhyt['id']}", {"caps": tv, "startTicks": 0, "quality": "480p"})
+    check(st == 200 and r["quality"]["applied"] == "480p" and r["playMethod"] == "Transcode", "480p muunnetaan", (st, r and r.get("quality"), r and r.get("playMethod")))
+    if st == 200:
+        ruutu, virhe = d.ffmpeg(r["url"], "-map", "0:v:0", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo")
+        check(400_000 <= len(ruutu) <= 854 * 480, "kuva on enintään 854×480", f"{len(ruutu)} kuvapistettä {virhe}")
+        st, _ = d.kutsu("POST", "/api/playback/report", {"event": "start", "itemId": lyhyt["id"], "mediaSourceId": r["mediaSourceId"], "playSessionId": r["playSessionId"],
+                                                         "playMethod": r["playMethod"], "positionTicks": 0, "isPaused": False, "laatuLaski": {"mista": "720p", "mihin": "480p", "syy": "testi"}})
+        check(st in (200, 204), "raportti laadun laskusta", st)
 
 
 if __name__ == "__main__":

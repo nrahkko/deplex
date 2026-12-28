@@ -22,7 +22,8 @@ real TV: please report anything that looks or works wrong.
 - **Samsung TV: audio and subtitles before playback**, for one film or episode, or for a whole series or season. The next
   episode keeps the choice.
 - **Samsung TV: sorting and filters in the libraries.** Sort by title, year, date added, rating or length; filter by
-  category and age group. Genres are recognised in nine languages and age ratings from several countries.
+  category and age group. Genres are recognised in nine languages and age ratings from several countries. Home video
+  libraries are in the menu too.
 - **Samsung TV: lower quality on a slow connection.** When playback keeps stopping to load, it continues from the same
   place at a lower quality.
 - **480p (1.5 Mbit/s) as a quality** in the browser's player and settings, for very slow connections.

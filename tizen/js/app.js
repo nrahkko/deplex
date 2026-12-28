@@ -137,6 +137,8 @@
     '{n} elokuvaa': ['{n} movies', '{n} filbmá', '{n} filmer', '{n} filmer', '{n} Filme', '{n} 部电影'],
     '1 sarja': ['1 series', 0, '1 serie', '1 serie', '1 Serie', '1 部剧集'],
     '{n} sarjaa': ['{n} series', '{n} ráiddu', '{n} serier', '{n} serier', '{n} Serien', '{n} 部剧集'],
+    '1 video': ['1 video', 0, '1 video', '1 video', '1 Video', '1 个视频'],
+    '{n} videota': ['{n} videos', 0, '{n} videor', '{n} videoer', '{n} Videos', '{n} 个视频'],
     'Ei osumia näillä valinnoilla.': ['No matches for these choices.', 0, 'Inga träffar med de här valen.', 'Ingen treff med disse valgene.', 'Keine Treffer für diese Auswahl.', '没有符合这些条件的内容。'],
     'Kirjasto on tyhjä.': ['The library is empty.', 0, 'Biblioteket är tomt.', 'Biblioteket er tomt.', 'Die Mediathek ist leer.', '媒体库为空。'],
     'Scifi-komedia': ['Sci-fi comedy', 0, 'Sci-fi-komedi', 'Sci-fi-komedie', 'Sci-Fi-Komödie', '科幻喜剧'],
@@ -1173,7 +1175,8 @@
             lataa = false;
             viesti.textContent = '';
             var yksi = r.total === 1;
-            maara.textContent = lib.type === 'tvshows' ? (yksi ? _('1 sarja') : _('{n} sarjaa', { n: r.total })) : (yksi ? _('1 elokuva') : _('{n} elokuvaa', { n: r.total }));
+            maara.textContent = lib.type === 'tvshows' ? (yksi ? _('1 sarja') : _('{n} sarjaa', { n: r.total }))
+              : lib.type === 'homevideos' ? (yksi ? _('1 video') : _('{n} videota', { n: r.total })) : (yksi ? _('1 elokuva') : _('{n} elokuvaa', { n: r.total }));
             (r.items || []).forEach(function (it) {
               var k = kortti(it, false), i = kortit.length, im = it.images || {};
               kortit.push({ kuva: k.querySelector('.kuva'), polku: im.poster || im.still || im.backdrop, nakyy: true });
@@ -1296,7 +1299,7 @@
         if (tv) { osio(_('Suora TV'), kanavat); osio(_('Tallenteet'), tallenteet); }
         return kutsu('GET', '/api/libraries');
       }).then(function (r) {
-        (r.libraries || []).forEach(function (l) { if (l.type === 'movies' || l.type === 'tvshows') osio(l.name, kirjasto(l)); });
+        (r.libraries || []).forEach(function (l) { if (['movies', 'tvshows', 'homevideos'].indexOf(l.type) >= 0) osio(l.name, kirjasto(l)); });
       }, function () { /* kirjastot puuttuvat: Koti ja asetukset toimivat silti */ }).then(function () {
         osio(_('Asetukset'), asetukset);
       });
