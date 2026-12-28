@@ -36,6 +36,7 @@ const UNLIMITED_STATIC_BITRATE: i64 = 200_000_000;
 /// palvelimella, joten raja koskee myös TV-sovellusta.
 pub const REMOTE_MAX_BITRATE: i64 = 8_000_000;
 const P720_MAX_BITRATE: i64 = 4_000_000;
+const P480_MAX_BITRATE: i64 = 1_500_000;
 
 /// Toiston laatuvalinta. Selain tallentaa valinnan laitteelle; TV-sovellus ei
 /// lähetä sitä, jolloin käytetään automaattista.
@@ -47,6 +48,8 @@ pub enum Quality {
     Original,
     P1080,
     P720,
+    /// 0.43.0: enintään 854×480 ja 1,5 Mbit/s.
+    P480,
 }
 
 impl Quality {
@@ -55,6 +58,7 @@ impl Quality {
             Some("original") => Quality::Original,
             Some("1080p") => Quality::P1080,
             Some("720p") => Quality::P720,
+            Some("480p") => Quality::P480,
             _ => Quality::Auto,
         }
     }
@@ -65,6 +69,7 @@ impl Quality {
             Quality::Original => "original",
             Quality::P1080 => "1080p",
             Quality::P720 => "720p",
+            Quality::P480 => "480p",
         }
     }
 }
@@ -78,7 +83,7 @@ pub struct Limit {
     pub max_size: Option<(u32, u32)>,
     /// Suoran toiston yläraja (Jellyfinin `MaxStaticBitrate`).
     pub max_static_bitrate: i64,
-    /// Käyttöliittymälle: mikä taso on käytössä (`original`, `1080p`, `720p`).
+    /// Käyttöliittymälle: mikä taso on käytössä (`original`, `1080p`, `720p`, `480p`).
     pub label: &'static str,
 }
 
@@ -89,6 +94,7 @@ pub fn limit(q: Quality, at_home: bool, client_max: Option<i64>) -> Limit {
         Quality::Auto if at_home => (DEFAULT_MAX_BITRATE, None, "original"),
         Quality::Auto | Quality::P1080 => (REMOTE_MAX_BITRATE, Some((1920, 1080)), "1080p"),
         Quality::P720 => (P720_MAX_BITRATE, Some((1280, 720)), "720p"),
+        Quality::P480 => (P480_MAX_BITRATE, Some((854, 480)), "480p"),
     };
     let max_bitrate = client_max.map_or(max, |c| c.min(max)).clamp(500_000, 200_000_000);
     let max_static_bitrate = if size.is_some() || max_bitrate < DEFAULT_MAX_BITRATE { max_bitrate } else { UNLIMITED_STATIC_BITRATE };
@@ -1083,6 +1089,36 @@ pub struct ReportBody {
     /// 1.7: etätoiston `stop`, jonka jälkeen televisio aloittaa saman kohteen heti uudelleen (tekstityksen tai
     /// ääniraidan vaihto). Etätoisto ei pääty.
     jatkuu: Option<bool>,
+    /// 0.43.0: TV-sovellus laski laatua kesken toiston (hidas yhteys). Vain lokiin.
+    laatu_laski: Option<LaatuLaski>,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export, optional_fields))]
+pub struct LaatuLaski {
+    mista: String,
+    mihin: String,
+    syy: Option<String>,
+}
+
+/// Laadun laskun lokirivi: vain tunnetut tasot ja lyhyt syy, ettei asiakas voi kirjoittaa lokiin mitä tahansa.
+fn laatu_laski_rivi(l: &LaatuLaski) -> Option<(&'static str, &'static str, String)> {
+    let taso = |s: &str| match s {
+        "original" => Some("original"),
+        "1080p" => Some("1080p"),
+        "720p" => Some("720p"),
+        "480p" => Some("480p"),
+        _ => None,
+    };
+    let syy: String = l
+        .syy
+        .as_deref()
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | ',' | '.' | '-' | ':'))
+        .take(80)
+        .collect();
+    Some((taso(&l.mista)?, taso(&l.mihin)?, syy))
 }
 
 pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap, Json(b): Json<ReportBody>) -> AppResult<StatusCode> {
@@ -1116,6 +1152,10 @@ pub async fn report(State(state): State<AppState>, v: Viewer, headers: HeaderMap
     // beta.69: Live-tilanne (käynnissä / tauolla / muunnettu; vain määrät näkyvät).
     if let Some(tapahtuma) = crate::tilastot::Tapahtuma::parse(&b.event) {
         state.live.raportti(v.auth.session.id, &b.item_id, tapahtuma, b.is_paused.unwrap_or(false), Some(play_method == "Transcode"));
+    }
+    if let Some((mista, mihin, syy)) = b.laatu_laski.as_ref().and_then(laatu_laski_rivi) {
+        let laite = headers.get(axum::http::header::USER_AGENT).and_then(|h| h.to_str().ok()).map(crate::tilastot::browser_name).unwrap_or_default();
+        tracing::info!(target: "laatu", "laatu laski {mista} → {mihin} ({laite}, {syy}), kohde {}", b.item_id);
     }
     // beta.22: katseluloki (tilastot). Taustalla, ei hidasta vastausta.
     crate::tilastot::kirjaa_toisto(&state, &v, &headers, &b.event, &b.item_id, b.position_ticks, b.is_paused.unwrap_or(false), b.etalaite.as_deref());
@@ -1331,10 +1371,19 @@ mod tests {
         assert!(!p.contains("\"mkv\""));
     }
     #[test]
+    fn laadun_lasku_lokiin_vain_tunnettuna() {
+        let l = LaatuLaski { mista: "1080p".into(), mihin: "720p".into(), syy: Some("2 pysähdystä\n<x>".into()) };
+        assert_eq!(laatu_laski_rivi(&l), Some(("1080p", "720p", "2 pysähdystäx".to_string())));
+        let l = LaatuLaski { mista: "8k".into(), mihin: "720p".into(), syy: None };
+        assert_eq!(laatu_laski_rivi(&l), None);
+    }
+
+    #[test]
     fn laatu_ja_raja() {
         assert_eq!(Quality::parse(None), Quality::Auto);
         assert_eq!(Quality::parse(Some("1080p")), Quality::P1080);
         assert_eq!(Quality::parse(Some("720p")), Quality::P720);
+        assert_eq!(Quality::parse(Some("480p")), Quality::P480);
         assert_eq!(Quality::parse(Some("original")), Quality::Original);
         assert_eq!(Quality::parse(Some("8k")), Quality::Auto);
         // Kotona automaattinen = ei rajaa.
@@ -1348,6 +1397,8 @@ mod tests {
         assert_eq!((l.max_bitrate, l.max_size, l.label), (120_000_000, None, "original"));
         let l = limit(Quality::P720, true, None);
         assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate), (4_000_000, Some((1280, 720)), 4_000_000));
+        let l = limit(Quality::P480, false, None);
+        assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate, l.label), (1_500_000, Some((854, 480)), 1_500_000, "480p"));
         // Asiakkaan oma yläraja vain laskee.
         assert_eq!(limit(Quality::Auto, false, Some(3_000_000)).max_bitrate, 3_000_000);
         assert_eq!(limit(Quality::Auto, false, Some(50_000_000)).max_bitrate, 8_000_000);

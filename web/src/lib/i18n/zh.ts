@@ -791,6 +791,7 @@ export const zh: Dict = {
 		qualityOriginal: '原画',
 		quality1080: '1080p · 8 Mbit/s',
 		quality720: '720p · 4 Mbit/s',
+		quality480: '480p · 1.5 Mbit/s',
 		qualityRemoteNote: '在家以外时会限制画质，以免画面卡顿。'
 	},
 	livetv: {

@@ -1,10 +1,10 @@
 /** Toiston laatuvalinta (beta.14). Tallennetaan tälle laitteelle; ydin päättää rajan.
  *  beta.33: erikseen kotona ja kodin ulkopuolella (Asetukset → Mediasoitin); ydin valitsee
  *  sijainnin mukaan. Vanha yhteinen valinta (`media.laatu`) on molempien oletus. */
-export type Quality = 'auto' | 'original' | '1080p' | '720p';
+export type Quality = 'auto' | 'original' | '1080p' | '720p' | '480p';
 export type Paikka = 'koti' | 'ulkona';
 
-export const QUALITIES: readonly Quality[] = ['auto', 'original', '1080p', '720p'];
+export const QUALITIES: readonly Quality[] = ['auto', 'original', '1080p', '720p', '480p'];
 
 const KEY = 'media.laatu';
 

@@ -212,6 +212,7 @@ def main():
         page.set_viewport_size({"width": 1280, "height": 900})
         page.goto(BASE + "/yllapito?osio=palvelinasetukset&kohta=linkkikortit")
         expect(page.locator("[data-testid=linkkikortit]")).to_be_visible(timeout=8000)
+        expect(page.locator(".lukitut li").first).to_be_visible(timeout=8000)  # luettelo latautuu osion jälkeen
         lukittuja = page.locator(".lukitut li").count()
         page.click("[data-kortti-uusi]")
         page.fill("[data-kortti-nimi]", "Kotiautomaatio")

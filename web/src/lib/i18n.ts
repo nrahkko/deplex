@@ -803,6 +803,7 @@ const fi = {
 		qualityOriginal: 'Alkuperäinen',
 		quality1080: '1080p · 8 Mbit/s',
 		quality720: '720p · 4 Mbit/s',
+		quality480: '480p · 1,5 Mbit/s',
 		qualityRemoteNote: 'Kodin ulkopuolella laatu rajataan, jotta kuva ei pätki.'
 	},
 	livetv: {
@@ -2669,6 +2670,7 @@ const en: Dict = {
 		qualityOriginal: 'Original',
 		quality1080: '1080p · 8 Mbit/s',
 		quality720: '720p · 4 Mbit/s',
+		quality480: '480p · 1.5 Mbit/s',
 		qualityRemoteNote: 'Away from home the quality is limited so the picture does not stutter.'
 	},
 	livetv: {

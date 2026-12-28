@@ -792,6 +792,7 @@ export const de: Dict = {
 		qualityOriginal: 'Original',
 		quality1080: '1080p · 8 Mbit/s',
 		quality720: '720p · 4 Mbit/s',
+		quality480: '480p · 1,5 Mbit/s',
 		qualityRemoteNote: 'Unterwegs wird die Qualität begrenzt, damit das Bild nicht ruckelt.'
 	},
 	livetv: {

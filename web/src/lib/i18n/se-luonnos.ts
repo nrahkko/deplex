@@ -684,6 +684,7 @@ export const seLuonnos: Osittainen<Dict> = {
 		qualityAutoHint: (remote) => remote ? "ruovttu olggobealde 1080p" : "ruovttus álgoveršuvdna",
 		quality1080: "1080p · 8 Mbit/s",
 		quality720: "720p · 4 Mbit/s",
+		quality480: "480p · 1,5 Mbit/s",
 		qualityRemoteNote: "Ruovttu olggobealde kvalitehta ráddjejuvvo, vai govva ii bisánatta."
 	},
 	livetv: {

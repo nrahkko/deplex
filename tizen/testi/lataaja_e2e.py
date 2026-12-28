@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Media kevyt: itsestään päivittymisen (lataajan) testi. Edellyttää välityspalvelimen portissa 8790;
+"""Samsung-sovelluksen lataaja: itsestään päivittyminen ja palvelimen osoitteen kysely. Edellyttää välityspalvelimen portissa 8790;
 ydintä ei tarvita (liitosnäkymän virheilmoitus riittää käynnistymisen merkiksi)."""
 import os
 import sys
@@ -39,7 +39,7 @@ def main():
             sivu.wait_for_function("window.MediaKevyt && document.querySelector('#juuri .keski, #juuri .sivu')", timeout=15000)
             return sivu.evaluate("[window.MediaKevyt.lahde, window.MediaKevyt.versio, !!localStorage.getItem('media.kevyt.js'), localStorage.getItem('media.kevyt.huono')]")
 
-        print("P1. Tyhjä televisio, palvelin ei vielä jaa kevyttä käyttöliittymää (vanha Media: verkkosivu vastaa 200)")
+        print("P1. Tyhjä televisio, palvelin ei vielä jaa kevyttä käyttöliittymää (vanha palvelin: verkkosivu vastaa 200)")
         tila("html")
         l = kaynnista()
         check("käytetään paketin versiota", l[0].startswith("paketti") and l[1] == VERSIO and not l[2], l)
@@ -50,7 +50,7 @@ def main():
         l = kaynnista()
         check("versio palvelimelta ja talteen television muistiin", l[0] == "palvelin" and l[2], l)
         check("ulkoasu palvelimelta", sivu.evaluate("!!document.getElementById('kevyt-tyylit')"))
-        check("alkuruudun Media-teksti korvautui näkymällä", sivu.evaluate("document.getElementById('juuri').children.length") == 1)
+        check("alkuruudun Deplex-teksti korvautui näkymällä", sivu.evaluate("document.getElementById('juuri').children.length") == 1)
 
         print("P3. Palvelimella uusi versio")
         tila("uusi")
@@ -108,6 +108,17 @@ def main():
         sivu.goto(OSOITE + "/index.html")
         sivu.wait_for_selector("#palvelin", timeout=10000)
         check("tallennettu http-osoite ei kelpaa tuotantopaketissa (kysytään uudelleen)", True)
+        for kieli, ohje, virhe in (("fi-FI", "Kirjoita Deplex-palvelimesi", "Osoite ei kelpaa"), ("sv-FI", "Skriv adressen", "Adressen är inte giltig"),
+                                   ("ja-JP", "Enter the address", "That address is not valid")):
+            ctx = selain.new_context(viewport={"width": 1920, "height": 1080}, locale=kieli)
+            uusi = ctx.new_page()
+            uusi.goto(OSOITE + "/index.html")
+            uusi.wait_for_selector("#palvelin", timeout=10000)
+            uusi.fill("#palvelin", "ei osoite")
+            uusi.press("#palvelin", "Enter")
+            uusi.wait_for_timeout(200)
+            check(f"osoitteen kysely television kielellä ({kieli})", ohje in uusi.inner_text("#juuri") and virhe in uusi.inner_text("#palvelin-tila"), uusi.inner_text("#juuri"))
+            ctx.close()
         kysy("pois")
         odottamattomat = [v for v in virheet if "eiOleOlemassa" not in v]
         check("ei odottamattomia JavaScript-virheitä", not odottamattomat, odottamattomat[:3])

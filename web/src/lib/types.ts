@@ -442,7 +442,7 @@ export interface PlaybackStart {
 	audioNotice?: { language: string | null; wanted: string[] } | null;
 	transcodeReasons: string[] | null;
 	/** beta.14: käytetty laatu. Puuttuu vanhemmalta ytimeltä. */
-	quality?: { setting: 'auto' | 'original' | '1080p' | '720p'; applied: 'original' | '1080p' | '720p'; remote: boolean; maxBitrate: number };
+	quality?: { setting: 'auto' | 'original' | '1080p' | '720p' | '480p'; applied: 'original' | '1080p' | '720p' | '480p'; remote: boolean; maxBitrate: number };
 }
 
 export interface ModuleStatus {

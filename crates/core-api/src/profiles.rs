@@ -455,6 +455,7 @@ pub async fn update(
     }
     // beta.43.2 (T3): ikärajan muutos astuu kuvareitillä voimaan heti, ei vasta välimuistin vanhennuttua.
     state.cache.forget_profile(p.id);
+    state.nakymat.unohda(p.id);
     let mut games = Value::Null;
     if updated.kind == "child" {
         if let Some(g) = b.games.as_deref() {

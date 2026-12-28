@@ -14,7 +14,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "testi"))
-from api_testi import Browser, jf_ctl, oidc_ctl  # noqa: E402
+from api_testi import Browser, jf_ctl, oidc_ctl  # Noqa: E402
 
 OSOITE = os.environ.get("KEVYT", "http://127.0.0.1:8790")
 PIN = os.environ.get("TESTI_PIN", "1234")
@@ -32,7 +32,7 @@ def main():
     os.makedirs(KUVAT, exist_ok=True)
     with sync_playwright() as p:
         selain = p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
-        sivu = selain.new_context(viewport={"width": 1920, "height": 1080}).new_page()
+        sivu = selain.new_context(viewport={"width": 1920, "height": 1080}, locale="fi-FI").new_page()
         pyynnot, virheet = [], []
         sivu.on("request", lambda r: pyynnot.append((r.method, r.url.replace(OSOITE, ""), r.post_data)))
         sivu.on("pageerror", lambda e: virheet.append(str(e)))
@@ -65,7 +65,7 @@ def main():
         odota("document.querySelector('.koodi') && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(document.querySelector('.koodi').textContent)")
         koodi = sivu.text_content(".koodi")
         check("liitoskoodi näkyy", bool(koodi), koodi)
-        check("kohdistus on Hae uusi koodi -napissa", kohd() == "Hae uusi koodi", kohd())
+        check("kohdistus on Uusi koodi -napissa", kohd() == "Uusi koodi", kohd())
         _, runko = viimeisin("POST", "/api/laite/pariliitos")
         check("laite ilmoittaa nimekseen Samsung-TV", runko and runko["name"].startswith("Samsung-TV"), runko)
         kuva("01_liitos")
@@ -135,7 +135,7 @@ def main():
         check("vasemmalle reunasta: takaisin valikkoon", kohd() == "valikko Koti", kohd())
 
         print("K4. Kirjasto ja elokuvan sivu")
-        # 0.3.4 (ydin 1.5): ensimmäiselle elokuvalle (Aikuisten elokuva) kirjaston lisämateriaali ja luvut.
+        # Ensimmäiselle elokuvalle (Aikuisten elokuva) kirjaston lisämateriaali ja luvut.
         m3 = hashlib.md5(b"m3").hexdigest()
         lisa_id = hashlib.md5(b"kevyt-lisa-1").hexdigest()
         jf_ctl("/_test/lisaa", {"avain": "kevyt-lisa-1", "kentat": {
@@ -156,8 +156,52 @@ def main():
         check("elokuvan sivu aukeaa", nakyma() == "kohde" and sivu.text_content(".kohde h1") == elokuva, (nakyma(), elokuva))
         odota("document.querySelector('.kohde .nappi.kohd')")
         check("kohdistus Toista-napissa", kohd() in ("Toista", "Jatka"), kohd())
-        # 0.3.3 (ydin 1.4): oma arvio kaukosäätimellä.
+        # Ääni ja tekstitys valitaan ennen toistoa; OK kiertää vaihtoehdot.
+        napit = lambda: sivu.eval_on_selector_all(".kohde .nappi", "l => l.map(e => e.textContent)")
         paina("ArrowDown")
+        check("alas: äänivalinta", kohd() == "Ääni", kohd())
+        check("oletuksena Oletus", "Ääni: Oletus" in napit() and "Tekstitys: Oletus" in napit(), napit())
+        paina("Enter")
+        aani = next((t for t in napit() if t.startswith("Ääni: ")), "")
+        check("OK vaihtaa ääniraidan", aani not in ("", "Ääni: Oletus"), aani)
+        paina("ArrowRight")
+        check("oikealle: tekstitysvalinta", kohd() == "Tekstitys", kohd())
+        paina("Enter")
+        check("tekstitys: Ei tekstitystä", "Tekstitys: Ei tekstitystä" in napit(), napit())
+        kuva("06c_valinnat")
+        paina("ArrowUp")
+        check("ylös: Toista-rivi", kohd() in ("Toista", "Jatka", "Alusta", "Lisämateriaalit"), kohd())
+        for _ in range(4):
+            if kohd() in ("Toista", "Jatka"):
+                break
+            paina("ArrowLeft")
+        check("Toista kohdistettu", kohd() in ("Toista", "Jatka"), kohd())
+        paina("Enter")
+        odota("document.body.classList.contains('toisto')")
+        sivu.wait_for_timeout(500)
+        u, runko = viimeisin("POST", "/api/playback/")
+        check("valinnat toistopyynnössä", runko is not None and isinstance(runko.get("audioIndex"), int) and runko.get("subtitleIndex") == -1, runko)
+        paina("Escape")
+        sivu.wait_for_timeout(900)
+        check("takaisin elokuvan sivulle, valinnat säilyvät", nakyma() == "kohde" and "Tekstitys: Ei tekstitystä" in napit(), (nakyma(), napit()))
+        # Valinnat takaisin oletukseen kiertämällä, jotta muut vaiheet toistavat oletusraidoilla.
+        odota("document.querySelector('.kohde .nappi.kohd')")
+        if kohd() not in ("Ääni", "Tekstitys"):
+            paina("ArrowDown")
+        if kohd() == "Tekstitys":
+            paina("ArrowLeft")
+        for _ in range(12):
+            if "Ääni: Oletus" in napit():
+                break
+            paina("Enter")
+        paina("ArrowRight")
+        for _ in range(20):
+            if "Tekstitys: Oletus" in napit():
+                break
+            paina("Enter")
+        check("valinnat palautettu oletukseen", "Ääni: Oletus" in napit() and "Tekstitys: Oletus" in napit(), napit())
+        # Oma arvio kaukosäätimellä.
+        paina("ArrowLeft", "ArrowDown")
         check("alas: arviopainikkeet", (kohd() or "").startswith("arvio Ei minun juttuni"), kohd())
         paina("ArrowRight", "Enter")
         sivu.wait_for_timeout(400)
@@ -169,10 +213,10 @@ def main():
         sivu.wait_for_timeout(400)
         u, runko = viimeisin("PUT", "/api/me/arvio")
         check("sama painike poistaa arvion", runko is not None and runko["arvo"] is None and "✓" not in sivu.text_content(".kohde .arviot"), runko)
-        # 0.3.4 (ydin 1.5): Lisämateriaalit-nappi samalla rivillä (ei muuta asettelua) ja oma näkymä.
+        # Lisämateriaalit-nappi samalla rivillä (ei muuta asettelua) ja oma näkymä.
         odota("Array.prototype.some.call(document.querySelectorAll('.kohde .nappi'), function(e){return e.textContent.indexOf('Lisämateriaalit')===0})")
-        paina("ArrowUp")
-        # Pidin-napin yläpuolella on nyt Lisämateriaalit-nappi (lähin ylhäällä), muuten Toista.
+        paina("ArrowUp", "ArrowUp")
+        # Pidin → valintarivi → Toista-rivi. Pidin-napin yläpuolella Lisämateriaalit-nappi (lähin), muuten Toista.
         check("ylös takaisin Toista-riville", kohd() in ("Toista", "Jatka", "Lisämateriaalit"), kohd())
         check("Lisämateriaalit-nappi Toista-rivillä", "Lisämateriaalit (1)" in sivu.eval_on_selector_all(".kohde .nappi", "l => l.map(e => e.textContent)"),
               sivu.eval_on_selector_all(".kohde .nappi", "l => l.map(e => e.textContent)"))
@@ -190,7 +234,7 @@ def main():
         odota("document.body.classList.contains('toisto')")
         sivu.wait_for_timeout(500)
         u, _ = viimeisin("POST", "/api/playback/")
-        check("lisämateriaali toistuu Median soittimessa", u == "/api/playback/" + lisa_id, u)
+        check("lisämateriaali toistuu omassa soittimessa", u == "/api/playback/" + lisa_id, u)
         paina("Escape")
         sivu.wait_for_timeout(500)
         check("Takaisin toistosta: lisämateriaalinäkymään", nakyma() == "lisat" and not sivu.evaluate("document.body.classList.contains('toisto')"), nakyma())
@@ -208,7 +252,7 @@ def main():
         rap = rap[0] if rap else None
         check("toiston alku raportoidaan", rap and rap["event"] == "start", rap)
         kuva("07_toisto")
-        # 0.3.4 (ydin 1.5): kohtaukset ylänuolella, kun tiedostossa on luvut.
+        # Kohtaukset ylänuolella, kun tiedostossa on luvut.
         odota("document.querySelector('#soitin .ala .himmea').textContent.indexOf('▲: kohtaukset') >= 0")
         check("vihje: ▲ kohtaukset, ▼ tekstitys ja ääni", "▼: tekstitys ja ääni" in sivu.text_content("#soitin .ala .himmea"), sivu.text_content("#soitin .ala .himmea"))
         u, _ = viimeisin("GET", "/api/items/" + m3 + "/kohtaukset")
@@ -216,7 +260,7 @@ def main():
         paina("ArrowUp")
         odota("document.querySelector('#soitin .kohtauslista')")
         rivit = sivu.eval_on_selector_all("#soitin .kohtauslista .jakso", "l => l.map(e => e.textContent)")
-        check("kohtaukset: aika ja nimi, roolin nimi suomeksi", rivit == ["0.00Alku", "0.06Keskikohta", "0.12Lopputekstit"], rivit)
+        check("kohtaukset: aika ja nimi, roolin nimi suomeksi", rivit == ["0:00Alku", "0:06Keskikohta", "0:12Lopputekstit"], rivit)
         check("kohdistus nykyisessä kohtauksessa", kohd() == "kohtaus Alku", kohd())
         kuva("07a_kohtaukset")
         paina("ArrowDown", "Enter")
@@ -228,7 +272,7 @@ def main():
         rivit = sivu.eval_on_selector_all("#soitin .lista .jakso", "l => l.map(e => e.textContent)")
         check("tekstitysvalikossa kielet suomeksi, ei tiedostomuotoja", all("SUBRIP" not in r and " - " not in r for r in rivit), rivit)
         kuva("07b_tekstitys")
-        # 0.3.5 (ydin 1.6): tekstityksen ajoitus valitulle tekstimuotoiselle tekstitykselle (ydin siirtää ajat).
+        # Tekstityksen ajoitus valitulle tekstimuotoiselle tekstitykselle (ydin siirtää ajat).
         check("ilman tekstitystä ei ajoitusrivejä", not sivu.evaluate("!!document.querySelector('#soitin .lista [data-ajoitus]')"))
         suomi = next((i for i, r in enumerate(rivit) if "suomi" in r.lower()), None)
         check("tekstitysvalikossa suomi", suomi is not None, rivit)
@@ -270,8 +314,54 @@ def main():
         sivu.wait_for_timeout(300)
         check("Takaisin palaa kirjastoon samaan korttiin", nakyma() == "paa" and kohd() == elokuva, (nakyma(), kohd()))
 
-        print("K5. Sarja: kaudet ja jaksot")
+        print("K4b. Järjestys, kategoria ja ikä")
+        kortit = lambda: sivu.eval_on_selector_all(".ruudukko .kortti .nimi", "l => l.map(e => e.textContent)")
+        palkki = lambda: sivu.eval_on_selector_all(".suodatin .nappi", "l => l.filter(e => e.offsetWidth > 0).map(e => e.textContent)")
+        lepo = lambda: sivu.wait_for_timeout(600)
+        aakkoset = kortit()
+        paina("ArrowUp")
+        check("ylös ensimmäiseltä riviltä: suodattimet", (kohd() or "").startswith("suodatin "), kohd())
+        check("oletukset, ei Tyhjennä-nappia", palkki() == ["Järjestys: Nimi A–Ö", "Kategoria: Kaikki", "Ikä: Kaikki"], palkki())
+        while kohd() != "suodatin järjestys":
+            paina("ArrowLeft")
+        paina("Enter")
+        check("järjestyslista: kohdistus nykyisessä", nakyma() == "valinta" and (kohd() or "").startswith("valinta Nimi"), (nakyma(), kohd()))
+        kuva("05b_jarjestys")
+        paina("Enter")
+        lepo()
+        check("saman valinta kääntää suunnan", palkki()[0] == "Järjestys: Nimi Ö–A" and kortit() == aakkoset[::-1], (palkki(), kortit()))
+        check("kohdistus palaa nappiin", kohd() == "suodatin järjestys", kohd())
+        paina("Enter", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
+        lepo()
+        check("pituus: pisin ensin", palkki()[0] == "Järjestys: Pituus pisin ensin", palkki())
+        u, _ = viimeisin("GET", "/api/nakyma/")
+        check("pyyntö: length, desc", "sort=length&order=desc" in u, u)
+        paina("ArrowRight", "ArrowRight", "Enter")
+        lepo()
+        check("ikälista aukeaa: Kaikki ja vain ne, joissa on sisältöä", nakyma() == "valinta" and kohd() == "valinta Kaikki", (nakyma(), kohd()))
+        kuva("05c_ika")
         paina("Escape")
+        check("Takaisin ei muuta valintaa", palkki()[2] == "Ikä: Kaikki" and kohd() == "suodatin ikä", (palkki(), kohd()))
+        paina("Enter", "ArrowDown", "Enter")
+        lepo()
+        check("ikäryhmä rajaa", palkki()[2] != "Ikä: Kaikki" and 0 < len(kortit()) < len(aakkoset), (palkki(), kortit()))
+        check("Tyhjennä näkyy", palkki()[-1] == "Tyhjennä", palkki())
+        kuva("05d_rajattu")
+        sivu.evaluate("document.querySelectorAll('.ruudukko .kortti').length")
+        paina("ArrowDown", "Enter")
+        odota("document.querySelector('.kohde h1')")
+        paina("Escape")
+        sivu.wait_for_timeout(300)
+        check("elokuvan sivulta takaisin samoin valinnoin", palkki()[2] != "Ikä: Kaikki" and nakyma() == "paa", palkki())
+        paina("ArrowUp")
+        while kohd() != "suodatin tyhjennä":
+            paina("ArrowRight")
+        paina("Enter")
+        lepo()
+        check("Tyhjennä palauttaa oletukset", palkki() == ["Järjestys: Nimi A–Ö", "Kategoria: Kaikki", "Ikä: Kaikki"] and kortit() == aakkoset, (palkki(), kortit()))
+
+        print("K5. Sarja: kaudet ja jaksot")
+        paina("ArrowDown", "Escape")
         check("Takaisin sisällöstä: valikkoon", kohd() == "valikko Elokuvat", kohd())
         paina("ArrowDown")
         odota("document.querySelector('.ruudukko .kortti')")
@@ -288,10 +378,10 @@ def main():
         sivu.wait_for_timeout(500)
         u, _ = viimeisin("POST", "/api/playback/")
         check("jakson toisto pyydetään", bool(u), u)
-        # 0.3.0: jakson loputtua seuraava jakso tarjotaan ja alkaa OK:lla heti.
+        # Jakson loputtua seuraava jakso tarjotaan ja alkaa OK:lla heti.
         ensimmainen = u
         sivu.evaluate("document.getElementById('video').dispatchEvent(new Event('ended'))")
-        odota("document.querySelector('#soitin .tila').textContent.indexOf('Seuraava jakso') === 0")
+        odota("document.querySelector('#soitin .tila').textContent.indexOf('Seuraava jakso alkaa') === 0")
         check("jakson lopussa: seuraava jakso lähtölaskennalla", "Jakso 2" in sivu.text_content("#soitin .tila"), sivu.text_content("#soitin .tila"))
         kuva("08b_seuraava")
         paina("Enter")
@@ -339,7 +429,7 @@ def main():
         paina("Escape", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown")
         check("valikko: Asetukset", kohd() == "valikko Asetukset", kohd())
         paina("ArrowRight")
-        check("kohdistus tekstitysasetuksessa", kohd() == "asetus tekstitys", kohd())
+        check("kohdistus tekstitysasetuksessa", kohd() == "asetus tvteksti", kohd())
         paina("Enter")
         check("tekstitys pois tallentuu", sivu.evaluate("localStorage.getItem('media.tvteksti')") == "0")
         kuva("11_asetukset")
@@ -351,7 +441,7 @@ def main():
         paina("Escape")
         sivu.wait_for_timeout(500)
         paina("Escape", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight")
-        check("takaisin asetuksiin", kohd() == "asetus tekstitys", kohd())
+        check("takaisin asetuksiin", kohd() == "asetus tvteksti", kohd())
         paina("Enter")
         check("tekstitys takaisin päälle", sivu.evaluate("localStorage.getItem('media.tvteksti')") == "1")
         paina("ArrowDown")
@@ -365,7 +455,7 @@ def main():
         kuva("12_tiedot")
         paina("Escape")
 
-        print("K7b. Haku, tallenteet ja kokeiluasetukset (0.3.0)")
+        print("K7b. Haku, tallenteet ja kokeiluasetukset")
         tallenne = jf_ctl("/_test/livetv/recording", {"name": "Koetallenne kevyelle"})["Id"]
         paina("Escape", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp")
         check("valikko: Haku", kohd() == "valikko Haku", kohd())
@@ -417,6 +507,59 @@ def main():
         paina("Escape")
         sivu.wait_for_timeout(400)
 
+        print("K5c. Sarjan, kauden ja jakson ääni ja tekstitys")
+        g = lambda n: hashlib.md5(n.encode()).hexdigest()
+        jf_ctl("/_test/patch", {"id": g("e1"), "fields": {"Media": "webm", "Container": "webm"}})
+        jf_ctl("/_test/patch", {"id": g("e2"), "fields": {"AudioOverride": [
+            {"Codec": "opus", "Language": "eng", "Channels": 2, "IsDefault": False},
+            {"Codec": "opus", "Language": "fin", "Channels": 2, "IsDefault": True}]}})
+        jf_ctl("/_test/lisaa", {"avain": "se2-kevyt", "kentat": {
+            "Name": "Kausi 2", "Type": "Season", "Library": "Sarjat", "SeriesId": g("s1"), "SeriesName": "Tunturin tarinat",
+            "IndexNumber": 2, "IsFolder": True, "ChildCount": 1, "OfficialRating": "K-7", "DateCreated": "2026-10-09T10:00:00Z"}})
+        jf_ctl("/_test/lisaa", {"avain": "e3-kevyt", "kentat": {
+            "Name": "Kakkoskausi", "Type": "Episode", "Library": "Sarjat", "SeriesId": g("s1"), "SeriesName": "Tunturin tarinat",
+            "SeasonId": g("se2-kevyt"), "ParentIndexNumber": 2, "IndexNumber": 1, "OfficialRating": "K-7", "RunTimeTicks": 24 * 10_000_000,
+            "Container": "webm", "Media": "webm", "DateCreated": "2026-10-09T10:00:00Z"}})
+        sivu.reload()
+        odota("document.querySelectorAll('.valikko .rivi').length >= 7", 15000)
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.valikko .rivi');for(var i=0;i<l.length;i++)if(l[i].textContent==='Sarjat')l[i]._valitse()})()")
+        odota("Array.prototype.some.call(document.querySelectorAll('.kortti'), function(k){return k.textContent.indexOf('Tunturin tarinat')>=0})")
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.kortti');for(var i=0;i<l.length;i++)if(l[i].textContent.indexOf('Tunturin tarinat')>=0){l[i]._valitse();return}})()")
+        odota("document.querySelectorAll('.kieliRivi .nappi').length >= 2", 15000)
+        sivu.wait_for_timeout(600)
+        kr = lambda: sivu.eval_on_selector_all(".kieliRivi .nappi", "l => l.map(e => e.textContent)")
+        check("sarjan ja kauden valinnat", kr() == ["Sarjan ääni: Oletus", "Sarjan tekstitys: Oletus", "Kauden ääni: Oletus", "Kauden tekstitys: Oletus"], kr())
+        valitse = "(function(t){var l=document.querySelectorAll('.kieliRivi .nappi');for(var i=0;i<l.length;i++)if(l[i].textContent.indexOf(t)===0){l[i]._valitse();return}})"
+        sivu.evaluate(valitse + "('Sarjan ääni')")
+        sivu.evaluate(valitse + "('Sarjan ääni')")
+        sivu.evaluate(valitse + "('Sarjan tekstitys')")
+        check("sarja: englanti, ei tekstitystä; kausi: kuten sarjassa",
+              kr() == ["Sarjan ääni: Englanti", "Sarjan tekstitys: Ei tekstitystä", "Kauden ääni: kuten sarjassa", "Kauden tekstitys: kuten sarjassa"], kr())
+        kuva("08c_sarjan_valinnat")
+        odota("document.querySelectorAll('.jaksorivi').length >= 2")
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.jaksorivi .jakso');for(var i=0;i<l.length;i++)if(l[i].textContent.indexOf('Jakso 1')>=0&&l[i].className.indexOf('jaksovalinta')<0){l[i]._valitse();return}})()")
+        odota("document.body.classList.contains('toisto')")
+        sivu.wait_for_timeout(800)
+        u, runko = viimeisin("POST", "/api/playback/")
+        check("jakso 1: englanti = raita 2, ei tekstitystä", u and g("e1") in u.lower() and runko and runko.get("audioIndex") == 2 and runko.get("subtitleIndex") == -1, (u, runko))
+        sivu.evaluate("document.getElementById('video').dispatchEvent(new Event('ended'))")
+        sivu.wait_for_timeout(900)
+        check("jakson lopussa seuraava jakso", "Seuraava jakso" in (sivu.text_content("#soitin .tila") or ""), sivu.text_content("#soitin .tila"))
+        if "Seuraava jakso" in (sivu.text_content("#soitin .tila") or ""):
+            paina("Enter")
+            sivu.wait_for_timeout(900)
+            u3, r3 = viimeisin("POST", "/api/playback/")
+            eng = {g("e3-kevyt"): 2, g("e2"): 1}.get((u3 or "").split("/api/playback/")[-1].split("?")[0].lower())
+            check("seuraava jakso perii kielet", r3 and eng is not None and r3.get("audioIndex") == eng and r3.get("subtitleIndex") == -1, (u3, r3))
+        if sivu.evaluate("document.body.classList.contains('toisto')"):
+            paina("Escape")
+            sivu.wait_for_timeout(600)
+        odota("document.querySelectorAll('.jaksorivi .jaksovalinta').length >= 1", 10000)
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.jaksorivi .jaksovalinta');if(l[0])l[0]._valitse()})()")
+        odota("document.querySelector('.kohde .nappi') && Array.prototype.some.call(document.querySelectorAll('.kohde .nappi'), function(n){return n.textContent.indexOf('Ääni: ')===0})", 15000)
+        check("jakson oma valinta: jakson sivu valikkoineen", nakyma() == "kohde", nakyma())
+        kuva("08d_jakson_valinta")
+
         print("K8. Uudelleenkäynnistys ja laitteen poisto")
         sivu.reload()
         odota("document.querySelector('.valikko .rivi')", 15000)
@@ -424,7 +567,7 @@ def main():
         odota("document.querySelectorAll('.valikko .rivi').length >= 7")
         sivu.evaluate("(function(){var l=document.querySelectorAll('.valikko .rivi');l[l.length-1]._valitse()})()")
         odota("document.querySelector('.sisalto .nappi')")
-        sivu.evaluate("(function(){var l=document.querySelectorAll('.nappi');for(var i=0;i<l.length;i++)if(l[i].textContent==='Poista televisio Deplexistä')l[i]._valitse()})()")
+        sivu.evaluate("(function(){var l=document.querySelectorAll('.nappi');for(var i=0;i<l.length;i++)if(l[i].textContent==='Kirjaudu ulos tältä televisiolta')l[i]._valitse()})()")
         odota("document.querySelector('.koodi')", 15000)
         check("poiston jälkeen palataan liittämiseen", nakyma() == "liitos" and not sivu.evaluate("localStorage.getItem('media.token')"), nakyma())
         _, laitteet, _ = b.api("GET", "/api/laitteet")

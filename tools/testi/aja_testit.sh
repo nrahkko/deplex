@@ -60,6 +60,10 @@ echo "== Ääni, jota laite ei osaa: suoran toiston esto (beta.69, vikailmoitus 
 uusi_kanta
 python3 tools/testi/eac3_testi.py
 
+echo "== Elokuvat ja Sarjat -näkymä televisioihin (0.43.0)"
+uusi_kanta
+python3 tools/testi/nakyma_testi.py
+
 echo "== Tunnistuksen korjaus (1.1)"
 uusi_kanta
 python3 tools/testi/tunnistus_testi.py
@@ -533,10 +537,28 @@ else
   echo "Työpöytäsovelluksen testi ohitettu (Xvfb, WebKitWebDriver, tauri-driver tai desktop/target/debug/deplex-desktop puuttuu)."
 fi
 
-# 0.25.0: Samsungin kevyen sovelluksen lataaja (myös yleisen paketin palvelimen kysely).
-echo "== Kevyt TV-sovellus: lataaja (0.25.0)"
-python3 tizen/testi/valityspalvelin.py 8790 > /tmp/valityspalvelin.log 2>&1 &
-VP=$!
-sleep 1
-python3 tizen/testi/lataaja_e2e.py
-kill $VP 2>/dev/null || true
+# Samsungin kevyt sovellus (tizen/): käännösten eheys, lataaja (0.25.0) ja koko sovellus kaukosäätimen näppäimillä (0.43.0).
+kevyt() {
+  command python3 tizen/testi/valityspalvelin.py 8790 > /tmp/valityspalvelin.log 2>&1 &
+  VP=$!
+  sleep 1
+  KUVAT="$KUVAT/kevyt" python3 "tizen/testi/$1" || { kill $VP; exit 1; }
+  kill $VP 2>/dev/null || true
+  wait $VP 2>/dev/null || true
+}
+echo "== Samsung-sovellus: käännökset ja lataaja"
+python3 tizen/testi/tekstit_testi.py
+kevyt lataaja_e2e.py
+echo "== Samsung-sovellus: koko käyttöliittymä"
+uusi_kanta
+kevyt kevyt_e2e.py
+echo "== Samsung-sovellus: ohjelmaopas ja pitkät listat"
+uusi_kanta
+kevyt opas_e2e.py
+uusi_kanta
+kevyt pitkat_listat_e2e.py
+echo "== Samsung-sovellus: kielet ja laadun lasku"
+uusi_kanta
+kevyt kieli_laatu_e2e.py
+echo "== Samsung-sovellus: etätoisto puhelimesta"
+(export KEVYT_IP=10.20.3.17 DEPLEX_TV_PRESENT_S=3; uusi_kanta; kevyt etatoisto_e2e.py)

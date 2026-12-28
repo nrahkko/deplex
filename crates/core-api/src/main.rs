@@ -54,6 +54,7 @@ mod media;
 mod microdvd;
 mod modules;
 mod music;
+mod nakyma;
 mod pin;
 mod avain;
 mod playback;
@@ -276,6 +277,9 @@ fn router(state: AppState) -> Router {
         .route("/libraries", get(media::libraries))
         .route("/home", get(media::home))
         .route("/items", get(media::items))
+        // 0.43.0: television kirjasto: järjestys, kategoria ja ikäryhmä.
+        .route("/nakyma/{id}", get(nakyma::sivu))
+        .route("/nakyma/{id}/valinnat", get(nakyma::valinnat))
         .route("/items/{id}", get(media::item))
         .route("/items/{id}/next", get(media::next))
         // 0.41.0: ääniraidan valinta muistiin (sovelluksen ikkunatoisto vaihtaa raidan itse).
@@ -764,6 +768,7 @@ async fn run() -> anyhow::Result<()> {
         alkuteema: alkuteema::Muisti::default(),
         kioski: kioski::Virittimet::default(),
         virittimet: virittimet::Avoimet::default(),
+        nakymat: nakyma::Muisti::default(),
         julkinen: std::sync::RwLock::new(osoite_kannasta),
         ominaisuudet: std::sync::RwLock::new(ominaisuudet),
         restart_needed: std::sync::atomic::AtomicBool::new(false),

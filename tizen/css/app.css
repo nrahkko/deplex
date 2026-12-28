@@ -34,6 +34,7 @@ h2 { font-size: 40px; font-weight: 600; margin: 0 0 16px 0; }
 .valikko .rivi.kohd { background: #e0bc68; color: #14110a; border-color: #fff; }
 .sisalto { width: 1590px; height: 1080px; padding: 50px 0 0 50px; overflow: hidden; position: relative; }
 .vieri { position: absolute; left: 50px; top: 50px; width: 1540px; }
+.vieri > .himmea { max-width: 1470px; }
 .hylly { margin-bottom: 36px; }
 .hylly .otsikko { font-size: 34px; margin-bottom: 14px; color: #f1ede4; }
 .hylly .nauha { white-space: nowrap; position: relative; left: 0; height: 430px; }
@@ -65,7 +66,7 @@ h2 { font-size: 40px; font-weight: 600; margin: 0 0 16px 0; }
 .jaksot .vierij { position: absolute; left: 0; top: 0; }
 .jakso { padding: 14px 20px; margin-bottom: 8px; border-radius: 10px; background: #131a26; border: 4px solid transparent; width: 1400px; font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .jakso.kohd { background: #e0bc68; color: #14110a; border-color: #fff; }
-.kaudet { white-space: nowrap; margin-bottom: 6px; }
+.kaudet { position: relative; left: 0; white-space: nowrap; margin-bottom: 6px; }
 /* soitin */
 #soitin { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 #soitin .yla { position: absolute; left: 0; top: 0; width: 1920px; padding: 50px 80px 80px; background: linear-gradient(180deg, rgba(0,0,0,0.8), rgba(0,0,0,0)); }
@@ -93,9 +94,78 @@ h2 { font-size: 40px; font-weight: 600; margin: 0 0 16px 0; }
 .lisaikkuna { position: relative; width: 1780px; height: 780px; overflow: hidden; margin-top: 10px; }
 .lisaikkuna .vierij { position: absolute; left: 0; top: 0; width: 1780px; padding-top: 14px; }
 .lisaikkuna .kortti { margin-bottom: 30px; }
-.kikkuna { position: relative; height: 560px; overflow: hidden; }
-.kikkuna .vierij { position: absolute; left: 0; top: 0; }
+.kikkuna { position: relative; overflow: hidden; }
+.kikkuna .vierij { position: absolute; left: 0; top: 0; width: 488px; }
 #soitin .kohtauslista { bottom: 200px; }
 .jakso.valittu { border-color: #e0bc68; }
 .jakso .kaika { display: inline-block; width: 120px; color: #a9b0bd; }
 .jakso.kohd .kaika { color: #3a3220; }
+/* sarjan ja kauden kielivalinnat sekä jakson oma valinta jaksorivin oikealla. */
+.kieliRivi { width: 1750px; margin-bottom: 6px; }
+.kieliRivi .nappi { font-size: 24px; padding: 10px 28px; margin: 4px 12px 4px 0; }
+.jaksorivi { white-space: nowrap; }
+.jaksorivi .jakso { display: inline-block; vertical-align: top; width: 1130px; }
+.jaksorivi .jakso.jaksovalinta { width: 300px; margin-left: 12px; text-align: center; color: #a9b0bd; }
+.jaksorivi .jakso.jaksovalinta.kohd { color: #14110a; }
+/* kirjaston järjestys, kategoria ja ikä; pitkillä kielillä napit rivittyvät */
+.suodatin { margin-bottom: 24px; }
+.suodatin .nappi { font-size: 26px; padding: 12px 26px; margin: 4px 12px 4px 0; }
+.suodatin .maara { display: inline-block; font-size: 24px; color: #a9b0bd; margin-left: 8px; }
+.valintaikkuna { position: relative; width: 1000px; height: 850px; overflow: hidden; }
+.valintaikkuna .vierij { position: absolute; left: 0; top: 0; width: 1000px; }
+.valintaikkuna .jakso { width: 960px; font-size: 32px; }
+.vmerkki { display: inline-block; width: 50px; }
+.vohje { float: right; color: #a9b0bd; font-size: 26px; }
+.jakso.kohd .vohje { color: #3a3220; }
+
+/* ohjelmaopas */
+.opasrivi .nro, .opasrivi .nyt { color: #e0bc68; }
+.opasrivi .nyt { color: #a9b0bd; }
+.opasrivi.kohd .nro, .opasrivi.kohd .nyt { color: #14110a; }
+.opas { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #0b0f17; }
+.opasTiedot { position: absolute; left: 60px; top: 40px; width: 1790px; height: 210px; overflow: hidden; }
+.opasKanava { font-size: 28px; color: #a9b0bd; }
+.opasNimi { font-size: 44px; font-weight: 600; margin: 6px 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opasKuvaus, .opasHuomio { font-size: 26px; line-height: 36px; height: 72px; overflow: hidden; color: #c9cfda; }
+.opasHuomio { color: #e0bc68; font-size: 30px; }
+.opasAjat { position: absolute; left: 0; top: 262px; width: 1920px; height: 44px; font-size: 26px; color: #a9b0bd; }
+.opasPaiva { position: absolute; left: 60px; color: #e0bc68; font-weight: 600; }
+.opasAika { position: absolute; top: 0; }
+.opasRivit { position: absolute; left: 0; top: 310px; width: 1920px; height: 700px; overflow: hidden; }
+.opasRivi { position: relative; height: 98px; }
+.opasNimike { position: absolute; left: 60px; top: 0; width: 310px; height: 88px; line-height: 88px; font-size: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #a9b0bd; }
+.opasRivi.oma .opasNimike { color: #fff; }
+.opasNro { display: inline-block; width: 74px; font-weight: 700; color: #e0bc68; }
+.opasUra { position: absolute; left: 390px; top: 0; width: 1440px; height: 88px; }
+.opasSolu { position: absolute; top: 0; height: 88px; line-height: 80px; box-sizing: border-box; padding: 0 14px; border: 4px solid transparent; border-radius: 10px; background: #131a26; font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opasSolu.nyt { background: #243047; }
+.opasSolu.ohi { color: #7d8595; }
+.opasSolu.tyhja { left: 0; width: 1434px; color: #7d8595; }
+.opasSolu.valittu { background: #e0bc68; color: #14110a; border-color: #fff; }
+.opasNyt { position: absolute; top: 0; width: 3px; height: 686px; background: #d9534f; }
+.opasVihje { position: absolute; left: 60px; bottom: 22px; font-size: 24px; color: #a9b0bd; }
+
+/* etätoiston lupakysely */
+.lupa { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(8, 10, 15, 0.72); z-index: 60; display: flex; align-items: center; justify-content: center; }
+.lupakehys { background: #141a26; border: 3px solid #e0bc68; border-radius: 20px; padding: 44px 56px; max-width: 1300px; }
+.lupakehys h2 { margin: 0 0 12px; font-size: 44px; }
+.lupanimi { font-size: 34px; color: #f1ede4; margin-bottom: 30px; }
+.lupanapit { margin-bottom: 18px; }
+/* kielivalinta: liittäminen, profiilit ja asetukset */
+.kielivalinta { margin-top: 64px; }
+.kieliotsikko { font-size: 26px; color: #a9b0bd; margin-bottom: 12px; }
+.kielinapit { display: flex; justify-content: center; flex-wrap: nowrap; }
+.nappi.kielinappi { font-size: 28px; padding: 14px 30px; margin: 8px; }
+/* kielet lippuina; valittu tai kohdistettu näyttää myös nimen */
+.vieri .kielivalinta { margin-top: 44px; }
+.vieri .kielinapit { justify-content: flex-start; }
+.vieri .nappi.kielinappi { margin-left: 0; }
+.nappi.kielinappi { display: inline-flex; align-items: center; padding: 10px 14px; }
+.kielinappi .lippu { display: inline-block; width: 60px; height: 40px; line-height: 0; }
+.kielinappi .lippu svg { width: 60px; height: 40px; border-radius: 3px; }
+.kielinappi .kielinimi { display: none; margin-right: 12px; }
+.kielinappi.auki .kielinimi { display: inline; }
+.kielivahvistus .liputrivi { line-height: 0; margin-bottom: 18px; }
+.kielivahvistus .liputrivi svg { width: 90px; height: 60px; vertical-align: middle; border-radius: 4px; }
+.kielivahvistus .nuoli { display: inline-block; font-size: 48px; line-height: 60px; margin: 0 24px; vertical-align: middle; }
+.kielivahvistus h2.toinen { color: #a9b0bd; margin-top: 6px; }

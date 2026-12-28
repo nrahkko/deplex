@@ -316,6 +316,7 @@
 		if (q === 'original') return t.player.qualityOriginal;
 		if (q === '1080p') return t.player.quality1080;
 		if (q === '720p') return t.player.quality720;
+		if (q === '480p') return t.player.quality480;
 		return t.player.qualityAuto;
 	}
 

@@ -5,6 +5,39 @@ the project uses [semantic versioning](https://semver.org/) (pre-1.0: minor vers
 
 ## [Unreleased]
 
+## [0.43.0] — 2026-12-28
+
+A new version of the lightweight app for Samsung TVs (2018 and later). The app fetches it from your server by itself, so
+nothing has to be installed again. It was tested with Chromium 56, the browser engine of the 2018 TVs, but not yet on a
+real TV: please report anything that looks or works wrong.
+
+### Added
+
+- **Samsung TV: seven languages.** The app follows the TV's menu language, and English is used for other languages. Flags
+  on the pairing, profile and settings screens change it. Until now the app was only in Finnish. In Northern Sámi about
+  half of the texts are still in Finnish.
+- **Samsung TV: play from the phone or a browser.** The TV is on the *Play on TV* list while Deplex is open on it. Pause,
+  seek, subtitles, audio and stop work from the phone, and the TV asks before another account's playback starts.
+- **Samsung TV: programme guide** at the top of the channel list.
+- **Samsung TV: audio and subtitles before playback**, for one film or episode, or for a whole series or season. The next
+  episode keeps the choice.
+- **Samsung TV: sorting and filters in the libraries.** Sort by title, year, date added, rating or length; filter by
+  category and age group. Genres are recognised in nine languages and age ratings from several countries.
+- **Samsung TV: lower quality on a slow connection.** When playback keeps stopping to load, it continues from the same
+  place at a lower quality.
+- **480p (1.5 Mbit/s) as a quality** in the browser's player and settings, for very slow connections.
+
+### Changed
+
+- Samsung TV: *Remove this TV from Deplex* is now called *Sign out of this TV*, as on Android TV.
+
+### Fixed
+
+- Samsung TV: a long list of subtitles or audio tracks, and the seasons of a long series, no longer run off the screen.
+- Samsung TV: when seasons were browsed quickly, episodes of several seasons could end up in the same list.
+- Samsung TV: subtitles drawn into the picture that were on by default can be turned off, and changing the audio track
+  keeps the subtitle choice.
+
 ## [0.42.3] — 2026-12-28
 
 ### Fixed

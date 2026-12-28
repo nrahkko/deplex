@@ -792,6 +792,7 @@ export const nb: Dict = {
 		qualityOriginal: 'Original',
 		quality1080: '1080p · 8 Mbit/s',
 		quality720: '720p · 4 Mbit/s',
+		quality480: '480p · 1,5 Mbit/s',
 		qualityRemoteNote: 'Utenfor hjemmet begrenses kvaliteten slik at bildet ikke hakker.'
 	},
 	livetv: {

@@ -1,4 +1,4 @@
-/* Media kevyt: lataaja. Hakee käyttöliittymän (app.js + app.css) Median palvelimelta, jotta sovellus päivittyy
+/* Deplex kevyt: lataaja. Hakee käyttöliittymän (app.js + app.css) Deplex-palvelimelta, jotta sovellus päivittyy
    ilman asennusta televisioon. Jos palvelin ei vastaa tai haettu versio ei käynnisty, käytetään viimeksi toiminutta
    versiota television muistista ja viime kädessä paketin mukana tullutta versiota. ES5. */
 (function () {
@@ -87,14 +87,40 @@
     return kaava.test(s) ? s : null;
   }
 
+  // Osoitteen kyselyn tekstit (samat kuin Android TV -sovelluksessa). Muut tekstit ovat app.js:ssä, joka tulee palvelimelta.
+  var TEKSTIT = {
+    fi: { ohje: 'Kirjoita Deplex-palvelimesi osoite, sama jolla avaat Deplexin selaimessa.', muoto: 'Osoite ei kelpaa. Käytä muotoa deplex.example.org (https).',
+      yhteys: 'Yhdistetään…', muu: 'Osoitteessa ei vastaa Deplex-palvelin.', verkko: 'Palvelin ei vastannut. Tarkista osoite ja television verkkoyhteys.' },
+    en: { ohje: 'Enter the address of your Deplex server, the one you open Deplex with in a browser.', muoto: 'That address is not valid. Use the form deplex.example.org (https).',
+      yhteys: 'Connecting…', muu: 'No Deplex server answered at that address.', verkko: 'The server did not respond. Check the address and the TV\'s network connection.' },
+    se: { ohje: 'Čále iežat Deplex-bálvá čujuhusa, ovdamearkka dihte deplex.example.org.', muoto: 'Čujuhus ii dohkke. Geavat hámi deplex.example.org (https).',
+      yhteys: 'Laktása…', muu: 'Čujuhusas ii vástit Deplex-bálvá.', verkko: 'Čujuhusas ii vástit Deplex-bálvá.' },
+    sv: { ohje: 'Skriv adressen till din Deplex-server, samma som du öppnar Deplex med i webbläsaren.', muoto: 'Adressen är inte giltig. Använd formen deplex.example.org (https).',
+      yhteys: 'Ansluter…', muu: 'Ingen Deplex-server svarar på adressen.', verkko: 'Servern svarade inte. Kontrollera adressen och tv:ns nätverksanslutning.' },
+    nb: { ohje: 'Skriv inn adressen til Deplex-serveren din, den samme som du åpner Deplex med i nettleseren.', muoto: 'Adressen er ugyldig. Bruk formen deplex.example.org (https).',
+      yhteys: 'Kobler til…', muu: 'Ingen Deplex-server svarer på adressen.', verkko: 'Serveren svarte ikke. Sjekk adressen og nettverkstilkoblingen til TV-en.' },
+    de: { ohje: 'Gib die Adresse deines Deplex-Servers ein, dieselbe, mit der du Deplex im Browser öffnest.', muoto: 'Die Adresse ist ungültig. Verwende die Form deplex.example.org (https).',
+      yhteys: 'Verbinde…', muu: 'Unter dieser Adresse antwortet kein Deplex-Server.', verkko: 'Der Server hat nicht geantwortet. Prüfe die Adresse und die Netzwerkverbindung des Fernsehers.' },
+    zh: { ohje: '输入你的 Deplex 服务器地址，与在浏览器中打开 Deplex 的地址相同。', muoto: '地址无效。请使用 deplex.example.org (https) 格式。',
+      yhteys: '正在连接…', muu: '该地址没有 Deplex 服务器响应。', verkko: '服务器没有响应。请检查地址和电视的网络连接。' }
+  };
+  /** Kieli kuten app.js:ssä: tallennettu valinta → television valikkokieli → englanti. */
+  function tekstit() {
+    var k = null, tv = String(navigator.language || '').toLowerCase();
+    try { k = window.localStorage.getItem('media.kieli'); } catch (e) { /* ei muistia */ }
+    if (/^(nn|no)(-|$)/.test(tv)) tv = 'nb';
+    return TEKSTIT[k] || TEKSTIT[tv.split('-')[0]] || TEKSTIT.en;
+  }
+
   /** Palvelimen osoitteen kysely (yleinen paketti). Kaukosäätimellä: OK avaa näppäimistön, valmis-näppäin tallentaa. */
   function kysyPalvelin(valmisF) {
+    var t = tekstit();
     siivoa();
     var j = document.getElementById('juuri');
     var laatikko = document.createElement('div');
     laatikko.setAttribute('style', 'position:absolute;left:260px;top:250px;width:1400px;font:40px sans-serif;color:#e8e8e8');
-    laatikko.innerHTML = '<div style="font:700 72px sans-serif;color:#e0bc68;margin-bottom:40px">Deplex</div>' +
-      '<div style="margin-bottom:24px">Kirjoita Deplex-palvelimesi osoite, sama jolla avaat Deplexin selaimessa.</div>';
+    laatikko.innerHTML = '<div style="font:700 72px sans-serif;color:#e0bc68;margin-bottom:40px">Deplex</div><div style="margin-bottom:24px"></div>';
+    laatikko.lastChild.textContent = t.ohje;
     var kentta = document.createElement('input');
     kentta.type = 'url';
     kentta.id = 'palvelin';
@@ -110,14 +136,14 @@
     function tarkista() {
       if (kesken) return;
       var o = osoiteKelpaa(kentta.value);
-      if (!o) { tila.textContent = 'Anna https-osoite, esimerkiksi deplex.example.org.'; return; }
+      if (!o) { tila.textContent = t.muoto; return; }
       kesken = true;
-      tila.textContent = 'Tarkistetaan…';
+      tila.textContent = t.yhteys;
       var vanha = BASE;
       BASE = o;
       hae('/kevyt/app.js', function (js) {
         kesken = false;
-        if (!kelpaa(js)) { BASE = vanha; tila.textContent = 'Osoitteesta ei löytynyt Deplexiä.'; return; }
+        if (!kelpaa(js)) { BASE = vanha; tila.textContent = t.muu; return; }
         muisti('palvelin', o);
         window.MEDIA_BASE = o;
         siivoa();
@@ -125,7 +151,7 @@
       }, function () {
         kesken = false;
         BASE = vanha;
-        tila.textContent = 'Palvelin ei vastannut. Tarkista osoite ja television verkkoyhteys.';
+        tila.textContent = t.verkko;
       });
     }
     kentta.addEventListener('keydown', function (e) {

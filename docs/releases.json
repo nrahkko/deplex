@@ -3,6 +3,15 @@
   "about": "Release impact for the update check (Administration → Status → Check for updates). Newest first. Each warning has a kind (database, removed, media, action, changed) and a level (warning = a big update that needs care, notice = good to know). tools/julkaisu/tarkista_julkaisutiedot.py checks this file in CI.",
   "releases": [
     {
+      "version": "0.43.0",
+      "date": "2026-12-28",
+      "summary": {
+        "en": "A new version of the app for Samsung TVs: seven languages, playing from the phone, programme guide, audio and subtitle choice before playback, sorting and filters in the libraries, and lower quality on a slow connection. The app updates itself from your server.",
+        "fi": "Uusi versio Samsung-televisioiden sovelluksesta: seitsemän kieltä, toisto puhelimesta, ohjelmaopas, äänen ja tekstityksen valinta ennen toistoa, kirjastojen järjestys ja suodattimet sekä laadun lasku hitaalla yhteydellä. Sovellus päivittyy itsestään palvelimeltasi."
+      },
+      "warnings": []
+    },
+    {
       "version": "0.42.3",
       "date": "2026-12-28",
       "summary": {

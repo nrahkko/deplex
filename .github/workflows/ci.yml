@@ -177,12 +177,16 @@ jobs:
           retention-days: 14
 
   tizen:
-    # Lightweight UI for older Samsung TVs: ES5 syntax check only (packaging needs Tizen Studio and a Samsung certificate).
+    # Lightweight UI for older Samsung TVs: ES5 syntax and translation checks (the browser tests are in
+    # tools/testi/aja_testit.sh; packaging needs Tizen Studio and a Samsung certificate).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: ES5 parse
         run: npx --yes acorn@8 --ecma5 --silent tizen/js/app.js && npx --yes acorn@8 --ecma5 --silent tizen/js/lataaja.js
+      # 0.43.0: every text has a row in every language, no unused rows, the same placeholders.
+      - name: Translations
+        run: python3 tizen/testi/tekstit_testi.py
       # 0.25.0: generic unsigned package for the release (the TV asks for the server address; Apps2Samsung signs it
       # for the TV when installing). Reproducible: fixed file times and order.
       - name: Generic package

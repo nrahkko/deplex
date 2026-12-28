@@ -101,8 +101,8 @@ def main():
         check("kotona merkki HD (alkuperäinen)", mark == "HD", mark)
         page.locator("button[data-menu=quality]").click()
         opts = [x.strip() for x in page.locator(".menu [role=menuitemradio]").all_inner_texts()]
-        check("valikossa neljä vaihtoehtoa, automaattinen valittuna",
-              len(opts) == 4 and opts[0].startswith("Automaattinen") and "kotona alkuperäinen" in opts[0]
+        check("valikossa viisi vaihtoehtoa, automaattinen valittuna, 480p viimeisenä",
+              len(opts) == 5 and opts[-1].startswith("480p") and opts[0].startswith("Automaattinen") and "kotona alkuperäinen" in opts[0]
               and page.locator(".menu [role=menuitemradio][aria-checked=true]").inner_text().startswith("Automaattinen"), opts)
         shot(page, "L1_laatuvalikko_kotona")
 
@@ -137,6 +137,20 @@ def main():
         page.mouse.move(700, 450)
         page.wait_for_timeout(300)
         check("valinta säilyy uudelleenlatauksessa", page.locator("button[data-menu=quality] .quality-mark").inner_text() == "720")
+        # 0.43.0: 480p hyvin hitaalle yhteydelle.
+        before = len(jf_infos())
+        page.locator("button[data-menu=quality]").click()
+        page.locator(".menu [role=menuitemradio]", has_text="480p").click()
+        for _ in range(100):
+            if len(jf_infos()) > before:
+                break
+            page.wait_for_timeout(100)
+        playing(page)
+        page.mouse.move(700, 450)
+        page.wait_for_timeout(1500)
+        check("480p: pyyntö 1,5 Mbit/s", any(i["body"] and i["body"].get("MaxStreamingBitrate") == 1_500_000 for i in jf_infos()[before:]),
+              [i["body"].get("MaxStreamingBitrate") for i in jf_infos()[before:] if i["body"]])
+        check("merkki 480", page.locator("button[data-menu=quality] .quality-mark").inner_text() == "480")
         page.locator("button[data-menu=quality]").click()
         page.locator(".menu [role=menuitemradio]", has_text="Automaattinen").click()
         playing(page)

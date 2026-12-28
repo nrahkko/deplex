@@ -79,6 +79,8 @@ pub struct Inner {
     pub kioski: crate::kioski::Virittimet,
     /// 0.42.3: ytimen avaamat antennilähetykset soittimittain (unohtuneet suljetaan).
     pub virittimet: crate::virittimet::Avoimet,
+    /// 0.43.0: televisioiden kirjastonäkymän luettelot profiileittain.
+    pub nakymat: crate::nakyma::Muisti,
     /// Deplex 0.3: palvelimen osoite ylläpidosta (kanta). Ympäristön `DEPLEX_PUBLIC_URL` voittaa.
     pub julkinen: std::sync::RwLock<Option<url::Url>>,
     /// Deplex 0.3: ylläpidon kytkimet (cast, lataus, sovellusten latauslinkit).

@@ -62,8 +62,22 @@ Devices**: it shows only live TV with one chosen profile's limits, without profi
 ## Lightweight app for older Samsung TVs
 
 Samsung TVs from 2018 on (Tizen 4.0) cannot run the web UI. `tizen/` contains a small packaged app for them: pairing,
-profiles, home rows, libraries, search, recordings, playback with subtitle and audio track choice, and live TV. The
-packaged app fetches its newest version from the server (`/kevyt/`), so it updates without reinstalling. See
+profiles, home rows, search, libraries, recordings, live TV and playback. The packaged app fetches its newest version
+from the server (`/kevyt/`), so it updates without reinstalling. Since 0.43.0:
+
+- **Library:** sort by title, year, date added, rating or length, and filter by category and age group.
+- **Audio and subtitles** can be chosen before playback: per film or episode as a track, per series or season as a
+  language. The next episode keeps the choice.
+- **Programme guide** at the top of the channel list.
+- **Play on TV** from the phone app or a browser, as on Android TV. The TV is on the list while Deplex is open on it,
+  and asks on the screen before another account's playback starts.
+- **Slow connection:** after two buffering stops within two minutes, or one longer than 8 seconds, playback continues at
+  a lower quality (1080p → 720p → 480p) from the same position. Away from home the next playback starts at that quality
+  for 6 hours.
+- **Language:** the TV's menu language, or the one chosen with the flags on the pairing, profile and settings screens.
+  Finnish, English, Northern Sámi (partly in Finnish), Swedish, Norwegian, German and Chinese.
+
+Not included: music, own channels, games, scheduling recordings and kiosk mode. For development see
 [`tizen/LUEMINUT.md`](../tizen/LUEMINUT.md).
 
 **Installing from a release (0.25.0):** each release has `deplex-tv-samsung-<version>.wgt`, a generic package that asks
