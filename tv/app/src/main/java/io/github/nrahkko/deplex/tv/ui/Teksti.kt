@@ -9,8 +9,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Käyttöliittymän tekstit valitulla kielellä. beta.29 (päätös 1.11.2026, vikailmoitus d11b2c92):
- * kielivalikko profiilivalinnassa ja Asetuksissa, valinta tallentuu tähän televisioon (laitekohtainen).
+ * Käyttöliittymän tekstit valitulla kielellä. beta.29 (päätös 1.11.2026, vikailmoitus d11b2c92): kieli valitaan
+ * aloitusruuduissa ja Asetuksissa (KieliRivi), ja valinta tallentuu tähän televisioon (laitekohtainen).
  * Lukeminen Composessa tilaa kieltä, joten vaihto päivittää näkymät ilman uudelleenkäynnistystä.
  */
 val Teksti: TekstitFi get() = Kielet.nykyinen
@@ -47,7 +47,6 @@ object Kielet {
     private val valittu: KieliTieto get() = tila ?: oletus
     val nykyinen: TekstitFi get() = valittu.tekstit
     val koodi: String get() = valittu.koodi
-    val nimi: String get() = valittu.nimi
 
     /** Valikon kielet: pilotit vain, jos ne on jo valittu. */
     val valikko: List<KieliTieto> get() = kaikki.filter { !it.pilotti || it.koodi == koodi }
@@ -104,8 +103,6 @@ open class TekstitFi {
     open val paivaKloKuvio = "EEE d.M. 'klo' HH.mm"
     val klo: DateTimeFormatter by lazy { DateTimeFormatter.ofPattern(kloKuvio, locale) }
     val paivaKlo: DateTimeFormatter by lazy { DateTimeFormatter.ofPattern(paivaKloKuvio, locale) }
-    open val kieliOtsikko = "Kieli"
-    open fun kieliNyt(nimi: String) = "Kieli: $nimi"
     /** 0.44.0: laadun lasku hitaalla yhteydellä. */
     open fun laatuLaski(taso: String) = "Yhteys on hidas: laatu $taso"
     open val kieliOhje = "Kieli tallentuu tähän televisioon. Elokuvien ja sarjojen nimet ja kuvaukset näkyvät palvelimen kielellä."
@@ -248,6 +245,14 @@ open class TekstitFi {
 
     // Oma lista ja jatko-osat (beta.17).
     open val omaLista = "Oma lista"
+    // 0.44.0: etusivun rivit (palvelin lähettää otsikot suomeksi; samat sanat kuin Samsung-sovelluksessa).
+    open val uuttaSinulle = "Uutta sinulle"
+    open val sinulle = "Sinulle"
+    open fun satunnaisia(sarjoja: Boolean) = if (sarjoja) "Satunnaisia sarjoja" else "Satunnaisia elokuvia"
+    open fun katsomattomia(sarjoja: Boolean) = if (sarjoja) "Katsomattomia sarjoja" else "Katsomattomia elokuvia"
+    open fun koskaTykkasit(nimi: String) = "Koska tykkäsit: $nimi"
+    open fun koskaKatsoit(nimi: String) = "Koska katsoit: $nimi"
+    open val kotiTyhja = "Ei vielä mitään näytettävää. Valitse vasemmalta kirjasto tai Suora TV."
     open val omalleListalle = "♡  Omalle listalle"
     open val omallaListalla = "♥  Omalla listalla"
     open val traileri = "▶  Traileri"

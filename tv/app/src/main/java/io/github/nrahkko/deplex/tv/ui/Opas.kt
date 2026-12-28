@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -348,8 +349,8 @@ private fun OhjelmanTiedot(tila: OpasTila, nyt: Instant, vihje: String) {
                 else -> Teksti.paattynyt
             }
             val ilmoitus = tila.huomio ?: tila2
-            if (ilmoitus != null) Text(ilmoitus, color = Vari.aurinko, style = MaterialTheme.typography.titleSmall)
-            Text(vihje, color = Color(0x99B7B0A2), style = MaterialTheme.typography.labelSmall)
+            if (ilmoitus != null) Text(ilmoitus, color = Vari.aurinko, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+            Text(vihje, color = Color(0x99B7B0A2), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
         }
     }
 }

@@ -3,7 +3,7 @@ package io.github.nrahkko.deplex.tv.ui
 import org.json.JSONObject
 
 /**
- * 0.44.0 (päätös 11.12.2026, sama malli kuin ytimen web 1.16.4): ääni ja tekstitys sarjalle, kaudelle ja jaksolle.
+ * 0.44.0: ääni ja tekstitys sarjalle, kaudelle ja jaksolle.
  *
  * Sarjan ja kauden valinta on kieli, koska raitojen numerot vaihtelevat jaksoittain: toistoruutu hakee jakson
  * tiedot ja etsii saman kielen raidan. Kuvailutulkkaus ja kommenttiraita erotetaan ("fin:descriptive").

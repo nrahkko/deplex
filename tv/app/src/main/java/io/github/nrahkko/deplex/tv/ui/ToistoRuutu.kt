@@ -288,7 +288,7 @@ fun ToistoRuutu(r: Ruutu.Toisto) {
         )
         .build()
     val player = remember(p) {
-        // 0.44.0 (päätös 25.12.2026, A): isompi välimuisti hitaan yhteyden varalle: eteen enintään 180 s, aloitus 2,5 s
+        // 0.44.0: isompi välimuisti hitaan yhteyden varalle: eteen enintään 180 s, aloitus 2,5 s
         // (ennallaan), pysähdyksen jälkeen 8 s. Koko ja katsotun osan säilytys lasketaan laitteen muistista ja
         // tiedoston bittinopeudesta (Laatu.puskuri).
         val puskuri = Laatu.puskuri(context, p)

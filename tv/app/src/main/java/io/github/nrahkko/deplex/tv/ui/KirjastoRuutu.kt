@@ -50,7 +50,7 @@ private val NAPIN_REUNAT = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
 
 private enum class Lista { Jarjestys, Kategoria, Ika }
 
-/** 0.44.0 (päätös 23.12.2026): koko kirjasto, ylhäällä järjestys, kategoria ja ikä; toimivat yhtä aikaa. */
+/** 0.44.0: koko kirjasto, ylhäällä järjestys, kategoria ja ikä; toimivat yhtä aikaa. */
 @Composable
 fun KirjastoRuutu(r: Ruutu.Kirjasto) {
     val api = LocalApi.current

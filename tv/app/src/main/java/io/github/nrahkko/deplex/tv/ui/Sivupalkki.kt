@@ -34,7 +34,7 @@ import androidx.tv.material3.Text
 class Valikko(val kirjastot: List<Ruutu.Kirjasto>, val suora: Boolean)
 
 /**
- * 0.44.0 (päätös 23.12.2026): vasen valikko Kodissa ja kirjastoissa (Koti, Haku, Suora TV, kirjastot, Asetukset).
+ * 0.44.0: vasen valikko Kodissa ja kirjastoissa (Koti, Haku, Suora TV, kirjastot, Asetukset).
  * OK avaa; pelkkä kohdistus ei vaihda näkymää, joten listat eivät lataudu turhaan. Sisällöstä vasemmalle tultaessa
  * kohdistus menee nykyiseen näkymään. `kohdista` = kohdistus valikkoon, kun näkymä avautuu; `valikossa` kutsutaan, kun
  * kohdistus siirtyy valikkoon.
@@ -60,8 +60,16 @@ fun Sivupalkki(nyt: Ruutu, kohdista: Boolean, valikossa: () -> Unit = {}, sisalt
         ) {
             Text(Teksti.sovellus, Modifier.padding(start = 14.dp, bottom = 16.dp), style = MaterialTheme.typography.titleLarge, color = Vari.aurinko)
             Kohta(Teksti.koti, nyt == Ruutu.Koti, valittu) { if (nyt != Ruutu.Koti) nav.takaisin() }
-            Kohta(Teksti.haku, false, valittu) { nav.mene(Ruutu.Haku) }
-            if (valikko?.suora == true) Kohta(Teksti.suoraTv, false, valittu) { nav.mene(Ruutu.SuoraTv) }
+            Kohta(Teksti.haku, false, valittu) {
+                nav.haku = HakuTila()
+                nav.mene(Ruutu.Haku)
+            }
+            if (valikko?.suora == true) {
+                Kohta(Teksti.suoraTv, false, valittu) {
+                    nav.suoranRivi = null
+                    nav.mene(Ruutu.SuoraTv)
+                }
+            }
             valikko?.kirjastot?.forEach { k ->
                 Kohta(k.nimi, nyt == k, valittu) {
                     // Kirjastosta toiseen: Takaisin palaa aina Kotiin.

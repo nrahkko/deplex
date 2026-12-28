@@ -57,7 +57,7 @@ fun ProfiilitRuutu() {
     val kuvat = LocalKuvat.current
     val scope = rememberCoroutineScope()
     var profiilit by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var virhe by remember { mutableStateOf<String?>(null) }
+    var virhe by remember(Kielet.koodi) { mutableStateOf<String?>(null) }  // kielen vaihto poistaa vanhankielisen viestin
     var pinFor by remember { mutableStateOf<JSONObject?>(null) }
     var yritys by remember { mutableStateOf(0) }
 

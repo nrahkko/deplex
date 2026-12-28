@@ -270,6 +270,8 @@ def main():
     check(r and r["playMethod"] == "DirectPlay", "oletusraita suoraan ilman muunnosta", r and r["playMethod"])
     asetukset(audioLanguage="fin", audioLanguage2="eng")
     aani("profiilin kieli (suomi) ilman valintaa", 2)
+    r = toisto(caps={**caps, "aaniraidat": True})
+    check(r and (r["playMethod"], r["defaultAudioIndex"]) == ("DirectPlay", 2), "sama Android TV:llä ilman muunnosta", r and (r["playMethod"], r["defaultAudioIndex"]))
     asetukset()
     aani("valittu kolmas raita kuuluu", 3, audioIndex=3, audioChosen=True)
     aani("valinta muistetaan seuraavalla kerralla", 3)
@@ -376,7 +378,7 @@ def main():
     raita("valittu ääniraita ilman muunnosta", ("DirectPlay", 3), audioIndex=3)
     raita("valittu ääniraita ja kuvatekstitys ilman muunnosta", ("DirectPlay", 3), audioIndex=3, subtitleIndex=6)
     asetukset(audioLanguage="fin", audioLanguage2="eng", subtitleLanguage="eng", subtitleMode="always")
-    raita("profiilin kielet ilman muunnosta", ("DirectPlay", 2))
+    raita("J3:ssa muistettu raita voittaa profiilin kielen", ("DirectPlay", 1))
     asetukset()
     aani("ääniraita, jota televisio ei osaa, kuuluu muunnettuna", 4, audioIndex=4)
 

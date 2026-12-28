@@ -125,6 +125,9 @@ fun KanavaRuutu(r: Ruutu.Kanava) {
     }
 
     LaunchedEffect(kanava, avausKerta) {
+        // Takaisin palaa viimeksi katsotun kanavan riville, vaikka kanava vaihtui katsellessa.
+        nav.suoranRivi = kanava.id
+        if (api.kioski) KioskiMuisti.rivi = indeksi
         tiedotAuki = System.currentTimeMillis()
         withTimeoutOrNull(2_000) { sulut.toList().joinAll() }
         sulut.removeAll { it.isCompleted }

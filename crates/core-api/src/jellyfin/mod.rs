@@ -902,17 +902,23 @@ impl Jellyfin {
                 continue;
             }
             let Some(id) = f["ItemId"].as_str() else { continue };
-            let q = [
-                ("Recursive", "true".to_string()),
-                ("MetadataRefreshMode", "Default".to_string()),
-                ("ImageRefreshMode", "Default".to_string()),
-                ("ReplaceAllMetadata", "false".to_string()),
-                ("ReplaceAllImages", "false".to_string()),
-            ];
-            self.admin(Method::POST, &format!("/Items/{id}/Refresh"), &q, None).await?;
+            self.scan_folder(id).await?;
             started.push(f["Name"].as_str().unwrap_or(id).to_string());
         }
         Ok(started)
+    }
+
+    /// Uusien tiedostojen haku yhdestä kirjastosta.
+    pub async fn scan_folder(&self, id: &str) -> JfResult<()> {
+        let q = [
+            ("Recursive", "true".to_string()),
+            ("MetadataRefreshMode", "Default".to_string()),
+            ("ImageRefreshMode", "Default".to_string()),
+            ("ReplaceAllMetadata", "false".to_string()),
+            ("ReplaceAllImages", "false".to_string()),
+        ];
+        self.admin(Method::POST, &format!("/Items/{id}/Refresh"), &q, None).await?;
+        Ok(())
     }
 
     /// beta.49.1: tuntematon tehtävä on virhe (`NotFound`), ei hiljainen ohitus, jotta ylläpito ei luule käynnistäneensä mitään.

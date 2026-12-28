@@ -119,6 +119,9 @@ class Navigaattori {
     val kohteet = mutableMapOf<String, KohdeTila>()
     /** 0.44.0: Kodin rivien paikka ja kortti, josta lähdettiin. */
     var koti = KotiPaikka()
+    var haku = HakuTila()
+    /** 0.44.0: suoran TV:n rivi, johon palataan: kanavan tunniste, "opas" tai "tallenteet"; null = ensimmäinen kanava. */
+    var suoranRivi: String? = null
     val pino = mutableStateListOf<Ruutu>(Ruutu.Kaynnistys)
     val nyt: Ruutu get() = pino.last()
     fun mene(r: Ruutu) {
@@ -136,6 +139,8 @@ class Navigaattori {
             kirjastot.clear()
             kohteet.clear()
             koti = KotiPaikka()
+            haku = HakuTila()
+            suoranRivi = null
         }
         pino.clear()
         pino.add(r)
@@ -393,7 +398,7 @@ private fun Kaynnistys() {
 
 /** TV beta.44: vieraan lopetus taustalla (istunto pois palvelimelta); näkymä vaihdetaan kutsujassa heti. */
 internal fun vieraanLopetus(api: Api) {
-    // 0.44.0: vieraan valitsema kieli oli tilapäinen; seuraava katsoja näkee perheen kielen.
+    // 0.44.0: vieraan valitsema kieli oli tilapäinen; seuraava katsoja näkee television oman kielen.
     Kielet.palautaTallennettu()
     // UNDISPATCHED: vierastunniste unohtuu heti tässä kutsussa (palaaKioskiin unohtaa sen ennen ensimmäistä
     // keskeytystä), joten seuraavaksi avautuva kioskinäkymä käyttää jo kioskitunnistetta.

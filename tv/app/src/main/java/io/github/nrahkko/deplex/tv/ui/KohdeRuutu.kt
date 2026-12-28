@@ -132,7 +132,7 @@ fun KohdeRuutu(id: String) {
     // TV beta.51 (ydin 1.6): puuttuvat jaksot (Sonarr) ja niiden pyytäminen. Vanha ydin: ei riviä.
     var puuttuvat by remember(id) { mutableStateOf<JSONObject?>(null) }
     var pyynto by remember(id) { mutableStateOf("") }
-    // 0.44.0 (päätös 11.12.2026): ääni ja tekstitys valitaan ennen toistoa; sarjalle, kaudelle ja jaksolle (pitkä
+    // 0.44.0: ääni ja tekstitys valitaan ennen toistoa; sarjalle, kaudelle ja jaksolle (pitkä
     // OK-painallus jaksokortissa). `valikko` = avoin valintaikkuna.
     val t = remember(id) { nav.kohteet.getOrPut(id) { KohdeTila() } }
     var valAani by t::aani
@@ -598,7 +598,7 @@ private fun JaksoIkkuna(
     }
 }
 
-/** 0.44.0: ytimen `media`-yhteenvedon raidat, joilla on indeksi (ydin 1.16.2; vanhempi ydin → ei valintaa). */
+/** 0.44.0: ytimen `media`-yhteenvedon raidat, joilla on indeksi (vanhemmalta palvelimelta indeksi puuttuu → ei valintaa). */
 private fun aaniValinnat(k: JSONObject): List<JSONObject> =
     k.optJSONObject("media")?.optJSONArray("audio")?.objects().orEmpty().filter { it.has("index") && !it.isNull("index") }
 

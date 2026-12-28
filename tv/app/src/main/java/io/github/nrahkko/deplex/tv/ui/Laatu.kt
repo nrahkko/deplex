@@ -5,7 +5,7 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * 0.44.0 (päätös 25.12.2026, A): välimuisti ja mukautuva laatu, kun talon yhteys on heikko.
+ * 0.44.0: välimuisti ja mukautuva laatu, kun yhteys on heikko.
  *
  * - Laadun lasku kesken toiston: kaksi latauspysähdystä kahden minuutin sisällä tai yksi yli 8 sekunnin pysähdys.
  *   Kelauksen jälkeinen lataus ja toiston alku eivät laske. Toisto alkaa uudelleen pienemmällä tasolla samasta

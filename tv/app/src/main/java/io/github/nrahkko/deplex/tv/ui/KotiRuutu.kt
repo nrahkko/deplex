@@ -20,6 +20,28 @@ import io.github.nrahkko.deplex.tv.data.ApiException
 import org.json.JSONObject
 
 private val KATSOTTAVAT = setOf("movies", "tvshows", "homevideos")
+/** Rivit, joiden kohteet televisio osaa avata (ei pelejä, kuvia eikä musiikkia). */
+private val RIVIT = setOf("resume", "nextup", "uutuudet", "sinulle", "koska", "latest", "favorites", "genre", "random", "unplayed")
+
+/** Rivin otsikko valitulla kielellä; kirjaston ja lajityypin nimi palvelimelta. */
+private fun otsikko(r: JSONObject): String {
+    val sarjoja = r.optString("type") == "series"
+    val siemen = r.optJSONObject("seed")
+    return when (r.optString("kind")) {
+        "resume" -> Teksti.jatkaKatselua
+        "nextup" -> Teksti.seuraavaksi
+        "favorites" -> Teksti.omaLista
+        "uutuudet" -> Teksti.uuttaSinulle
+        "sinulle" -> Teksti.sinulle
+        "random" -> Teksti.satunnaisia(sarjoja)
+        "unplayed" -> Teksti.katsomattomia(sarjoja)
+        "koska" -> siemen?.str("name")?.let { if (siemen.optString("syy") == "katsoit") Teksti.koskaKatsoit(it) else Teksti.koskaTykkasit(it) }
+        else -> null
+    } ?: r.optString("title")
+}
+
+private fun kohteet(r: JSONObject): List<JSONObject> =
+    r.optJSONArray("items")?.objects().orEmpty().filter { it.optString("mediaType") != "Audio" && it.optString("type") != "album" }
 
 /** 0.44.0: Kodin rivien vieritys ja viimeksi kohdistettu kortti (`rivi` = null: kohdistus oli sivupalkissa). */
 class KotiPaikka {
@@ -59,14 +81,14 @@ fun KotiRuutu() {
         Viesti(virhe ?: Teksti.ladataan, toiminto = virhe?.let { Teksti.yrita to { yritys++ } })
         return
     }
-    val rivit = k.optJSONArray("rows")?.objects().orEmpty()
-        .filter { (it.optJSONArray("items")?.length() ?: 0) > 0 }
-        // Musiikki kuuluu vaiheeseen 2.
-        .filter { it.optString("libraryType") != "music" }
+    val rivit = remember(k) {
+        k.optJSONArray("rows")?.objects().orEmpty()
+            .filter { it.optString("kind") in RIVIT && it.optString("libraryType") != "music" && kohteet(it).isNotEmpty() }
+    }
     // 0.44.0: Haku, Suora TV, kirjastot ja Asetukset siirtyivät yläriviltä sivupalkkiin. Takaisin elokuvan sivulta tai
     // soittimesta palaa samaan korttiin; jos se poistui riviltä (katsottu loppuun), rivin ensimmäiseen.
     val paluu = remember {
-        val r = rivit.firstOrNull { it.optString("id") == nav.koti.rivi }?.getJSONArray("items")?.objects()
+        val r = rivit.firstOrNull { it.optString("id") == nav.koti.rivi }?.let(::kohteet)
         r?.let { k -> (k.firstOrNull { it.optString("id") == nav.koti.kortti } ?: k.first()).optString("id") }?.let { nav.koti.rivi to it }
     }
     // Valikon kautta palattaessa Koti alkaa ylhäältä (Jatka katselua).
@@ -77,19 +99,14 @@ fun KotiRuutu() {
         if (paluu != null && !korttiFokus.kohdista()) valikkoon = true
     }
     Sivupalkki(Ruutu.Koti, kohdista = valikkoon, valikossa = { paikka.rivi = null }) {
+        if (rivit.isEmpty()) Viesti(Teksti.kotiTyhja)
         LazyColumn(Modifier.fillMaxSize(), state = paikka.pysty, contentPadding = PaddingValues(vertical = 24.dp)) {
             items(rivit, key = { it.optString("id") }) { r ->
                 val rivi = r.optString("id")
-                val otsikko = when (r.optString("kind")) {
-                    "resume" -> Teksti.jatkaKatselua
-                    "nextup" -> Teksti.seuraavaksi
-                    "favorites" -> Teksti.omaLista
-                    else -> r.optString("title")
-                }
                 val jatko = r.optString("kind") in setOf("resume", "nextup")
                 val leveä = jatko || r.optString("libraryType") == "homevideos"
                 Rivi(
-                    otsikko, r.getJSONArray("items").objects(), leveä,
+                    otsikko(r), kohteet(r), leveä,
                     tila = paikka.vaaka.getOrPut(rivi) { LazyListState() },
                     lisa = { item ->
                         val id = item.optString("id")

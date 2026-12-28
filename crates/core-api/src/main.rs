@@ -804,6 +804,7 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(toiveet::run(state.clone()));
     tokio::spawn(radio::run(state.clone()));
     tokio::spawn(tallenne::run(state.clone()));
+    tokio::spawn(tallenne::ensimmainen(state.clone()));
     tokio::spawn(matkaversio::run(state.clone()));
     tokio::spawn(tunnistus::run(state.clone()));
     tokio::spawn(kokoelmat::run(state.clone()));

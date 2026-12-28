@@ -13,7 +13,8 @@ välittäjä, jolla yhteyden saa hitaaksi. Emulaattorin on oltava käynnissä; `
   T4 tekstityksen vaihto kesken toiston
   T5 tiedosto, jota soitin ei osaa purkaa, toistuu palvelimen muuntamana
   T6 hidas yhteys: laatu laskee, toisto jatkuu, ja seuraava toisto alkaa samalla laadulla
-  T7 sovellus ei kaatunut
+  T7 haku: tuloksiin pääsee nuolilla, ja haku säilyy elokuvan sivulla käytäessä
+  T8 sovellus ei kaatunut
 """
 import asyncio
 import os
@@ -315,6 +316,29 @@ def testaa(d, apk, check):
     tv.nappi("DPAD_CENTER")
     check(tv.odota_loki(r"laatu 720p \(aloitus\)"), "seuraava toisto alkaa samalla laadulla (kodin ulkopuolella)")
 
-    print("T7. Kaatumiset")
+    tv.nappi("BACK", 1)
+    if not tv.odota("^Continue|^Play$", 6):
+        tv.nappi("BACK")
+    tv.odota("^Continue|^Play$", 30)
+    tv.nappi("BACK", 1)
+
+    print("T7. Haku")
+    tv.odota("^4 videos$", 30)
+    check(tv.siirry("^Testit$", "DPAD_LEFT", 4) and tv.siirry("^Search$", "DPAD_UP", 3), "haku sivupalkissa")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("^Type a title", 20), "hakukenttä")
+    tv.sh("input text purka")
+    check(tv.odota("^Purkamaton$", 30), "tulos")
+    # adb:n painallukset tulevat näennäislaitteesta, kuten television oma säädin HDMI-johdon yli.
+    if "mInputShown=true" in tv.sh("dumpsys input_method"):
+        tv.nappi("BACK", 1)
+    tv.nappi("DPAD_DOWN", 0.5)
+    check(tv.siirry("Purkamaton", "DPAD_DOWN", 0), "nuoli alas vie tuloksiin")
+    tv.nappi("DPAD_CENTER")
+    check(tv.odota("^Continue|^Play$", 30), "tuloksesta elokuvan sivulle")
+    tv.nappi("BACK", 1)
+    check(tv.odota("^purka$", 20) and tv.siirry("Purkamaton", "DPAD_DOWN", 0), "haku ja kohdistus säilyivät")
+
+    print("T8. Kaatumiset")
     kaatui = tv.aja("logcat", "-d", "-b", "crash").stdout.decode("utf-8", "replace")
     check(PAKETTI not in kaatui, "ei kaatumisia", kaatui[-1500:])

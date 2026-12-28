@@ -42,7 +42,7 @@ import java.time.ZoneId
 private const val JATKA_TICKS = 30L * 10_000_000L
 
 /**
- * 0.44.0 (päätös 12.12.2026, ehdotelman P1 ja päätös 4 B): tallenteet televisiossa. Suora TV → Tallenteet
+ * 0.44.0: tallenteet televisiossa. Suora TV → Tallenteet
  * näyttää valmiit ja käynnissä olevat tallenteet sekä ajastetut tallennukset. OK tallenteen kohdalla aloittaa
  * toiston (jatkaa kohdasta). Oikealla oleva painike poistaa tallenteen tai peruu ajastuksen: ensimmäinen OK
  * kysyy vahvistuksen, toinen tekee sen. Poisto ja peruutus näkyvät vain profiileille, jotka saavat hallita
@@ -102,7 +102,7 @@ fun TallenteetRuutu() {
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             itemsIndexed(lista, key = { _, t -> "t:" + t.optString("id") }) { i, t ->

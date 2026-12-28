@@ -38,7 +38,7 @@ import java.time.Instant
  * TV beta.44: kioskin muisti näkymien välillä (kanava avattuna kioskinäkymä poistuu koostumuksesta):
  * kanavalista ja valittu rivi, jotta Takaisin palaa samaan kohtaan oppaassa.
  */
-private object KioskiMuisti {
+internal object KioskiMuisti {
     var kanavat: List<KanavaTieto>? = null
     var rivi: Int = 0
 }
@@ -149,7 +149,7 @@ fun KioskiRuutu() {
                 modifier = Modifier.focusRequester(kirjauduFokus).focusProperties { canFocus = painikkeissa },
             ) { Text(Teksti.kirjaudu) }
         }
-        // 0.44.0: kielirivi suoraan näkyvissä (turistit); vieraan valinta on tilapäinen.
+        // 0.44.0: kielirivi suoraan näkyvissä; vieraan valinta on tilapäinen.
         KieliRivi(Modifier.fillMaxWidth().padding(top = 8.dp), tilapainen = true, pieni = true, voiKohdistaa = painikkeissa)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (tila != null) {

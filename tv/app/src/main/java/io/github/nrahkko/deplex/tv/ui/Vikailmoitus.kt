@@ -194,6 +194,7 @@ fun Vikailmoitus(
                                     .heightIn(min = 56.dp)
                                     .border(2.dp, Vari.aurinko, RoundedCornerShape(8.dp))
                                     .padding(12.dp)
+                                    .kaukosaatimelle()
                                     .focusRequester(tekstiFokus),
                             )
                             LaunchedEffect(Unit) { runCatching { tekstiFokus.requestFocus() } }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -41,12 +42,6 @@ fun AsetuksetRuutu() {
     val scope = rememberCoroutineScope()
     val fokus = remember { FocusRequester() }
     var ilmoitus by remember { mutableStateOf(false) }
-    // beta.29: kielivalikko.
-    var kieliAuki by remember { mutableStateOf(false) }
-    if (kieliAuki) {
-        KieliValikko(onSulje = { kieliAuki = false })
-        return
-    }
     // TV beta.44: vieritettävä (1080p-televisiossa 960 × 540 dp; päivityksen painikkeet jäivät ruudun alle).
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(64.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(Teksti.asetukset, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
@@ -56,7 +51,9 @@ fun AsetuksetRuutu() {
         Button(onClick = { nav.vain(Ruutu.Profiilit) }, modifier = Modifier.focusRequester(fokus)) { Text(Teksti.vaihdaProfiili) }
         Text(Teksti.muutAsetukset, color = Vari.kuura)
         Osio(Teksti.osioLaite)
-        Button(onClick = { kieliAuki = true }) { Text("🌐  " + Teksti.kieliNyt(Kielet.nimi)) }
+        // 0.44.0: sama lippurivi kuin aloitusruuduissa; kioskin vieraalle vain tämän käynnin ajaksi.
+        KieliRivi(tilapainen = api.vieras, pieni = true, tasaus = Alignment.Start)
+        if (!api.vieras) Text(Teksti.kieliOhje, color = Vari.kuura)
         if (!api.vieras) Text(Teksti.laite(api.deviceName()), color = Vari.kuura)
         Text(Teksti.versio(BuildConfig.VERSION_NAME), color = Vari.kuura)
         Paivitystila()

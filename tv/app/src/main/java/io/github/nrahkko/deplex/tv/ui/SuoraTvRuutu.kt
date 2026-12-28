@@ -78,7 +78,7 @@ fun SuoraTvRuutu() {
     var kanavat by remember { mutableStateOf<List<JSONObject>?>(null) }
     var virhe by remember { mutableStateOf<String?>(null) }
     var yritys by remember { mutableStateOf(0) }
-    val ensimmainen = remember { FocusRequester() }
+    val riviFokus = remember { FocusRequester() }
     var yksityiset by remember { mutableStateOf<JSONObject?>(null) }
     var pinAuki by remember { mutableStateOf(false) }
     var pinVirhe by remember { mutableStateOf<String?>(null) }
@@ -135,6 +135,14 @@ fun SuoraTvRuutu() {
         return
     }
     val tiedot = remember(lista) { lista.map { it.kanavaTieto() } }
+    // 0.44.0: kanavalta palataan sille riville, jota viimeksi katsottiin, ei listan alkuun.
+    val rivit = remember(lista) { listOf("opas", "tallenteet") + lista.map { it.optString("id") } }
+    val kohde = remember { nav.suoranRivi?.takeIf { it in rivit } ?: rivit[2] }
+    fun Modifier.rivi(avain: String) = if (avain == kohde) focusRequester(riviFokus) else this
+    fun avaa(avain: String, r: Ruutu) {
+        nav.suoranRivi = avain
+        nav.mene(r)
+    }
 
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -146,14 +154,14 @@ fun SuoraTvRuutu() {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listaTila,
-            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 6.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // beta.22: ohjelmaopas listan ylimpänä (ylös ensimmäiseltä kanavalta).
             item(key = "opas") {
                 Card(
-                    onClick = { nav.mene(Ruutu.Opas(tiedot)) },
-                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    onClick = { avaa("opas", Ruutu.Opas(tiedot)) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp).rivi("opas"),
                     colors = CardDefaults.colors(containerColor = Vari.yo1, focusedContainerColor = Vari.yo2),
                     scale = CardDefaults.scale(focusedScale = 1.02f),
                 ) {
@@ -167,8 +175,8 @@ fun SuoraTvRuutu() {
             // 0.44.0: tallenteet ja ajastukset oppaan alla.
             item(key = "tallenteet") {
                 Card(
-                    onClick = { nav.mene(Ruutu.Tallenteet) },
-                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    onClick = { avaa("tallenteet", Ruutu.Tallenteet) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp).rivi("tallenteet"),
                     colors = CardDefaults.colors(containerColor = Vari.yo1, focusedContainerColor = Vari.yo2),
                     scale = CardDefaults.scale(focusedScale = 1.02f),
                 ) {
@@ -198,8 +206,8 @@ fun SuoraTvRuutu() {
                 val nyt = c.optJSONObject("now")
                 val seuraava = c.optJSONArray("upcoming")?.objects()?.firstOrNull()
                 Card(
-                    onClick = { nav.mene(Ruutu.Kanava(tiedot, i)) },
-                    modifier = Modifier.fillMaxWidth().height(96.dp).let { if (i == 0) it.focusRequester(ensimmainen) else it },
+                    onClick = { avaa(c.optString("id"), Ruutu.Kanava(tiedot, i)) },
+                    modifier = Modifier.fillMaxWidth().height(96.dp).rivi(c.optString("id")),
                     colors = CardDefaults.colors(containerColor = Vari.yo1, focusedContainerColor = Vari.yo2),
                     scale = CardDefaults.scale(focusedScale = 1.02f),
                 ) {
@@ -295,6 +303,8 @@ fun SuoraTvRuutu() {
             listaTila.scrollToItem(lista.size + 1)
             if (yksFokus.kohdista()) return@LaunchedEffect
         }
-        ensimmainen.kohdista()
+        val n = rivit.indexOf(kohde)
+        if (n > 3) listaTila.scrollToItem(n - 1)
+        riviFokus.kohdista()
     }
 }

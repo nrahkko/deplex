@@ -645,12 +645,15 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # avdmanager and the emulator look for the device in different folders on the runner image.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd" && mkdir -p "$ANDROID_AVD_HOME"
           yes | "$BIN/sdkmanager" --licenses > /dev/null || true
           "$BIN/sdkmanager" --install emulator platform-tools "$ANDROID_IMAGE" > /dev/null
           echo no | "$BIN/avdmanager" create avd -n tv -k "$ANDROID_IMAGE" -d tv_1080p
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 10; pgrep -f 'avd tv' > /dev/null || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
       - name: Install with install.sh
         run: sh tools/testi/asennus_ci.sh
       - name: Wait for the emulator

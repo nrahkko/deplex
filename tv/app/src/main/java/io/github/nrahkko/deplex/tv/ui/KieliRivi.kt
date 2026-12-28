@@ -42,20 +42,25 @@ import androidx.tv.material3.Text
 import io.github.nrahkko.deplex.tv.R
 
 /**
- * 0.44.0 (päätös 25.12.2026: "kieli valikon tulee olla todella selkeä", turisteille): kielirivi suoraan aloitusruudulla.
- * 0.44.0 (päätös 25.12.2026): kielet lippuina. Valittu kieli näkyy nimenä ja lippuna, muut pelkkänä lippuna; kohdistettu
- * lippu avautuu nimeksi ja edellinen palaa lipuksi. Valinta kysytään molemmilla kielillä (vanha ja uusi). Englanti: puoliksi
- * Iso-Britannia ja Yhdysvallat; kiina: Kiinan lippu (päätös 25.12.2026). `tilapainen` (kioskin vieras): valinta ei tallennu
- * televisioon, ja vieraan lopetus palauttaa perheen kielen.
+ * 0.44.0: kielet lippuina suoraan aloitusruuduissa ja asetuksissa. Valittu kieli näkyy nimenä ja lippuna, muut pelkkänä
+ * lippuna; kohdistettu lippu avautuu nimeksi ja edellinen palaa lipuksi. Vaihto kysytään molemmilla kielillä (vanha ja
+ * uusi). Englanti: puoliksi Iso-Britannia ja Yhdysvallat. `tilapainen` (kioskin vieras): valinta ei tallennu televisioon,
+ * ja vieraan lopetus palauttaa television oman kielen. `tasaus`: keskellä ruutua tai asetusten vasemmassa reunassa.
  */
 @Composable
-fun KieliRivi(modifier: Modifier = Modifier, tilapainen: Boolean = false, pieni: Boolean = false, voiKohdistaa: Boolean = true) {
+fun KieliRivi(
+    modifier: Modifier = Modifier,
+    tilapainen: Boolean = false,
+    pieni: Boolean = false,
+    voiKohdistaa: Boolean = true,
+    tasaus: Alignment.Horizontal = Alignment.CenterHorizontally,
+) {
     val context = LocalContext.current
     val nyt = Kielet.koodi
     var kohdistettu by remember { mutableStateOf<String?>(null) }
     var vahvista by remember { mutableStateOf<String?>(null) }
     val lipunKoko = if (pieni) Modifier.size(width = 36.dp, height = 24.dp) else Modifier.size(width = 54.dp, height = 36.dp)
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = tasaus) {
         Text(
             Kielet.RIVIN_OTSIKKO,
             style = if (pieni) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
