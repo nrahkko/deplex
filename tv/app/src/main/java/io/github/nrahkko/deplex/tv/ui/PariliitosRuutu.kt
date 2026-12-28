@@ -93,38 +93,42 @@ fun PariliitosRuutu(kioskista: Boolean = false) {
         tila = Tila.Loppui(Teksti.pariVanhentui)
     }
 
-    Box(Modifier.fillMaxSize().padding(64.dp), contentAlignment = Alignment.Center) {
-        when (val t = tila) {
-            Tila.Aloitetaan -> Text(Teksti.ladataan, color = Vari.kuura)
-            is Tila.Loppui -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                Text(t.viesti, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi)
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(onClick = { kierros++ }) { Text(Teksti.pariUusi) }
-                    if (!api.kiintea) OutlinedButton(onClick = { nav.vain(Ruutu.Palvelin) }) { Text(Teksti.palvelinVaihda) }
-                }
-                if (kioskista) Text(Teksti.kirjauduTakaisin, color = Vari.kuura)
-            }
-            is Tila.Odottaa -> Row(horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    val osoite = api.base.removePrefix("https://") + "/liita"
-                    Text(if (kioskista) Teksti.kirjauduTitle else Teksti.pariTitle, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
-                    Text(if (kioskista) Teksti.kirjauduOhje(osoite) else Teksti.pariOhje(osoite), style = MaterialTheme.typography.titleLarge, color = Vari.kuura)
-                    Text(
-                        t.p.code,
-                        fontSize = 72.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 6.sp,
-                        color = Vari.aurinko,
-                    )
-                    Text(Teksti.pariOdottaa, color = Vari.kuura)
+    // 0.44.0: kieli valitaan jo ensimmäisellä käynnistyksellä; kioskin vieraalle vain tämän käynnin ajaksi.
+    Box(Modifier.fillMaxSize()) {
+        KieliRivi(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), tilapainen = kioskista, pieni = true)
+        Box(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 32.dp, bottom = 104.dp), contentAlignment = Alignment.Center) {
+            when (val t = tila) {
+                Tila.Aloitetaan -> Text(Teksti.ladataan, color = Vari.kuura)
+                is Tila.Loppui -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Text(t.viesti, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Button(onClick = { kierros++ }) { Text(Teksti.pariUusi) }
+                        if (!api.kiintea) OutlinedButton(onClick = { nav.vain(Ruutu.Palvelin) }) { Text(Teksti.palvelinVaihda) }
+                    }
                     if (kioskista) Text(Teksti.kirjauduTakaisin, color = Vari.kuura)
-                    if (!api.kiintea) OutlinedButton(onClick = { nav.vain(Ruutu.Palvelin) }) { Text(Teksti.palvelinVaihda) }
                 }
-                Box(
-                    Modifier.size(320.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
-                ) {
-                    Image(t.qr, contentDescription = Teksti.qrKoodi, modifier = Modifier.fillMaxSize())
+                is Tila.Odottaa -> Row(horizontalArrangement = Arrangement.spacedBy(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        val osoite = api.base.removePrefix("https://") + "/liita"
+                        Text(if (kioskista) Teksti.kirjauduTitle else Teksti.pariTitle, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
+                        Text(if (kioskista) Teksti.kirjauduOhje(osoite) else Teksti.pariOhje(osoite), style = MaterialTheme.typography.titleLarge, color = Vari.kuura)
+                        Text(
+                            t.p.code,
+                            fontSize = 72.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 6.sp,
+                            color = Vari.aurinko,
+                        )
+                        Text(Teksti.pariOdottaa, color = Vari.kuura)
+                        if (kioskista) Text(Teksti.kirjauduTakaisin, color = Vari.kuura)
+                        if (!api.kiintea) OutlinedButton(onClick = { nav.vain(Ruutu.Palvelin) }) { Text(Teksti.palvelinVaihda) }
+                    }
+                    Box(
+                        Modifier.size(320.dp).background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
+                    ) {
+                        Image(t.qr, contentDescription = Teksti.qrKoodi, modifier = Modifier.fillMaxSize())
+                    }
                 }
             }
         }

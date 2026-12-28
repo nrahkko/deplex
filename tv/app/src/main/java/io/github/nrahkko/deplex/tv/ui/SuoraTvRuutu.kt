@@ -164,6 +164,21 @@ fun SuoraTvRuutu() {
                     }
                 }
             }
+            // 0.44.0: tallenteet ja ajastukset oppaan alla.
+            item(key = "tallenteet") {
+                Card(
+                    onClick = { nav.mene(Ruutu.Tallenteet) },
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    colors = CardDefaults.colors(containerColor = Vari.yo1, focusedContainerColor = Vari.yo2),
+                    scale = CardDefaults.scale(focusedScale = 1.02f),
+                ) {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("●", color = Vari.aurinko, style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(56.dp))
+                        Text(Teksti.tallenteet, color = Vari.lumi, style = MaterialTheme.typography.titleMedium)
+                        Text("  ·  ${Teksti.tallenteetKuvaus}", color = Vari.kuura, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
             itemsIndexed(lista, key = { _, c -> c.optString("id") }) { i, c ->
                 // beta.28: omat kanavat (beta.27, numerot 500–699) omana ryhmänään kuten verkkosivulla.
                 val edellinen = lista.getOrNull(i - 1)
@@ -277,13 +292,9 @@ fun SuoraTvRuutu() {
         if (fokusYksityisiin) {
             // Paluu PIN-ruudulta: kohdistus takaisin yksityisten riville (listan loppu).
             fokusYksityisiin = false
-            runCatching {
-                listaTila.scrollToItem(lista.size + 1)
-                delay(60)
-                yksFokus.requestFocus()
-            }.onFailure { runCatching { ensimmainen.requestFocus() } }
-        } else {
-            runCatching { ensimmainen.requestFocus() }
+            listaTila.scrollToItem(lista.size + 1)
+            if (yksFokus.kohdista()) return@LaunchedEffect
         }
+        ensimmainen.kohdista()
     }
 }

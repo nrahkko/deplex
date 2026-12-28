@@ -6,9 +6,10 @@ elokuvan, jonka ääniraidat ovat eri taajuuksia ja kuvatekstitys valkoinen palk
 ffmpegillä.
 
   python3 tools/testi/oikea_jellyfin_testi.py --media <isännän mediakansio> [--osoite http://localhost:8080]
-          [--jellyfin deplex-jellyfin] [--ydin http://deplex:8080]
+          [--jellyfin deplex-jellyfin] [--ydin http://deplex:8080] [--televisio <app-debug.apk>]
 
 Asennustunniste ympäristömuuttujassa ASETUSTUNNUS. Mediakansiossa on oltava kansio movies; asennuksen on oltava uusi.
+`--televisio`: J1–J2 ja sitten Android TV -sovellus emulaattorissa samaan asennukseen (android_tv_e2e.py, CI: tv-e2e).
 
   J1 käyttöönotto rajapinnasta: pääkäyttäjä, kirjasto ja valmis
   J2 Jellyfin löytää elokuvan raitoineen
@@ -17,6 +18,7 @@ Asennustunniste ympäristömuuttujassa ASETUSTUNNUS. Mediakansiossa on oltava ka
   J5 tekstimuotoinen tekstitys (ASS) avautuu
   J6 työpöytäsovelluksen mpv: suora toisto ja tekstitysraidan numero
   J7 televisio (Samsung-sovelluksen kyvyt): kirjastonäkymän järjestys ja 480p-muunnos
+  J8 Android TV: soitin näyttää tiedoston oman kuvatekstityksen itse, joten videota ei muunneta sen takia
 """
 import argparse
 import array
@@ -75,6 +77,20 @@ Dialogue: 0,0:00:01.00,0:00:50.00,Default,,0,0,0,,Testirepliikki
 """
 
 
+def jellyfinin_ffmpeg(kontti):
+    """Ffmpeg Jellyfinin omasta kuvasta: kansio näkyy polussa /m (koneella ei tarvita ffmpegiä)."""
+    kuva = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", kontti], capture_output=True, text=True, check=True).stdout.strip()
+
+    def aja(kansio, *args):
+        r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kansio}:/m", "--entrypoint", FFMPEG, kuva, "-y", "-loglevel", "error", *args],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit(f"testielokuvaa ei voitu tehdä: {r.stderr[-600:]}")
+        subprocess.run(["chmod", "-R", "a+rX", kansio], check=False)
+
+    return aja
+
+
 def tee_elokuva(media, kontti):
     """60 s: H.264, kolme AAC-raitaa (440, 660, 880 Hz), E-AC-3 (1100 Hz), ASS ja PGS. Ffmpeg Jellyfinin omasta kuvasta."""
     kansio = os.path.join(media, "movies", "Raitatesti (2020)")
@@ -82,8 +98,7 @@ def tee_elokuva(media, kontti):
     with open(os.path.join(kansio, "t.ass"), "w") as f:
         f.write(ASS)
     pgs(os.path.join(kansio, "t.sup"))
-    kuva = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", kontti], capture_output=True, text=True, check=True).stdout.strip()
-    args = ["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=60"]
+    args = ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=60"]
     for hz in AANET.values():
         args += ["-f", "lavfi", "-i", f"sine={hz}:d=60"]
     args += ["-i", "/m/t.ass", "-i", "/m/t.sup"]
@@ -94,26 +109,17 @@ def tee_elokuva(media, kontti):
     for i, kieli in enumerate(("eng", "fin", "sme", "swe")):
         args += [f"-metadata:s:a:{i}", f"language={kieli}"]
     args += ["-metadata:s:s:0", "language=fin", "-metadata:s:s:1", "language=eng", "/m/Raitatesti (2020).mkv"]
-    r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kansio}:/m", "--entrypoint", FFMPEG, kuva] + args,
-                       capture_output=True, text=True)
+    jellyfinin_ffmpeg(kontti)(kansio, *args)
     for t in ("t.ass", "t.sup"):
         os.remove(os.path.join(kansio, t))
-    if r.returncode != 0:
-        sys.exit(f"testielokuvaa ei voitu tehdä: {r.stderr[-600:]}")
-    subprocess.run(["chmod", "-R", "a+rX", os.path.join(media, "movies")], check=False)
 
 
 def tee_televisiotesti(media, kontti):
     """12 s, 1280×720, yksi ääniraita: toinen elokuva järjestykseen ja lähde, jota 480p pienentää."""
     kansio = os.path.join(media, "movies", "Televisiotesti (2021)")
     os.makedirs(kansio, exist_ok=True)
-    kuva = subprocess.run(["docker", "inspect", "-f", "{{.Config.Image}}", kontti], capture_output=True, text=True, check=True).stdout.strip()
-    r = subprocess.run(["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{kansio}:/m", "--entrypoint", FFMPEG, kuva,
-                        "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=12", "-f", "lavfi", "-i", "sine=440:d=12",
-                        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "/m/Televisiotesti (2021).mkv"], capture_output=True, text=True)
-    if r.returncode != 0:
-        sys.exit(f"televisiotestiä ei voitu tehdä: {r.stderr[-600:]}")
-    subprocess.run(["chmod", "-R", "a+rX", os.path.join(media, "movies")], check=False)
+    jellyfinin_ffmpeg(kontti)(kansio, "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25:d=12", "-f", "lavfi", "-i", "sine=440:d=12",
+                              "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "/m/Televisiotesti (2021).mkv")
 
 
 class Deplex:
@@ -182,6 +188,7 @@ def main():
     p.add_argument("--osoite", default="http://localhost:8080")
     p.add_argument("--jellyfin", default="deplex-jellyfin")
     p.add_argument("--ydin", default="http://deplex:8080")
+    p.add_argument("--televisio", metavar="APK")
     a = p.parse_args()
     d = Deplex(a.osoite, a.jellyfin, a.ydin)
     tee_elokuva(os.path.abspath(a.media), a.jellyfin)
@@ -190,7 +197,8 @@ def main():
     print("J1. Käyttöönotto")
     tunnus = {"X-Setup-Token": os.environ["ASETUSTUNNUS"]}
     d.odota(lambda: (d.kutsu("GET", "/api/setup/status")[1] or {}).get("jellyfin", {}).get("ready"), 90)
-    st, r = d.kutsu("POST", "/api/setup/admin", {"name": "Testi", "username": "testi", "password": secrets.token_urlsafe(18)}, tunnus)
+    salasana = secrets.token_urlsafe(18)
+    st, r = d.kutsu("POST", "/api/setup/admin", {"name": "Testi", "username": "testi", "password": salasana}, tunnus)
     check(st == 200, "pääkäyttäjä luotu", (st, r))
     d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
     # "homevideos" = elokuvakirjasto ilman verkkohakuja: nimi ja kuvat eivät riipu verkosta.
@@ -218,6 +226,21 @@ def main():
         return
     check([x["index"] for x in k["media"]["audio"]] == [1, 2, 3, 4] and [x["index"] for x in k["media"]["subtitles"]] == [5, 6],
           "raitojen numerot", k["media"])
+    if a.televisio:
+        # Television sovellus samaan kirjastoon. Raitatestit J3–J8 ajetaan omassa työssään (CI: installer-e2e).
+        import android_tv_e2e
+        android_tv_e2e.tee_elokuvat(os.path.abspath(a.media), jellyfinin_ffmpeg(a.jellyfin), pgs)
+        # Kirjaston haku, PIN ja television hyväksyntä vaativat tuoreen kirjautumisen.
+        st, r = d.kutsu("POST", "/api/auth/local/reauth", {"password": salasana})
+        d.csrf = (d.kutsu("GET", "/api/me")[1] or {}).get("csrf")
+        check(st in (200, 204) and d.kutsu("POST", "/api/admin/scan")[0] == 200, "kirjaston haku käynnistyi", (st, r))
+        kirjasto = d.kutsu("GET", "/api/libraries")[1]["libraries"][0]["id"]
+        check(d.odota(lambda: (d.kutsu("GET", f"/api/items?parentId={kirjasto}&limit=1")[1] or {}).get("total") == 4, 60), "neljä elokuvaa kirjastossa")
+        st, r = d.kutsu("POST", f"/api/profiles/{pid}/pin", {"pin": android_tv_e2e.PIN})
+        check(st in (200, 204), "profiilin PIN televisiota varten", (st, r))
+        android_tv_e2e.testaa(d, a.televisio, check)
+        return
+
     caps = {"hevc": False, "av1": False, "vp9": False, "mkv": True, "webm": True, "ac3": False, "eac3": False, "opus": True, "flac": True,
             "hlsNative": False, "natiivi": False}
 
@@ -320,6 +343,42 @@ def main():
         st, _ = d.kutsu("POST", "/api/playback/report", {"event": "start", "itemId": lyhyt["id"], "mediaSourceId": r["mediaSourceId"], "playSessionId": r["playSessionId"],
                                                          "playMethod": r["playMethod"], "positionTicks": 0, "isPaused": False, "laatuLaski": {"mista": "720p", "mihin": "480p", "syy": "testi"}})
         check(st in (200, 204), "raportti laadun laskusta", st)
+
+    print("J8. Android TV: tiedoston oma kuvatekstitys")
+    caps.update(natiivi=False, kuvatekstit=True)
+
+    def oma(nimi, odotus, **valinnat):
+        r = toisto(**valinnat)
+        laji = next((x["kind"] for x in (r or {}).get("subtitles") or [] if x["index"] == 6), None)
+        check(r and (r["playMethod"], r["defaultSubtitleIndex"], laji) == odotus, nimi, r and (r["playMethod"], r["defaultSubtitleIndex"], laji))
+        return r
+
+    r = oma("valittu kuvatekstitys ilman muunnosta", ("DirectPlay", 6, "embed"), subtitleIndex=6)
+    check(r and r["bitrate"] > 100_000, "tiedoston bittinopeus soittimen puskurille", r and r["bitrate"])
+    asetukset(subtitleLanguage="eng", subtitleMode="always")
+    oma("profiilin oletustekstitys ilman muunnosta", ("DirectPlay", 6, "embed"))
+    oma("oletustekstityksen saa pois", ("DirectPlay", -1, "embed"), subtitleIndex=-1)
+    r = kuvateksti("oletustekstitys poltetaan, kun ääniraita vaatii muunnoksen: kuva", True, audioIndex=3)
+    check(r and next(x["kind"] for x in r["subtitles"] if x["index"] == 6) == "burn", "muunnoksessa tekstitys on kuvassa", r and r["subtitles"])
+    if r:
+        hz = d.taajuus(r["url"])
+        check(isinstance(hz, int) and abs(hz - 880) < 30, "oletustekstitys poltetaan, kun ääniraita vaatii muunnoksen: ääni", hz)
+    asetukset()
+    kuvateksti("valittu kuvatekstitys poltetaan, kun ääniraita vaatii muunnoksen", True, subtitleIndex=6, audioIndex=3)
+    # Ääniraita tiedostosta: alkuperäinen ääni ilman muunnosta, jos soitin osaa koodekin.
+    caps["aaniraidat"] = True
+
+    def raita(nimi, odotus, **valinnat):
+        r = toisto(**valinnat)
+        check(r and (r["playMethod"], r["defaultAudioIndex"]) == odotus, nimi, r and (r["playMethod"], r["defaultAudioIndex"]))
+        return r
+
+    raita("valittu ääniraita ilman muunnosta", ("DirectPlay", 3), audioIndex=3)
+    raita("valittu ääniraita ja kuvatekstitys ilman muunnosta", ("DirectPlay", 3), audioIndex=3, subtitleIndex=6)
+    asetukset(audioLanguage="fin", audioLanguage2="eng", subtitleLanguage="eng", subtitleMode="always")
+    raita("profiilin kielet ilman muunnosta", ("DirectPlay", 2))
+    asetukset()
+    aani("ääniraita, jota televisio ei osaa, kuuluu muunnettuna", 4, audioIndex=4)
 
 
 if __name__ == "__main__":

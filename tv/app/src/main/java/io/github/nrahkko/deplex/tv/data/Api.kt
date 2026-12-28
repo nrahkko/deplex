@@ -358,6 +358,13 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
         return call("GET", q)!!
     }
 
+    /** 0.44.0: Elokuvat ja Sarjat -näkymä: `total`, `next` (null = loppu), `items`. Vanhempi palvelin (alle 0.43.0): 404. */
+    suspend fun nakyma(kirjasto: String, sort: String, nouseva: Boolean, kategoria: String, ika: String, alku: Int, maara: Int): JSONObject =
+        call("GET", "/api/nakyma/${enc(kirjasto)}?sort=$sort&order=${if (nouseva) "asc" else "desc"}&kategoria=${enc(kategoria)}&ika=${enc(ika)}&start=$alku&limit=$maara")!!
+
+    /** 0.44.0: kategoriat ja ikäryhmät, joissa profiilille on sisältöä: [{`id`, `count`}]. */
+    suspend fun nakymaValinnat(kirjasto: String): JSONObject = call("GET", "/api/nakyma/${enc(kirjasto)}/valinnat")!!
+
     suspend fun item(id: String): JSONObject = call("GET", "/api/items/${enc(id)}")!!
     suspend fun seasons(seriesId: String): JSONArray = call("GET", "/api/shows/${enc(seriesId)}/seasons")!!.getJSONArray("items")
     suspend fun episodes(seriesId: String, seasonId: String): JSONArray =
@@ -480,17 +487,27 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
         subtitleIndex: Int? = null,
         audioIndex: Int? = null,
         etatoisto: String? = null,
+        quality: String? = null,
+        raidatPalvelimella: Boolean = false,
+        muunna: Boolean = false,
+        aaniValittu: Boolean = false,
     ): JSONObject {
-        val b = JSONObject().put("caps", caps()).put("startTicks", startTicks)
+        // `muunna`: vain se, minkä jokainen televisio toistaa (H.264 ja AAC, HLS), kuten selaimen toinen yritys.
+        val kyvyt = if (muunna) JSONObject().put("hlsNative", true) else caps(!raidatPalvelimella)
+        val b = JSONObject().put("caps", kyvyt).put("startTicks", startTicks)
+        // Laadun lasku hitaalla yhteydellä; null = palvelimen automaattinen.
+        if (quality != null) b.put("quality", quality)
         if (subtitleIndex != null) b.put("subtitleIndex", subtitleIndex)
         if (audioIndex != null) b.put("audioIndex", audioIndex)
+        // Katsojan itse valitsema ääniraita: palvelin muistaa sen sarjalle, kuten selaimessa.
+        if (audioIndex != null && aaniValittu) b.put("audioChosen", true)
         return call("POST", "/api/playback/${enc(id)}", b, etaOtsake(etatoisto))!!
     }
 
     private fun etaOtsake(etatoisto: String?): Map<String, String> =
         if (etatoisto != null) mapOf(ETATOISTO_OTSAKE to etatoisto) else emptyMap()
 
-    suspend fun report(event: String, itemId: String, pb: JSONObject, positionTicks: Long, paused: Boolean, etatoisto: String? = null, jatkuu: Boolean = false) {
+    suspend fun report(event: String, itemId: String, pb: JSONObject, positionTicks: Long, paused: Boolean, etatoisto: String? = null, jatkuu: Boolean = false, laatuLaski: JSONObject? = null) {
         val b = JSONObject()
             .put("event", event)
             .put("itemId", itemId)
@@ -501,6 +518,8 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
             .put("isPaused", paused)
         // TV beta.52 (ydin 1.7): etätoiston stop, jonka jälkeen sama kohde alkaa heti uudelleen (raidan vaihto).
         if (jatkuu) b.put("jatkuu", true)
+        // 0.44.0: laadun lasku ytimen lokiin.
+        if (laatuLaski != null) b.put("laatuLaski", laatuLaski)
         runCatching { call("POST", "/api/playback/report", b, etaOtsake(etatoisto)) }
     }
 
@@ -517,23 +536,25 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
 
     suspend fun komennot(odota: Int = 25): JSONObject? {
         // TV beta.52 (ydin 1.7): ohjaus=1 = sovellus osaa kaukosäätimen komennot (tauko, kelaus, tekstitys, ääniraita).
+        // Tunniste talteen: televisio voidaan liittää uudelleen pitkän kyselyn aikana, ja 401 koskee vain kysyjän tunnistetta.
+        val t = token ?: return null
         val req = Request.Builder().url("$base/api/laite/komennot?odota=$odota&ohjaus=1")
-            .header("Accept", "application/json").header("User-Agent", ua).get().build()
+            .header("Accept", "application/json").header("User-Agent", ua).header("Authorization", "Bearer $t").get().build()
         // beta.23: kysely katkaistaan heti, kun Media lähtee ruudulta (korutiini perutaan).
         val res = komentoHttp.newCall(req).odota()
         try {
-            return withContext(Dispatchers.IO) { lueKomento(res) }
+            return withContext(Dispatchers.IO) { lueKomento(res, t) }
         } finally {
             res.close()
         }
     }
 
-    private fun lueKomento(res: Response): JSONObject? {
+    private fun lueKomento(res: Response, t: String): JSONObject? {
         if (res.code == 204) return null
         val text = res.body?.string().orEmpty()
         val js = if (text.isNotBlank()) runCatching { JSONObject(text) }.getOrNull() else null
         if (!res.isSuccessful) {
-            if (res.code == 401) token?.let { tunnisteHylatty(it) }
+            if (res.code == 401) tunnisteHylatty(t)
             throw ApiException(res.code, js?.optString("error").orEmpty().ifEmpty { "error" }, js)
         }
         return js?.optJSONObject("komento")
@@ -660,6 +681,29 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
         runCatching { call("POST", "/api/livetv/stop", b) }
     }
 
+    // ---------------------------------------------------------------- tallenteet (0.44.0)
+
+    /** Saako profiili ajastaa ja poistaa tallennuksia (ydin: aikuisten profiilit). */
+    suspend fun liveCanManage(): Boolean = call("GET", "/api/livetv/status")?.optBoolean("canManage") ?: false
+
+    /** Tallenteet uusimmasta alkaen: `items` ja `canDelete`. */
+    suspend fun recordings(): JSONObject = call("GET", "/api/livetv/recordings") ?: JSONObject()
+
+    suspend fun deleteRecording(id: String) {
+        call("DELETE", "/api/livetv/recordings/${enc(id)}")
+    }
+
+    /** Ajastetut tallennukset: `timers` ja `seriesTimers`. */
+    suspend fun timers(): JSONObject = call("GET", "/api/livetv/timers") ?: JSONObject()
+
+    /** Ajastaa ohjelman tallennuksen. Oman kanavan ohjelma tarvitsee myös kanavan tunnisteen. */
+    suspend fun createTimer(programId: String, channelId: String): JSONObject =
+        call("POST", "/api/livetv/timers", JSONObject().put("programId", programId).put("channelId", channelId)) ?: JSONObject()
+
+    suspend fun deleteTimer(id: String) {
+        call("DELETE", "/api/livetv/timers/${enc(id)}")
+    }
+
     // ---------------------------------------------------------------- vikailmoitus (beta.13)
 
     /**
@@ -681,7 +725,7 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
         const val ETATOISTO_OTSAKE = "X-Media-Etatoisto"
 
         /** Mitä tämä laite toistaa sellaisenaan (ytimen `Caps`). ExoPlayer hoitaa mkv/webm. */
-        fun caps(): JSONObject {
+        fun caps(raidat: Boolean = true): JSONObject {
             val types = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
                 .filter { !it.isEncoder }
                 .flatMap { it.supportedTypes.asList() }
@@ -698,6 +742,9 @@ class Api(private val store: TokenStore, private val vierasStore: TokenStore) {
                 .put("opus", true)
                 .put("flac", true)
                 .put("hlsNative", true)
+                // 0.44.0: suorassa toistossa Media3 näyttää tiedoston omat kuvatekstitykset (PGS, VobSub, DVB) ja vaihtaa ääniraitaa.
+                .put("kuvatekstit", raidat)
+                .put("aaniraidat", raidat)
         }
     }
 }

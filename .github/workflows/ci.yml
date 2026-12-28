@@ -99,6 +99,15 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      # The debug build is only for the emulator test (tv-e2e): fixed address of the runner, plain HTTP, never released.
+      - name: Unit tests and the emulator test's APK
+        working-directory: tv
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug -PdeplexUrl=http://10.0.2.2:8090
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tv
+          path: tv/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 3
       - name: Release signing (tags and manual runs; needs the repository secrets)
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
@@ -594,22 +603,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Install with install.sh
-        run: |
-          mkdir -p "$RUNNER_TEMP/media/movies" "$RUNNER_TEMP/media/shows" "$RUNNER_TEMP/media/music"
-          chmod -R a+rX "$RUNNER_TEMP/media"
-          TAG="sha-$(echo "$GITHUB_SHA" | cut -c1-7)"
-          DEPLEX_IMAGE_BASE=ghcr.io/${{ github.repository_owner }} sh deploy/install.sh --compose deploy/compose.yaml \
-            --version "$TAG" --dir "$RUNNER_TEMP/deplex" --media "$RUNNER_TEMP/media" --yes --no-browser | tee out.txt
-          grep -qE 'Setup token \(asked on the first screen\): [A-Za-z0-9_-]{20,}' out.txt
-          curl -fsS http://localhost:8080/api/setup/status | grep -q '"needsSetup":true'
-          # Jellyfin migrates its database on the first start; the wizard's engine step waits for it the same way.
-          for i in $(seq 1 90); do
-            curl -fsS http://localhost:8080/api/setup/status > status.json || true
-            grep -q '"ready":true' status.json && break
-            sleep 2
-          done
-          cat status.json
-          grep -q '"jellyfin":{"error":null,"ready":true' status.json
+        run: sh tools/testi/asennus_ci.sh
       - name: Run again (nothing to update)
         run: |
           TAG="sha-$(echo "$GITHUB_SHA" | cut -c1-7)"
@@ -618,13 +612,68 @@ jobs:
       # 0.42.3: the other playback tests use a stand-in for Jellyfin, and 0.41.0 passed them although the chosen audio
       # track was never heard with the real one. This makes a film, goes through the setup and decodes what is streamed.
       - name: Playback with the real Jellyfin
-        run: |
-          ASETUSTUNNUS=$(sed -nE 's/^.*Setup token \(asked on the first screen\): ([A-Za-z0-9_-]{20,}).*$/\1/p' out.txt | head -1)
-          export ASETUSTUNNUS
-          python3 tools/testi/oikea_jellyfin_testi.py --media "$RUNNER_TEMP/media"
+        run: ASETUSTUNNUS=$(cat "$RUNNER_TEMP/tunniste") python3 tools/testi/oikea_jellyfin_testi.py --media "$RUNNER_TEMP/media"
       - name: Logs on failure
         if: failure()
         run: cd "$RUNNER_TEMP/deplex" && docker compose ps && docker compose logs --tail 80
+
+  tv-e2e:
+    # 0.44.0: the Android TV app in an emulator against this commit's images and the real Jellyfin: pairing, library, tracks
+    # played from the file, a file the player rejects and a slow connection (tools/testi/android_tv_e2e.py).
+    needs: [images, tv]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    env:
+      ANDROID_IMAGE: system-images;android-34;android-tv;x86
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-tv
+          path: apk
+      - name: Start the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$BIN/sdkmanager" --licenses > /dev/null || true
+          "$BIN/sdkmanager" --install emulator platform-tools "$ANDROID_IMAGE" > /dev/null
+          echo no | "$BIN/avdmanager" create avd -n tv -k "$ANDROID_IMAGE" -d tv_1080p
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tv -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Install with install.sh
+        run: sh tools/testi/asennus_ci.sh
+      - name: Wait for the emulator
+        run: timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Android TV end to end
+        run: |
+          ASETUSTUNNUS=$(cat "$RUNNER_TEMP/tunniste") python3 -u tools/testi/oikea_jellyfin_testi.py \
+            --media "$RUNNER_TEMP/media" --televisio apk/app-debug.apk
+      - name: Logs on failure
+        if: failure()
+        run: |
+          mkdir -p e2e
+          timeout 20 adb exec-out screencap -p > e2e/ruutu.png || true
+          timeout 20 adb logcat -d > e2e/logcat.txt || true
+          grep -E ' (Deplex|AndroidRuntime|ExoPlayer[A-Za-z]*)[ :(]' e2e/logcat.txt | tail -80 || true
+          tail -20 "$RUNNER_TEMP/emulator.log" || true
+          cd "$RUNNER_TEMP/deplex" && docker compose ps && docker compose logs --tail 40
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-tv-loki
+          path: e2e
+          retention-days: 7
 
   edge-e2e:
     # 0.8.0: the bundled reverse proxy (compose.edge.yaml) with this commit's deplex-edge image, CrowdSec and Pebble
@@ -650,7 +699,7 @@ jobs:
     # SHA-256 sums. The notes are the tag's section of CHANGELOG.md. The signing certificate is checked against
     # DEPLEX_ANDROID_CERT_SHA256 in docs/mobile-app.md, so a wrong key never reaches a release.
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, audit, tv, tizen, mobile, desktop, desktop-flatpak, desktop-windows, desktop-mac, sailfish, images, installer, installer-e2e, edge-e2e]
+    needs: [test, audit, tv, tv-e2e, tizen, mobile, desktop, desktop-flatpak, desktop-windows, desktop-mac, sailfish, images, installer, installer-e2e, edge-e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: write

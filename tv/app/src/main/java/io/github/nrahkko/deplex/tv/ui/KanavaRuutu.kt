@@ -225,7 +225,7 @@ fun KanavaRuutu(r: Ruutu.Kanava) {
         Box(Modifier.fillMaxSize()) {
             Viesti(
                 virhe ?: Teksti.ladataan,
-                toiminto = virhe?.let { Teksti.yrita to { nav.takaisin() } },
+                toiminto = virhe?.let { Teksti.yrita to { avausKerta++ } },
                 toinen = virhe?.let {
                     Teksti.ilmoitaBugi to {
                         avoin = AvoinSuora(JSONObject().put("vaihe", "aloitus").put("kanava", kanava.numero ?: kanava.id)
@@ -341,7 +341,7 @@ fun KanavaRuutu(r: Ruutu.Kanava) {
         vihje?.let { Vihje(Teksti.ilmoitaBugi, it) }
         virhe?.let {
             Box(Modifier.fillMaxSize().background(Color(0xCC060A14))) {
-                Viesti(it, toiminto = Teksti.yrita to { nav.takaisin() }, toinen = Teksti.ilmoitaBugi to { avaaIlmoitus(Valinnat.eiAla) })
+                Viesti(it, toiminto = Teksti.yrita to { avausKerta++ }, toinen = Teksti.ilmoitaBugi to { avaaIlmoitus(Valinnat.eiAla) })
             }
         }
         opas?.let { OpasNakyma(it, peitto = true, vihje = Teksti.opasVihjePeitto) }

@@ -1,5 +1,7 @@
 package io.github.nrahkko.deplex.tv.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -192,6 +194,12 @@ class OpasTila(val kanavat: List<KanavaTieto>, alkuRivi: Int) {
     /** Takaisin nykyhetkeen samalla rivillä. */
     fun nyt() = asetaKohta(Instant.now())
 
+    /** 0.44.0: ohjelman ajastus muuttui (timerId tai null): merkki ruudukkoon ja tietoihin. */
+    fun merkitse(o: Ohjelma, timerId: String?) {
+        o.json.put("timerId", timerId ?: JSONObject.NULL)
+        ohjelmat = HashMap(ohjelmat)
+    }
+
     fun kerro(teksti: String) {
         huomio = teksti
         huomioAika = System.currentTimeMillis()
@@ -316,7 +324,7 @@ private fun OhjelmanTiedot(tila: OpasTila, nyt: Instant, vihje: String) {
                 val jakso = listOfNotNull(
                     o.json.str("episodeTitle"),
                     if (o.json.has("seasonNumber") && !o.json.isNull("seasonNumber") && o.json.has("episodeNumber") && !o.json.isNull("episodeNumber"))
-                        "K${o.json.optInt("seasonNumber")} J${o.json.optInt("episodeNumber")}" else null,
+                        Teksti.jaksoTunnus(o.json.optInt("seasonNumber"), o.json.optInt("episodeNumber")) else null,
                     o.json.str("officialRating"),
                 ).joinToString(" · ")
                 Text(
@@ -336,7 +344,7 @@ private fun OhjelmanTiedot(tila: OpasTila, nyt: Instant, vihje: String) {
             val tila2 = when {
                 o == null -> null
                 o.kaynnissa(nyt) -> Teksti.okKatso
-                o.alku.isAfter(nyt) -> Teksti.alkaaKlo(klo(o.alku))
+                o.alku.isAfter(nyt) -> (if (o.json.str("timerId") != null) "● ${Teksti.tallennusAjastettu} · " else "") + Teksti.alkaaKlo(klo(o.alku))
                 else -> Teksti.paattynyt
             }
             val ilmoitus = tila.huomio ?: tila2
@@ -409,7 +417,7 @@ private fun OpasRivi(tila: OpasTila, i: Int, k: KanavaTieto, kanavaLeveys: Dp, k
                     ) {
                         Column {
                             Text(
-                                o.nimi,
+                                (if (o.json.str("timerId") != null) "● " else "") + o.nimi,
                                 color = if (onValittu) Color(0xFF14110A) else if (!o.loppu.isAfter(nyt)) Vari.kuura else Vari.lumi,
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
@@ -443,7 +451,14 @@ private fun OpasRivi(tila: OpasTila, i: Int, k: KanavaTieto, kanavaLeveys: Dp, k
 @Composable
 fun OpasRuutu(r: Ruutu.Opas) {
     val nav = LocalNav.current
+    val api = LocalApi.current
+    val scope = rememberCoroutineScope()
     val tila = remember(r) { OpasTila(r.kanavat, r.rivi) }
+    // 0.44.0: tulevan ohjelman tallennus. Ensimmäinen OK kertoo, toinen OK kuuden sekunnin sisällä ajastaa tai peruu.
+    var hallinta by remember { mutableStateOf(false) }
+    var varmistus by remember { mutableStateOf<String?>(null) }
+    var varmistusAika by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { hallinta = runCatching { api.liveCanManage() }.getOrDefault(false) }
     DisposableEffect(tila) {
         val kasittelija: (KeyEvent) -> Boolean = { e ->
             tila.nappain(e) { i, o ->
@@ -453,7 +468,35 @@ fun OpasRuutu(r: Ruutu.Opas) {
                         r.rivi = i
                         nav.mene(Ruutu.Kanava(r.kanavat, i))
                     }
-                    o.alku.isAfter(nyt) -> tila.kerro(Teksti.alkaaKlo(klo(o.alku)))
+                    o.alku.isAfter(nyt) -> {
+                        val ajastettu = o.json.str("timerId")
+                        val hetkiNyt = System.currentTimeMillis()
+                        if (!hallinta) {
+                            tila.kerro(Teksti.alkaaKlo(klo(o.alku)))
+                        } else if (varmistus == o.id && hetkiNyt - varmistusAika < 6_000) {
+                            varmistus = null
+                            val kanava = r.kanavat.getOrNull(i)?.id ?: ""
+                            scope.launch {
+                                try {
+                                    if (ajastettu != null) {
+                                        api.deleteTimer(ajastettu)
+                                        tila.merkitse(o, null)
+                                        tila.kerro(Teksti.tallennusPeruttu)
+                                    } else {
+                                        val vastaus = api.createTimer(o.id, kanava)
+                                        tila.merkitse(o, vastaus.str("timerId") ?: "ajastettu")
+                                        tila.kerro(Teksti.tallennusAjastettu)
+                                    }
+                                } catch (e: Exception) {
+                                    tila.kerro(Teksti.tallennusEiOnnistunut)
+                                }
+                            }
+                        } else {
+                            varmistus = o.id
+                            varmistusAika = hetkiNyt
+                            tila.kerro(if (ajastettu != null) Teksti.peruTallennusOk else Teksti.tallennaOk(klo(o.alku)))
+                        }
+                    }
                     else -> tila.kerro(Teksti.paattynyt)
                 }
             }
@@ -462,5 +505,5 @@ fun OpasRuutu(r: Ruutu.Opas) {
         // Vain oma käsittelijä pois: seuraava näkymä on voinut jo asettaa omansa.
         onDispose { if (Nappaimet.kasittelija === kasittelija) Nappaimet.kasittelija = null }
     }
-    OpasNakyma(tila, peitto = false, vihje = Teksti.opasVihje)
+    OpasNakyma(tila, peitto = false, vihje = if (hallinta) Teksti.opasVihjeTallennus else Teksti.opasVihje)
 }

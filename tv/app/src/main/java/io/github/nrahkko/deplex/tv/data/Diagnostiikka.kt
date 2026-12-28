@@ -17,6 +17,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import io.github.nrahkko.deplex.tv.BuildConfig
 import org.json.JSONArray
+import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.io.PrintWriter
@@ -49,6 +50,7 @@ object Diagnostiikka {
 
     /** Tapahtuma: soittimen virhe, latausvirhe, yhteysongelma tms. */
     fun kirjaa(laji: String, teksti: String) = synchronized(this) {
+        if (BuildConfig.DEBUG) Log.d("Deplex", "$laji: $teksti")
         tapahtumat.addLast(JSONObject().put("aika", Instant.now().toString()).put("laji", laji).put("teksti", peita(teksti).take(MAX_TEKSTI)))
         while (tapahtumat.size > MAX_TAPAHTUMIA) tapahtumat.removeFirst()
     }

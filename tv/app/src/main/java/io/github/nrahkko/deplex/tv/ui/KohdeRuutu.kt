@@ -1,5 +1,9 @@
 package io.github.nrahkko.deplex.tv.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +15,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,23 +36,31 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Button
+import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.FilterChip
+import androidx.tv.material3.FilterChipDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
+
+/** Kausi- ja versiovalinnan värit teemasta (tv-materialin oletus on liila). */
+@Composable
+private fun sirunVarit() = FilterChipDefaults.colors(
+    selectedContainerColor = Vari.yo2,
+    selectedContentColor = Vari.aurinko,
+    focusedSelectedContainerColor = Vari.aurinko,
+    focusedSelectedContentColor = Color(0xFF14110A),
+)
 
 /** Versiovalinnan nimi kuten verkossa: kieli · laatu (HDR) · osa · näyte. */
 private fun versionNimi(v: JSONObject): String {
@@ -58,9 +72,25 @@ private fun versionNimi(v: JSONObject): String {
     return osat.joinToString(" · ")
 }
 
-private fun kesto(ticks: Long): String {
-    val min = (ticks / 600_000_000L).toInt()
-    return if (min >= 60) "${min / 60} t ${min % 60} min" else "$min min"
+private fun kesto(ticks: Long): String = ((ticks + 300_000_000L) / 600_000_000L).toInt().coerceAtLeast(1).let { Teksti.kesto(it / 60, it % 60) }
+
+/**
+ * 0.44.0: sivun valinnat ja paikka (`Navigaattori.kohteet`). Säilyvät toiston yli, kunnes profiili vaihtuu.
+ *
+ * Ääni ja tekstitys valitaan ennen toistoa. Elokuvalla ja jaksolla raitana (null = profiilin oletus, tekstityksessä
+ * -1 = ei tekstitystä), sarjalla ja kaudella kielenä, koska raitojen numerot vaihtelevat jaksoittain. Tarkin voittaa:
+ * jakso → kausi → sarja → palvelimen oletus.
+ */
+class KohdeTila {
+    var aani by mutableStateOf<Int?>(null)
+    var teksti by mutableStateOf<Int?>(null)
+    var sarjaAani by mutableStateOf<String?>(null)
+    var sarjaTeksti by mutableStateOf<String?>(null)
+    var kaudet by mutableStateOf<Map<String, Pair<String?, String?>>>(emptyMap())
+    var jaksot by mutableStateOf<Map<String, Pair<Int?, Int?>>>(emptyMap())
+    /** Avoin kausi ja viimeksi toistettu jakso. */
+    var kausi: String? = null
+    var jakso: String? = null
 }
 
 /** beta.18: traileri avautuu television YouTube-sovelluksessa (selainosoite varalla). */
@@ -102,6 +132,19 @@ fun KohdeRuutu(id: String) {
     // TV beta.51 (ydin 1.6): puuttuvat jaksot (Sonarr) ja niiden pyytäminen. Vanha ydin: ei riviä.
     var puuttuvat by remember(id) { mutableStateOf<JSONObject?>(null) }
     var pyynto by remember(id) { mutableStateOf("") }
+    // 0.44.0 (päätös 11.12.2026): ääni ja tekstitys valitaan ennen toistoa; sarjalle, kaudelle ja jaksolle (pitkä
+    // OK-painallus jaksokortissa). `valikko` = avoin valintaikkuna.
+    val t = remember(id) { nav.kohteet.getOrPut(id) { KohdeTila() } }
+    var valAani by t::aani
+    var valTeksti by t::teksti
+    var sarjaAani by t::sarjaAani
+    var sarjaTeksti by t::sarjaTeksti
+    var kausiValinnat by t::kaudet
+    var jaksoValinnat by t::jaksot
+    var valikko by remember(id) { mutableStateOf<String?>(null) }
+    /** Jaksojen raidat (jakson tunniste → palvelimen `media`-yhteenveto). */
+    var raidat by remember(id) { mutableStateOf<Map<String, JSONObject?>>(emptyMap()) }
+    var avoinJakso by remember(id) { mutableStateOf<JSONObject?>(null) }
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
@@ -122,8 +165,9 @@ fun KohdeRuutu(id: String) {
             if (k.optString("type") == "series") {
                 scope.launch { puuttuvat = api.puuttuvat(id)?.takeIf { it.optBoolean("tuettu") } }
                 kaudet = api.seasons(id).objects()
-                // Ensimmäinen kesken oleva tai katsomaton kausi.
-                kausi = kaudet.firstOrNull { (it.optJSONObject("userData")?.optInt("unplayed", 0) ?: 0) > 0 }?.optString("id")
+                // Soittimesta palatessa sama kausi, muuten ensimmäinen kesken oleva tai katsomaton.
+                kausi = kaudet.firstOrNull { it.optString("id") == t.kausi }?.optString("id")
+                    ?: kaudet.firstOrNull { (it.optJSONObject("userData")?.optInt("unplayed", 0) ?: 0) > 0 }?.optString("id")
                     ?: kaudet.firstOrNull()?.optString("id")
             }
         } catch (e: Exception) {
@@ -132,7 +176,12 @@ fun KohdeRuutu(id: String) {
     }
     LaunchedEffect(kausi) {
         val s = kausi ?: return@LaunchedEffect
+        t.kausi = s
         jaksot = runCatching { api.episodes(id, s).objects() }.getOrDefault(emptyList())
+        // 0.44.0: kauden ensimmäisen jakson raidat valintojen kieliksi (sarja ja kausi).
+        jaksot.firstOrNull()?.optString("id")?.let { eid ->
+            if (eid !in raidat) raidat = raidat + (eid to runCatching { api.item(eid).optJSONObject("media") }.getOrNull())
+        }
     }
 
     val k = kohde
@@ -141,6 +190,11 @@ fun KohdeRuutu(id: String) {
         return
     }
     val toista = remember { FocusRequester() }
+    // Sarjan sivun ylin painike: kohdistus, jos kausirivi ei mahdu ruudulle.
+    val ylin = remember { FocusRequester() }
+    val jaksoFokus = remember { FocusRequester() }
+    val kausiTila = rememberLazyListState()
+    val jaksoTila = rememberLazyListState()
     val sarja = k.optString("type") == "series"
     val tausta = k.kuva("backdrop", "still", "thumb")
 
@@ -173,6 +227,7 @@ fun KohdeRuutu(id: String) {
                                 FilterChip(
                                     selected = tama,
                                     onClick = { if (!tama) nav.korvaa(Ruutu.Kohde(v.getString("id"))) },
+                                    colors = sirunVarit(),
                                 ) {
                                     Column {
                                         Text(versionNimi(v))
@@ -186,7 +241,7 @@ fun KohdeRuutu(id: String) {
                     val listaNappi: @Composable () -> Unit = {
                         OutlinedButton(onClick = {
                             scope.launch { suosikki = runCatching { api.favorite(id, !suosikki) }.getOrDefault(suosikki) }
-                        }) { Text(if (suosikki) Teksti.omallaListalla else Teksti.omalleListalle) }
+                        }, modifier = Modifier.focusRequester(ylin)) { Text(if (suosikki) Teksti.omallaListalla else Teksti.omalleListalle) }
                     }
                     // beta.18: traileri (YouTube-sovellus).
                     val traileriNappi: @Composable () -> Unit = {
@@ -198,19 +253,45 @@ fun KohdeRuutu(id: String) {
                         val alku = k.alkukohta()
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
                             if (alku > 0) {
-                                Button(onClick = { nav.mene(Ruutu.Toisto(id, alku)) }, modifier = Modifier.focusRequester(toista)) { Text(Teksti.jatka) }
-                                Button(onClick = { nav.mene(Ruutu.Toisto(id, 0)) }) { Text(Teksti.alusta) }
+                                Button(onClick = { nav.mene(Ruutu.Toisto(id, alku, aani = valAani, teksti = valTeksti)) }, modifier = Modifier.focusRequester(toista)) { Text(Teksti.jatka) }
+                                Button(onClick = { nav.mene(Ruutu.Toisto(id, 0, aani = valAani, teksti = valTeksti)) }) { Text(Teksti.alusta) }
                             } else {
-                                Button(onClick = { nav.mene(Ruutu.Toisto(id, 0)) }, modifier = Modifier.focusRequester(toista)) { Text(Teksti.toista) }
+                                Button(onClick = { nav.mene(Ruutu.Toisto(id, 0, aani = valAani, teksti = valTeksti)) }, modifier = Modifier.focusRequester(toista)) { Text(Teksti.toista) }
                             }
                             listaNappi()
                             traileriNappi()
+                        }
+                        // 0.44.0: ääni- ja tekstitysvalinta heti toistopainikkeiden alla (kaukosäätimellä alas).
+                        val raidat = aaniValinnat(k)
+                        val tekstit = tekstiValinnat(k)
+                        if (raidat.size > 1 || tekstit.isNotEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (raidat.size > 1) {
+                                    OutlinedButton(onClick = { valikko = "aani" }) {
+                                        Text("${Teksti.aaniraita}: " + (raidat.find { it.optInt("index", -9) == valAani }?.let { aaniNimi(it) } ?: Teksti.valintaOletus), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                if (tekstit.isNotEmpty()) {
+                                    OutlinedButton(onClick = { valikko = "teksti" }) {
+                                        val nimi = when (valTeksti) {
+                                            null -> Teksti.valintaOletus
+                                            -1 -> Teksti.tekstitysPois
+                                            else -> tekstit.find { it.optInt("index", -9) == valTeksti }?.let { tekstiNimi(it) } ?: Teksti.valintaOletus
+                                        }
+                                        Text("${Teksti.tekstitys}: $nimi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
                         }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
                             listaNappi()
                             traileriNappi()
                         }
+                        // 0.44.0: koko sarjan ääni ja tekstitys (kielenä).
+                        val m = jaksot.firstOrNull()?.optString("id")?.let { raidat[it] }
+                        KieliNapit(Teksti.kokoSarja, aaniKielet(m), tekstiKielet(m), sarjaAani, sarjaTeksti, Teksti.valintaOletus,
+                            onAani = { valikko = "s-aani" }, onTeksti = { valikko = "s-teksti" })
                     }
                     if (arvioKaytossa) {
                         // Sama painike koko ajan (ei vaihdeta Button/OutlinedButton), jotta kohdistus pysyy painalluksessa.
@@ -238,6 +319,7 @@ fun KohdeRuutu(id: String) {
             if (sarja && kaudet.isNotEmpty()) {
                 item {
                     LazyRow(
+                        state = kausiTila,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         contentPadding = PaddingValues(horizontal = 48.dp),
                         modifier = Modifier.padding(top = 24.dp),
@@ -247,19 +329,45 @@ fun KohdeRuutu(id: String) {
                                 selected = s.optString("id") == kausi,
                                 onClick = { kausi = s.optString("id") },
                                 modifier = if (s.optString("id") == kausi) Modifier.focusRequester(toista) else Modifier,
+                                colors = sirunVarit(),
                             ) { Text(s.optString("name")) }
                         }
                     }
                 }
                 item {
                     LazyRow(
+                        state = jaksoTila,
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         contentPadding = PaddingValues(horizontal = 48.dp),
                         modifier = Modifier.padding(top = 16.dp),
                     ) {
                         items(jaksot, key = { it.optString("id") }) { e ->
-                            Kortti(e, leveä = true, leveys = 280.dp) { nav.mene(Ruutu.Toisto(e.getString("id"), e.alkukohta())) }
+                            val eid = e.getString("id")
+                            val oma = jaksoValinnat[eid]
+                            Box(if (eid == t.jakso) Modifier.focusRequester(jaksoFokus) else Modifier) {
+                                Kortti(e, leveä = true, leveys = 280.dp, onLongClick = {
+                                    avoinJakso = e
+                                    if (eid !in raidat) scope.launch { raidat = raidat + (eid to runCatching { api.item(eid).optJSONObject("media") }.getOrNull()) }
+                                }) {
+                                    t.jakso = eid
+                                    nav.mene(jaksonToisto(e, oma, kausiValinnat[kausi], sarjaAani, sarjaTeksti))
+                                }
+                            }
                         }
+                    }
+                }
+                item {
+                    Column(Modifier.padding(horizontal = 48.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        // 0.44.0: kauden ääni ja tekstitys (vain kun kausia on useampi) ja vihje jakson omasta valinnasta.
+                        val m = jaksot.firstOrNull()?.optString("id")?.let { raidat[it] }
+                        if (kaudet.size > 1) {
+                            val kv = kausiValinnat[kausi]
+                            val nimi = kaudet.firstOrNull { it.optString("id") == kausi }?.optString("name") ?: ""
+                            KieliNapit(nimi, aaniKielet(m), tekstiKielet(m), kv?.first, kv?.second,
+                                if (sarjaAani != null || sarjaTeksti != null) Teksti.kutenSarjassa else Teksti.valintaOletus,
+                                onAani = { valikko = "k-aani" }, onTeksti = { valikko = "k-teksti" })
+                        }
+                        Text(Teksti.jaksoVihje, color = Vari.kuura, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -303,7 +411,246 @@ fun KohdeRuutu(id: String) {
             }
         }
     }
-    LaunchedEffect(k, kaudet) { runCatching { toista.requestFocus() } }
+    // Kohdistus kerran, kun sivu on ladattu: elokuvalla Toista, sarjalla soittimesta palatessa sama jakso, muuten avoin
+    // kausi. Molemmat rivit vieritetään ensin kohdalleen, koska ruudun ulkopuolista ei voi kohdistaa.
+    var kohdistettu by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(k, kaudet, jaksot) {
+        if (kohdistettu) return@LaunchedEffect
+        if (sarja) {
+            if (kaudet.isEmpty()) return@LaunchedEffect
+            kausiTila.scrollToItem((kaudet.indexOfFirst { it.optString("id") == kausi } - 1).coerceAtLeast(0))
+            if (t.jakso != null) {
+                if (jaksot.isEmpty()) return@LaunchedEffect
+                val i = jaksot.indexOfFirst { it.optString("id") == t.jakso }
+                if (i >= 0) {
+                    jaksoTila.scrollToItem(i)
+                    if (jaksoFokus.kohdista()) {
+                        kohdistettu = true
+                        return@LaunchedEffect
+                    }
+                }
+            }
+        }
+        if (!toista.kohdista() && sarja) ylin.kohdista()
+        kohdistettu = true
+    }
+    val kieliM = jaksot.firstOrNull()?.optString("id")?.let { raidat[it] }
+    val kausiNyt = kausi
+    when (valikko) {
+        "s-aani", "k-aani" -> ValintaIkkuna(
+            otsikko = "${Teksti.aaniraita} – " + if (valikko == "s-aani") Teksti.kokoSarja else (kaudet.firstOrNull { it.optString("id") == kausiNyt }?.optString("name") ?: ""),
+            vaihtoehdot = listOf<Pair<String?, String>>(null to (if (valikko == "k-aani" && sarjaAani != null) Teksti.kutenSarjassa else Teksti.valintaOletus)) +
+                aaniKielet(kieliM).map { it.first to kieliNimi(it.first) },
+            valittu = if (valikko == "s-aani") sarjaAani else kausiValinnat[kausiNyt]?.first,
+            onValitse = { v ->
+                if (valikko == "s-aani") sarjaAani = v
+                else if (kausiNyt != null) kausiValinnat = kausiValinnat + (kausiNyt to (v to kausiValinnat[kausiNyt]?.second))
+                valikko = null
+            },
+            onSulje = { valikko = null },
+        )
+        "s-teksti", "k-teksti" -> ValintaIkkuna(
+            otsikko = "${Teksti.tekstitys} – " + if (valikko == "s-teksti") Teksti.kokoSarja else (kaudet.firstOrNull { it.optString("id") == kausiNyt }?.optString("name") ?: ""),
+            vaihtoehdot = listOf<Pair<String?, String>>(null to (if (valikko == "k-teksti" && sarjaTeksti != null) Teksti.kutenSarjassa else Teksti.valintaOletus), EI_TEKSTIA to Teksti.tekstitysPois) +
+                tekstiKielet(kieliM).map { it.first to kieliNimi(it.first) },
+            valittu = if (valikko == "s-teksti") sarjaTeksti else kausiValinnat[kausiNyt]?.second,
+            onValitse = { v ->
+                if (valikko == "s-teksti") sarjaTeksti = v
+                else if (kausiNyt != null) kausiValinnat = kausiValinnat + (kausiNyt to (kausiValinnat[kausiNyt]?.first to v))
+                valikko = null
+            },
+            onSulje = { valikko = null },
+        )
+        "aani" -> ValintaIkkuna(
+            otsikko = Teksti.aaniraita,
+            vaihtoehdot = listOf<Pair<Int?, String>>(null to Teksti.valintaOletus) + aaniValinnat(k).map { it.optInt("index") to aaniNimi(it) },
+            valittu = valAani,
+            onValitse = { valAani = it; valikko = null },
+            onSulje = { valikko = null },
+        )
+        "teksti" -> ValintaIkkuna(
+            otsikko = Teksti.tekstitys,
+            vaihtoehdot = listOf<Pair<Int?, String>>(null to Teksti.valintaOletus, -1 to Teksti.tekstitysPois) + tekstiValinnat(k).map { it.optInt("index") to tekstiNimi(it) },
+            valittu = valTeksti,
+            onValitse = { valTeksti = it; valikko = null },
+            onSulje = { valikko = null },
+        )
+    }
+    avoinJakso?.let { e ->
+        val eid = e.getString("id")
+        val m = raidat[eid]
+        val oma = jaksoValinnat[eid] ?: (null to null)
+        JaksoIkkuna(
+            otsikko = e.otsikko(),
+            ladataan = eid !in raidat,
+            aanet = listOf<Pair<Int?, String>>(null to Teksti.valintaOletus) + mediaRaidat(m, "audio").map { it.optInt("index") to aaniNimi(it) },
+            tekstit = listOf<Pair<Int?, String>>(null to Teksti.valintaOletus, -1 to Teksti.tekstitysPois) + mediaRaidat(m, "subtitles").map { it.optInt("index") to tekstiNimi(it) },
+            aani = oma.first,
+            teksti = oma.second,
+            onAani = { jaksoValinnat = jaksoValinnat + (eid to (it to oma.second)) },
+            onTeksti = { jaksoValinnat = jaksoValinnat + (eid to (oma.first to it)) },
+            onToista = {
+                avoinJakso = null
+                t.jakso = eid
+                nav.mene(jaksonToisto(e, jaksoValinnat[eid], kausiValinnat[kausi], sarjaAani, sarjaTeksti))
+            },
+            onSulje = { avoinJakso = null },
+        )
+    }
+}
+
+/** 0.44.0: jakson toisto valinnoilla; jakson oma raita voittaa kauden ja sarjan kielen. */
+private fun jaksonToisto(e: JSONObject, oma: Pair<Int?, Int?>?, kausi: Pair<String?, String?>?, sarjaAani: String?, sarjaTeksti: String?) =
+    Ruutu.Toisto(
+        e.getString("id"), e.alkukohta(),
+        aani = oma?.first, teksti = oma?.second,
+        aaniKieli = kausi?.first ?: sarjaAani, tekstiKieli = kausi?.second ?: sarjaTeksti,
+    )
+
+private fun kieliNimi(avain: String): String {
+    val osat = avain.split(":")
+    val nimi = Teksti.kieli(osat[0], false)
+    return when (osat.getOrNull(1)) {
+        "descriptive" -> "$nimi – ${Teksti.kuvailutulkkaus}"
+        "commentary" -> "$nimi – ${Teksti.kommenttiraita}"
+        else -> nimi
+    }
+}
+
+/** 0.44.0: "Koko sarja · Ääniraita: suomi" ja "Tekstitys: Oletus" -painikkeet. */
+@Composable
+private fun KieliNapit(
+    otsikko: String,
+    aanet: List<Pair<String, JSONObject>>,
+    tekstit: List<Pair<String, JSONObject>>,
+    aani: String?,
+    teksti: String?,
+    oletus: String,
+    onAani: () -> Unit,
+    onTeksti: () -> Unit,
+) {
+    if (aanet.size <= 1 && tekstit.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(otsikko, color = Vari.kuura, style = MaterialTheme.typography.labelLarge)
+        if (aanet.size > 1) {
+            OutlinedButton(onClick = onAani) {
+                Text("${Teksti.aaniraita}: " + (aani?.let(::kieliNimi) ?: oletus), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (tekstit.isNotEmpty()) {
+            OutlinedButton(onClick = onTeksti) {
+                val nimi = when (teksti) {
+                    null -> oletus
+                    EI_TEKSTIA -> Teksti.tekstitysPois
+                    else -> kieliNimi(teksti)
+                }
+                Text("${Teksti.tekstitys}: $nimi", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** 0.44.0: jakson oma ääni ja tekstitys (pitkä OK-painallus): valinnat merkitään ✓:llä, Toista aloittaa. */
+@Composable
+private fun JaksoIkkuna(
+    otsikko: String,
+    ladataan: Boolean,
+    aanet: List<Pair<Int?, String>>,
+    tekstit: List<Pair<Int?, String>>,
+    aani: Int?,
+    teksti: Int?,
+    onAani: (Int?) -> Unit,
+    onTeksti: (Int?) -> Unit,
+    onToista: () -> Unit,
+    onSulje: () -> Unit,
+) {
+    val fokus = remember { FocusRequester() }
+    Ikkuna(onSulje) {
+        Text(otsikko, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = onToista, modifier = Modifier.width(560.dp).focusRequester(fokus), scale = ButtonDefaults.scale(focusedScale = 1.03f)) { Text(Teksti.toista) }
+        Spacer(Modifier.height(10.dp))
+        if (ladataan) {
+            Text(Teksti.ladataan, color = Vari.kuura)
+        } else {
+            LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                if (aanet.size > 2) {
+                    item { Text(Teksti.aaniraita, color = Vari.kuura, modifier = Modifier.padding(top = 6.dp)) }
+                    items(aanet.size) { n ->
+                        val (i, nimi) = aanet[n]
+                        OutlinedButton(onClick = { onAani(i) }, modifier = Modifier.width(560.dp).padding(vertical = 3.dp), scale = ButtonDefaults.scale(focusedScale = 1.03f)) {
+                            Text((if (i == aani) "✓  " else "") + nimi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (tekstit.size > 2) {
+                    item { Text(Teksti.tekstitys, color = Vari.kuura, modifier = Modifier.padding(top = 10.dp)) }
+                    items(tekstit.size) { n ->
+                        val (i, nimi) = tekstit[n]
+                        OutlinedButton(onClick = { onTeksti(i) }, modifier = Modifier.width(560.dp).padding(vertical = 3.dp), scale = ButtonDefaults.scale(focusedScale = 1.03f)) {
+                            Text((if (i == teksti) "✓  " else "") + nimi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        LaunchedEffect(Unit) { fokus.kohdista() }
+    }
+}
+
+/** 0.44.0: ytimen `media`-yhteenvedon raidat, joilla on indeksi (ydin 1.16.2; vanhempi ydin → ei valintaa). */
+private fun aaniValinnat(k: JSONObject): List<JSONObject> =
+    k.optJSONObject("media")?.optJSONArray("audio")?.objects().orEmpty().filter { it.has("index") && !it.isNull("index") }
+
+private fun tekstiValinnat(k: JSONObject): List<JSONObject> =
+    k.optJSONObject("media")?.optJSONArray("subtitles")?.objects().orEmpty().filter { it.has("index") && !it.isNull("index") }
+
+/**
+ * Tekstitysraidan nimi valikoihin: kieli, raidan oma nimi ("Signs") ja tarkenteet: pakotettu, SDH ja kuvatekstityksen
+ * muoto. Sama sivulla ennen toistoa ja soittimessa (palvelimen kentät ovat niissä erinimisiä).
+ */
+internal fun tekstiNimi(s: JSONObject, t: TekstitFi = Teksti): String {
+    val koodi = s.str("language")?.takeIf { it != "und" }
+    val kieli = koodi?.let { t.kieli(it, false) }
+    val tavalliset = koodi?.let {
+        listOfNotNull(kieli, kielenNimi(it, Locale.ENGLISH), kielenNimi(it, null), "SDH", "Forced").map { n -> n.lowercase() }
+    }.orEmpty()
+    val oma = s.str("name")?.trim()?.takeIf { it.isNotEmpty() && it.length <= 40 && it.lowercase() !in tavalliset }
+    val nimi = listOfNotNull(kieli, oma).joinToString(" – ").ifEmpty { s.str("title") ?: "–" }
+    val tarkenteet = listOfNotNull(
+        t.pakotettu.takeIf { s.optBoolean("forced") || s.optBoolean("isForced") },
+        "SDH".takeIf { s.optBoolean("hearingImpaired") || s.optBoolean("isHearingImpaired") },
+        s.str("format")?.takeIf { it in setOf("pgs", "vobsub", "dvb") }?.uppercase(),
+    )
+    return nimi + if (tarkenteet.isEmpty()) "" else tarkenteet.joinToString(", ", " (", ")")
+}
+
+/** 0.44.0: valintaikkuna kaukosäätimelle (kuten soittimen ääniraitavalikko); nykyinen ✓ ja kohdistettu, Takaisin sulkee. */
+@Composable
+internal fun <T> ValintaIkkuna(otsikko: String, vaihtoehdot: List<Pair<T, String>>, valittu: T, onValitse: (T) -> Unit, onSulje: () -> Unit) {
+    val fokus = remember { FocusRequester() }
+    Ikkuna(onSulje) {
+        Text(otsikko, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(18.dp))
+        val alku = vaihtoehdot.indexOfFirst { it.first == valittu }.coerceAtLeast(0)
+        // Pitkä lista (kategoriat, kymmenet tekstitykset) avataan nykyisen kohdalta, jotta kohdistus löytää sen.
+        LazyColumn(Modifier.heightIn(max = 400.dp), state = rememberLazyListState((alku - 2).coerceAtLeast(0))) {
+            items(vaihtoehdot.size) { n ->
+                val (i, nimi) = vaihtoehdot[n]
+                Button(
+                    onClick = { onValitse(i) },
+                    modifier = Modifier
+                        .width(560.dp)
+                        .padding(vertical = 4.dp)
+                        .then(if (n == alku) Modifier.focusRequester(fokus) else Modifier),
+                    scale = ButtonDefaults.scale(focusedScale = 1.03f),
+                ) {
+                    Text((if (i == valittu) "✓  " else "") + nimi, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        LaunchedEffect(Unit) { fokus.kohdista() }
+    }
 }
 
 /**

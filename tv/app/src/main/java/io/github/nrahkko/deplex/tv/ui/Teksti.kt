@@ -31,8 +31,19 @@ object Kielet {
         )
     }
     private var tila by mutableStateOf<KieliTieto?>(null)
-    /** Oletuskieli rakennusasetuksesta (`lang`), kunnes televisiossa valitaan toinen. */
-    private val oletus: KieliTieto by lazy { kaikki.find { it.koodi == BuildConfig.DEFAULT_LANG } ?: kaikki[0] }
+    /**
+     * Kieli, kunnes televisiossa valitaan toinen: rakennusasetus (`lang`), muuten television oma valikkokieli (0.44.0,
+     * kuten Samsung-sovelluksessa), muuten englanti.
+     */
+    private val oletus: KieliTieto by lazy {
+        val koodi = BuildConfig.DEFAULT_LANG.ifEmpty { jarjestelmankieli(Locale.getDefault().language) }
+        kaikki.find { it.koodi == koodi } ?: kaikki.first { it.koodi == "en" }
+    }
+
+    /** Androidin kielikoodi sovelluksen koodiksi (norjan molemmat kirjakielet ja vanha "no" → nb). */
+    fun jarjestelmankieli(koodi: String): String = koodi.lowercase().let { if (it == "no" || it == "nn") "nb" else it }
+    /** Tähän televisioon tallennettu kieli; vieraan tilapäinen valinta palautuu tähän. */
+    private var tallennettu: KieliTieto? = null
     private val valittu: KieliTieto get() = tila ?: oletus
     val nykyinen: TekstitFi get() = valittu.tekstit
     val koodi: String get() = valittu.koodi
@@ -41,19 +52,48 @@ object Kielet {
     /** Valikon kielet: pilotit vain, jos ne on jo valittu. */
     val valikko: List<KieliTieto> get() = kaikki.filter { !it.pilotti || it.koodi == koodi }
 
-    /** Tallennettu valinta; muuten rakennuksen oletuskieli (ei television järjestelmäkieltä). */
+    /** Tallennettu valinta; ilman sitä `oletus`. */
     fun lataa(c: Context) {
         val k = prefs(c).getString("kieli", null)
-        kaikki.find { it.koodi == k }?.let { tila = it }
+        kaikki.find { it.koodi == k }?.let { tila = it; tallennettu = it }
     }
 
     fun aseta(c: Context, k: String) {
         val uusi = kaikki.find { it.koodi == k } ?: return
         prefs(c).edit().putString("kieli", k).apply()
         tila = uusi
+        tallennettu = uusi
     }
 
+    /** 0.44.0: kioskin vieraan valinta vain tämän käynnin ajaksi, ei tallennu televisioon. */
+    fun asetaTilapainen(k: String) {
+        tila = kaikki.find { it.koodi == k } ?: return
+    }
+
+    /** Vieraan lopetus: takaisin televisioon tallennettuun kieleen. */
+    fun palautaTallennettu() {
+        tila = tallennettu
+    }
+
+    /** Kielen otsikko kaikilla kielillä, jotta rivin tunnistaa lukematta suomea (ei käännetä). */
+    const val RIVIN_OTSIKKO = "Kieli · Language · Giella · Språk · Sprache · 语言"
+
     private fun prefs(c: Context) = c.getSharedPreferences("kieli", Context.MODE_PRIVATE)
+}
+
+/** Tiedostojen kolmikirjaimiset kielikoodit (myös vanhat "ger", "fre") Androidin kaksikirjaimisiksi. */
+private val LYHYET: Map<String, String> by lazy {
+    Locale.getISOLanguages().associateBy { k -> runCatching { Locale.forLanguageTag(k).isO3Language }.getOrDefault(k) } + mapOf(
+        "alb" to "sq", "arm" to "hy", "baq" to "eu", "bur" to "my", "chi" to "zh", "cze" to "cs", "dut" to "nl", "fre" to "fr", "geo" to "ka",
+        "ger" to "de", "gre" to "el", "ice" to "is", "mac" to "mk", "may" to "ms", "per" to "fa", "rum" to "ro", "slo" to "sk", "wel" to "cy",
+    )
+}
+
+/** 0.44.0: kielen nimi halutulla kielellä ("unkari"); null = kielen oma kieli. Tuntemattomalle koodille null. */
+fun kielenNimi(koodi: String, kielella: Locale?): String? {
+    val k = koodi.lowercase().substringBefore('-')
+    val l = Locale.forLanguageTag(LYHYET[k] ?: k)
+    return l.getDisplayLanguage(kielella ?: l).takeIf { it.isNotBlank() && !it.equals(l.language, ignoreCase = true) }
 }
 
 /** Suomi: pohja. Muut kielet perivät tämän, joten puuttuva käännös näkyy suomeksi. */
@@ -66,10 +106,41 @@ open class TekstitFi {
     val paivaKlo: DateTimeFormatter by lazy { DateTimeFormatter.ofPattern(paivaKloKuvio, locale) }
     open val kieliOtsikko = "Kieli"
     open fun kieliNyt(nimi: String) = "Kieli: $nimi"
-    open val kieliOhje = "Kieli tallentuu tähän televisioon. Elokuvien ja sarjojen nimet ja kuvaukset näkyvät edelleen suomeksi."
+    /** 0.44.0: laadun lasku hitaalla yhteydellä. */
+    open fun laatuLaski(taso: String) = "Yhteys on hidas: laatu $taso"
+    open val kieliOhje = "Kieli tallentuu tähän televisioon. Elokuvien ja sarjojen nimet ja kuvaukset näkyvät palvelimen kielellä."
     open val televisio = "Televisio"
     open fun televisioMalli(malli: String) = "Televisio ($malli)"
     open val qrKoodi = "QR-koodi"
+
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    open val koti = "Koti"
+    open val jarjestys = "Järjestys"
+    open val kategoria = "Kategoria"
+    open val ika = "Ikä"
+    open val tyhjenna = "Tyhjennä"
+    open val eiOsumia = "Ei osumia näillä valinnoilla."
+    open val kirjastoTyhja = "Kirjasto on tyhjä."
+    open fun elokuvia(n: Int) = if (n == 1) "1 elokuva" else "$n elokuvaa"
+    open fun sarjoja(n: Int) = if (n == 1) "1 sarja" else "$n sarjaa"
+    open fun videoita(n: Int) = if (n == 1) "1 video" else "$n videota"
+    /** Elokuvan tai jakson kesto. */
+    open fun kesto(h: Int, min: Int) = if (h > 0) "$h t $min min" else "$min min"
+    /** Kausi ja jakso lyhyesti ("K2 J5"); jompikumpi voi puuttua. */
+    open fun jaksoTunnus(k: Int?, j: Int?) = tunnus("K", "J", k, j)
+    protected fun tunnus(kausi: String, jakso: String, k: Int?, j: Int?) = listOfNotNull(k?.let { "$kausi$it" }, j?.let { "$jakso$it" }).joinToString(" ")
+    /** "nimi|nousevan suunnan nimi|laskevan suunnan nimi" järjestyksessä name, year, added, rating, length. */
+    open val jarjestykset = listOf(
+        "Nimi|A–Ö|Ö–A",
+        "Julkaisuvuosi|vanhin ensin|uusin ensin",
+        "Lisätty|vanhin ensin|uusin ensin",
+        "Arvostelu|heikoin ensin|paras ensin",
+        "Pituus|lyhin ensin|pisin ensin",
+    )
+    /** Samassa järjestyksessä kuin `KATEGORIAT` ja `IAT` (KirjastoRuutu.kt). */
+    open val kategoriat =
+        "Scifi-komedia|Romanttinen komedia|Toimintakomedia|Sotadraama|Kauhukomedia|Animaatio|Dokumentti|Draama|Fantasia|Historia|Jännitys|Kauhu|Komedia|Länkkäri|Lapset|Musiikki|Mysteeri|Perhe|Rikos|Romanssi|Scifi|Seikkailu|Sota|Toiminta|Tosi-TV"
+    open val iat = "Lapset|Teinit|Perhe|Aikuisen kanssa|K-18"
 
     open val sovellus = BuildConfig.APP_NAME
     /** beta.21: puhelimesta pyydetty toisto. */
@@ -158,6 +229,11 @@ open class TekstitFi {
     open val tekstitysPois = "Ei tekstitystä"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     open val aaniraita = "Ääniraita"
+    open val valintaOletus = "Oletus"
+    open val pakotettu = "pakotettu"
+    open val kokoSarja = "Koko sarja"
+    open val kutenSarjassa = "kuten sarjassa"
+    open val jaksoVihje = "Pidä OK pohjassa jaksossa: jakson oma ääni ja tekstitys"
     open val kuvailutulkkaus = "kuvailutulkkaus"
     open val kommenttiraita = "kommenttiraita"
     open val vainKuvailu = "Vain kuvailutulkattu ääni"
@@ -226,6 +302,25 @@ open class TekstitFi {
     open val okKatso = "OK: katso nyt"
     open val paattynyt = "Ohjelma on jo päättynyt"
     open fun alkaaKlo(klo: String) = "Alkaa klo $klo"
+
+    // 0.44.0: tallenteet ja ajastus.
+    open val tallenteet = "Tallenteet"
+    open val tallenteetKuvaus = "Tallennetut ohjelmat ja ajastukset"
+    open val eiTallenteita = "Ei tallenteita. Ajasta tallennus ohjelmaoppaasta."
+    open val ajastetut = "Ajastetut tallennukset"
+    open val tallennusKesken = "Tallennus on vielä kesken."
+    open val poistaTallenne = "Poista"
+    open val vahvistaPoisto = "Vahvista poisto"
+    open val tallennePoistettu = "Tallenne poistettu"
+    open val poistoEiOnnistunut = "Poisto ei onnistunut"
+    open val peruTallennus = "Peru tallennus"
+    open val vahvistaPeruutus = "Vahvista peruutus"
+    open val tallennusAjastettu = "Tallennus ajastettu"
+    open val tallennusPeruttu = "Tallennus peruttu"
+    open val tallennusEiOnnistunut = "Tallennus ei onnistunut"
+    open val peruTallennusOk = "Tallennus ajastettu · Peru: paina OK uudelleen"
+    open fun tallennaOk(klo: String) = "Alkaa klo $klo · Tallenna: paina OK uudelleen"
+    open val opasVihjeTallennus = "▲▼ kanava · ◀▶ ohjelma · OK katso tai tallenna · Takaisin"
     open val eiYoutubea = "Traileria ei voi avata: televisiosta puuttuu YouTube-sovellus."
     open val samassaSarjassa = "Samassa sarjassa"
     open val samankaltaisia = "Samankaltaisia"
@@ -275,7 +370,8 @@ open class TekstitFi {
     )
     protected open val puhutut: Map<String, String> = mapOf("fin" to "Suomeksi puhuttu", "sme" to "Saameksi puhuttu", "swe" to "Ruotsiksi puhuttu", "eng" to "Englanniksi puhuttu")
     fun kieli(koodi: String, puhuttu: Boolean): String =
-        (if (puhuttu) puhutut[koodi] else null) ?: kielet[koodi] ?: koodi.uppercase()
+        (if (puhuttu) puhutut[koodi] else null) ?: kielet[koodi]
+            ?: kielenNimi(koodi, locale)?.replaceFirstChar { it.titlecase(locale) } ?: koodi.uppercase()
 
     // Vikailmoitus (beta.13). Valintojen nimet: Vikailmoitus.kt (samat koodit kuin ytimessä).
     open val ilmoitaBugi = "Ilmoita bugi"

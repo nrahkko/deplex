@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV beta.59: kielen lippu (luotu tools/liput/tee.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="45dp" android:height="30dp" android:viewportWidth="30" android:viewportHeight="20">
+    <path android:pathData="M0,0h11v20h-11z" android:fillColor="#D52B1E"/>
+    <path android:pathData="M11,0h2v20h-2z" android:fillColor="#007229"/>
+    <path android:pathData="M13,0h2v20h-2z" android:fillColor="#FFCE00"/>
+    <path android:pathData="M15,0h15v20h-15z" android:fillColor="#0035AD"/>
+    <path android:pathData="M13,4.8A5.2,5.2 0 0,0 13,15.2" android:strokeColor="#0035AD" android:strokeWidth="1.3"/>
+    <path android:pathData="M13,4.8A5.2,5.2 0 0,1 13,15.2" android:strokeColor="#D52B1E" android:strokeWidth="1.3"/>
+</vector>

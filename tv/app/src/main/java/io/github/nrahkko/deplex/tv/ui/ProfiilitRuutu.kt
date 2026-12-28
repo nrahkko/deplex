@@ -2,27 +2,30 @@ package io.github.nrahkko.deplex.tv.ui
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
-import io.github.nrahkko.deplex.tv.Nappaimet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,12 +37,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
-import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import io.github.nrahkko.deplex.tv.Nappaimet
 import io.github.nrahkko.deplex.tv.data.ApiException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -56,7 +60,6 @@ fun ProfiilitRuutu() {
     var virhe by remember { mutableStateOf<String?>(null) }
     var pinFor by remember { mutableStateOf<JSONObject?>(null) }
     var yritys by remember { mutableStateOf(0) }
-    var kieliAuki by remember { mutableStateOf(false) }
 
     LaunchedEffect(yritys) {
         virhe = null
@@ -85,11 +88,6 @@ fun ProfiilitRuutu() {
     }
 
     val lista = profiilit
-    // beta.29: kielivalikko (oikea yläkulma).
-    if (kieliAuki) {
-        KieliValikko(onSulje = { kieliAuki = false })
-        return
-    }
     val pinProfiili = pinFor
     if (pinProfiili != null) {
         PinRuutu(pinProfiili.optString("name"), virhe, onPeruuta = { pinFor = null; virhe = null }) { pin -> valitse(pinProfiili, pin) }
@@ -112,13 +110,17 @@ fun ProfiilitRuutu() {
                 nav.vain(Ruutu.Kioski)
             }) { Text(Teksti.palaaKioskiin) }
         }
-        Button(onClick = { kieliAuki = true }) { Text("🌐  ${Kielet.nimi}") }
     }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(Teksti.kukaKatsoo, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
-        Spacer(Modifier.height(48.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-            lista.forEachIndexed { i, p ->
+        Spacer(Modifier.height(36.dp))
+        // 0.44.0: vieritettävä rivi, koska kuusi profiilia ei mahdu ruudulle vierekkäin.
+        LazyRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(horizontal = 48.dp, vertical = 12.dp),
+        ) {
+            itemsIndexed(lista, key = { _, p -> p.optString("id") }) { i, p ->
                 val lukittu = p.optBoolean("locked")
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
@@ -147,9 +149,12 @@ fun ProfiilitRuutu() {
             Spacer(Modifier.height(32.dp))
             Text(virhe!!, color = Vari.puolukka)
         }
+        // 0.44.0: kielirivi suoraan ruudulla; kioskin vieraalle tilapäinen.
+        Spacer(Modifier.height(52.dp))
+        KieliRivi(tilapainen = api.vieras)
     }
     }
-    LaunchedEffect(lista) { runCatching { fokus.requestFocus() } }
+    LaunchedEffect(lista) { fokus.kohdista() }
 }
 
 /**

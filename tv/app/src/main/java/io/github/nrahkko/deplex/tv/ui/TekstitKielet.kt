@@ -6,6 +6,30 @@ import java.util.Locale
 // käännös näkyy suomeksi. Pohjoissaame on luonnos (pilotti), joka tarkistetaan ennen julkaisua.
 
 object TekstitEn : TekstitFi() {
+    override fun laatuLaski(taso: String) = "Slow connection: quality $taso"
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    override val koti = "Home"
+    override val jarjestys = "Sort"
+    override val kategoria = "Category"
+    override val ika = "Age"
+    override val tyhjenna = "Clear"
+    override val eiOsumia = "No matches for these choices."
+    override val kirjastoTyhja = "The library is empty."
+    override fun elokuvia(n: Int) = if (n == 1) "1 movie" else "$n movies"
+    override fun sarjoja(n: Int) = if (n == 1) "1 series" else "$n series"
+    override fun videoita(n: Int) = if (n == 1) "1 video" else "$n videos"
+    override fun kesto(h: Int, min: Int) = if (h > 0) "$h h $min min" else "$min min"
+    override fun jaksoTunnus(k: Int?, j: Int?) = tunnus("S", "E", k, j)
+    override val jarjestykset = listOf(
+        "Title|A–Z|Z–A",
+        "Release year|oldest first|newest first",
+        "Added|oldest first|newest first",
+        "Rating|lowest first|highest first",
+        "Length|shortest first|longest first",
+    )
+    override val kategoriat =
+        "Sci-fi comedy|Romantic comedy|Action comedy|War drama|Horror comedy|Animation|Documentary|Drama|Fantasy|History|Thriller|Horror|Comedy|Western|Kids|Music|Mystery|Family|Crime|Romance|Sci-fi|Adventure|War|Action|Reality"
+    override val iat = "Children|Teens|Family|With an adult|18+"
     override val osioProfiili = "Profile and appearance"
     override val osioLaite = "This device"
     override val osioTurvallisuus = "Sign-in and security"
@@ -16,7 +40,7 @@ object TekstitEn : TekstitFi() {
     override val paivaKloKuvio = "EEE d MMM 'at' HH:mm"
     override val kieliOtsikko = "Language"
     override fun kieliNyt(nimi: String) = "Language: $nimi"
-    override val kieliOhje = "The language is saved on this TV. Film and series titles and descriptions stay in Finnish."
+    override val kieliOhje = "The language is saved on this TV. Movie and series titles and descriptions are shown in the server's language."
     override val televisio = "TV"
     override fun televisioMalli(malli: String) = "TV ($malli)"
     override val qrKoodi = "QR code"
@@ -95,6 +119,11 @@ object TekstitEn : TekstitFi() {
     override val tekstitysPois = "No subtitles"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     override val aaniraita = "Audio track"
+    override val valintaOletus = "Default"
+    override val pakotettu = "forced"
+    override val kokoSarja = "Whole series"
+    override val kutenSarjassa = "same as series"
+    override val jaksoVihje = "Hold OK on an episode: its own audio and subtitles"
     override val kuvailutulkkaus = "audio description"
     override val kommenttiraita = "commentary"
     override val vainKuvailu = "Audio description only"
@@ -123,6 +152,23 @@ object TekstitEn : TekstitFi() {
     override val opas = "Programme guide"
     override val opasKuvaus = "Programmes on all channels"
     override val opasVihje = "▲▼ channel · ◀▶ programme · OK watch · Back"
+    override val tallenteet = "Recordings"
+    override val tallenteetKuvaus = "Recorded programmes and scheduled recordings"
+    override val eiTallenteita = "No recordings. Schedule one from the programme guide."
+    override val ajastetut = "Scheduled recordings"
+    override val tallennusKesken = "The recording is still in progress."
+    override val poistaTallenne = "Delete"
+    override val vahvistaPoisto = "Confirm delete"
+    override val tallennePoistettu = "Recording deleted"
+    override val poistoEiOnnistunut = "Could not delete"
+    override val peruTallennus = "Cancel recording"
+    override val vahvistaPeruutus = "Confirm cancel"
+    override val tallennusAjastettu = "Recording scheduled"
+    override val tallennusPeruttu = "Recording cancelled"
+    override val tallennusEiOnnistunut = "Could not schedule the recording"
+    override val peruTallennusOk = "Recording scheduled · Cancel: press OK again"
+    override fun tallennaOk(klo: String) = "Starts at $klo · Record: press OK again"
+    override val opasVihjeTallennus = "▲▼ channel · ◀▶ programme · OK watch or record · Back"
     override val kirjaudu = "Sign in"
     override val kioskiVihje = "▲ Sign in and language"
     override val kirjauduTitle = "Sign in on this TV"
@@ -221,7 +267,7 @@ object TekstitEn : TekstitFi() {
         "kelaus" to ("Seeking or resume position" to "Seeking stalls or the position is not kept"),
         "kaatuu" to ("App crashes or freezes" to "Closes, freezes or shows an error"),
         "hidas" to ("Slow or unresponsive" to "Screens open slowly or a press does nothing"),
-        "puuttuu" to ("Something is missing" to "A film, episode or cover is missing"),
+        "puuttuu" to ("Something is missing" to "A movie, episode or cover is missing"),
         "kirjautuminen" to ("Connection, profile or PIN" to "Connecting the TV, choosing a profile or the PIN"),
         "muu" to ("Something else" to "Tell us more in the next step"),
         "kanava" to ("Channel or programme guide" to "Channel does not open or the guide is wrong"),
@@ -229,6 +275,30 @@ object TekstitEn : TekstitFi() {
 }
 
 object TekstitSv : TekstitFi() {
+    override fun laatuLaski(taso: String) = "Långsam anslutning: kvalitet $taso"
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    override val koti = "Hem"
+    override val jarjestys = "Ordning"
+    override val kategoria = "Kategori"
+    override val ika = "Ålder"
+    override val tyhjenna = "Rensa"
+    override val eiOsumia = "Inga träffar med dessa val."
+    override val kirjastoTyhja = "Biblioteket är tomt."
+    override fun elokuvia(n: Int) = if (n == 1) "1 film" else "$n filmer"
+    override fun sarjoja(n: Int) = if (n == 1) "1 serie" else "$n serier"
+    override fun videoita(n: Int) = if (n == 1) "1 video" else "$n videor"
+    override fun kesto(h: Int, min: Int) = if (h > 0) "$h tim $min min" else "$min min"
+    override fun jaksoTunnus(k: Int?, j: Int?) = tunnus("S", "A", k, j)
+    override val jarjestykset = listOf(
+        "Namn|A–Ö|Ö–A",
+        "Utgivningsår|äldst först|nyast först",
+        "Tillagd|äldst först|nyast först",
+        "Betyg|lägst först|högst först",
+        "Längd|kortast först|längst först",
+    )
+    override val kategoriat =
+        "Sci-fi-komedi|Romantisk komedi|Actionkomedi|Krigsdrama|Skräckkomedi|Animerat|Dokumentär|Drama|Fantasy|Historia|Thriller|Skräck|Komedi|Western|Barn|Musik|Mysterium|Familj|Kriminal|Romantik|Sci-fi|Äventyr|Krig|Action|Reality"
+    override val iat = "Barn|Tonåringar|Familj|Med en vuxen|18+"
     override val osioProfiili = "Profil och utseende"
     override val osioLaite = "Den här enheten"
     override val osioTurvallisuus = "Inloggning och säkerhet"
@@ -239,7 +309,7 @@ object TekstitSv : TekstitFi() {
     override val paivaKloKuvio = "EEE d.M. 'kl.' HH.mm"
     override val kieliOtsikko = "Språk"
     override fun kieliNyt(nimi: String) = "Språk: $nimi"
-    override val kieliOhje = "Språket sparas på den här tv:n. Titlar och beskrivningar av filmer och serier visas fortfarande på finska."
+    override val kieliOhje = "Språket sparas på den här tv:n. Titlar och beskrivningar av filmer och serier visas på serverns språk."
     override val televisio = "Tv"
     override fun televisioMalli(malli: String) = "Tv ($malli)"
     override val qrKoodi = "QR-kod"
@@ -317,6 +387,11 @@ object TekstitSv : TekstitFi() {
     override val tekstitysPois = "Inga undertexter"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     override val aaniraita = "Ljudspår"
+    override val valintaOletus = "Standard"
+    override val pakotettu = "tvingad"
+    override val kokoSarja = "Hela serien"
+    override val kutenSarjassa = "som för serien"
+    override val jaksoVihje = "Håll ned OK på ett avsnitt: avsnittets ljud och undertexter"
     override val kuvailutulkkaus = "syntolkning"
     override val kommenttiraita = "kommentarspår"
     override val vainKuvailu = "Endast syntolkat ljud"
@@ -345,6 +420,23 @@ object TekstitSv : TekstitFi() {
     override val opas = "Tablå"
     override val opasKuvaus = "Program på alla kanaler"
     override val opasVihje = "▲▼ kanal · ◀▶ program · OK titta · Tillbaka"
+    override val tallenteet = "Inspelningar"
+    override val tallenteetKuvaus = "Inspelade program och schemalagda inspelningar"
+    override val eiTallenteita = "Inga inspelningar. Schemalägg en från programguiden."
+    override val ajastetut = "Schemalagda inspelningar"
+    override val tallennusKesken = "Inspelningen pågår fortfarande."
+    override val poistaTallenne = "Ta bort"
+    override val vahvistaPoisto = "Bekräfta borttagning"
+    override val tallennePoistettu = "Inspelningen togs bort"
+    override val poistoEiOnnistunut = "Det gick inte att ta bort"
+    override val peruTallennus = "Avbryt inspelning"
+    override val vahvistaPeruutus = "Bekräfta avbrytning"
+    override val tallennusAjastettu = "Inspelning schemalagd"
+    override val tallennusPeruttu = "Inspelning avbruten"
+    override val tallennusEiOnnistunut = "Inspelningen kunde inte schemaläggas"
+    override val peruTallennusOk = "Inspelning schemalagd · Avbryt: tryck OK igen"
+    override fun tallennaOk(klo: String) = "Börjar kl. $klo · Spela in: tryck OK igen"
+    override val opasVihjeTallennus = "▲▼ kanal · ◀▶ program · OK titta eller spela in · Tillbaka"
     override val kirjaudu = "Logga in"
     override val kioskiVihje = "▲ Logga in och språk"
     override val kirjauduTitle = "Logga in på den här tv:n"
@@ -451,6 +543,30 @@ object TekstitSv : TekstitFi() {
 }
 
 object TekstitNb : TekstitFi() {
+    override fun laatuLaski(taso: String) = "Treg tilkobling: kvalitet $taso"
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    override val koti = "Hjem"
+    override val jarjestys = "Rekkefølge"
+    override val kategoria = "Kategori"
+    override val ika = "Alder"
+    override val tyhjenna = "Nullstill"
+    override val eiOsumia = "Ingen treff med disse valgene."
+    override val kirjastoTyhja = "Biblioteket er tomt."
+    override fun elokuvia(n: Int) = if (n == 1) "1 film" else "$n filmer"
+    override fun sarjoja(n: Int) = if (n == 1) "1 serie" else "$n serier"
+    override fun videoita(n: Int) = if (n == 1) "1 video" else "$n videoer"
+    override fun kesto(h: Int, min: Int) = if (h > 0) "$h t $min min" else "$min min"
+    override fun jaksoTunnus(k: Int?, j: Int?) = tunnus("S", "E", k, j)
+    override val jarjestykset = listOf(
+        "Navn|A–Å|Å–A",
+        "Utgivelsesår|eldst først|nyest først",
+        "Lagt til|eldst først|nyest først",
+        "Vurdering|lavest først|høyest først",
+        "Lengde|kortest først|lengst først",
+    )
+    override val kategoriat =
+        "Sci-fi-komedie|Romantisk komedie|Actionkomedie|Krigsdrama|Skrekkomedie|Animasjon|Dokumentar|Drama|Fantasy|Historie|Thriller|Skrekk|Komedie|Western|Barn|Musikk|Mysterium|Familie|Krim|Romantikk|Sci-fi|Eventyr|Krig|Action|Reality"
+    override val iat = "Barn|Tenåringer|Familie|Med en voksen|18+"
     override val osioProfiili = "Profil og utseende"
     override val osioLaite = "Denne enheten"
     override val osioTurvallisuus = "Pålogging og sikkerhet"
@@ -461,7 +577,7 @@ object TekstitNb : TekstitFi() {
     override val paivaKloKuvio = "EEE d.M. 'kl.' HH:mm"
     override val kieliOtsikko = "Språk"
     override fun kieliNyt(nimi: String) = "Språk: $nimi"
-    override val kieliOhje = "Språket lagres på denne TV-en. Titler og beskrivelser av filmer og serier vises fortsatt på finsk."
+    override val kieliOhje = "Språket lagres på denne TV-en. Titler og beskrivelser av filmer og serier vises på serverens språk."
     override val televisio = "TV"
     override fun televisioMalli(malli: String) = "TV ($malli)"
     override val qrKoodi = "QR-kode"
@@ -539,6 +655,11 @@ object TekstitNb : TekstitFi() {
     override val tekstitysPois = "Ingen undertekster"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     override val aaniraita = "Lydspor"
+    override val valintaOletus = "Standard"
+    override val pakotettu = "tvunget"
+    override val kokoSarja = "Hele serien"
+    override val kutenSarjassa = "som for serien"
+    override val jaksoVihje = "Hold inne OK på en episode: episodens lyd og undertekster"
     override val kuvailutulkkaus = "synstolking"
     override val kommenttiraita = "kommentarspor"
     override val vainKuvailu = "Kun synstolket lyd"
@@ -567,6 +688,23 @@ object TekstitNb : TekstitFi() {
     override val opas = "Programoversikt"
     override val opasKuvaus = "Programmer på alle kanaler"
     override val opasVihje = "▲▼ kanal · ◀▶ program · OK se · Tilbake"
+    override val tallenteet = "Opptak"
+    override val tallenteetKuvaus = "Innspilte programmer og planlagte opptak"
+    override val eiTallenteita = "Ingen opptak. Planlegg et fra programguiden."
+    override val ajastetut = "Planlagte opptak"
+    override val tallennusKesken = "Opptaket pågår fortsatt."
+    override val poistaTallenne = "Slett"
+    override val vahvistaPoisto = "Bekreft sletting"
+    override val tallennePoistettu = "Opptaket ble slettet"
+    override val poistoEiOnnistunut = "Kunne ikke slette"
+    override val peruTallennus = "Avbryt opptak"
+    override val vahvistaPeruutus = "Bekreft avbrytelse"
+    override val tallennusAjastettu = "Opptak planlagt"
+    override val tallennusPeruttu = "Opptak avbrutt"
+    override val tallennusEiOnnistunut = "Kunne ikke planlegge opptaket"
+    override val peruTallennusOk = "Opptak planlagt · Avbryt: trykk OK igjen"
+    override fun tallennaOk(klo: String) = "Starter kl. $klo · Ta opp: trykk OK igjen"
+    override val opasVihjeTallennus = "▲▼ kanal · ◀▶ program · OK se eller ta opp · Tilbake"
     override val kirjaudu = "Logg inn"
     override val kioskiVihje = "▲ Logg inn og språk"
     override val kirjauduTitle = "Logg inn på denne TV-en"
@@ -673,6 +811,30 @@ object TekstitNb : TekstitFi() {
 }
 
 object TekstitDe : TekstitFi() {
+    override fun laatuLaski(taso: String) = "Langsame Verbindung: Qualität $taso"
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    override val koti = "Start"
+    override val jarjestys = "Sortierung"
+    override val kategoria = "Kategorie"
+    override val ika = "Alter"
+    override val tyhjenna = "Zurücksetzen"
+    override val eiOsumia = "Keine Treffer für diese Auswahl."
+    override val kirjastoTyhja = "Die Bibliothek ist leer."
+    override fun elokuvia(n: Int) = if (n == 1) "1 Film" else "$n Filme"
+    override fun sarjoja(n: Int) = if (n == 1) "1 Serie" else "$n Serien"
+    override fun videoita(n: Int) = if (n == 1) "1 Video" else "$n Videos"
+    override fun kesto(h: Int, min: Int) = if (h > 0) "$h Std. $min Min." else "$min Min."
+    override fun jaksoTunnus(k: Int?, j: Int?) = tunnus("S", "F", k, j)
+    override val jarjestykset = listOf(
+        "Name|A–Z|Z–A",
+        "Erscheinungsjahr|älteste zuerst|neueste zuerst",
+        "Hinzugefügt|älteste zuerst|neueste zuerst",
+        "Bewertung|niedrigste zuerst|höchste zuerst",
+        "Länge|kürzeste zuerst|längste zuerst",
+    )
+    override val kategoriat =
+        "Sci-Fi-Komödie|Romantische Komödie|Actionkomödie|Kriegsdrama|Horrorkomödie|Animation|Dokumentation|Drama|Fantasy|Geschichte|Thriller|Horror|Komödie|Western|Kinder|Musik|Mystery|Familie|Krimi|Romanze|Sci-Fi|Abenteuer|Krieg|Action|Reality"
+    override val iat = "Kinder|Jugendliche|Familie|Mit Erwachsenen|Ab 18"
     override val osioProfiili = "Profil und Aussehen"
     override val osioLaite = "Dieses Gerät"
     override val osioTurvallisuus = "Anmeldung und Sicherheit"
@@ -683,7 +845,7 @@ object TekstitDe : TekstitFi() {
     override val paivaKloKuvio = "EEE d.M. 'um' HH:mm"
     override val kieliOtsikko = "Sprache"
     override fun kieliNyt(nimi: String) = "Sprache: $nimi"
-    override val kieliOhje = "Die Sprache wird auf diesem Fernseher gespeichert. Titel und Beschreibungen von Filmen und Serien bleiben auf Finnisch."
+    override val kieliOhje = "Die Sprache wird auf diesem Fernseher gespeichert. Titel und Beschreibungen von Filmen und Serien erscheinen in der Sprache des Servers."
     override val televisio = "Fernseher"
     override fun televisioMalli(malli: String) = "Fernseher ($malli)"
     override val qrKoodi = "QR-Code"
@@ -761,6 +923,11 @@ object TekstitDe : TekstitFi() {
     override val tekstitysPois = "Keine Untertitel"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     override val aaniraita = "Tonspur"
+    override val valintaOletus = "Standard"
+    override val pakotettu = "erzwungen"
+    override val kokoSarja = "Ganze Serie"
+    override val kutenSarjassa = "wie bei der Serie"
+    override val jaksoVihje = "OK auf einer Folge gedrückt halten: Ton und Untertitel der Folge"
     override val kuvailutulkkaus = "Audiodeskription"
     override val kommenttiraita = "Kommentar"
     override val vainKuvailu = "Nur Audiodeskription"
@@ -789,6 +956,23 @@ object TekstitDe : TekstitFi() {
     override val opas = "Programmführer"
     override val opasKuvaus = "Sendungen auf allen Sendern"
     override val opasVihje = "▲▼ Sender · ◀▶ Sendung · OK ansehen · Zurück"
+    override val tallenteet = "Aufnahmen"
+    override val tallenteetKuvaus = "Aufgenommene Sendungen und geplante Aufnahmen"
+    override val eiTallenteita = "Keine Aufnahmen. Plane eine im Programmführer."
+    override val ajastetut = "Geplante Aufnahmen"
+    override val tallennusKesken = "Die Aufnahme läuft noch."
+    override val poistaTallenne = "Löschen"
+    override val vahvistaPoisto = "Löschen bestätigen"
+    override val tallennePoistettu = "Aufnahme gelöscht"
+    override val poistoEiOnnistunut = "Löschen fehlgeschlagen"
+    override val peruTallennus = "Aufnahme abbrechen"
+    override val vahvistaPeruutus = "Abbrechen bestätigen"
+    override val tallennusAjastettu = "Aufnahme geplant"
+    override val tallennusPeruttu = "Aufnahme abgebrochen"
+    override val tallennusEiOnnistunut = "Die Aufnahme konnte nicht geplant werden"
+    override val peruTallennusOk = "Aufnahme geplant · Abbrechen: OK erneut drücken"
+    override fun tallennaOk(klo: String) = "Beginnt um $klo · Aufnehmen: OK erneut drücken"
+    override val opasVihjeTallennus = "▲▼ Sender · ◀▶ Sendung · OK ansehen oder aufnehmen · Zurück"
     override val kirjaudu = "Anmelden"
     override val kioskiVihje = "▲ Anmelden und Sprache"
     override val kirjauduTitle = "Auf diesem Fernseher anmelden"
@@ -895,6 +1079,30 @@ object TekstitDe : TekstitFi() {
 }
 
 object TekstitZh : TekstitFi() {
+    override fun laatuLaski(taso: String) = "网络较慢：画质 $taso"
+    // 0.44.0: sivupalkki sekä kirjaston järjestys, kategoria ja ikä.
+    override val koti = "首页"
+    override val jarjestys = "排序"
+    override val kategoria = "类别"
+    override val ika = "年龄"
+    override val tyhjenna = "清除"
+    override val eiOsumia = "没有符合这些条件的内容。"
+    override val kirjastoTyhja = "媒体库为空。"
+    override fun elokuvia(n: Int) = if (n == 1) "1 部电影" else "$n 部电影"
+    override fun sarjoja(n: Int) = if (n == 1) "1 部剧集" else "$n 部剧集"
+    override fun videoita(n: Int) = "$n 个视频"
+    override fun kesto(h: Int, min: Int) = if (h > 0) "$h 小时 $min 分钟" else "$min 分钟"
+    override fun jaksoTunnus(k: Int?, j: Int?) = listOfNotNull(k?.let { "第${it}季" }, j?.let { "第${it}集" }).joinToString(" ")
+    override val jarjestykset = listOf(
+        "名称|正序|倒序",
+        "上映年份|最早优先|最新优先",
+        "添加时间|最早优先|最新优先",
+        "评分|最低优先|最高优先",
+        "时长|最短优先|最长优先",
+    )
+    override val kategoriat =
+        "科幻喜剧|浪漫喜剧|动作喜剧|战争剧情|恐怖喜剧|动画|纪录片|剧情|奇幻|历史|惊悚|恐怖|喜剧|西部|儿童|音乐|悬疑|家庭|犯罪|爱情|科幻|冒险|战争|动作|真人秀"
+    override val iat = "儿童|青少年|家庭|与成人一起|18+"
     override val osioProfiili = "个人资料和外观"
     override val osioLaite = "此设备"
     override val osioTurvallisuus = "登录和安全"
@@ -905,7 +1113,7 @@ object TekstitZh : TekstitFi() {
     override val paivaKloKuvio = "M月d日 EEE HH:mm"
     override val kieliOtsikko = "语言"
     override fun kieliNyt(nimi: String) = "语言：$nimi"
-    override val kieliOhje = "语言设置保存在这台电视上。电影和剧集的名称与简介仍以芬兰语显示。"
+    override val kieliOhje = "语言设置保存在这台电视上。电影和剧集的名称与简介以服务器的语言显示。"
     override val televisio = "电视"
     override fun televisioMalli(malli: String) = "电视（$malli）"
     override val qrKoodi = "二维码"
@@ -984,6 +1192,11 @@ object TekstitZh : TekstitFi() {
     override val tekstitysPois = "无字幕"
     // TV beta.43 (päätös 7.11.2026): ääniraidan valinta, kuvailutulkkaus ja kieli-ilmoitus.
     override val aaniraita = "音轨"
+    override val valintaOletus = "默认"
+    override val pakotettu = "强制"
+    override val kokoSarja = "整部剧集"
+    override val kutenSarjassa = "与剧集相同"
+    override val jaksoVihje = "在某集上长按确定：本集的音频和字幕"
     override val kuvailutulkkaus = "口述影像"
     override val kommenttiraita = "评论音轨"
     override val vainKuvailu = "仅有口述影像音轨"
@@ -1012,6 +1225,23 @@ object TekstitZh : TekstitFi() {
     override val opas = "节目表"
     override val opasKuvaus = "所有频道的节目"
     override val opasVihje = "▲▼ 频道 · ◀▶ 节目 · OK 观看 · 返回"
+    override val tallenteet = "录制"
+    override val tallenteetKuvaus = "已录制的节目和预约录制"
+    override val eiTallenteita = "没有录制。请在节目指南中预约。"
+    override val ajastetut = "预约录制"
+    override val tallennusKesken = "录制仍在进行中。"
+    override val poistaTallenne = "删除"
+    override val vahvistaPoisto = "确认删除"
+    override val tallennePoistettu = "录制已删除"
+    override val poistoEiOnnistunut = "删除失败"
+    override val peruTallennus = "取消录制"
+    override val vahvistaPeruutus = "确认取消"
+    override val tallennusAjastettu = "已预约录制"
+    override val tallennusPeruttu = "已取消录制"
+    override val tallennusEiOnnistunut = "无法预约录制"
+    override val peruTallennusOk = "已预约录制 · 取消：再按一次 OK"
+    override fun tallennaOk(klo: String) = "$klo 开始 · 录制：再按一次 OK"
+    override val opasVihjeTallennus = "▲▼ 频道 · ◀▶ 节目 · OK 观看或录制 · 返回"
     override val kirjaudu = "登录"
     override val kioskiVihje = "▲ 登录和语言"
     override val kirjauduTitle = "在这台电视上登录"
@@ -1123,7 +1353,26 @@ object TekstitSe : TekstitFi() {
     override val paivaKloKuvio = "EEE d.M. 'dii.' HH.mm"
     override val kieliOtsikko = "Giella"
     override fun kieliNyt(nimi: String) = "Giella: $nimi"
-    override val kieliOhje = "Giella vurkejuvvo dán TV:i. Filmmaid ja ráidduid namat ja čilgehusat leat ain suomagillii."
+    override val kieliOhje = "Giella vurkejuvvo dán TV:i."
+    // 0.44.0: vain sanat, jotka ovat jo selaimen ja Samsung-sovelluksen käännöksissä. Muut uudet tekstit näkyvät suomeksi,
+    // kunnes ne on käännetty.
+    override val koti = "Ruoktu"
+    override val jarjestys = "Ortnet"
+    override val valintaOletus = "Standárda"
+    override val tallenteet = "Báddemat"
+    override fun elokuvia(n: Int) = if (n == 1) super.elokuvia(n) else "$n filbmá"
+    override fun sarjoja(n: Int) = if (n == 1) super.sarjoja(n) else "$n ráiddu"
+    override fun jaksoTunnus(k: Int?, j: Int?) = tunnus("Á", "O", k, j)
+    override val jarjestykset = listOf(
+        "Namma|A–Ö|Ö–A",
+        "Almmustahttinjahki|vanhin ensin|uusin ensin",
+        "Lasihuvvon|vanhin ensin|uusin ensin",
+        "Árvvoštallan|heikoin ensin|paras ensin",
+        "Pituus|lyhin ensin|pisin ensin",
+    )
+    override val kategoriat =
+        "Scifi-komedia|Romanttinen komedia|Toimintakomedia|Sotadraama|Kauhukomedia|Animaatio|Dokumentti|Draama|Fantasia|Historia|Jännitys|Kauhu|Komedia|Länkkäri|Lapset|Musihkka|Mysteeri|Bearaš|Rikos|Romanssi|Scifi|Seikkailu|Sota|Toiminta|Tosi-TV"
+    override val iat = "Lapset|Teinit|Bearaš|Aikuisen kanssa|K-18"
     override val televisio = "TV"
     override fun televisioMalli(malli: String) = "TV ($malli)"
     override fun etatoisto(kuka: String, mita: String) = if (mita.isBlank()) "$kuka čájeha" else "$kuka čájeha: $mita"

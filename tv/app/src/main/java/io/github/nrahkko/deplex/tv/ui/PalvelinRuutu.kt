@@ -2,6 +2,7 @@ package io.github.nrahkko.deplex.tv.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,31 +75,34 @@ fun PalvelinRuutu() {
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(64.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
-    ) {
-        Text(Teksti.palvelinOtsikko, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
-        Text(Teksti.palvelinOhje, style = MaterialTheme.typography.titleLarge, color = Vari.kuura)
-        BasicTextField(
-            value = osoite,
-            onValueChange = { osoite = it.replace("\n", "").take(200) },
-            singleLine = true,
-            textStyle = TextStyle(color = Vari.lumi, fontSize = 28.sp),
-            cursorBrush = SolidColor(Vari.aurinko),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { jatka() }),
-            modifier = Modifier.fillMaxWidth().background(Vari.yo2, RoundedCornerShape(10.dp)).padding(18.dp).focusRequester(kentta),
-            decorationBox = { inner ->
-                if (osoite.isEmpty()) Text("media.example.org", color = Vari.kuura, fontSize = 28.sp)
-                inner()
-            },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { jatka() }, enabled = !kokeillaan) {
-                Text(if (kokeillaan) Teksti.palvelinKokeillaan else Teksti.palvelinJatka)
+    Box(Modifier.fillMaxSize()) {
+        KieliRivi(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), pieni = true)
+        Column(
+            Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, top = 32.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        ) {
+            Text(Teksti.palvelinOtsikko, style = MaterialTheme.typography.displaySmall, color = Vari.lumi)
+            Text(Teksti.palvelinOhje, style = MaterialTheme.typography.titleLarge, color = Vari.kuura)
+            BasicTextField(
+                value = osoite,
+                onValueChange = { osoite = it.replace("\n", "").take(200) },
+                singleLine = true,
+                textStyle = TextStyle(color = Vari.lumi, fontSize = 28.sp),
+                cursorBrush = SolidColor(Vari.aurinko),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { jatka() }),
+                modifier = Modifier.fillMaxWidth().background(Vari.yo2, RoundedCornerShape(10.dp)).padding(18.dp).focusRequester(kentta),
+                decorationBox = { inner ->
+                    if (osoite.isEmpty()) Text("media.example.org", color = Vari.kuura, fontSize = 28.sp)
+                    inner()
+                },
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { jatka() }, enabled = !kokeillaan) {
+                    Text(if (kokeillaan) Teksti.palvelinKokeillaan else Teksti.palvelinJatka)
+                }
+                viesti?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Vari.puolukka) }
             }
-            viesti?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Vari.puolukka) }
         }
     }
     LaunchedEffect(Unit) { runCatching { kentta.requestFocus() } }

@@ -1735,7 +1735,8 @@
       Laatu.nollaa();
       if (!pb || !it || Soitin.suoraTila) return;
       var nyt = pb.quality && pb.quality.applied;
-      var uusi = LAATU_ALAS[nyt];
+      // 0.44.0: palvelin jättää väliin tasot, jotka eivät vähentäisi siirrettävää dataa.
+      var uusi = pb.quality && pb.quality.lower !== undefined ? pb.quality.lower : LAATU_ALAS[nyt];
       Diag.loki('laatu', { mista: nyt || null, mihin: uusi || null, syy: syy });
       if (!uusi) return;
       var lisat = Soitin.samaToisto({ laatu: uusi, laatuLaski: { mista: nyt, mihin: uusi, syy: syy } });

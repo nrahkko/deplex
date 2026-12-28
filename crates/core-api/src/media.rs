@@ -268,7 +268,14 @@ fn media_summary(v: &Value) -> Value {
     let subtitles: Vec<Value> = streams
         .iter()
         .filter(|s| s["Type"] == "Subtitle")
-        .map(|s| json!({ "index": s.get("Index"), "language": s.get("Language"), "title": s.get("DisplayTitle"), "forced": s.get("IsForced") }))
+        // 0.44.0: raidan oma nimi ("Signs"), muoto ja kuulovammaisten tekstitys, jotta raidat erottaa ennen toistoa.
+        .map(|s| {
+            let muoto = s["Codec"].as_str().map(str::to_ascii_lowercase);
+            json!({
+                "index": s.get("Index"), "language": s.get("Language"), "title": s.get("DisplayTitle"), "name": s.get("Title"),
+                "forced": s.get("IsForced"), "hearingImpaired": s.get("IsHearingImpaired"), "format": muoto.as_deref().map(crate::playback::subtitle_format),
+            })
+        })
         .collect();
     json!({
         "container": src.get("Container"),
