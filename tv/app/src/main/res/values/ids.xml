@@ -8,4 +8,6 @@
     <item name="kohtaus_nappi" type="id" />
     <!-- TV beta.51: tekstityksen ajoitus -->
     <item name="ajoitus_nappi" type="id" />
+    <!-- 0.44.0: oma tekstitysvalikko -->
+    <item name="teksti_nappi" type="id" />
 </resources>

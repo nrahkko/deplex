@@ -12,7 +12,7 @@ plugins {
 //            samalla tunnisteella ja samalla allekirjoitusavaimella, joten tunnistetta ei vaihdeta jälkikäteen.
 //   url      kiinteä palvelinosoite (https://...). Puuttuu = televisio kysyy osoitteen ensimmäisellä käynnistyksellä.
 //   appName  nimi käynnistimessä (oletus Deplex)
-//   lang     oletuskieli: fi, en, se, sv, nb, de tai zh (oletus en)
+//   lang     oletuskieli: fi, en, se, sv, nb, de tai zh. Puuttuu = television valikkokieli, muuten englanti (0.44.0)
 //   signing  polku allekirjoitustiedostoon (storeFile, storePassword, keyAlias, keyPassword, valinnainen storeType). Salasanat vain siellä.
 //   versionName  näkyvä versio (oletus alla; Deplexin julkaisussa sama kuin julkaisun tagi)
 // Yksittäinen avain myös suoraan Gradlelle: -PdeplexAppId=…, -PdeplexUrl=…, -PdeplexAppName=…, -PdeplexLang=…
@@ -29,11 +29,14 @@ fun asetus(avain: String, oletus: String): String =
 val sovellusId = asetus("appId", "io.github.nrahkko.deplex.tv")
 val palvelin = asetus("url", "").trimEnd('/')
 val sovellusNimi = asetus("appName", "Deplex")
-val oletuskieli = asetus("lang", "en")
+val oletuskieli = asetus("lang", "")
 val signing: Properties = lueProps(asetukset.getProperty("signing")?.trim()?.let { File(it) })
 
-require(palvelin.isEmpty() || palvelin.startsWith("https://")) { "url: vain https-osoite (televisio ei salli salaamatonta liikennettä)" }
-require(oletuskieli in setOf("fi", "en", "se", "sv", "nb", "de", "zh")) { "lang: tuntematon kieli $oletuskieli" }
+// 10.0.2.2 = emulaattorin isäntäkone: salaamaton yhteys toimii vain debug-paketissa (src/debug/res/xml).
+require(palvelin.isEmpty() || palvelin.startsWith("https://") || palvelin.startsWith("http://10.0.2.2:")) {
+    "url: vain https-osoite (televisio ei salli salaamatonta liikennettä)"
+}
+require(oletuskieli in setOf("", "fi", "en", "se", "sv", "nb", "de", "zh")) { "lang: tuntematon kieli $oletuskieli" }
 
 // 0.31.0: versionCode julkaisun versiosta (major * 1 000 000 + minor * 1 000 + patch). Päivitys GitHubista
 // tarkistaa, että ladattu paketti on juuri palvelimen versio, ja Android estää vanhemman asennuksen päälle.
@@ -110,4 +113,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.zxing:core:3.5.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    testImplementation("junit:junit:4.13.2")
+    // Yksikkötesteissä Androidin oma org.json on pelkkä runko.
+    testImplementation("org.json:json:20250517")
 }

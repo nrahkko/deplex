@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV beta.59: kielen lippu (luotu tools/liput/tee.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="45dp" android:height="30dp" android:viewportWidth="30" android:viewportHeight="20">
+    <path android:pathData="M0,0h30v20h-30z" android:fillColor="#EE1C25"/>
+    <path android:pathData="M5.00,2.00L5.67,4.07L7.85,4.07L6.09,5.35L6.76,7.43L5.00,6.15L3.24,7.43L3.91,5.35L2.15,4.07L4.33,4.07z" android:fillColor="#FFDE00"/>
+    <path android:pathData="M10.50,1.13L10.35,1.84L10.98,2.21L10.26,2.28L10.10,2.99L9.81,2.33L9.09,2.41L9.63,1.92L9.33,1.26L9.96,1.62z" android:fillColor="#FFDE00"/>
+    <path android:pathData="M12.77,3.36L12.38,3.97L12.85,4.53L12.14,4.35L11.76,4.97L11.71,4.25L11.00,4.07L11.68,3.80L11.63,3.07L12.09,3.63z" android:fillColor="#FFDE00"/>
+    <path android:pathData="M12.97,6.74L12.36,7.14L12.54,7.84L11.98,7.38L11.37,7.78L11.63,7.10L11.07,6.64L11.79,6.68L12.05,6.00L12.24,6.70z" android:fillColor="#FFDE00"/>
+    <path android:pathData="M10.98,9.17L10.27,9.27L10.14,9.99L9.82,9.34L9.10,9.44L9.62,8.93L9.31,8.28L9.95,8.62L10.47,8.12L10.34,8.83z" android:fillColor="#FFDE00"/>
+</vector>

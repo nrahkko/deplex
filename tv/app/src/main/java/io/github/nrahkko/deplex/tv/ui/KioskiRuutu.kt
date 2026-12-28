@@ -38,7 +38,7 @@ import java.time.Instant
  * TV beta.44: kioskin muisti näkymien välillä (kanava avattuna kioskinäkymä poistuu koostumuksesta):
  * kanavalista ja valittu rivi, jotta Takaisin palaa samaan kohtaan oppaassa.
  */
-private object KioskiMuisti {
+internal object KioskiMuisti {
     var kanavat: List<KanavaTieto>? = null
     var rivi: Int = 0
 }
@@ -64,7 +64,6 @@ fun KioskiRuutu() {
     var virhe by remember { mutableStateOf<String?>(null) }
     var yritys by remember { mutableStateOf(0) }
     var ylhaalla by remember { mutableStateOf(false) }
-    var kieliAuki by remember { mutableStateOf(false) }
     val kirjauduFokus = remember { FocusRequester() }
 
     // Kioskin tila ja kanavat: heti ja viiden minuutin välein. Kun kioski on otettu pois, tavalliseen näkymään.
@@ -92,11 +91,6 @@ fun KioskiRuutu() {
         }
     }
 
-    if (kieliAuki) {
-        KieliValikko(onSulje = { kieliAuki = false })
-        return
-    }
-
     val lista = kanavat
     val tila = remember(lista) { lista?.takeIf { it.isNotEmpty() }?.let { OpasTila(it, KioskiMuisti.rivi) } }
     // Ilman opasta painikkeet ovat ainoa kohdistettava asia.
@@ -107,7 +101,6 @@ fun KioskiRuutu() {
     DisposableEffect(tila) {
         val t = tila ?: return@DisposableEffect onDispose { }
         val kasittelija: (KeyEvent) -> Boolean = handler@{ e ->
-            if (kieliAuki) return@handler false
             if (ylhaalla) {
                 // Painikerivi: vasen/oikea ja OK Composen kohdistuksella; alas takaisin oppaaseen.
                 if (e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
@@ -151,15 +144,13 @@ fun KioskiRuutu() {
             Text(Teksti.suoraTv, style = MaterialTheme.typography.headlineSmall, color = Vari.lumi)
             Spacer(Modifier.weight(1f))
             if (!painikkeissa) Text(Teksti.kioskiVihje, style = MaterialTheme.typography.labelMedium, color = Vari.kuura)
-            OutlinedButton(
-                onClick = { kieliAuki = true },
-                modifier = Modifier.focusProperties { canFocus = painikkeissa },
-            ) { Text("🌐  " + Kielet.nimi) }
             Button(
                 onClick = { nav.mene(Ruutu.Kirjaudu) },
                 modifier = Modifier.focusRequester(kirjauduFokus).focusProperties { canFocus = painikkeissa },
             ) { Text(Teksti.kirjaudu) }
         }
+        // 0.44.0: kielirivi suoraan näkyvissä; vieraan valinta on tilapäinen.
+        KieliRivi(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), tilapainen = true, pieni = true, voiKohdistaa = painikkeissa)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (tila != null) {
                 OpasNakyma(tila, peitto = false, vihje = Teksti.opasVihje)

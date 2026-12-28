@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV beta.59: kielen lippu (luotu tools/liput/tee.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="45dp" android:height="30dp" android:viewportWidth="30" android:viewportHeight="20">
+    <path android:pathData="M0,0h30v20h-30z" android:fillColor="#FFFFFF"/>
+    <path android:pathData="M8.3,0h5v20h-5z" android:fillColor="#002F6C"/>
+    <path android:pathData="M0,7.3h30v5.4h-30z" android:fillColor="#002F6C"/>
+</vector>

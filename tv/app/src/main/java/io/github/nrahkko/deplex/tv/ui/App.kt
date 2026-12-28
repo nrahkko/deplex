@@ -53,11 +53,35 @@ sealed interface Ruutu {
      * `jatko` (beta.17): montako jaksoa on peräkkäin alkanut itsestään laskurin loputtua.
      * `eta` (beta.21): puhelimesta pyydetty toisto pyytäjän profiililla.
      * `aani` (TV beta.43): käyttäjän valitsema ääniraita (Jellyfinin indeksi); null = ytimen valinta.
+     * `teksti` (0.44.0): katsojan valitsema tekstitys (-1 = ei tekstitystä); null = profiilin oletus.
+     * `aaniKieli`, `tekstiKieli` (0.44.0): sarjan tai kauden valinta kielenä, ratkaistaan jaksokohtaisesti.
+     * `laatu` (0.44.0): laadun laskun jälkeinen taso, null = automaattinen; `laatuLaski` ilmoitetaan ruudulla ja palvelimelle.
+     * `kerta` (0.44.0): monesko avaus samalle katselulle (raidan vaihto, laadun lasku, uusi yritys); alkuteema vain ensimmäisellä.
+     * `raidatPalvelimella` (0.44.0): soittimesta ei löytynyt haluttua ääni- tai tekstitysraitaa, joten palvelin tekee sen.
+     * `muunna` (0.44.0): televisio ei osannut tiedostoa sellaisenaan, joten palvelin muuntaa sen.
+     * `valmis` (0.44.0): palvelimen toistovastaus, jos se on jo pyydetty.
      */
-    data class Toisto(val id: String, val alkuTicks: Long, val jatko: Int = 0, val eta: Etatoisto? = null, val aani: Int? = null) : Ruutu
+    data class Toisto(
+        val id: String,
+        val alkuTicks: Long,
+        val jatko: Int = 0,
+        val eta: Etatoisto? = null,
+        val aani: Int? = null,
+        val teksti: Int? = null,
+        val aaniKieli: String? = null,
+        val tekstiKieli: String? = null,
+        val laatu: String? = null,
+        val laatuLaski: Laatu.Lasku? = null,
+        val kerta: Int = 0,
+        val raidatPalvelimella: Boolean = false,
+        val muunna: Boolean = false,
+        val valmis: JSONObject? = null,
+    ) : Ruutu
     data object Asetukset : Ruutu
     /** beta.19: suora TV (kanavalista) ja kanavan toisto; ylös/alas vaihtaa kanavaa listan järjestyksessä. */
     data object SuoraTv : Ruutu
+    /** 0.44.0: tallenteet ja ajastetut tallennukset. */
+    data object Tallenteet : Ruutu
     data class Kanava(val kanavat: List<KanavaTieto>, val indeksi: Int) : Ruutu
     /** beta.22: ohjelmaopas omana näkymänä. `rivi` muistaa valitun kanavan, kun kanavalta palataan. */
     class Opas(val kanavat: List<KanavaTieto>) : Ruutu {
@@ -87,6 +111,17 @@ object Kaukosaadin {
 data class KanavaTieto(val id: String, val numero: String?, val nimi: String, val logo: String? = null, val muu: Boolean = false)
 
 class Navigaattori {
+    /** 0.44.0: sivupalkin kirjastot ja suoran TV:n oikeus; haetaan Kodissa, tyhjenee profiilin vaihtuessa. */
+    var valikko by mutableStateOf<Valikko?>(null)
+    /** 0.44.0: kirjastojen valinnat ja paikka ruudukossa, kunnes profiili vaihtuu tai sovellus käynnistyy uudelleen. */
+    val kirjastot = mutableMapOf<String, KirjastoTila>()
+    /** 0.44.0: elokuvien ja sarjojen sivujen valinnat ja paikka, jotta soittimesta palataan samaan kohtaan. */
+    val kohteet = mutableMapOf<String, KohdeTila>()
+    /** 0.44.0: Kodin rivien paikka ja kortti, josta lähdettiin. */
+    var koti = KotiPaikka()
+    var haku = HakuTila()
+    /** 0.44.0: suoran TV:n rivi, johon palataan: kanavan tunniste, "opas" tai "tallenteet"; null = ensimmäinen kanava. */
+    var suoranRivi: String? = null
     val pino = mutableStateListOf<Ruutu>(Ruutu.Kaynnistys)
     val nyt: Ruutu get() = pino.last()
     fun mene(r: Ruutu) {
@@ -98,6 +133,15 @@ class Navigaattori {
         return true
     }
     fun vain(r: Ruutu) {
+        // Muu kuin paluu Kotiin (esim. etätoiston jälkeen) = profiili tai istunto voi vaihtua.
+        if (r != Ruutu.Koti) {
+            valikko = null
+            kirjastot.clear()
+            kohteet.clear()
+            koti = KotiPaikka()
+            haku = HakuTila()
+            suoranRivi = null
+        }
         pino.clear()
         pino.add(r)
     }
@@ -191,6 +235,7 @@ fun MediaTvApp(api: Api) {
                     is Ruutu.Toisto -> ToistoRuutu(r)
                     Ruutu.Asetukset -> AsetuksetRuutu()
                     Ruutu.SuoraTv -> SuoraTvRuutu()
+                    Ruutu.Tallenteet -> TallenteetRuutu()
                     is Ruutu.Kanava -> KanavaRuutu(r)
                     is Ruutu.Opas -> OpasRuutu(r)
                 }
@@ -353,6 +398,8 @@ private fun Kaynnistys() {
 
 /** TV beta.44: vieraan lopetus taustalla (istunto pois palvelimelta); näkymä vaihdetaan kutsujassa heti. */
 internal fun vieraanLopetus(api: Api) {
+    // 0.44.0: vieraan valitsema kieli oli tilapäinen; seuraava katsoja näkee television oman kielen.
+    Kielet.palautaTallennettu()
     // UNDISPATCHED: vierastunniste unohtuu heti tässä kutsussa (palaaKioskiin unohtaa sen ennen ensimmäistä
     // keskeytystä), joten seuraavaksi avautuva kioskinäkymä käyttää jo kioskitunnistetta.
     kotiScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { api.palaaKioskiin() }
