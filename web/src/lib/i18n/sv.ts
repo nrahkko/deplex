@@ -814,6 +814,7 @@ export const sv: Dict = {
 		details: 'Programinformation',
 		record: 'Spela in',
 		recordSeries: 'Spela in serien',
+		recordFolder: 'Det går inte att spela in: servern kan inte skriva till inspelningsmappen. Säg till administratören.',
 		cancelRecording: 'Avbryt inspelningen',
 		cancelSeries: 'Avbryt serieinspelningen',
 		recordingScheduled: 'Inspelning planerad',

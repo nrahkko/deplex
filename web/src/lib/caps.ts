@@ -48,7 +48,10 @@ export function detectCaps(): Caps {
 		hdr: hdrKyky(ua, isSafari),
 		dovi5: isSafari && v.canPlayType('video/mp4; codecs="dvh1.05.06"') !== '',
 		dovi8: isSafari && v.canPlayType('video/mp4; codecs="dvh1.08.06"') !== '',
-		natiivi: false
+		natiivi: false,
+		// 0.44.0: selain ei osaa näyttää tiedoston omia kuvatekstityksiä eikä vaihtaa sen ääniraitaa: palvelin hoitaa molemmat.
+		kuvatekstit: false,
+		aaniraidat: false
 	};
 	return cached;
 }

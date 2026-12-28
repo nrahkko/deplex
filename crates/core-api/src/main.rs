@@ -609,6 +609,8 @@ async fn jellyfin_supervisor(state: AppState) {
                 // suora TV) myös vanhoille profiileille.
                 profiles::apply_library_moves(&state).await;
                 profiles::sync_policies(&state).await;
+                let s = state.clone();
+                tokio::spawn(async move { s.jf.verify_scan().await });
                 break;
             }
             Err(e) => {
@@ -804,6 +806,7 @@ async fn run() -> anyhow::Result<()> {
     tokio::spawn(toiveet::run(state.clone()));
     tokio::spawn(radio::run(state.clone()));
     tokio::spawn(tallenne::run(state.clone()));
+    tokio::spawn(tallenne::ensimmainen(state.clone()));
     tokio::spawn(matkaversio::run(state.clone()));
     tokio::spawn(tunnistus::run(state.clone()));
     tokio::spawn(kokoelmat::run(state.clone()));

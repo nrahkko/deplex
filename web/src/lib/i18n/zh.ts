@@ -813,6 +813,7 @@ export const zh: Dict = {
 		details: '节目详情',
 		record: '录制',
 		recordSeries: '录制整个系列',
+		recordFolder: '无法录制：服务器无法写入录制文件夹。请告知管理员。',
 		cancelRecording: '取消录制',
 		cancelSeries: '取消系列录制',
 		recordingScheduled: '已安排录制',

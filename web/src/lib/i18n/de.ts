@@ -814,6 +814,7 @@ export const de: Dict = {
 		details: 'Sendungsdetails',
 		record: 'Aufnehmen',
 		recordSeries: 'Serie aufnehmen',
+		recordFolder: 'Aufnahme nicht möglich: Der Server kann nicht in den Aufnahmeordner schreiben. Sag dem Administrator Bescheid.',
 		cancelRecording: 'Aufnahme abbrechen',
 		cancelSeries: 'Serienaufnahme abbrechen',
 		recordingScheduled: 'Aufnahme geplant',

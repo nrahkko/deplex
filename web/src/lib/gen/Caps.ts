@@ -15,4 +15,14 @@ dovi5: boolean, dovi8: boolean,
  * 0.22.0: natiivisoitin (työpöytäsovelluksen mpv), joka toistaa minkä tahansa säiliön, koodekin ja tekstityksen
  * sellaisenaan. Kotona tiedosto toistetaan suoraan; laatu- ja kaistarajat pätevät yhä (kodin ulkopuolella muunnos).
  */
-natiivi: boolean, };
+natiivi: boolean, 
+/**
+ * 0.44.0: soitin (Android TV:n Media3) näyttää tiedoston omat kuvatekstitykset (PGS, VobSub, DVB) itse, kun tiedosto
+ * toistetaan suoraan. Muuten ne piirretään palvelimella kuvaan, mikä muuntaa koko videon.
+ */
+kuvatekstit: boolean, 
+/**
+ * 0.44.0: soitin (Android TV:n Media3) valitsee ääniraidan itse suoraan toistetusta tiedostosta. Muuten muu kuin
+ * tiedoston oletusraita paketoidaan palvelimella uudelleen, jolloin ääni muuttuu stereo-AAC:ksi.
+ */
+aaniraidat: boolean, };

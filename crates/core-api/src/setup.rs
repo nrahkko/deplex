@@ -435,8 +435,13 @@ pub async fn libraries(State(state): State<AppState>, headers: HeaderMap, auth: 
     db::setting_set(&state.db, SETTING_LIBRARIES, &serde_json::to_value(&list).expect("json")).await?;
     let applied = if state.jf.status().await.ready && !specs.is_empty() {
         match state.jf.ensure_libraries(&specs, state.cfg.trickplay).await {
-            Ok(()) => {
-                let _ = state.jf.admin(reqwest::Method::POST, "/Library/Refresh", &[], None).await;
+            Ok(skannataan) => {
+                // Toinen pyyntö heti perään keskeyttäisi juuri alkaneen skannauksen.
+                if !skannataan {
+                    let _ = state.jf.admin(reqwest::Method::POST, "/Library/Refresh", &[], None).await;
+                }
+                let s = state.clone();
+                tokio::spawn(async move { s.jf.verify_scan().await });
                 crate::profiles::sync_policies(&state).await;
                 true
             }

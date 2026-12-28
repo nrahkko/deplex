@@ -226,7 +226,7 @@ export interface MediaInfo {
 	video: { codec: string; width: number; height: number; range: string | null; title: string | null } | null;
 	/** 0.26.0: `index` = Jellyfinin raitaindeksi (kohdesivun valikot välittävät sen toistolle). */
 	audio: { index?: number | null; language: string | null; title: string | null; codec: string; channels: number | null; kind?: AudioKind }[];
-	subtitles: { index?: number | null; language: string | null; title: string | null; forced: boolean | null }[];
+	subtitles: { index?: number | null; language: string | null; title: string | null; forced: boolean | null; name?: string | null; format?: string | null; hearingImpaired?: boolean | null }[];
 }
 
 /** beta.15: saman elokuvan versio (sama TMDb-tunniste). Paras profiilille ensin. */
@@ -442,7 +442,7 @@ export interface PlaybackStart {
 	audioNotice?: { language: string | null; wanted: string[] } | null;
 	transcodeReasons: string[] | null;
 	/** beta.14: käytetty laatu. Puuttuu vanhemmalta ytimeltä. */
-	quality?: { setting: 'auto' | 'original' | '1080p' | '720p' | '480p'; applied: 'original' | '1080p' | '720p' | '480p'; remote: boolean; maxBitrate: number };
+	quality?: { setting: 'auto' | 'original' | '1080p' | '720p' | '480p'; applied: 'original' | '1080p' | '720p' | '480p'; remote: boolean; maxBitrate: number; lower?: string | null };
 }
 
 export interface ModuleStatus {

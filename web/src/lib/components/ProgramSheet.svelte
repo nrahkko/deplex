@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { del, post } from '$lib/api';
+	import { ApiError, del, post } from '$lib/api';
 	import { t, timeOfDay } from '$lib/i18n';
 	import { isOnAir, livetv } from '$lib/livetv.svelte';
 	import type { Program } from '$lib/types';
@@ -17,6 +17,7 @@
 	let channelName = $state('');
 	let busy = $state(false);
 	let failed = $state(false);
+	let folder = $state(false);
 
 	export async function show(p: Program, channel: string): Promise<void> {
 		program = p;
@@ -51,8 +52,10 @@
 				program = { ...program, ...updated };
 				onchange?.(program);
 			}
-		} catch {
+		} catch (e) {
 			failed = true;
+			// 0.44.0: Jellyfin ei voi kirjoittaa tallennuskansioon (palvelin hylkäsi ajastuksen).
+			folder = e instanceof ApiError && e.data?.message === 'tallennuskansio';
 		} finally {
 			busy = false;
 		}
@@ -134,7 +137,7 @@
 				{/if}
 			{/if}
 		</div>
-		{#if failed}<p class="notice error" role="alert">{t.app.offline}</p>{/if}
+		{#if failed}<p class="notice error" role="alert">{folder ? t.livetv.recordFolder : t.app.offline}</p>{/if}
 	{/if}
 </dialog>
 

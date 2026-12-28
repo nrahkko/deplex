@@ -354,6 +354,50 @@ pub async fn run(state: AppState) {
     }
 }
 
+// ------------------------------------------------------------ ensimmäinen tallenne
+
+/// 0.44.0: ensimmäiset tallenteet näkyviin heti. Jellyfin lisää uuden tallenteen kirjastoon päivittämällä kansion, jonka
+/// se jo tuntee, mutta tyhjää tallennuskansiota se ei ole ottanut kirjastoon. Uudessa asennuksessa tallenteet näkyivät
+/// siksi vasta yön skannauksen (klo 04.30) jälkeen. Kun tallennus on käynnissä eikä yhtään tallennetta tunneta, kirjastot
+/// skannataan (vain koko kirjaston skannaus ottaa uuden pääkansion mukaan). Tehtävä päättyy, kun ensimmäinen tallenne
+/// on näkyvissä, tai kolmen yrityksen jälkeen.
+pub async fn ensimmainen(state: AppState) {
+    if !state.cfg.livetv.enabled() || state.cfg.livetv.recording_path.is_none() {
+        return;
+    }
+    let mut yrityksia = 0;
+    while yrityksia < 3 {
+        tokio::time::sleep(Duration::from_secs(if state.cfg.dev_mode { 2 } else { 45 })).await;
+        match skannaa_ensimmainen(&state).await {
+            Ok(Ensimmainen::Nakyy) => return,
+            Ok(Ensimmainen::Skannataan) => yrityksia += 1,
+            Ok(Ensimmainen::Odotetaan) => {}
+            Err(e) => tracing::debug!(virhe = %e, "ensimmäisen tallenteen tarkistus epäonnistui"),
+        }
+    }
+}
+
+enum Ensimmainen {
+    Nakyy,
+    Odotetaan,
+    Skannataan,
+}
+
+async fn skannaa_ensimmainen(state: &AppState) -> crate::jellyfin::JfResult<Ensimmainen> {
+    let tallenteet = state.jf.admin(Method::GET, "/LiveTv/Recordings", &[("limit", "1".into())], None).await?;
+    if tallenteet["Items"].as_array().is_some_and(|a| !a.is_empty()) {
+        return Ok(Ensimmainen::Nakyy);
+    }
+    let ajastukset = state.jf.admin(Method::GET, "/LiveTv/Timers", &[], None).await?;
+    let kaynnissa = ajastukset["Items"].as_array().is_some_and(|a| a.iter().any(|t| t["Status"] == "InProgress"));
+    if !kaynnissa || state.jf.scan_task().await?["State"] != "Idle" {
+        return Ok(Ensimmainen::Odotetaan);
+    }
+    state.jf.run_task("RefreshLibrary").await?;
+    tracing::info!("ensimmäinen tallennus käynnissä: kirjastot skannataan, jotta se näkyy tallenteissa");
+    Ok(Ensimmainen::Skannataan)
+}
+
 // ------------------------------------------------------------ korjaus (aikuisen profiili)
 
 fn vaadi_hallinta(v: &Viewer, state: &AppState) -> AppResult<()> {

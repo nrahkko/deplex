@@ -319,7 +319,7 @@ pub async fn poll(State(state): State<AppState>, auth: Auth, headers: HeaderMap,
     let (notify, generation) = {
         let mut tvs = state.etatoisto.lock();
         let tv = tvs.entry(tv_id).or_insert_with(|| {
-            tracing::info!(laite = %tv_id, "Media TV avasi komentokanavan");
+            tracing::info!(laite = %tv_id, "televisio avasi komentokanavan");
             Tv {
                 handle: new_handle(),
                 account_id: auth.account.id,
@@ -393,7 +393,7 @@ pub async fn poll(State(state): State<AppState>, auth: Auth, headers: HeaderMap,
     };
     Ok(match result {
         Some(cmd) => {
-            tracing::info!(laite = %tv_id, komento = %cmd["tyyppi"].as_str().unwrap_or("?"), "Media TV nouti komennon");
+            tracing::info!(laite = %tv_id, komento = %cmd["tyyppi"].as_str().unwrap_or("?"), "televisio nouti komennon");
             Json(json!({ "komento": cmd })).into_response()
         }
         None => StatusCode::NO_CONTENT.into_response(),
@@ -442,7 +442,7 @@ pub async fn leave(State(state): State<AppState>, auth: Auth) -> AppResult<Respo
         tv.left = true;
         tv.generation += 1;
         tv.notify.notify_waiters();
-        tracing::info!(laite = %auth.session.id, "Media TV poistui ruudulta");
+        tracing::info!(laite = %auth.session.id, "televisio poistui ruudulta");
     }
     Ok(StatusCode::NO_CONTENT.into_response())
 }
@@ -953,7 +953,7 @@ fn ohjaa(state: &AppState, v: &Viewer, headers: &HeaderMap, tv_id: Uuid, action:
         return Err(AppError::Forbidden("toisto on toisen tilin"));
     }
     if !tv.ohjaus {
-        return Err(AppError::BadRequest("television sovellus ei osaa kaukosäädintä (päivitä Media TV)".into()));
+        return Err(AppError::BadRequest("television sovellus ei osaa kaukosäädintä (päivitä Deplex televisiossa)".into()));
     }
     let mut cmd = json!({ "tyyppi": "ohjaus", "id": s.id });
     {

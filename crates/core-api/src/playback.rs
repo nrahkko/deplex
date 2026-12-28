@@ -101,6 +101,21 @@ pub fn limit(q: Quality, at_home: bool, client_max: Option<i64>) -> Limit {
     Limit { max_bitrate, max_size: size, max_static_bitrate, label }
 }
 
+/// 0.44.0: seuraava pienempi laatutaso hitaalle yhteydelle: ensimmäinen, joka todella vähentää siirrettävää dataa. Esimerkiksi
+/// 3 Mbit/s tiedosto ei kevene 1080p- eikä 720p-rajalla. `None` = pienempää ei ole.
+pub fn alempi_taso(taso: &str, bittinopeus: Option<i64>) -> Option<&'static str> {
+    let alku = match taso {
+        "original" => 0,
+        "1080p" => 1,
+        "720p" => 2,
+        _ => return None,
+    };
+    [Quality::P1080, Quality::P720, Quality::P480][alku..]
+        .iter()
+        .find(|q| bittinopeus.is_none_or(|b| limit(**q, false, None).max_bitrate < b))
+        .map(|q| q.as_str())
+}
+
 /// Pakottaako jokin Jellyfinin syy kuvan muuntamisen. Pelkkä säiliö, ääni tai tekstitys ei:
 /// silloin Jellyfin kopioi kuvan, ja kokoraja pakottaisi turhan muunnoksen (28.10.2026
 /// tuotannossa: Doctor Strange iPhonella `ContainerNotSupported,AudioChannelsNotSupported`,
@@ -192,6 +207,12 @@ pub struct Caps {
     /// 0.22.0: natiivisoitin (työpöytäsovelluksen mpv), joka toistaa minkä tahansa säiliön, koodekin ja tekstityksen
     /// sellaisenaan. Kotona tiedosto toistetaan suoraan; laatu- ja kaistarajat pätevät yhä (kodin ulkopuolella muunnos).
     pub natiivi: bool,
+    /// 0.44.0: soitin (Android TV:n Media3) näyttää tiedoston omat kuvatekstitykset (PGS, VobSub, DVB) itse, kun tiedosto
+    /// toistetaan suoraan. Muuten ne piirretään palvelimella kuvaan, mikä muuntaa koko videon.
+    pub kuvatekstit: bool,
+    /// 0.44.0: soitin (Android TV:n Media3) valitsee ääniraidan itse suoraan toistetusta tiedostosta. Muuten muu kuin
+    /// tiedoston oletusraita paketoidaan palvelimella uudelleen, jolloin ääni muuttuu stereo-AAC:ksi.
+    pub aaniraidat: bool,
 }
 
 /// 0.21.3 (palaute 9.12.2026: 61 Gt:n UHD-remux Dolby Vision profiili 7 FEL ei toistunut selaimessa): koodekin
@@ -700,7 +721,20 @@ pub fn valitse_raita(audio: &[&Value], kielet: &[String], file_default: Option<i
     better_default(audio, file_default)
 }
 
-pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<Value>, Vec<Value>) {
+/// 0.44.0: tiedoston oma kuvatekstitys, jonka Jellyfin muuten piirtäisi kuvaan (ei erillinen tiedosto).
+pub fn tiedoston_kuvateksti(src: &Value, index: i64) -> bool {
+    src["MediaStreams"].as_array().is_some_and(|l| l.iter().any(|s| s["Index"].as_i64() == Some(index) && kuvateksti_tiedostossa(s)))
+}
+
+fn kuvateksti_tiedostossa(s: &Value) -> bool {
+    s["Type"] == "Subtitle"
+        && s["IsExternal"] != true
+        && s["DeliveryMethod"] == "Encode"
+        && s["Codec"].as_str().is_some_and(|c| matches!(subtitle_format(&c.to_ascii_lowercase()), "pgs" | "vobsub" | "dvb"))
+}
+
+/// Raidat soittimelle. `upotetut`: soitin näyttää tiedoston omat kuvatekstitykset itse (`kind: "embed"`, ei osoitetta).
+pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str, upotetut: bool) -> (Vec<Value>, Vec<Value>) {
     let streams = src.get("MediaStreams").and_then(Value::as_array).cloned().unwrap_or_default();
     let audio = streams
         .iter()
@@ -738,6 +772,7 @@ pub fn tracks(src: &Value, state: &AppState, v: &Viewer, item_id: &str) -> (Vec<
                         None => ("text", json!(sign_stream(state, v, item_id, &rest))),
                     }
                 }
+                "Encode" if upotetut && kuvateksti_tiedostossa(s) => ("embed", Value::Null),
                 "Encode" => ("burn", Value::Null),
                 _ => return None,
             };
@@ -806,7 +841,7 @@ pub fn subtitle_format(codec: &str) -> &str {
         "webvtt" => "vtt",
         "pgssub" | "hdmv_pgs_subtitle" => "pgs",
         "dvd_subtitle" | "dvdsub" => "vobsub",
-        "dvb_subtitle" => "dvb",
+        "dvb_subtitle" | "dvbsub" => "dvb",
         "mov_text" => "tx3g",
         c => c,
     }
@@ -929,7 +964,7 @@ pub async fn start(
     let wants_other_audio = toivottu_aani.is_some_and(|a| Some(a) != file_default);
     let poltetaan = |i: i64| streams0.iter().any(|s| s["Type"] == "Subtitle" && s["Index"].as_i64() == Some(i) && s["DeliveryMethod"] == "Encode");
     let toivottu_teksti = b.subtitle_index.map(i64::from);
-    let wants_burn = toivottu_teksti.is_some_and(poltetaan);
+    let poltettavissa = toivottu_teksti.is_some_and(poltetaan);
     let direct = src0["SupportsDirectPlay"] == true;
     // beta.69 (vikailmoitus 93a14056, Siilo K3J5 30.11.2026): Jellyfin 12.4 lupaa suoran toiston ja
     // uudelleenpaketoinnin tiedostolle, jota käyttäjä ei ole vielä katsonut, vaikka soivan raidan koodekki
@@ -943,15 +978,43 @@ pub async fn start(
     if aani_muunnettava {
         tracing::info!(kohde = %id, raita = ?soiva, "toisto: Jellyfin lupasi suoran toiston äänelle, jota laite ei osaa; pyydetään muunnos");
     }
+    // 0.44.0: soitin näyttää tiedoston oman kuvatekstityksen itse (`kuvatekstit`). Jellyfin kieltää suoran toiston, kun
+    // sellainen on päällä, joten kysytään ilman tekstitystä, kelpaako tiedosto muuten sellaisenaan. Ellei kelpaa,
+    // tekstitys piirretään kuvaan kuten ennen.
+    let kuvateksti = if b.caps.kuvatekstit && !is_audio {
+        toivottu_teksti.or_else(|| src0["DefaultSubtitleStreamIndex"].as_i64()).filter(|t| tiedoston_kuvateksti(src0, *t))
+    } else {
+        None
+    };
+    let mut oma_kuvateksti = kuvateksti.filter(|_| direct);
+    let mut suoraan = None;
+    if let (Some(_), Some(lahde)) = (kuvateksti, src0["Id"].as_str())
+        && !direct
+        && aani_ok
+        && (!wants_other_audio || b.caps.aaniraidat)
+    {
+        let mut ilman = body.clone();
+        ilman["MediaSourceId"] = json!(lahde);
+        ilman["SubtitleStreamIndex"] = json!(-1);
+        let r = call(&state, &v, Method::POST, &info_path, &q, Some(&ilman)).await?;
+        if r["MediaSources"][0]["SupportsDirectPlay"] == true {
+            oma_kuvateksti = kuvateksti;
+            suoraan = Some(r);
+        }
+    }
+    let wants_burn = poltettavissa && oma_kuvateksti.is_none();
     // Muunnoksen osoite rakennettiin ensimmäisessä pyynnössä Jellyfinin omilla raidoilla (beta.43.3: esim.
     // kuvailutulkkaus). Tekstityksellä on väliä vain, jos jompikumpi poltetaan kuvaan.
     let jf_teksti = src0["DefaultSubtitleStreamIndex"].as_i64().unwrap_or(-1);
     let raidat_eri = !direct
         && (toivottu_aani.is_some_and(|a| Some(a) != src0["DefaultAudioStreamIndex"].as_i64())
             || toivottu_teksti.is_some_and(|t| t != jf_teksti && (poltetaan(t) || poltetaan(jf_teksti))));
-    // 0.22.0: natiivisoitin (mpv) valitsee raidan itse suoraan toistetusta tiedostosta.
-    let suora_kielto = (wants_other_audio || wants_burn) && direct;
-    let info = if (b.caps.natiivi && direct) || !(suora_kielto || aani_muunnettava || raidat_eri) {
+    // 0.22.0: natiivisoitin (mpv) valitsee raidan itse suoraan toistetusta tiedostosta. 0.44.0: samoin Android TV, jos se
+    // osaa raidan koodekin (`aani_muunnettava`).
+    let suora_kielto = ((wants_other_audio && !b.caps.aaniraidat) || wants_burn) && direct;
+    let info = if let Some(r) = suoraan {
+        r
+    } else if (b.caps.natiivi && direct) || !(suora_kielto || aani_muunnettava || raidat_eri) {
         first
     } else {
         // 0.42.3: Jellyfin ottaa pyydetyn ääniraidan ja tekstityksen huomioon vain, kun lähde on nimetty
@@ -968,7 +1031,7 @@ pub async fn start(
         let uusi = call(&state, &v, Method::POST, &info_path, &q, Some(&body)).await?;
         // Oletuksena poltettava tekstitys esti suoran toiston, ja se valittiin pois samalla kun ääniraita vaihtui:
         // nyt tiedosto kelpaisi suoraan, mutta silloin soisi sen oma oletusraita.
-        if wants_other_audio && !b.caps.natiivi && body["EnableDirectPlay"] == true && uusi["MediaSources"][0]["SupportsDirectPlay"] == true {
+        if wants_other_audio && !b.caps.natiivi && !b.caps.aaniraidat && body["EnableDirectPlay"] == true && uusi["MediaSources"][0]["SupportsDirectPlay"] == true {
             body["EnableDirectPlay"] = json!(false);
             call(&state, &v, Method::POST, &info_path, &q, Some(&body)).await?
         } else {
@@ -1007,7 +1070,7 @@ pub async fn start(
         let remux = src["SupportsDirectStream"] == true;
         let reason_list: Vec<&str> = reasons.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
         if !is_audio {
-            rest = varmista_raidat(&rest, toivottu_aani, toivottu_teksti.filter(|_| wants_burn));
+            rest = varmista_raidat(&rest, toivottu_aani, toivottu_teksti.filter(|_| poltettavissa));
         }
         // Kuvaan poltettava tekstitys muuntaa kuvan aina, vaikka se ei näy Jellyfinin syissä kuvan syynä.
         let poltto = parametri(&rest, "SubtitleMethod").is_some_and(|m| m.eq_ignore_ascii_case("Encode"));
@@ -1020,15 +1083,22 @@ pub async fn start(
         return Err(AppError::BadRequest("tälle laitteelle ei löytynyt toistotapaa".into()));
     };
 
-    let (audio, subtitles) = tracks(src, &state, &v, &id);
+    // Tiedoston omat kuvatekstitykset näyttää soitin itse vain suorassa toistossa; muunnoksessa ne piirretään kuvaan.
+    let suora = play_method == "DirectPlay";
+    let (audio, subtitles) = tracks(src, &state, &v, &id, suora && b.caps.kuvatekstit);
+    // Pyydetty tekstitys (-1 = ei tekstitystä) sellaisenaan, muuten Jellyfinin valinta profiilin asetuksista.
+    let valittu_teksti = b
+        .subtitle_index
+        .map(i64::from)
+        .or(oma_kuvateksti.filter(|_| suora))
+        .or_else(|| src.get("DefaultSubtitleStreamIndex").and_then(Value::as_i64));
     if let Some(et) = v.etatoisto {
         // 1.7: raidat ja valinnat kaukosäätimelle.
         let raidat = crate::etatoisto::Raidat {
             audio: &audio,
             subtitles: &subtitles,
             audio_index: toivottu_aani.or_else(|| src.get("DefaultAudioStreamIndex").and_then(Value::as_i64)),
-            // Pyydetty tekstitys (kaukosäätimen valinta, -1 = ei tekstitystä), muuten Jellyfinin valinta.
-            subtitle_index: b.subtitle_index.map(i64::from).or_else(|| src.get("DefaultSubtitleStreamIndex").and_then(Value::as_i64)),
+            subtitle_index: valittu_teksti,
         };
         crate::etatoisto::started(&state, et, src.get("RunTimeTicks").and_then(Value::as_i64), &play_session_id, &media_source_id, raidat);
     }
@@ -1039,6 +1109,8 @@ pub async fn start(
         "playSessionId": play_session_id,
         "mediaSourceId": media_source_id,
         "container": src.get("Container"),
+        // 0.44.0: tiedoston bittinopeus (bittiä sekunnissa) soittimen puskurin mitoitukseen.
+        "bitrate": src.get("Bitrate"),
         "durationTicks": src.get("RunTimeTicks"),
         "startTicks": b.start_ticks.unwrap_or(0),
         "audioTracks": audio,
@@ -1050,7 +1122,7 @@ pub async fn start(
         // beta.43.4: ääni ei ole millään profiilin kielistä → `{ language, wanted }`, muuten null.
         "audioNotice": audio_notice,
         // 0.42.3: pyydetty tekstitys (-1 = ei) palautetaan sellaisenaan, kuten ääniraita; muuten Jellyfinin oletus.
-        "defaultSubtitleIndex": b.subtitle_index.map(Value::from).or_else(|| src.get("DefaultSubtitleStreamIndex").cloned()),
+        "defaultSubtitleIndex": valittu_teksti,
         // 0.42.3: työpöytäsovelluksen mpv:n tekstitysraita (`--sid`) valitulle tekstitykselle, muuten profiilin asetuksen
         // mukaiselle. Ilman kumpaakaan mpv valitsee itse, kuten ennen.
         "mpvTekstitys": if b.caps.natiivi {
@@ -1065,6 +1137,8 @@ pub async fn start(
             "applied": lim.label,
             "remote": !at_home,
             "maxBitrate": max_bitrate,
+            // 0.44.0: taso, johon televisio siirtyy, jos yhteys ei riitä (null = pienempi ei auta).
+            "lower": alempi_taso(lim.label, src["Bitrate"].as_i64().map(|b| if play_method == "Transcode" { b.min(max_bitrate) } else { b })),
         },
     })))
 }
@@ -1297,6 +1371,24 @@ mod tests {
     }
 
     #[test]
+    fn tiedoston_omat_kuvatekstitykset() {
+        // 0.44.0: Android TV näyttää itse vain tiedoston sisäiset kuvamuotoiset raidat.
+        let raita = |i: i64, codec: &str, tapa: &str, ulkoinen: bool| json!({ "Index": i, "Type": "Subtitle", "Codec": codec, "DeliveryMethod": tapa, "IsExternal": ulkoinen });
+        let src = json!({ "MediaStreams": [
+            json!({ "Index": 0, "Type": "Video", "Codec": "hevc" }),
+            raita(2, "PGSSUB", "Encode", false),
+            raita(3, "DVDSUB", "Encode", false),
+            raita(4, "DVBSUB", "Encode", false),
+            raita(5, "subrip", "External", false),
+            raita(6, "PGSSUB", "Encode", true),
+            raita(7, "ass", "Encode", false),
+        ] });
+        let omat: Vec<i64> = (0..9).filter(|i| tiedoston_kuvateksti(&src, *i)).collect();
+        assert_eq!(omat, [2, 3, 4], "ei tekstimuotoisia eikä erillisiä tiedostoja");
+        assert_eq!(subtitle_format("dvbsub"), "dvb");
+    }
+
+    #[test]
     fn suoran_tv_n_muunnos_ts_paloina() {
         // beta.20: TV-sovellus (Media3) toistaa antennikanavat; fMP4:n negatiivinen aikaleima kaataisi sen.
         let c = Caps { hevc: true, ..Default::default() };
@@ -1400,6 +1492,12 @@ mod tests {
         let l = limit(Quality::P480, false, None);
         assert_eq!((l.max_bitrate, l.max_size, l.max_static_bitrate, l.label), (1_500_000, Some((854, 480)), 1_500_000, "480p"));
         // Asiakkaan oma yläraja vain laskee.
+        assert_eq!(alempi_taso("original", Some(25_000_000)), Some("1080p"));
+        assert_eq!(alempi_taso("original", Some(6_000_000)), Some("720p"), "1080p-raja ei keventäisi");
+        assert_eq!(alempi_taso("1080p", Some(3_000_000)), Some("480p"));
+        assert_eq!(alempi_taso("original", Some(1_200_000)), None, "tiedosto on jo kevyempi kuin pienin taso");
+        assert_eq!(alempi_taso("original", None), Some("1080p"), "bittinopeus ei tiedossa");
+        assert_eq!(alempi_taso("480p", None), None);
         assert_eq!(limit(Quality::Auto, false, Some(3_000_000)).max_bitrate, 3_000_000);
         assert_eq!(limit(Quality::Auto, false, Some(50_000_000)).max_bitrate, 8_000_000);
         assert_eq!(limit(Quality::Auto, true, Some(10_000_000)).max_static_bitrate, 10_000_000);

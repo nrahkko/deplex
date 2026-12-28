@@ -182,7 +182,7 @@
 	// ------------------------------------------------------------------ käynnistys
 
 	function minimalCaps(c: Caps): Caps {
-		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false, dovi5: false, dovi8: false, natiivi: false };
+		return { hevc: false, av1: false, vp9: false, mkv: false, webm: false, ac3: false, eac3: false, opus: false, flac: false, hlsNative: c.hlsNative, hdr: false, dovi5: false, dovi8: false, natiivi: false, kuvatekstit: false, aaniraidat: false };
 	}
 
 	async function begin(itemId: string): Promise<void> {
